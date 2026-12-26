@@ -361,8 +361,8 @@ DMGs from `scripts/make-dmg.sh` (UDZO, zlib 9).
 >   and appear in your library right away. Playlists and albums download as a batch, with track numbers. Errors
 >   explain what happened and what you can do, with details you can copy.
 > - The first download offers to set up two free components, yt-dlp and QuickJS (about 40 MB, downloaded once from
->   their official GitHub pages and checked before use). The app itself grows by less than 2 MB. yt-dlp keeps
->   itself up to date; Settings › Downloads has the details and can remove the components.
+>   their official GitHub pages and checked before use); the app download itself grows by only about 1 MB. yt-dlp
+>   keeps itself up to date; Settings › Downloads has the details and can remove the components.
 > - Get Info and Edit Album Info can now edit the year.
 > - Please download only content you have the right to download, for personal use. Copy-protected (DRM) videos
 >   aren't supported.
