@@ -5,10 +5,10 @@ import Testing
 @Suite("TagWriter – safety and errors")
 struct EditingSafetyTests {
     @Test func canEditByExtension() {
-        for name in ["a.mp3", "b.FLAC", "c.m4a", "d.M4B"] {
+        for name in ["a.mp3", "b.FLAC", "c.m4a", "d.M4B", "e.ogg", "f.opus", "g.oga"] {
             #expect(TagWriter.canEdit(URL(fileURLWithPath: "/x/\(name)")), "\(name)")
         }
-        for name in ["a.wav", "b.aiff", "c.aif", "d.caf", "e.ogg", "f.opus", "g.oga", "h.aac", "i.txt", "noext"] {
+        for name in ["a.wav", "b.aiff", "c.aif", "d.caf", "h.aac", "i.txt", "noext"] {
             #expect(!TagWriter.canEdit(URL(fileURLWithPath: "/x/\(name)")), "\(name)")
         }
         #expect(TagWriter.editableExtensions.allSatisfy { TagWriter.canEdit(URL(fileURLWithPath: "/x/a.\($0)")) })
