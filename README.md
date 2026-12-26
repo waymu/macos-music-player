@@ -8,7 +8,7 @@ features, redesigned for the Mac with SwiftUI.
   on disk are picked up automatically. Search ignores case and accents. Missing files are kept for
   90 days, so unplugging a drive doesn't wipe your playlists.
 - **Playback**: gapless playback, a play queue with shuffle that keeps its own order, four repeat
-  modes (Off, All, One, Stop After Current Song), per-song resume positions, speed from 0.25× to 2×
+  modes (Off, All, One, Stop After Each Song), per-song resume positions, speed from 0.25× to 2×
   with pitch kept, left/right balance, and a 10-band equalizer with presets.
 - **Loops (A-B repeat)**: mark any number of loops in a song. Each loop has its own repeat count
   (or forever) and pause between repeats, and there's a pause between loops. Loop boundaries are
