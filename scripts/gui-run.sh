@@ -59,9 +59,21 @@ fi
   echo 'exit'
 } > "$SCRIPT"
 chmod +x "$SCRIPT"
-rm -f "$STATUS"
+rm -f "$STATUS" "$LOG" # the script recreates the log first thing; its appearance means it started
 
 open -g -a Terminal "$SCRIPT" # -g: don't bring Terminal to the front
+# Terminal refuses documents opened from a sandboxed process (an agent sandbox, for one): it shows an alert and
+# runs nothing, so fail fast when the script hasn't started instead of waiting for the timeout.
+SECONDS=0
+until [ -f "$LOG" ]; do
+  if [ "$SECONDS" -ge 30 ]; then
+    echo "gui-run: Terminal didn't start the script within 30 s (see Terminal's alert; opening documents from a sandboxed process is refused)" >&2
+    DONE=1
+    rm -f "$SCRIPT"
+    exit 69
+  fi
+  sleep 1
+done
 echo "gui-run: started in Terminal (Aqua session); log: $LOG"
 
 SECONDS=0
