@@ -22,10 +22,11 @@ struct MainWindow: View {
                     ContentRouter(item: navigator.selection)
                         .navigationDestination(for: Route.self) { RouteView(route: $0) }
                 }
-                .inspector(isPresented: $navigator.isInspectorPresented) {
-                    InspectorView()
-                        .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
-                }
+            }
+            // On the split view (not the stack), so it stays visible when pages are pushed.
+            .inspector(isPresented: $navigator.isInspectorPresented) {
+                InspectorView()
+                    .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
             }
             PlayerBar()
         }
