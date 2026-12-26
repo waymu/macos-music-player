@@ -10,6 +10,8 @@ struct SongsView: View {
     @AppStorage("songs.sort") private var sort = SongSort.songs
     @State private var search = SearchMemory.query(for: "songs")
     @State private var rows: [SongTableRow]?
+    /// The sort `rows` are in (see `rebuiltWhenResorted`).
+    @State private var rowsSort: SongSort?
     @State private var selection: Set<SongTableRow.ID> = []
     @State private var scrollRequest: ScrollRequest?
     @State private var pendingReveal: Track.ID?
@@ -29,6 +31,7 @@ struct SongsView: View {
                         onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .songs, togglesIfCurrent: $0.togglesIfCurrent) },
                         scrollRequest: scrollRequest
                     )
+                    .rebuiltWhenResorted(rowsSort)
                 }
             } else {
                 ProgressView()
@@ -46,7 +49,13 @@ struct SongsView: View {
                 .disabled(rows?.isEmpty ?? true)
             }
         }
-        .derived($rows, key: DerivedKey(query: query, build: library.index.buildID), search: search, onUpdate: revealPending) {
+        .derived($rows, key: DerivedKey(query: query, build: library.index.buildID), search: search, onUpdate: { [sort] rows in
+            if rowsSort != sort {
+                rowsSort = sort
+                scrollRequest = selection.first.map { ScrollRequest(rowID: $0) } // the rebuilt table starts at the top
+            }
+            revealPending(rows)
+        }) {
             [index = library.index, query] in query.rows(in: index)
         }
         .onChange(of: search) { _, text in SearchMemory.set(text, for: "songs") }

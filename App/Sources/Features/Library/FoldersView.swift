@@ -12,6 +12,8 @@ struct FoldersView: View {
     @State private var selection: String?
     @State private var tableSelection: Set<FolderItem.ID> = []
     @State private var results: [FolderItem]?
+    /// The sort `results` is in (see `rebuiltWhenResorted`).
+    @State private var resultsSort: SongSort?
     @State private var folderToRemove: LibraryModel.ResolvedFolder?
 
     var body: some View {
@@ -26,6 +28,7 @@ struct FoldersView: View {
                     onOpen: { navigator.path = FolderPath.routes(to: $0.path, in: library.index) },
                     onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .folders, togglesIfCurrent: $0.togglesIfCurrent) }
                 )
+                .rebuiltWhenResorted(resultsSort)
             }
         }
         .navigationTitle("Folders")
@@ -38,7 +41,9 @@ struct FoldersView: View {
                     .disabled(library.index.tracks.isEmpty)
             }
         }
-        .derived($results, key: SearchKey(search: search, sort: sort, build: library.index.buildID), search: search) {
+        .derived($results, key: SearchKey(search: search, sort: sort, build: library.index.buildID), search: search, onUpdate: { [sort] _ in
+            if resultsSort != sort { resultsSort = sort }
+        }) {
             [index = library.index, search, sort] in
             FolderContent.searchItems(in: index, roots: index.rootFolders.map(\.path), sort: sort, search: search)
         }
@@ -124,6 +129,8 @@ private struct FolderContentView: View {
     @AppStorage("folders.sort") private var sort = SongSort.folders
     @State private var search: String
     @State private var items: [FolderItem]?
+    /// The sort `items` is in (see `rebuiltWhenResorted`).
+    @State private var itemsSort: SongSort?
     @State private var selection: Set<FolderItem.ID> = []
     @State private var scrollRequest: FolderItem.ID?
     @State private var pendingReveal: Track.ID?
@@ -156,7 +163,13 @@ private struct FolderContentView: View {
                         Button(ancestor.name) { navigator.path = FolderPath.routes(to: ancestor.path, in: index) }
                     }
                 }
-                .derived($items, key: ItemsKey(path: path, search: search, sort: sort, build: index.buildID), search: search, onUpdate: { _ in revealIfNeeded() }) {
+                .derived($items, key: ItemsKey(path: path, search: search, sort: sort, build: index.buildID), search: search, onUpdate: { [sort] _ in
+                    if itemsSort != sort {
+                        itemsSort = sort
+                        scrollRequest = selection.first
+                    }
+                    revealIfNeeded()
+                }) {
                     [index, path, sort, search] in FolderContent.items(in: index, path: path, sort: sort, search: search)
                 }
                 .onChange(of: search) { _, text in SearchMemory.set(text, for: Self.searchKey(path)) }
@@ -188,6 +201,7 @@ private struct FolderContentView: View {
                 onOpen: { navigator.path = FolderPath.routes(to: $0.path, in: library.index) },
                 onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .folders, togglesIfCurrent: $0.togglesIfCurrent) }
             )
+            .rebuiltWhenResorted(itemsSort)
         }
     }
 

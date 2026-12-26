@@ -55,6 +55,18 @@ nonisolated struct DerivedListKey<Sort: Hashable & Sendable>: Hashable, Sendable
     var subject = ""
 }
 
+// MARK: Re-sorting tables and lists
+
+extension View {
+    /// Rebuilds a table or list when its rows arrive in a new order, instead of letting SwiftUI diff the re-sort into
+    /// row moves: a large batched move crashes AppKit (`NSTableRowData _doAutomaticRowHeightsForInsertedAndVisibleRows`
+    /// enumerates an index range past the end, "range {23, -2} … beyond bounds"), e.g. reversing Songs with its
+    /// header. `order` is the sort the shown rows are in; set it in `.derived`'s `onUpdate`, with the rows.
+    func rebuiltWhenResorted<Order: Hashable>(_ order: Order?) -> some View {
+        id(order)
+    }
+}
+
 // MARK: Session state
 
 /// Search text per view, kept for the session (UI spec B3: "each view keeps its own query").

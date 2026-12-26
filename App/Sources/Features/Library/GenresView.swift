@@ -13,6 +13,8 @@ struct GenresView: View {
     @State private var tagEdit: TagEditRequest?
     /// Searched and sorted off the main actor (`nil` until the first result).
     @State private var computedGenres: [Genre]?
+    /// The sort `computedGenres` is in (see `rebuiltWhenResorted`).
+    @State private var genresSort: GroupSort?
 
     var body: some View {
         let genres = computedGenres ?? []
@@ -49,7 +51,10 @@ struct GenresView: View {
         }
         .derived(
             $computedGenres, key: DerivedListKey(search: search, sort: sort, build: library.index.buildID), search: search,
-            onUpdate: restoreSelection
+            onUpdate: { [sort] genres in
+                if genresSort != sort { genresSort = sort }
+                restoreSelection(genres)
+            }
         ) { [index = library.index, search, sort] in
             index.sortedGenres(index.searchGenres(SearchQuery(search)), by: sort.key, order: sort.order)
         }
@@ -97,6 +102,7 @@ struct GenresView: View {
         .overlay {
             if computedGenres?.isEmpty == true, !search.isEmpty { ContentUnavailableView.search(text: search) }
         }
+        .rebuiltWhenResorted(genresSort)
         .accessibilityIdentifier("genres.list")
     }
 }
@@ -112,6 +118,8 @@ struct GenreDetailView: View {
     @State private var scrollRequest: ScrollRequest?
     /// Sorted off the main actor (`nil` until the first result).
     @State private var computedRows: [SongTableRow]?
+    /// The sort `computedRows` is in (see `rebuiltWhenResorted`).
+    @State private var rowsSort: SongSort?
 
     var body: some View {
         let rows = computedRows ?? []
@@ -129,11 +137,18 @@ struct GenreDetailView: View {
                     onPlay: { app.play($0.trackIDs, startingAt: $0.start, togglesIfCurrent: $0.togglesIfCurrent) },
                     scrollRequest: scrollRequest
                 )
+                .rebuiltWhenResorted(rowsSort)
             }
         }
         .derived(
             $computedRows, key: DerivedListKey(search: "", sort: sort, build: library.index.buildID, subject: genre.name), search: "",
-            onUpdate: { revealIfPresent(in: $0) }
+            onUpdate: { [sort] rows in
+                if rowsSort != sort {
+                    rowsSort = sort
+                    scrollRequest = selection.first.map { ScrollRequest(rowID: $0) }
+                }
+                revealIfPresent(in: rows)
+            }
         ) { [index = library.index, genre, sort] in
             SongListQuery(trackIDs: genre.trackIDs, sort: sort).rows(in: index)
         }
