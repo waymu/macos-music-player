@@ -27,6 +27,18 @@ struct LibraryStoreTests {
         #expect(track.stamp.size == 100)
     }
 
+    @Test func moveTrackKeepsTheIdAndItsPlaylistEntries() async throws {
+        try await db.applyScan(added: [Self.file("/m/a.mp3", title: "A")], updated: [], removed: [])
+        let track = try #require(try await db.fetchAllTracks().first)
+        let playlist = try await db.createPlaylist(named: "P", trackIDs: [track.id])
+        try await db.moveTrack(track.id, to: URL(fileURLWithPath: "/m/Renamed.mp3"))
+        let moved = try #require(try await db.fetchAllTracks().first)
+        #expect(moved.id == track.id)
+        #expect(moved.url.path == "/m/Renamed.mp3")
+        #expect(try await db.fetchPlaylists().first { $0.id == playlist }?.trackCount == 1)
+        #expect(try await db.fetchFileStamps().keys.contains("/m/Renamed.mp3"), "the next scan sees the file as known")
+    }
+
     @Test func updatePreservesIdentityAndDateAdded() async throws {
         try await db.applyScan(added: [Self.file("/m/a.mp3", title: "Old")], updated: [], removed: [], now: Date(timeIntervalSince1970: 5))
         let before = try #require(try await db.fetchAllTracks().first)

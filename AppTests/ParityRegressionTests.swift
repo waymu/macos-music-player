@@ -29,6 +29,14 @@ struct ParityRegressionTests {
         #expect(library.tracksByID.count == 1, "visible again without waiting for a scan with changes")
     }
 
+    @Test func fileRenameKeepsTheFolderAndExtension() throws {
+        let url = URL(fileURLWithPath: "/m/Old Song.mp3")
+        #expect(try TrackFileRename.destination(for: url, baseName: " New Song ")?.path == "/m/New Song.mp3")
+        #expect(try TrackFileRename.destination(for: url, baseName: "Old Song") == nil, "unchanged")
+        #expect(throws: TrackFileRename.RenameError.empty) { try TrackFileRename.destination(for: url, baseName: "  ") }
+        #expect(throws: TrackFileRename.RenameError.invalidCharacter) { try TrackFileRename.destination(for: url, baseName: "a/b") }
+    }
+
     /// Entries 2 and 4 belong to hidden songs, so the table shows rows [1, 3, 5]. Row offsets must be mapped to
     /// entry offsets, or dragging moved the wrong entries (parity PL-10).
     @Test func playlistRowOffsetsMapToEntryOffsets() {
