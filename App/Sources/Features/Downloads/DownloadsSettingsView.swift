@@ -30,6 +30,7 @@ struct DownloadsSettingsView: View {
             Section("Downloader") {
                 LabeledContent("Components") {
                     Text(componentsText(downloads.toolStatus)).foregroundStyle(.secondary).textSelection(.enabled)
+                        .accessibilityIdentifier("downloads.settings.components")
                 }
                 LabeledContent("Last checked") {
                     HStack {
@@ -81,6 +82,7 @@ struct DownloadsSettingsView: View {
 
     private func componentsText(_ status: ToolStatus?) -> String {
         guard let status else { return String(localized: "Checking…") }
+        guard status.isReachable else { return String(localized: "The downloader couldn’t be started") }
         guard status.isInstalled else { return String(localized: "Not set up (downloaded on first use)") }
         return "yt-dlp \(status.downloaderVersion ?? "?") · \(status.runtimeName) \(status.runtimeVersion ?? "?")"
     }

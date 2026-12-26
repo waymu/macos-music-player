@@ -15,7 +15,12 @@ nonisolated final class XPCDownloadEngine: DownloadEngine, @unchecked Sendable {
 
     func status() async -> ToolStatus {
         let data = await call(fallback: Data()) { service, reply in service.status(reply: reply) }
-        return (try? JSONDecoder().decode(ToolStatus.self, from: data)) ?? .notInstalled
+        do {
+            return try JSONDecoder().decode(ToolStatus.self, from: data)
+        } catch {
+            Log.downloads.error("The downloader service didn't answer a status request")
+            return .unreachable
+        }
     }
 
     func install(channel: UpdateChannel, version: String?, force: Bool, progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) -> ToolStatus {

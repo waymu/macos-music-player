@@ -157,3 +157,36 @@ final class DownloadTests: XCTestCase {
         app.buttons["Cancel"].click()
     }
 }
+
+/// Release-artifact check for the downloader (opt-in, like ReleaseArtifactTests: SMP_RELEASE_APP names a Release
+/// build). The Release service is built -Osize, fully stripped and without exported symbols, so this proves it still
+/// launches and answers: Settings › Downloads asks it for the components' status. Throwaway state; no network.
+@MainActor
+final class ReleaseDownloaderTests: XCTestCase {
+    func testDownloaderServiceAnswersInTheReleaseBuild() throws {
+        guard let path = ProcessInfo.processInfo.environment["SMP_RELEASE_APP"], !path.isEmpty else {
+            throw XCTSkip("Set SMP_RELEASE_APP to a Release build to run this check")
+        }
+        continueAfterFailure = false
+        waitOutTransientOverlays()
+        let app = XCUIApplication(url: URL(fileURLWithPath: path))
+        app.launchArguments = ["-SMPInMemoryDatabase", "YES", "-SMPEphemeralDefaults", "YES", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the main window opens")
+        app.typeKey(",", modifierFlags: .command)
+        let tab = app.toolbars.buttons["Downloads"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 10), "Settings has a Downloads tab")
+        tab.click()
+        let components = app.descendants(matching: .any)["downloads.settings.components"].firstMatch
+        XCTAssertTrue(components.waitForExistence(timeout: 10))
+        let answered = NSPredicate { element, _ in
+            let text = ((element as? XCUIElement)?.value as? String) ?? (element as? XCUIElement)?.label ?? ""
+            return !text.isEmpty && !text.contains("Checking") && !text.contains("couldn’t be started")
+        }
+        expectation(for: answered, evaluatedWith: components)
+        waitForExpectations(timeout: 20)
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+}
+

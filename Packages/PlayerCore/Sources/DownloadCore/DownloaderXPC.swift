@@ -55,16 +55,22 @@ public struct ToolStatus: Codable, Sendable, Equatable {
     public var sizeBytes: Int64
     /// The installed runtime isn't the version this app pins (a newer app version): set up again to replace it.
     public var runtimeIsOutdated: Bool
+    /// `false` when the downloader service couldn't be reached at all (nothing is known about the components).
+    public var isReachable: Bool
 
-    public init(downloaderVersion: String?, runtimeName: String, runtimeVersion: String?, sizeBytes: Int64, runtimeIsOutdated: Bool = false) {
+    public init(downloaderVersion: String?, runtimeName: String, runtimeVersion: String?, sizeBytes: Int64,
+                runtimeIsOutdated: Bool = false, isReachable: Bool = true) {
         self.downloaderVersion = downloaderVersion; self.runtimeName = runtimeName
         self.runtimeVersion = runtimeVersion; self.sizeBytes = sizeBytes; self.runtimeIsOutdated = runtimeIsOutdated
+        self.isReachable = isReachable
     }
 
     /// Ready to download: both components present and the runtime is the pinned version.
     public var isInstalled: Bool { downloaderVersion != nil && runtimeVersion != nil && !runtimeIsOutdated }
 
     public static let notInstalled = ToolStatus(downloaderVersion: nil, runtimeName: PinnedRuntime.current.displayName, runtimeVersion: nil, sizeBytes: 0)
+    public static let unreachable = ToolStatus(downloaderVersion: nil, runtimeName: PinnedRuntime.current.displayName, runtimeVersion: nil,
+                                               sizeBytes: 0, isReachable: false)
 }
 
 public struct UpdateCheck: Codable, Sendable, Equatable {
