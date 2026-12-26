@@ -6,14 +6,30 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: [
         .library(name: "PlayerCore", targets: ["PlayerCore"]),
+        // The downloader's pure logic, shared by the app and its downloader XPC service (no GRDB, no UI).
+        .library(name: "DownloadCore", targets: ["DownloadCore"]),
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.12.1"),
     ],
     targets: [
         .target(
+            name: "DownloadCore",
+            swiftSettings: [
+                .enableUpcomingFeature("ExistentialAny"),
+            ]
+        ),
+        .target(
             name: "PlayerCore",
-            dependencies: [.product(name: "GRDB", package: "GRDB.swift")],
+            dependencies: ["DownloadCore", .product(name: "GRDB", package: "GRDB.swift")],
+            swiftSettings: [
+                .enableUpcomingFeature("ExistentialAny"),
+            ]
+        ),
+        .testTarget(
+            name: "DownloadCoreTests",
+            dependencies: ["DownloadCore"],
+            resources: [.copy("Fixtures")],
             swiftSettings: [
                 .enableUpcomingFeature("ExistentialAny"),
             ]

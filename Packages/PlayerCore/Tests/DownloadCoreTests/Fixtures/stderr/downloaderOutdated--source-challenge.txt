@@ -1,0 +1,7 @@
+[youtube] Extracting URL: https://www.youtube.com/watch?v=dQw4w9WgXcQ
+[youtube] dQw4w9WgXcQ: Downloading webpage
+[youtube] dQw4w9WgXcQ: Downloading tv client config
+[youtube] dQw4w9WgXcQ: Downloading player e03ac44d-tcl
+[youtube] dQw4w9WgXcQ: Downloading tv player API JSON
+WARNING: [youtube] dQw4w9WgXcQ: n challenge solving failed: Some formats may be missing. Ensure you have a supported JavaScript runtime and challenge solver script distribution installed.
+ERROR: [youtube] dQw4w9WgXcQ: Signature solving failed: Some formats may be missing. Please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q=
