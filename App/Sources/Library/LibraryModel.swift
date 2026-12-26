@@ -321,8 +321,8 @@ final class LibraryModel {
         guard environment.libraryFolderOverride == nil, !environment.isHostingUnitTests, !defaults.bool(forKey: key) else { return }
         defaults.set(true, forKey: key)
         let music = FolderAccess.userMusicFolder
-        guard await logged("read library folders") { try await database.fetchLibraryFolders() }?.isEmpty == true,
-              FileManager.default.isReadableFile(atPath: music.path) else { return }
+        let folders = await logged("read library folders") { try await database.fetchLibraryFolders() }
+        guard folders?.isEmpty == true, FileManager.default.isReadableFile(atPath: music.path) else { return }
         await logged("add the Music folder") { try await database.addLibraryFolder(music, bookmark: nil) }
         Log.library.notice("First launch: added the Music folder to the library")
     }
