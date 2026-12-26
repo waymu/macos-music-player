@@ -117,7 +117,9 @@ Simple Music Player.app (sandboxed)                      SimpleMusicPlayerDownlo
 - Each tool lives in `Tools/<tool>/<version>/` with a `current` pointer and the previous version kept.
   A new version is self-tested (`--version` must print the version; `qjs -e 'print(6*7)'` must print 42) before the
   pointer switches. Rollback is one pointer swap.
-- Settings › Downloads › "Remove Downloader Components (N MB)" deletes all of it.
+- After the first yt-dlp update the previous version stays for rollback, so the folder is about 79 MB (two yt-dlp
+  builds + QuickJS); Settings › Downloads shows the real size, and "Remove Downloader Components (N MB)" deletes all
+  of it.
 
 Brief §7's `Vendor/tools.lock.json`, `scripts/fetch-tools.sh` and `make tools` were for bundling the tools and don't
 apply: nothing is fetched at build time or shipped in the app. The pins live in the app instead (`PinnedRuntime`:
