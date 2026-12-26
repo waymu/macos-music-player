@@ -109,7 +109,7 @@ private struct LibrarySettingsView: View {
             }
 
             Section("Filtering") {
-                Stepper(value: $settings.minimumSongDuration, in: 0...120) {
+                Stepper(value: $settings.minimumSongDuration, in: AppSettings.minimumSongDurationRange) {
                     HStack {
                         Text("Ignore songs shorter than")
                         TextField("Seconds", value: $settings.minimumSongDuration, format: .number)
