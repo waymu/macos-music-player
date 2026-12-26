@@ -174,7 +174,15 @@ final class ReleaseDownloaderTests: XCTestCase {
         app.launch()
         defer { app.terminate() }
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the main window opens")
-        app.typeKey(",", modifierFlags: .command)
+        // Right after launch the window can still be off screen for event synthesis (no display for its frame), so
+        // open Settings from the menu bar rather than with ⌘, (which then goes nowhere).
+        app.activate()
+        let appMenu = app.menuBars.menuBarItems.element(boundBy: 1)
+        XCTAssertTrue(appMenu.waitForExistence(timeout: 10))
+        appMenu.click()
+        let settingsItem = app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@", "Settings")).firstMatch
+        XCTAssertTrue(settingsItem.waitForExistence(timeout: 5), "the app menu has Settings…")
+        settingsItem.click()
         let tab = app.toolbars.buttons["Downloads"].firstMatch
         XCTAssertTrue(tab.waitForExistence(timeout: 10), "Settings has a Downloads tab")
         tab.click()
