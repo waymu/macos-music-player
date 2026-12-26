@@ -411,7 +411,9 @@ struct ScannerTimeoutAndWatcherEventTests {
         let elapsed = try await clock.measure { result = try await scanner.scan(ScanRequest(roots: [folder.url])) }
         #expect(result.added.map(\.url.lastPathComponent) == ["fine.mp3"])
         #expect(result.unreadable.map(\.libraryPath) == [slow.libraryPath])
-        #expect(elapsed < .seconds(5))
+        // Finishing at all proves the timeout (the stuck read never returns); the bound checks it's the 200 ms one.
+        // On a one-thread pool the scan queues behind every other test, so only a generous bound applies there.
+        #expect(elapsed < (TestEnvironment.isStrictPool ? .seconds(60) : .seconds(5)))
     }
 
     @Test func readsReturnTheirResult() async {
