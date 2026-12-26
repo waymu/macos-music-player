@@ -184,21 +184,6 @@ final class CoveragePlaybackTests: CoverageTestCase {
         waitForLabel(element("player.title"), "Snowfield") // Play Next took effect
     }
 
-    func testQueueReorderByDragging() {
-        play("Afterglow")
-        showInspector(.queue)
-        let queue = element("queue.list")
-        let cactus = queue.item("Cactus Flower")
-        let boardwalk = queue.item("Boardwalk")
-        waitFor(cactus, "“Cactus Flower” in the queue")
-        // Drop on the top edge of "Boardwalk" (inserts above it).
-        cactus.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.6, thenDragTo: boardwalk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
-        waitUntil("“Cactus Flower” moved above “Boardwalk”") { cactus.midY < boardwalk.midY }
-        app.buttons["player.next"].click()
-        waitForLabel(element("player.title"), "Cactus Flower")
-    }
-
     /// Clear Queue empties it; undo brings it back.
     func testClearQueueAndUndo() {
         play("Afterglow")

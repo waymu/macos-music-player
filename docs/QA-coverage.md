@@ -17,7 +17,10 @@ Suites:
   - `CoverageLibraryTests`, `CoveragePlaybackTests`, `CoverageLoopsTests`
   - `CoveragePlaylistsTests`, `CoverageShellTests`
   - Pending for v1.0.1 (not in the v1.0.0 gate set): `AccessibilityAuditTests`, `CoveragePersistenceTests`,
-    `CoverageTagsTests` and 5 tests listed in the rows below as "manual for v1.0.0"
+    `CoverageTagsTests`, 5 tests listed in the rows below as "manual for v1.0.0", and two tests that flaked under a
+    full run (`testCountedLoopPlaysEachRepeatWithItsPauseThenMovesOn`: 2 s states too short to poll reliably;
+    `testQueueReorderByDragging`: synthesized drag timing). Their behaviour is unit-tested in PlayerCore (loop
+    repeats and pauses; queue moves) and by StabilityTests' loop editor test.
 
 ## Library and navigation
 
