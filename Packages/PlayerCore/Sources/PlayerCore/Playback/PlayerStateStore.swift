@@ -1,6 +1,6 @@
 import Foundation
 
-/// Small player state persisted in `UserDefaults`: current item, modes, audio settings, resume positions.
+/// Small player state persisted in `UserDefaults`: active queue, current item, modes, audio settings, resume positions.
 @MainActor
 public final class PlayerStateStore {
     private let defaults: UserDefaults
@@ -8,6 +8,7 @@ public final class PlayerStateStore {
     private let decoder = JSONDecoder()
 
     private enum Key {
+        static let activeQueueID = "player.activeQueueID"
         static let currentItemID = "player.currentQueueItemID"
         static let isShuffled = "player.isShuffled"
         static let repeatMode = "player.repeatMode"
@@ -21,6 +22,12 @@ public final class PlayerStateStore {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+    }
+
+    /// The queue being played (docs/design/queues.md); the fields below describe it.
+    public var activeQueueID: QueueSummary.ID {
+        get { defaults.object(forKey: Key.activeQueueID) as? QueueSummary.ID ?? 1 }
+        set { defaults.set(newValue, forKey: Key.activeQueueID) }
     }
 
     public var currentItemID: QueueItem.ID? {

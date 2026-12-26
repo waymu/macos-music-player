@@ -20,7 +20,11 @@ public final class PlayerController {
 
     // MARK: Observable state
 
-    public private(set) var queue = PlayQueue()
+    public internal(set) var queue = PlayQueue()
+    /// Every queue, most recently used first, with counts as last saved; ``activeQueueID`` is the one playing
+    /// (docs/design/queues.md).
+    public internal(set) var queues: [QueueSummary] = []
+    public internal(set) var activeQueueID: QueueSummary.ID = 1
     /// The track of the current queue item (also set when it failed to load).
     public private(set) var currentTrack: Track?
     /// `true` while playing (or about to play).
@@ -35,7 +39,7 @@ public final class PlayerController {
     /// The most recent playback problem, for display.
     public private(set) var lastFailure: PlaybackFailure?
     /// Incremented whenever a new queue starts, so queue views can scroll to the current item.
-    public private(set) var queueGeneration = 0
+    public internal(set) var queueGeneration = 0
     /// Incremented on every explicit seek, so observers (e.g. Now Playing) can resync the elapsed time.
     public private(set) var seekRevision = 0
     /// A-B repeat loops of the current track, if it has any.
@@ -85,12 +89,14 @@ public final class PlayerController {
     @ObservationIgnored private var lastOutputRoute: OutputRoute
     @ObservationIgnored var tracks: [Track.ID: Track] = [:]
     @ObservationIgnored var resumePositions = ResumePositions()
+    /// Serializes queue switches (each one awaits the previous).
+    @ObservationIgnored var queueSwitchTask: Task<Void, Never>?
     /// The queue item currently loaded into the output.
     @ObservationIgnored var loadedItemID: QueueItem.ID?
     @ObservationIgnored private var loadedStamp: FileStamp?
     /// The queue item handed to the output for a gapless transition.
     @ObservationIgnored private var scheduledNextItemID: QueueItem.ID?
-    @ObservationIgnored private var queueSaveTask: Task<Void, Never>?
+    @ObservationIgnored var queueSaveTask: Task<Void, Never>?
     @ObservationIgnored var loopsSaveTask: Task<Void, Never>?
     @ObservationIgnored var loopsByTrack: [Track.ID: TrackLoops] = [:]
     @ObservationIgnored private var positionSaveTask: Task<Void, Never>?
@@ -132,16 +138,21 @@ public final class PlayerController {
             Log.playback.error("Failed to load loops: \(error)")
         }
         do {
-            let stored = try await database.loadQueue()
-            queue = PlayQueue(items: stored.items, shuffledItems: stored.shuffledItems, currentItemID: state.currentItemID, isShuffled: state.isShuffled)
+            queues = try await database.fetchQueues()
+            activeQueueID = try await database.activeQueueID()
+            let stored = try await database.loadQueue(id: activeQueueID)
+            // The saved current item, shuffle and resume points belong to the queue that was active when they
+            // were written; after a database swap (e.g. damaged-library recovery) they don't apply.
+            let saved = state.activeQueueID == activeQueueID
+                ? SavedQueueState(currentItemID: state.currentItemID, isShuffled: state.isShuffled, resumePositions: state.resumePositions)
+                : (try await database.loadQueueSnapshot(activeQueueID))?.state
+            queue = PlayQueue(items: stored.items, shuffledItems: stored.shuffledItems, currentItemID: saved?.currentItemID, isShuffled: saved?.isShuffled ?? false)
+            resumePositions = saved?.resumePositions ?? ResumePositions()
         } catch {
-            Log.playback.error("Failed to load the play queue: \(error)")
+            Log.playback.error("Failed to load the play queue: \(error, privacy: .public)")
         }
-        let unknown = Set(queue.items.map(\.trackID)).filter { library[$0] == nil }
-        if !unknown.isEmpty {
-            queue.removeTracks(unknown)
-            scheduleQueueSave()
-        }
+        state.activeQueueID = activeQueueID
+        dropUnknownTracksFromQueue()
         prepareCurrent(autoplay: false)
     }
 
@@ -421,8 +432,16 @@ public final class PlayerController {
 
     // MARK: - Internals
 
+    /// Removes items whose tracks aren't in the library (deleted, or hidden by an excluded folder).
+    func dropUnknownTracksFromQueue() {
+        let unknown = Set(queue.items.map(\.trackID)).filter { tracks[$0] == nil }
+        guard !unknown.isEmpty else { return }
+        queue.removeTracks(unknown)
+        scheduleQueueSave()
+    }
+
     /// `trackIDs` without ids that are no longer in the library (order and duplicates kept).
-    private func knownTracks(_ trackIDs: [Track.ID]) -> [Track.ID] {
+    func knownTracks(_ trackIDs: [Track.ID]) -> [Track.ID] {
         trackIDs.filter { tracks[$0] != nil }
     }
 
@@ -438,7 +457,7 @@ public final class PlayerController {
     /// Loads the current item into the output. When an item can't be loaded it is marked unplayable and
     /// the next item is tried; at the end of the queue playback stops (no wrap-around, so a queue of
     /// broken files is walked once).
-    private func prepareCurrent(autoplay: Bool, startAt: TimeInterval? = nil) {
+    func prepareCurrent(autoplay: Bool, startAt: TimeInterval? = nil) {
         var startAt = startAt
         var attempts = 0
         while let item = queue.currentItem {
@@ -516,22 +535,22 @@ public final class PlayerController {
         resumePositions.saveSkipping(output.currentTime, duration: duration, for: id)
     }
 
-    private func report(_ error: any Error, track: Track?) {
+    func report(_ error: any Error, track: Track?) {
         Log.playback.error("Playback error for \(track?.url.lastPathComponent ?? "-", privacy: .public): \(error)")
         lastFailure = PlaybackFailure(trackID: track?.id, message: error.localizedDescription)
     }
 
     // MARK: Persistence
 
-    private func persistPlayerState() {
+    func persistPlayerState() {
         state.currentItemID = queue.currentItemID
         state.isShuffled = queue.isShuffled
         state.resumePositions = resumePositions
     }
 
-    private func scheduleQueueSave() {
+    func scheduleQueueSave() {
         persistPlayerState()
-        let snapshot = StoredQueue(items: queue.items, shuffledItems: queue.shuffledItems)
+        let snapshot = StoredQueue(queueID: activeQueueID, items: queue.items, shuffledItems: queue.shuffledItems)
         let previous = queueSaveTask
         previous?.cancel()
         queueSaveTask = Task { [database] in
@@ -540,7 +559,7 @@ public final class PlayerController {
             do {
                 try await database.saveQueue(snapshot)
             } catch {
-                Log.playback.error("Failed to save the play queue: \(error)")
+                Log.playback.error("Failed to save the play queue: \(error, privacy: .public)")
             }
         }
     }
