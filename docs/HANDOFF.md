@@ -322,29 +322,27 @@ scripts/crash-summary.py --full "Simple Music Player-2026-12-26-171757.ips"   # 
   repeats collapsed.
 - Before a regression run, note the newest report's stamp and pass it to `--since` afterwards.
 
-## 8. Open items (in priority order)
+## 8. Open items (in priority order; updated 2026-12-27 after the v1.0.0 gate on mbp2)
 
-1. **Verify the three post-run fixes with UI tests.** All three are committed but have not been checked by a
-   UI run.
-   - Folder-tree drill-down (`f2a2bfd`): `StabilityTests/testFoldersDrillDownAndBack`. Mira Solano › Desert
-     Bloom › Disc 1 › Mirage was previously an empty table at level 2.
-   - ⌘F search focus (`be80e06`): `SmokeTests/testSearchIsCaseAndDiacriticInsensitive`.
-   - Space on a focused table (`be80e06`): `SmokeTests/testDoubleClickPlaysAndSpaceToggles` and
-     `StabilityTests/testRapidNextPreviousAndSpace`.
-2. **Run QATourTests, then do the screenshot UX review.**
-   - Review `/tmp/smp-shots/tour-*.png` (21 shots: 18 light, 3 dark) against android-ui.md Part B and
-     ab-repeat.md §4–§5 and §9.
-   - Check visual polish, alignment, truncation, empty states, dark-mode contrast, and that accent colour is
-     never used for small text.
-   - File findings ranked, with file:line.
-   - Also fix the doc comment in `QATourTests.swift`: it says `-only-testing:AppUITests/QATourTests`, but the
-     target is `SimpleMusicPlayerUITests`.
-3. **Full regression.** Run `make test-core`, `test-app` and `test-ui` (all suites), then a longer fuzz
-   (`SMP_FUZZ_SEEDS=200`) and a 20 s soak.
-   - **The crash count must stay at 0.** The last full UI run on the main Mac had 0 crashes.
-   - Run the manual `docs/QA.md` steps that automation can't cover: audio quality, gapless, media keys,
-     headphones, Finder file moves.
-4. **Push** to GitHub once green, if the main-Mac lead hasn't already.
+Done since the first handoff: the three post-run fixes are verified by UI runs; the QA tour runs (screenshots via
+`scripts/ci-test.sh ui-tour`); full regression with 3 consecutive clean full UI runs (70 tests each) on `86af5a0`;
+a 60-minute soak (memory flat, 0 crashes); P0s from review and parity landed; playback CPU 12% -> ~2%.
+
+1. **First-launch "Apple Music / media library" prompt.** With real settings the app adds `~/Music` and scans it;
+   `~/Music/Music/Music Library.musiclibrary` is guarded by macOS, so users with an Apple Music library likely see
+   "“Simple Music Player” would like to access Apple Music…" once, with no explanation. Fix: skip that package by
+   name before touching it (LibraryFileFinder), and add an `NSAppleMusicUsageDescription`. Verify with a fresh
+   container and a real `~/Music`.
+2. **UI coverage not yet in the gate set** (helper's branch `helper/ui-coverage`): accessibility audits (the
+   window's root SwiftUI group has no description), persistence (quit with ⌘Q, not `terminate()`), tags (Album
+   field lookup), forever loop, pause between loops, counted loop (2 s states are too short to poll), queue drag
+   reorder, EQ band drag, minimum duration, View/Edit/File menu actions. docs/QA-coverage.md marks them manual.
+3. **Big tables and accessibility.** Enumerating the Songs table's rows through accessibility realizes about
+   1000 rows (+600 MB, ~20 s CPU). Tests avoid it; check VoiceOver on a 10k-song library.
+4. **`FixedTableRowHeight`** (SongTable only): it finds the table behind a SwiftUI `Table` by frame. On FolderTable
+   it broke folder drill-down (two tables share a frame during a push), so it was removed there. Replace it with a
+   SwiftUI-native fix if one appears; the rebuild-on-resort change (`rebuiltWhenResorted`) covers the re-sort crash
+   for tables and lists except Sort Playlist By.
 5. **Remaining spec items** (android-ui.md P1/P2; none block v1). P1 items not yet implemented:
    - press-and-hold seek on Previous/Next;
    - file rename in the Get Info File tab, which is read-only today;
@@ -354,7 +352,10 @@ scripts/crash-summary.py --full "Simple Music Player-2026-12-26-171757.ips"   # 
    - Share…, batch Get Info, word-level lyrics;
    - album grid multi-select and keyboard navigation, a genre token field;
    - skip silence, an allowed-extensions setting;
-   - dragging Finder folders onto the sidebar, Get Info previous/next buttons.
+   - dragging Finder folders onto the sidebar, Get Info previous/next buttons;
+   - "No Songs" when the minimum duration hides everything should point at the setting.
+6. **v1.1.0** (user decision): parity features (finish current song, multiple queues: keep inactive queues out of
+   `queueItem` so a v1.0 downgrade can't wipe them) and the YouTube download feature.
 
 ## 9. Monitoring protocol (mbp2 lead ↔ main-Mac lead)
 
