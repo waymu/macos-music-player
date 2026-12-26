@@ -98,7 +98,7 @@ struct AppCommands: Commands {
                 Text("Off").tag(RepeatMode.off)
                 Text("All").tag(RepeatMode.all)
                 Text("One").tag(RepeatMode.one)
-                Text("Stop After Current Song").tag(RepeatMode.stopAfterCurrent)
+                Text("Stop After Each Song").tag(RepeatMode.stopAfterCurrent)
             }
             Picker("Playback Speed", selection: Binding(get: { player.rate }, set: { player.setRate($0) })) {
                 ForEach(Self.speeds, id: \.self) { rate in

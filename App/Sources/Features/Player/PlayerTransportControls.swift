@@ -56,7 +56,7 @@ struct PlayerTransportControls: View {
     }
 }
 
-/// Click cycles Off → All → One → Off; right-click offers every mode, including Stop After Current Song.
+/// Click cycles Off → All → One → Off; right-click offers every mode, including Stop After Each Song.
 private struct RepeatButton: View {
     @Environment(PlayerController.self) private var player
 
@@ -102,7 +102,7 @@ private struct RepeatButton: View {
         case .off: "Repeat Off"
         case .all: "Repeat All"
         case .one: "Repeat One"
-        case .stopAfterCurrent: "Stop After Current Song"
+        case .stopAfterCurrent: "Stop After Each Song"
         }
     }
 }
