@@ -152,7 +152,7 @@ enum LoopFooter {
         if playable.isEmpty {
             return String(localized: "None of these loops fit this song.", comment: "Loops footer")
         }
-        if playable.last?.repeatCount == nil {
+        if let last = playable.last, last.repeatCount == nil {
             return String(localized: "The last loop repeats until you move on.", comment: "Loops footer")
         }
         switch repeatMode {
