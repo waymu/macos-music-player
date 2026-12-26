@@ -204,6 +204,7 @@ final class LibraryModel {
             return
         }
         await reloadFolders()
+        await reloadTracks() // songs that were hidden under this folder show again even if no file changed
         startWatching()
         scan()
     }
@@ -234,6 +235,9 @@ final class LibraryModel {
         foldersGeneration += 1
         try? await database.unignoreFolder(url)
         ignoredFolders = (try? await database.fetchIgnoredFolders()) ?? ignoredFolders
+        // Unhiding changes no file, so the scan below finds nothing new and wouldn't reload: show the
+        // songs (with their playlists and loops) right away.
+        await reloadTracks()
         scan(paths: [url])
     }
 
