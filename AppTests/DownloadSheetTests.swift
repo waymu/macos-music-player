@@ -103,6 +103,15 @@ struct DownloadSheetTests {
         #expect(draft.edit(comparedTo: original).year == .some(nil))
     }
 
+    @Test func deadlineReturnsAtTheLimitEvenIfWorkHangs() async {
+        let started = ContinuousClock.now
+        await Deadline.run(atMost: .milliseconds(200)) { try? await Task.sleep(for: .seconds(30)) }
+        #expect(ContinuousClock.now - started < .seconds(2))
+        var finished = false
+        await Deadline.run(atMost: .seconds(5)) { finished = true }
+        #expect(finished)
+    }
+
     @Test func progressText() {
         #expect(DownloadRow.progressText(DownloadProgress(downloadedBytes: 2_100_000, totalBytes: 3_600_000, eta: 5)).contains("of"))
         #expect(DownloadRow.progressText(nil) == String(localized: "Starting…"))
