@@ -43,7 +43,7 @@ extension XCTestCase {
             // Alert buttons carry their text as the title, not the label (a crash report's Reopen/Report…/Ignore).
             @MainActor func name(_ button: XCUIElement) -> String { button.label.isEmpty ? button.title : button.label }
             print("UI interruption: '\(element.label)' \(texts) buttons \(buttons.map(name))")
-            let safe = ["Ignore", "Cancel", "Done", "Don't Allow", "Don’t Allow", "Don't Open", "Don’t Open", "Not Now", "Close", "Later", "Dismiss"]
+            let safe = ["Ignore", "Cancel", "Done", "Deny", "Don't Allow", "Don’t Allow", "Don't Open", "Don’t Open", "Not Now", "Close", "Later", "Dismiss"]
             let names = buttons.map(name).filter { !$0.isEmpty && !["Help", "info"].contains($0) }
             if let button = buttons.first(where: { safe.contains(name($0)) }) ?? (names == ["OK"] ? buttons.first { name($0) == "OK" } : nil) {
                 button.click()

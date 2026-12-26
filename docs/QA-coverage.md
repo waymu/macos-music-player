@@ -16,7 +16,8 @@ Suites:
 - **Coverage suites:**
   - `CoverageLibraryTests`, `CoveragePlaybackTests`, `CoverageLoopsTests`
   - `CoveragePlaylistsTests`, `CoverageShellTests`
-  - `AccessibilityAuditTests`
+  - Pending for v1.0.1 (not in the v1.0.0 gate set): `AccessibilityAuditTests`, `CoveragePersistenceTests`,
+    `CoverageTagsTests` and 5 tests listed in the rows below as "manual for v1.0.0"
 
 ## Library and navigation
 
@@ -64,8 +65,8 @@ Suites:
 |---|---|---|
 | 21. ⌥⌘[ / ⌥⌘] create a playing loop | Loops `testMarkingALoopWithKeyboardShortcuts` | |
 | 22. Plays 2, pause 2 s, then continues | Loops `testCountedLoopPlaysEachRepeatWithItsPauseThenMovesOn` | |
-| 23. Forever; ⌃⌘L off/on | Loops `testForeverLoopAndTurningLoopsOffAndOn` | |
-| 24. Second loop, time order, ⇧⌘→/⇧⌘←, pause between loops | Loops `testSeveralLoopsInTimeOrderAndNextPreviousLoop`, `testPauseBetweenLoopsIsHonored`; Stability `testAddingLoopsInLoopsPanel` | |
+| 23. Forever; ⌃⌘L off/on | **manual for v1.0.0** (automated test `testForeverLoopAndTurningLoopsOffAndOn` pending, v1.0.1); loop engine forever/off/on unit-tested in PlayerCore | |
+| 24. Second loop, time order, ⇧⌘→/⇧⌘←, pause between loops | Loops `testSeveralLoopsInTimeOrderAndNextPreviousLoop`; Stability `testAddingLoopsInLoopsPanel` | Pause between loops: **manual for v1.0.0** (`testPauseBetweenLoopsIsHonored` pending; pauses unit-tested in PlayerCore) |
 | 25. Delete + undo; persistence across relaunch | Loops `testDeleteLoopAndUndoKeepsItsValues`; Smoke `testAddEditDeleteAndUndoALoop` | Relaunch persistence: pending the scratch-state launch argument (proposed App patch); until then **manual** |
 
 ## Playlists
@@ -88,9 +89,9 @@ Suites:
 
 | QA step | Covered by | Notes |
 |---|---|---|
-| 32. EQ preset, band drag → Custom + On, double-click resets, balance | Shell `testEqualizerPresetBandAndBalance`; Stability `testEqualizerAndSettingsWindows` | Audible change and "survives relaunch": **manual** |
+| 32. EQ preset, band drag → Custom + On, double-click resets, balance | Stability `testEqualizerAndSettingsWindows` (band drag/preset: **manual for v1.0.0**, `testEqualizerPresetBandAndBalance` pending) | Audible change and "survives relaunch": **manual** |
 | 33. Sleep timer preset, chip popover, Change…/custom sheet, Turn Off | Shell `testCustomSleepTimerSheetStartsACountdownAndTurnOffEndsIt`, `testSleepTimerPresetFromMenuAndOffAgain` | Countdown freezing while paused and pausing at zero: unit-tested (`SleepTimer`) |
-| 34. Settings: artwork toggle, minimum duration hides/restores | Shell `testSettingsGeneralFileNameToggle`, `testSettingsMinimumDurationHidesAndRestoresSongs`; Smoke `testSettingsWindowShowsLibraryTab` | Artwork thumbnails off: Tour screenshot |
+| 34. Settings: artwork toggle, minimum duration hides/restores | Shell `testSettingsGeneralFileNameToggle` (minimum duration: **manual for v1.0.0**, test pending); Smoke `testSettingsWindowShowsLibraryTab` | Artwork thumbnails off: Tour screenshot |
 | 35. Missing files row + Review… | **manual + screenshot** | Excluding/including folders is covered by Shell `testExcludeFolderAndIncludeItAgain` |
 | 36. Headphones disconnect pauses | **manual** | Needs hardware |
 
@@ -111,7 +112,7 @@ Suites:
 
 ## Accessibility
 
-`AccessibilityAuditTests` runs `performAccessibilityAudit()` on:
+`AccessibilityAuditTests` (pending for v1.0.1; not in the v1.0.0 gate set) runs `performAccessibilityAudit()` on:
 
 - **Library screens:** Songs, Albums, Album detail, Artists, Genres, Folders.
 - **Player and inspector:** Queue, Lyrics, Loops.
