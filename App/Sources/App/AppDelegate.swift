@@ -10,14 +10,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model else { return .terminateNow }
+        Log.app.notice("Quitting")
         Task {
             // Save playback state, but never let a stuck write keep the app from quitting.
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { await model.saveState() }
-                group.addTask { try? await Task.sleep(for: .seconds(3)) }
-                await group.next()
+            let saved = await withTaskGroup(of: Bool.self) { group in
+                group.addTask { await model.saveState(); return true }
+                group.addTask { try? await Task.sleep(for: .seconds(3)); return false }
+                let saved = await group.next() ?? false
                 group.cancelAll()
+                return saved
             }
+            if !saved { Log.app.error("Saving playback state took more than 3 s; quitting without waiting") }
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

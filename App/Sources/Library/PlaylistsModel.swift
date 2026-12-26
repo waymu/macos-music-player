@@ -23,7 +23,7 @@ final class PlaylistsModel {
                     self?.playlists = playlists
                 }
             } catch {
-                Log.database.error("Playlist observation failed: \(error)")
+                Log.database.error("Playlist observation failed: \(error, privacy: .public)")
             }
         }
     }
@@ -46,7 +46,7 @@ final class PlaylistsModel {
         do {
             return try await database.createPlaylist(named: name ?? uniqueName(), trackIDs: trackIDs)
         } catch {
-            Log.database.error("Couldn't create playlist: \(error)")
+            Log.database.error("Couldn't create playlist: \(error, privacy: .public)")
             return nil
         }
     }
@@ -71,15 +71,21 @@ final class PlaylistsModel {
         guard !playlists.contains(where: { $0.id != id && $0.name.compare(name, options: .caseInsensitive) == .orderedSame }) else {
             throw .duplicate(name)
         }
-        try? await database.renamePlaylist(id, to: name)
+        await write("rename playlist \(id)") { try await database.renamePlaylist(id, to: name) }
     }
 
     func delete(_ ids: [Playlist.ID]) async {
-        for id in ids { try? await database.deletePlaylist(id) }
+        Log.database.notice("Deleting playlists \(ids.map(String.init).joined(separator: ", "), privacy: .public)")
+        for id in ids { await write("delete playlist \(id)") { try await database.deletePlaylist(id) } }
     }
 
     func entries(of id: Playlist.ID) async -> [PlaylistEntry] {
-        (try? await database.fetchEntries(of: id)) ?? []
+        do {
+            return try await database.fetchEntries(of: id)
+        } catch {
+            Log.database.error("Couldn't read playlist \(id): \(error, privacy: .public)")
+            return []
+        }
     }
 
     func observeEntries(of id: Playlist.ID) -> AsyncThrowingStream<[PlaylistEntry], any Error> {
@@ -95,7 +101,7 @@ final class PlaylistsModel {
         undoManager?.registerUndo(withTarget: self) { [weak undoManager] model in
             let current = model.cachedEntries[playlistID]?.map(\.trackID) ?? []
             let database = model.database
-            Task { try? await database.replaceEntries(of: playlistID, with: trackIDs) }
+            Task { await model.write("undo a change to playlist \(playlistID)") { try await database.replaceEntries(of: playlistID, with: trackIDs) } }
             model.registerUndo(undoManager, playlistID: playlistID, restoring: current, actionName: actionName)
         }
         undoManager?.setActionName(actionName)
@@ -111,15 +117,25 @@ final class PlaylistsModel {
                 try await database.addTracks(trackIDs, toPlaylist: id)
             }
         } catch {
-            Log.database.error("Couldn't add songs to playlist: \(error)")
+            Log.database.error("Couldn't add songs to playlist \(id): \(error, privacy: .public)")
         }
     }
 
     func removeEntries(_ entryIDs: [PlaylistEntry.ID], from id: Playlist.ID) async {
-        try? await database.removeEntries(entryIDs, fromPlaylist: id)
+        await write("remove songs from playlist \(id)") { try await database.removeEntries(entryIDs, fromPlaylist: id) }
     }
 
     func moveEntries(in id: Playlist.ID, fromOffsets source: IndexSet, toOffset destination: Int) async {
-        try? await database.moveEntries(inPlaylist: id, fromOffsets: source, toOffset: destination)
+        await write("reorder playlist \(id)") { try await database.moveEntries(inPlaylist: id, fromOffsets: source, toOffset: destination) }
+    }
+
+    /// Runs a write whose failure the UI doesn't report (the playlist observation shows the real state):
+    /// logs the error instead of dropping it.
+    private func write(_ action: String, _ body: () async throws -> Void) async {
+        do {
+            try await body()
+        } catch {
+            Log.database.error("Couldn't \(action, privacy: .public): \(error, privacy: .public)")
+        }
     }
 }

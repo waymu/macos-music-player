@@ -11,7 +11,7 @@ final class FolderAccess {
         do {
             return try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
         } catch {
-            Log.library.error("Couldn't bookmark \(url.path, privacy: .private): \(error)")
+            Log.library.error("Couldn't bookmark \(url.lastPathComponent, privacy: .public): \(error, privacy: .public)")
             return nil
         }
     }
@@ -24,12 +24,17 @@ final class FolderAccess {
             var isStale = false
             let url = try URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &isStale)
             // Start each folder's access once; every start must be balanced by a stop.
-            if !accessed.contains(where: { $0.libraryPath == url.libraryPath }), url.startAccessingSecurityScopedResource() {
-                accessed.append(url)
+            if !accessed.contains(where: { $0.libraryPath == url.libraryPath }) {
+                if url.startAccessingSecurityScopedResource() {
+                    accessed.append(url)
+                } else {
+                    Log.library.error("Access to \(url.lastPathComponent, privacy: .public) was refused; add the folder again if its songs can't be read")
+                }
             }
+            if isStale { Log.library.notice("The bookmark of \(url.lastPathComponent, privacy: .public) was stale (moved or renamed); refreshing it") }
             return (url, isStale ? makeBookmark(for: url) : nil)
         } catch {
-            Log.library.error("Couldn't resolve bookmark for \(folder.url.path, privacy: .private): \(error)")
+            Log.library.error("Couldn't resolve the bookmark of \(folder.url.lastPathComponent, privacy: .public): \(error, privacy: .public)")
             return (folder.url, nil)
         }
     }

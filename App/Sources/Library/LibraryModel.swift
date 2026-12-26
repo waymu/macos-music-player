@@ -94,7 +94,7 @@ final class LibraryModel {
             rebuildIndex(tracks)
             onTracksChanged?(tracksByID)
         } catch {
-            Log.library.error("Failed to load the library: \(error)")
+            Log.library.error("Failed to load the library: \(error, privacy: .public)")
             loadError = error.localizedDescription
         }
         isLoaded = true
@@ -148,6 +148,7 @@ final class LibraryModel {
             guard result.hasChanges else { return }
             guard generation == foldersGeneration else {
                 // Folders changed while scanning (removed/excluded/added): this result is stale.
+                Log.library.info("Folders changed during the scan; discarding its result and scanning again")
                 pendingScan = .full
                 return
             }
@@ -156,7 +157,7 @@ final class LibraryModel {
         } catch is CancellationError {
             return
         } catch {
-            Log.library.error("Library scan failed: \(error)")
+            Log.library.error("Library scan failed: \(error, privacy: .public)")
         }
     }
 
@@ -198,9 +199,10 @@ final class LibraryModel {
         let bookmark = access.makeBookmark(for: url)
         do {
             try await database.addLibraryFolder(url, bookmark: bookmark)
-            try? await database.unignoreFolder(url)
+            Log.library.notice("Added library folder \(url.lastPathComponent, privacy: .public) (bookmark: \(bookmark != nil))")
+            await logged("include \(url.lastPathComponent) again") { try await database.unignoreFolder(url) }
         } catch {
-            Log.library.error("Couldn't add folder: \(error)")
+            Log.library.error("Couldn't add folder \(url.lastPathComponent, privacy: .public): \(error, privacy: .public)")
             return
         }
         await reloadFolders()
@@ -213,8 +215,9 @@ final class LibraryModel {
     func removeFolder(_ folder: ResolvedFolder) async {
         do {
             try await database.removeLibraryFolder(folder.id)
+            Log.library.notice("Removed library folder \(folder.url.lastPathComponent, privacy: .public)")
         } catch {
-            Log.library.error("Couldn't remove folder: \(error)")
+            Log.library.error("Couldn't remove folder \(folder.url.lastPathComponent, privacy: .public): \(error, privacy: .public)")
         }
         access.stopAccessing(folder.url)
         await reloadFolders()
@@ -225,16 +228,18 @@ final class LibraryModel {
     /// Excludes a folder inside the library ("Exclude from Library"); its songs are removed.
     func exclude(_ url: URL) async {
         foldersGeneration += 1
-        try? await database.ignoreFolder(url)
-        ignoredFolders = (try? await database.fetchIgnoredFolders()) ?? ignoredFolders
+        Log.library.notice("Excluding folder \(url.lastPathComponent, privacy: .public)")
+        await logged("exclude \(url.lastPathComponent)") { try await database.ignoreFolder(url) }
+        ignoredFolders = await logged("read excluded folders") { try await database.fetchIgnoredFolders() } ?? ignoredFolders
         await reloadTracks()
     }
 
     /// Includes a previously excluded folder again and rescans it.
     func include(_ url: URL) async {
         foldersGeneration += 1
-        try? await database.unignoreFolder(url)
-        ignoredFolders = (try? await database.fetchIgnoredFolders()) ?? ignoredFolders
+        Log.library.notice("Including folder \(url.lastPathComponent, privacy: .public) again")
+        await logged("include \(url.lastPathComponent)") { try await database.unignoreFolder(url) }
+        ignoredFolders = await logged("read excluded folders") { try await database.fetchIgnoredFolders() } ?? ignoredFolders
         // Unhiding changes no file, so the scan below finds nothing new and wouldn't reload: show the
         // songs (with their playlists and loops) right away.
         await reloadTracks()
@@ -255,10 +260,12 @@ final class LibraryModel {
                 try FileManager.default.trashItem(at: track.url, resultingItemURL: nil)
                 trashed.append(id)
             } catch {
+                Log.library.error("Couldn't move \(track.url.lastPathComponent, privacy: .public) to the Trash: \(error, privacy: .public)")
                 failures.append(String(localized: "Couldn’t move “\(track.displayTitle)” to the Trash. \(error.localizedDescription)"))
             }
         }
-        try? await database.deleteTracks(trashed)
+        Log.library.notice("Moved \(trashed.count) songs to the Trash, \(failures.count) failed")
+        await logged("remove trashed songs from the library") { try await database.deleteTracks(trashed) }
         await reloadTracks()
         return failures
     }
@@ -266,7 +273,8 @@ final class LibraryModel {
     /// Removes missing songs from the library (Missing Files › Remove from Library).
     func removeMissingTracks() async {
         let missing = tracksByID.values.filter(\.isMissing).map(\.id)
-        try? await database.deleteTracks(missing)
+        Log.library.notice("Removing \(missing.count) missing songs from the library")
+        await logged("remove missing songs") { try await database.deleteTracks(missing) }
         await reloadTracks()
     }
 
@@ -276,8 +284,10 @@ final class LibraryModel {
         let roots = folders.map(\.url)
         indexTask?.cancel()
         indexTask = Task { [weak self] in
+            let started = ContinuousClock.now
             let index = await Task.detached(priority: .userInitiated) { LibraryIndex(tracks: tracks, roots: roots) }.value
             guard !Task.isCancelled else { return }
+            Log.library.info("Built the library index (\(tracks.count) songs, \(index.albums.count) albums) in \(ContinuousClock.now - started, privacy: .public)")
             self?.index = index
         }
     }
@@ -288,19 +298,21 @@ final class LibraryModel {
             let folder = LibraryFolder(id: -1, url: override, bookmark: nil, dateAdded: .distantPast)
             folders = [ResolvedFolder(folder: folder, url: override)]
         } else {
-            let stored = (try? await database.fetchLibraryFolders()) ?? []
+            let stored = await logged("read library folders") { try await database.fetchLibraryFolders() } ?? []
             var resolved: [ResolvedFolder] = []
             var seen: Set<String> = []
             for folder in stored {
                 let (url, refreshed) = access.startAccessing(folder)
-                if let refreshed { try? await database.updateBookmark(refreshed, forFolder: folder.id) }
+                if let refreshed {
+                    await logged("save the refreshed bookmark of \(url.lastPathComponent)") { try await database.updateBookmark(refreshed, forFolder: folder.id) }
+                }
                 // Two bookmarks can resolve to the same folder (moved/renamed drive): keep one root.
                 guard seen.insert(url.libraryPath).inserted else { continue }
                 resolved.append(ResolvedFolder(folder: folder, url: url))
             }
             folders = resolved
         }
-        ignoredFolders = (try? await database.fetchIgnoredFolders()) ?? []
+        ignoredFolders = await logged("read excluded folders") { try await database.fetchIgnoredFolders() } ?? []
     }
 
     /// On first launch, add ~/Music (readable via the Music entitlement), like Android scanning the device.
@@ -309,8 +321,20 @@ final class LibraryModel {
         guard environment.libraryFolderOverride == nil, !environment.isHostingUnitTests, !defaults.bool(forKey: key) else { return }
         defaults.set(true, forKey: key)
         let music = FolderAccess.userMusicFolder
-        guard (try? await database.fetchLibraryFolders())?.isEmpty == true,
+        guard await logged("read library folders") { try await database.fetchLibraryFolders() }?.isEmpty == true,
               FileManager.default.isReadableFile(atPath: music.path) else { return }
-        _ = try? await database.addLibraryFolder(music, bookmark: nil)
+        await logged("add the Music folder") { try await database.addLibraryFolder(music, bookmark: nil) }
+        Log.library.notice("First launch: added the Music folder to the library")
+    }
+
+    /// `try?` that logs: for database calls whose failure the UI doesn't report. Returns `nil` on failure.
+    @discardableResult
+    private func logged<T>(_ action: String, _ body: () async throws -> T) async -> T? {
+        do {
+            return try await body()
+        } catch {
+            Log.library.error("Couldn't \(action, privacy: .public): \(error, privacy: .public)")
+            return nil
+        }
     }
 }
