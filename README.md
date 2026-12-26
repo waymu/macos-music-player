@@ -22,6 +22,34 @@ features, redesigned for the Mac with SwiftUI.
 - **Mac integration**: menu commands and shortcuts, Now Playing, media keys and AirPods controls, a
   Dock menu, and a sleep timer that only counts while music plays.
 
+## Install
+
+Requires macOS 26 or later.
+
+1. Download `Simple-Music-Player-<version>.dmg` from
+   [Releases](https://github.com/waymu/macos-music-player/releases/latest).
+2. Open the DMG and drag **Simple Music Player** to **Applications**.
+3. Open the app. The first launch is blocked: releases are signed with the project's own self-signed
+   certificate, not an Apple Developer ID, and aren't notarized. Go to **System Settings › Privacy &
+   Security**, scroll to the message about Simple Music Player, and click **Open Anyway**. You only need to do
+   this once.
+
+   You can also remove the quarantine flag in Terminal instead:
+
+   ```sh
+   xattr -dr com.apple.quarantine "/Applications/Simple Music Player.app"
+   ```
+
+To check the download, compare its checksum with the `.dmg.sha256` file published next to it:
+
+```sh
+shasum -a 256 Simple-Music-Player-<version>.dmg
+```
+
+Updates install the same way. Every release is signed with the same certificate (SHA-1
+`CD8EE0C8C50C5ACD2D68AC014229FFC5D944F48B`), so macOS treats each new version as the same app and keeps your
+library, settings and folder permissions.
+
 ## Requirements
 
 - macOS 26 or later.

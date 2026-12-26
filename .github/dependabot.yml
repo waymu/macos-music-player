@@ -1,0 +1,16 @@
+# Weekly updates for the pinned GitHub Actions (commit SHAs with version comments). Each update is a PR that runs
+# through CI. Swift packages are pinned by Package.resolved and updated by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI"

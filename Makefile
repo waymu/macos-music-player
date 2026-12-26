@@ -44,5 +44,19 @@ demo: build fixtures  ## Run against the demo library with throwaway state
 icon:               ## Regenerate the app icon
 	swift scripts/make-app-icon.swift
 
+.PHONY: ci-test ci-ui dist dmg
+
+ci-test:            ## The CI pipeline (scripts/ci-test.sh): preflight, fixtures, core tests with SMP_CI=1, app tests, ad-hoc Release + DMG
+	scripts/ci-test.sh
+
+ci-ui:              ## The CI UI job locally (takes over the GUI; needs Automation Mode and an unlocked screen)
+	scripts/ci-test.sh audio ui-preflight ui
+
+dist:               ## Signed Release build + DMG, as release.yml does it (needs VERSION, SIGNING_IDENTITY and SIGNING_P12 or KEYCHAIN; see docs/RELEASING.md)
+	scripts/build-release.sh
+
+dmg:                ## DMG from an existing app: make dmg VERSION=1.2.3 DMG_APP="path/to/Simple Music Player.app"
+	VERSION="$(VERSION)" scripts/make-dmg.sh "$(DMG_APP)"
+
 clean:
 	rm -rf build $(PROJECT) Packages/PlayerCore/.build

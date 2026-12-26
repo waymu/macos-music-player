@@ -1,0 +1,359 @@
+#!/usr/bin/env bash
+# The CI test pipeline. ci.yml and release.yml run exactly these steps, so any CI failure reproduces locally with
+# one command.
+#
+#   scripts/ci-test.sh [all|preflight|fixtures|core|app|build]...    (default: all, which runs them in that order)
+#
+# Steps:
+#   preflight  print the toolchain and assert the EXPECT_* values that are set (CI pins them; unset = print only)
+#   fixtures   generate the fixture library unless a complete one exists (needs ffmpeg)
+#   core       PlayerCore package tests with SMP_CI=1 (real-time/output-device tests off), pinned package versions
+#   app        app unit tests (SimpleMusicPlayerTests, hosted: launches the app, so it needs a GUI session)
+#   build      ad-hoc signed Release build + unsigned DMG through scripts/build-release.sh
+# UI steps (not part of `all`; they drive the GUI, so run them only on a machine nobody is using):
+#   audio      report the default output device; in CI (CI=true) install BlackHole 2ch if there is none
+#   ui-preflight  Automation Mode (enabled without authentication in CI) and the display resolution
+#   ui         Debug build-for-testing, then SmokeTests + StabilityTests
+#   ui-tour    QATourTests; screenshots in /tmp/smp-shots
+#
+# Environment:
+#   RESULTS_DIR        logs, xcresult bundles and xUnit files, default build/ci-results (CI uploads it on failure)
+#   DERIVED            derived data for app/build, default build/ci/DerivedData
+#   SWIFT_SCRATCH_PATH swift test --scratch-path (default: the package's .build)
+#   SWIFTPM_DISABLE_SANDBOX=1   pass --disable-sandbox to swift (needed inside another sandbox)
+#   JOBS               parallel jobs, default 8
+#   EXPECT_XCODE_VERSION (e.g. 26.6), EXPECT_XCODE_BUILD (17F113), EXPECT_MACOS_MAJOR (26),
+#   EXPECT_XCODEGEN_VERSION (2.49.0), MIN_FREE_GB (15)
+#   SMP_CI_PROVISION=0  never install anything or change system state (default: only when CI=true)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+PROJECT=SimpleMusicPlayer.xcodeproj
+SCHEME=SimpleMusicPlayer
+FIXTURES="${SMP_FIXTURES:-/private/tmp/SimpleMusicPlayerFixtures}"
+FIXTURE_AUDIO_COUNT=25 # Tests/PlayerCoreTests/Support/Fixtures.swift `audioFileCount`
+RESULTS_DIR="${RESULTS_DIR:-$ROOT/build/ci-results}"
+DERIVED="${DERIVED:-$ROOT/build/ci/DerivedData}"
+JOBS="${JOBS:-8}"
+mkdir -p "$RESULTS_DIR"
+export SMP_CI=1
+
+log() { printf '\n==> %s\n' "$*"; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+# retry <attempts> <command…>: for network steps; waits 5, 10, 20… seconds between attempts.
+retry() {
+  local attempts="$1" delay=5 n=1; shift
+  until "$@"; do
+    (( n >= attempts )) && return 1
+    echo "attempt $n/$attempts failed: $*; retrying in ${delay}s" >&2
+    sleep "$delay"; n=$((n + 1)); delay=$((delay * 2))
+  done
+}
+# summary <markdown line>: appends to the GitHub job summary when there is one.
+summary() { [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && printf '%s\n' "$*" >> "$GITHUB_STEP_SUMMARY" || true; }
+
+swiftpm_flags=()
+[[ "${SWIFTPM_DISABLE_SANDBOX:-0}" == 1 ]] && swiftpm_flags+=(--disable-sandbox)
+[[ -n "${SWIFT_SCRATCH_PATH:-}" ]] && swiftpm_flags+=(--scratch-path "$SWIFT_SCRATCH_PATH")
+
+# MARK: Steps
+
+step_preflight() {
+  log "Preflight"
+  local xcode_version xcode_build sdk macos xcodegen_version free_gb failures=()
+  xcode_version="$(xcodebuild -version | awk '/^Xcode/ { print $2 }')"
+  xcode_build="$(xcodebuild -version | awk '/^Build version/ { print $3 }')"
+  sdk="$(xcrun --sdk macosx --show-sdk-version)"
+  macos="$(sw_vers -productVersion)"
+  xcodegen_version="$(xcodegen --version 2>/dev/null | awk '{ print $2 }')"
+  free_gb="$(df -g "$ROOT" | awk 'NR == 2 { print $4 }')"
+  cat <<EOF
+macOS        $macos ($(sw_vers -buildVersion), $(uname -m))
+Xcode        $xcode_version ($xcode_build) at $(xcode-select -p 2>/dev/null || true) DEVELOPER_DIR=${DEVELOPER_DIR:-}
+macOS SDK    $sdk
+Swift        $(swift --version 2>&1 | head -1)
+xcodegen     ${xcodegen_version:-missing}
+ffmpeg       $(ffmpeg -version 2>/dev/null | head -1 | awk '{ print $3 }' || true)
+free disk    ${free_gb} GB
+EOF
+  summary "**Toolchain:** macOS $macos · Xcode $xcode_version ($xcode_build) · SDK $sdk · xcodegen ${xcodegen_version:-missing}"
+  [[ -z "${EXPECT_XCODE_VERSION:-}" || "$xcode_version" == "$EXPECT_XCODE_VERSION" ]] \
+    || failures+=("Xcode is $xcode_version, expected $EXPECT_XCODE_VERSION")
+  [[ -z "${EXPECT_XCODE_BUILD:-}" || "$xcode_build" == "$EXPECT_XCODE_BUILD" ]] \
+    || failures+=("Xcode build is $xcode_build, expected $EXPECT_XCODE_BUILD")
+  [[ -z "${EXPECT_MACOS_MAJOR:-}" || "${macos%%.*}" == "$EXPECT_MACOS_MAJOR" ]] \
+    || failures+=("macOS is $macos, expected $EXPECT_MACOS_MAJOR.x")
+  [[ -z "${EXPECT_XCODEGEN_VERSION:-}" || "$xcodegen_version" == "$EXPECT_XCODEGEN_VERSION" ]] \
+    || failures+=("xcodegen is ${xcodegen_version:-missing}, expected $EXPECT_XCODEGEN_VERSION")
+  [[ -z "${MIN_FREE_GB:-}" || "$free_gb" -ge "$MIN_FREE_GB" ]] \
+    || failures+=("only ${free_gb} GB free, need $MIN_FREE_GB GB")
+  if (( ${#failures[@]} > 0 )); then
+    printf 'preflight: %s\n' "${failures[@]}" >&2
+    summary "**Preflight failed:** ${failures[*]}"
+    exit 1
+  fi
+}
+
+step_fixtures() {
+  log "Fixture library"
+  local count=0
+  [[ -d "$FIXTURES" ]] && count="$(find "$FIXTURES" -type f \( -name '*.mp3' -o -name '*.m4a' -o -name '*.flac' -o -name '*.wav' \) \
+    -not -path '*/Perf/*' | wc -l | tr -d ' ')"
+  if [[ "$count" == "$FIXTURE_AUDIO_COUNT" ]]; then
+    echo "Using the existing fixtures at $FIXTURES ($count audio files)"
+  else
+    echo "Found $count of $FIXTURE_AUDIO_COUNT audio files; regenerating"
+    scripts/make-fixtures.sh "$FIXTURES"
+  fi
+}
+
+step_core() {
+  log "PlayerCore tests (SMP_CI=1)"
+  local log_file="$RESULTS_DIR/core-tests.log" status=0
+  (
+    cd Packages/PlayerCore
+    retry 3 swift package ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} --force-resolved-versions resolve
+    swift test ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} --force-resolved-versions -j "$JOBS" --xunit-output "$RESULTS_DIR/core-tests.xml"
+  ) 2>&1 | tee "$log_file" || status=$?
+  if (( status != 0 )); then
+    summary "### ❌ PlayerCore tests failed"
+    summary '```'
+    summary "$(grep -E '✘|error:|fatal error|Fatal error' "$log_file" | head -40)"
+    summary '```'
+    return "$status"
+  fi
+  summary "✅ PlayerCore tests: $(grep -Eo 'Test run with [0-9]+ tests?[^.]*passed[^.]*' "$log_file" | tail -1)"
+}
+
+generate_project() {
+  xcodegen generate -q
+  # The project is generated; seed its Package.resolved from the package's committed one.
+  mkdir -p "$PROJECT/project.xcworkspace/xcshareddata/swiftpm"
+  cp Packages/PlayerCore/Package.resolved "$PROJECT/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+  retry 3 xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme "$SCHEME" \
+    -derivedDataPath "$DERIVED" -onlyUsePackageVersionsFromResolvedFile
+}
+
+# summary_xcresult <bundle> <title> <exit status>: pass/fail counts and failing tests for the job summary.
+summary_xcresult() {
+  local result
+  result="$(xcrun xcresulttool get test-results summary --path "$1" --compact 2>/dev/null || true)"
+  if [[ -z "$result" ]]; then
+    summary "$2: exit $3 (no result bundle)"
+    return 0
+  fi
+  summary "$(python3 - "$result" "$2" <<'PY' || echo "$2: exit $3"
+import json, sys
+r = json.loads(sys.argv[1])
+mark = "✅" if r.get("result") == "Passed" else "❌"
+print("%s %s: %s passed, %s failed, %s skipped"
+      % (mark, sys.argv[2], r.get("passedTests", 0), r.get("failedTests", 0), r.get("skippedTests", 0)))
+for f in r.get("testFailures", [])[:20]:
+    name = f.get("testIdentifierString") or f.get("testName")
+    print("- `%s`: %s" % (name, f.get("failureText", "")[:300]))
+PY
+)"
+}
+
+step_app() {
+  log "App unit tests (hosted)"
+  generate_project
+  local bundle="$RESULTS_DIR/app-tests.xcresult" status=0
+  rm -rf "$bundle"
+  xcodebuild test -project "$PROJECT" -scheme "$SCHEME" -destination 'platform=macOS' \
+    -derivedDataPath "$DERIVED" -jobs "$JOBS" -resultBundlePath "$bundle" \
+    -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution \
+    -only-testing:SimpleMusicPlayerTests CODE_SIGN_IDENTITY=- 2>&1 | tee "$RESULTS_DIR/app-tests.log" || status=$?
+  summary_xcresult "$bundle" "App unit tests" "$status"
+  return "$status"
+}
+
+step_build() {
+  log "Release build (ad-hoc) and DMG"
+  VERSION=0.0.0 BUILD_NUMBER="${BUILD_NUMBER:-0}" SIGNING_IDENTITY=- DERIVED="$DERIVED" \
+    OUTPUT_DIR="$ROOT/build/ci-release" JOBS="$JOBS" scripts/build-release.sh 2>&1 | tee "$RESULTS_DIR/release-build.log"
+  summary "✅ Release build (ad-hoc) and DMG"
+}
+
+# MARK: UI steps
+
+# Pinned BlackHole 2ch (virtual audio output) for runners without an audio device; the checksum is the one
+# Homebrew's blackhole-2ch cask pins for this version.
+BLACKHOLE_VERSION=0.7.1
+BLACKHOLE_SHA256=57b540f27a3e29c37e310e01bee0fdfab76733087e47f997ef9dccf851400dcf
+
+# Installs or changes system state only on CI machines (GitHub sets CI=true), never on a developer's Mac.
+may_provision() { [[ "${CI:-}" == true && "${SMP_CI_PROVISION:-1}" != 0 ]]; }
+
+# audio_devices [list|check|set-default <name>]: CoreAudio output devices via a small Swift tool (built once).
+# `check` succeeds when the default output device exists and has output channels.
+AUDIO_TOOL="$ROOT/build/ci/audio-devices"
+audio_devices() {
+  if [[ ! -x "$AUDIO_TOOL" || "$0" -nt "$AUDIO_TOOL" ]]; then
+    mkdir -p "$(dirname "$AUDIO_TOOL")"
+    cat > "$AUDIO_TOOL.swift" <<'SWIFT'
+import CoreAudio
+import Foundation
+
+let system = AudioObjectID(kAudioObjectSystemObject)
+func address(_ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+    AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+}
+func devices() -> [AudioDeviceID] {
+    var addr = address(kAudioHardwarePropertyDevices)
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr else { return [] }
+    var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+    guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+    return ids
+}
+func name(_ id: AudioDeviceID) -> String {
+    var addr = address(kAudioObjectPropertyName)
+    var value: Unmanaged<CFString>?
+    var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+    guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &value) == noErr, let value else { return "?" }
+    return value.takeRetainedValue() as String
+}
+func outputChannels(_ id: AudioDeviceID) -> Int {
+    var addr = address(kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeOutput)
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(id, &addr, 0, nil, &size) == noErr, size > 0 else { return 0 }
+    let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
+    defer { raw.deallocate() }
+    guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, raw) == noErr else { return 0 }
+    let list = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
+    return list.reduce(0) { $0 + Int($1.mNumberChannels) }
+}
+func defaultOutput() -> AudioDeviceID? {
+    var addr = address(kAudioHardwarePropertyDefaultOutputDevice)
+    var id = AudioDeviceID(0)
+    var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+    guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &id) == noErr, id != kAudioObjectUnknown else { return nil }
+    return id
+}
+
+let args = Array(CommandLine.arguments.dropFirst())
+switch args.first ?? "list" {
+case "set-default":
+    let wanted = args.count > 1 ? args[1] : ""
+    guard var id = devices().first(where: { name($0).hasPrefix(wanted) && outputChannels($0) > 0 }) else {
+        print("no output device named \(wanted)*"); exit(1)
+    }
+    var addr = address(kAudioHardwarePropertyDefaultOutputDevice)
+    let status = AudioObjectSetPropertyData(system, &addr, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &id)
+    print("set default output to \(name(id)): status \(status)")
+    exit(status == noErr ? 0 : 1)
+case "check":
+    guard let id = defaultOutput(), outputChannels(id) > 0 else { print("default output: none"); exit(1) }
+    print("default output: \(name(id)) (\(outputChannels(id)) channels)")
+default:
+    for id in devices() { print("device \(id): \(name(id)), \(outputChannels(id)) output channels") }
+    if let id = defaultOutput() { print("default output: \(name(id)) (\(outputChannels(id)) channels)") } else { print("default output: none") }
+}
+SWIFT
+    xcrun swiftc -O -o "$AUDIO_TOOL" "$AUDIO_TOOL.swift" >/dev/null
+  fi
+  "$AUDIO_TOOL" "$@"
+}
+
+step_audio() {
+  log "Audio output device"
+  audio_devices list || true
+  if audio_devices check >/dev/null 2>&1; then
+    summary "Audio: $(audio_devices check)"
+    return 0
+  fi
+  if ! may_provision; then
+    echo "No default output device. Playback-dependent UI assertions will be skipped (SMP_NO_AUDIO_DEVICE=1)."
+    summary "Audio: no output device (not provisioning outside CI)"
+    return 0
+  fi
+  log "Installing BlackHole 2ch $BLACKHOLE_VERSION"
+  local pkg="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/BlackHole2ch-$BLACKHOLE_VERSION.pkg"
+  retry 3 curl -fsSL --retry 3 --retry-delay 5 -o "$pkg" "https://existential.audio/downloads/BlackHole2ch-$BLACKHOLE_VERSION.pkg"
+  echo "$BLACKHOLE_SHA256  $pkg" | shasum -a 256 -c -
+  sudo installer -pkg "$pkg" -target /
+  # coreaudiod loads new HAL plug-ins when it starts; launchd restarts it right away.
+  sudo killall coreaudiod || true
+  local waited=0
+  until grep -q 'BlackHole' <<<"$(audio_devices list 2>/dev/null)"; do
+    (( waited >= 30 )) && break
+    sleep 2; waited=$((waited + 2))
+  done
+  audio_devices check >/dev/null 2>&1 || audio_devices set-default BlackHole || true
+  audio_devices list || true
+  if audio_devices check; then
+    summary "Audio: installed BlackHole 2ch $BLACKHOLE_VERSION; $(audio_devices check)"
+  else
+    echo "::warning::No audio output device even after installing BlackHole; playback-dependent UI assertions will be skipped."
+    summary "Audio: ⚠️ no output device after installing BlackHole"
+  fi
+}
+
+step_ui_preflight() {
+  log "UI preflight"
+  if may_provision; then
+    sudo automationmodetool enable-automationmode-without-authentication || true
+  fi
+  local status
+  status="$(automationmodetool 2>&1 || true)"
+  echo "$status"
+  if grep -qi 'requires user authentication' <<<"$status" && ! grep -qi 'does not require' <<<"$status"; then
+    summary "**UI preflight failed:** Automation Mode requires authentication"
+    die "Automation Mode requires authentication. Run: sudo automationmodetool enable-automationmode-without-authentication"
+  fi
+  system_profiler SPDisplaysDataType 2>/dev/null | grep -E 'Resolution|Display Type|Main Display|UI Looks like' || true
+  summary "Display: $(system_profiler SPDisplaysDataType 2>/dev/null | awk -F': ' '/Resolution/ { print $2; exit }')"
+}
+
+ui_build() {
+  generate_project
+  # Debug: its entitlements let the app read the fixture library in /private/tmp.
+  xcodebuild build-for-testing -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -destination 'platform=macOS' \
+    -derivedDataPath "$DERIVED" -jobs "$JOBS" -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution \
+    CODE_SIGN_IDENTITY=- 2>&1 | tee "$RESULTS_DIR/ui-build.log"
+}
+
+# ui_run <name> <-only-testing:…>…: test-without-building with a result bundle and a job-summary line.
+ui_run() {
+  local name="$1" status=0; shift
+  local bundle="$RESULTS_DIR/$name.xcresult"
+  rm -rf "$bundle"
+  # TEST_RUNNER_-prefixed variables reach the UI test process (prefix stripped).
+  if ! audio_devices check >/dev/null 2>&1; then export TEST_RUNNER_SMP_NO_AUDIO_DEVICE=1; fi
+  xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -destination 'platform=macOS' \
+    -derivedDataPath "$DERIVED" -resultBundlePath "$bundle" "$@" 2>&1 | tee "$RESULTS_DIR/$name.log" || status=$?
+  summary_xcresult "$bundle" "$name" "$status"
+  return "$status"
+}
+
+step_ui() {
+  log "UI tests: SmokeTests + StabilityTests"
+  ui_build
+  ui_run ui-tests -only-testing:SimpleMusicPlayerUITests/SmokeTests -only-testing:SimpleMusicPlayerUITests/StabilityTests
+}
+
+step_ui_tour() {
+  log "UI: QA tour screenshots"
+  rm -rf /tmp/smp-shots
+  ui_build
+  local status=0
+  ui_run qa-tour -only-testing:SimpleMusicPlayerUITests/QATourTests || status=$?
+  echo "Screenshots: $(find /tmp/smp-shots -name '*.png' 2>/dev/null | wc -l | tr -d ' ') in /tmp/smp-shots"
+  summary "QA tour: $(find /tmp/smp-shots -name '*.png' 2>/dev/null | wc -l | tr -d ' ') screenshots"
+  return "$status"
+}
+
+steps=("$@")
+(( ${#steps[@]} > 0 )) || steps=(all)
+for step in "${steps[@]}"; do
+  case "$step" in
+    all) step_preflight; step_fixtures; step_core; step_app; step_build ;;
+    preflight|fixtures|core|app|build|audio|ui) "step_$step" ;;
+    ui-preflight) step_ui_preflight ;;
+    ui-tour) step_ui_tour ;;
+    *) die "unknown step '$step' (all, preflight, fixtures, core, app, build, audio, ui-preflight, ui, ui-tour)" ;;
+  esac
+done

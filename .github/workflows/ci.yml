@@ -1,0 +1,269 @@
+# Tests every push to main and every pull request, plus a weekly run that catches runner-image drift.
+# The steps call scripts/ci-test.sh only, so a failure reproduces locally with `scripts/ci-test.sh <step>`.
+# release.yml calls this workflow as its test gate.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 5 * * 1" # Mondays 05:23 UTC
+  workflow_dispatch:
+    inputs:
+      qa_tour:
+        description: Also run the QA tour (UI screenshots, uploaded as an artifact)
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to test (default: the triggering commit)"
+        type: string
+        default: ""
+      xcode27:
+        description: Also run the non-blocking Xcode 27 job
+        type: boolean
+        default: true
+      ui:
+        description: Also run the non-blocking UI test job (push to main / manual runs only)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Explicit bash = `bash --noprofile --norc -eo pipefail`, so a failing command before `| tee` fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  XCODEGEN_VERSION: "2.49.0"
+  XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  HOMEBREW_NO_ANALYTICS: "1"
+
+jobs:
+  test:
+    name: Test (Xcode ${{ matrix.xcode }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Blocking: macos-26 with Xcode 26.6, the main Mac's toolchain. Non-blocking: the Xcode 27 image, to catch
+        # newer-toolchain breakage early.
+        # (`format` because null == false is true in expressions: on push/PR `inputs` is empty.)
+        xcode: ${{ fromJSON(format('{0}', inputs.xcode27) == 'false' && '["26.6"]' || '["26.6", "27"]') }}
+    runs-on: ${{ matrix.xcode == '27' && 'xcode-27' || 'macos-26' }}
+    continue-on-error: ${{ matrix.xcode == '27' }}
+    timeout-minutes: 75
+    env:
+      # Pinned for the blocking job; the Xcode 27 job uses the image's default Xcode and only prints it.
+      XCODE_APP: ${{ matrix.xcode != '27' && '/Applications/Xcode_26.6.app' || '' }}
+      EXPECT_XCODE_VERSION: ${{ matrix.xcode != '27' && '26.6' || '' }}
+      EXPECT_XCODE_BUILD: ${{ matrix.xcode != '27' && '17F113' || '' }}
+      EXPECT_MACOS_MAJOR: ${{ matrix.xcode != '27' && '26' || '' }}
+      EXPECT_XCODEGEN_VERSION: "2.49.0"
+      MIN_FREE_GB: "15"
+      JOBS: "3" # standard arm64 runners have 3 cores and 7 GB
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Select Xcode
+        if: env.XCODE_APP != ''
+        timeout-minutes: 2
+        run: |
+          if [[ ! -d "$XCODE_APP" ]]; then
+            echo "::error::$XCODE_APP is not on this runner image. Installed: $(echo /Applications/Xcode*.app)"
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+
+      - name: Install xcodegen ${{ env.XCODEGEN_VERSION }} (pinned, SHA-256 verified)
+        timeout-minutes: 5
+        run: |
+          zip="$RUNNER_TEMP/xcodegen.zip"
+          curl -fsSL --retry 4 --retry-delay 5 --retry-all-errors -o "$zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $zip" | shasum -a 256 -c -
+          unzip -q -o "$zip" -d "$RUNNER_TEMP/xcodegen"
+          echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Preflight
+        timeout-minutes: 2
+        run: scripts/ci-test.sh preflight
+
+      - name: Restore the fixture library
+        id: fixtures-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /private/tmp/SimpleMusicPlayerFixtures
+          key: fixtures-v1-${{ hashFiles('scripts/make-fixtures.sh') }}
+
+      - name: Install ffmpeg (fixture cache miss only)
+        if: steps.fixtures-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 15
+        run: |
+          for attempt in 1 2 3; do
+            brew install ffmpeg && exit 0
+            echo "brew install failed (attempt $attempt); retrying in $((attempt * 20))s"
+            sleep $((attempt * 20))
+          done
+          exit 1
+
+      - name: Fixtures
+        timeout-minutes: 5
+        run: scripts/ci-test.sh fixtures
+
+      - name: Restore Swift packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ matrix.xcode }}-${{ hashFiles('Packages/PlayerCore/Package.resolved') }}
+
+      - name: PlayerCore tests
+        timeout-minutes: 20
+        run: scripts/ci-test.sh core
+
+      - name: Audio output device (report only)
+        timeout-minutes: 3
+        env:
+          SMP_CI_PROVISION: "0"
+        run: scripts/ci-test.sh audio
+
+      - name: App unit tests
+        timeout-minutes: 25
+        run: scripts/ci-test.sh app
+
+      - name: Release build (ad-hoc) and DMG
+        timeout-minutes: 25
+        run: scripts/ci-test.sh build
+
+      - name: Upload logs and test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-results-xcode-${{ matrix.xcode }}-${{ github.run_attempt }}
+          path: build/ci-results
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # NON-BLOCKING until it has passed 3 times in a row on the same commit (then remove continue-on-error;
+  # see docs/RELEASING.md). Runs on pushes to main and manual runs, not on PRs, the weekly run or release gates.
+  ui:
+    name: "UI tests (non-blocking): ${{ matrix.suite }}"
+    if: >-
+      format('{0}', inputs.ui) != 'false' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')
+    strategy:
+      fail-fast: false
+      matrix:
+        # `ui` = SmokeTests + StabilityTests; `ui-tour` = QATourTests screenshots (manual runs only).
+        suite: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('{0}', inputs.qa_tour) == 'true' && '["ui", "ui-tour"]' || '["ui"]') }}
+    runs-on: macos-26
+    continue-on-error: true
+    timeout-minutes: 90
+    env:
+      XCODE_APP: /Applications/Xcode_26.6.app
+      EXPECT_XCODE_VERSION: "26.6"
+      EXPECT_XCODE_BUILD: 17F113
+      EXPECT_MACOS_MAJOR: "26"
+      EXPECT_XCODEGEN_VERSION: "2.49.0"
+      MIN_FREE_GB: "15"
+      JOBS: "3"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Select Xcode
+        timeout-minutes: 2
+        run: |
+          if [[ ! -d "$XCODE_APP" ]]; then
+            echo "::error::$XCODE_APP is not on this runner image. Installed: $(echo /Applications/Xcode*.app)"
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+
+      - name: Install xcodegen ${{ env.XCODEGEN_VERSION }} (pinned, SHA-256 verified)
+        timeout-minutes: 5
+        run: |
+          zip="$RUNNER_TEMP/xcodegen.zip"
+          curl -fsSL --retry 4 --retry-delay 5 --retry-all-errors -o "$zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $zip" | shasum -a 256 -c -
+          unzip -q -o "$zip" -d "$RUNNER_TEMP/xcodegen"
+          echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Preflight
+        timeout-minutes: 2
+        run: scripts/ci-test.sh preflight
+
+      - name: Restore the fixture library
+        id: fixtures-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /private/tmp/SimpleMusicPlayerFixtures
+          key: fixtures-v1-${{ hashFiles('scripts/make-fixtures.sh') }}
+
+      - name: Install ffmpeg (fixture cache miss only)
+        if: steps.fixtures-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 15
+        run: |
+          for attempt in 1 2 3; do
+            brew install ffmpeg && exit 0
+            echo "brew install failed (attempt $attempt); retrying in $((attempt * 20))s"
+            sleep $((attempt * 20))
+          done
+          exit 1
+
+      - name: Fixtures
+        timeout-minutes: 5
+        run: scripts/ci-test.sh fixtures
+
+      - name: Restore Swift packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: spm-${{ runner.os }}-26.6-${{ hashFiles('Packages/PlayerCore/Package.resolved') }}
+
+      - name: Audio output device (BlackHole 2ch if there is none)
+        timeout-minutes: 5
+        run: scripts/ci-test.sh audio
+
+      - name: UI preflight (Automation Mode, display)
+        timeout-minutes: 3
+        run: scripts/ci-test.sh ui-preflight
+
+      - name: Run ${{ matrix.suite }}
+        timeout-minutes: 60
+        run: scripts/ci-test.sh ${{ matrix.suite }}
+
+      - name: Upload screenshots
+        if: always() && matrix.suite == 'ui-tour'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-tour-screenshots-${{ github.run_attempt }}
+          path: /tmp/smp-shots/*.png
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload logs and test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.suite }}-results-${{ github.run_attempt }}
+          path: build/ci-results
+          retention-days: 14
+          if-no-files-found: ignore
