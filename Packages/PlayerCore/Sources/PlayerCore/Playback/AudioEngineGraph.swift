@@ -84,10 +84,14 @@ final class AudioEngineGraph {
         (rate != 1) != usesTimePitch
     }
 
-    /// Reconnecting while the engine runs silences the output, so this stops it.
+    /// Reconnecting while the engine runs silences the output, so this stops it. Afterwards every
+    /// node is reset: after a sample-rate change the mixers otherwise keep a stale timeline, which
+    /// offsets `playerTime(forNodeTime:)` (by ~38 ms going 22→44 kHz, ~0.8 s going 44→22 kHz) for
+    /// the rest of the engine's life.
     private func connectChain() {
         guard let format else { return }
         let pan = player.pan
+        let volume = engine.mainMixerNode.outputVolume
         engine.stop()
         engine.connect(player, to: balanceMixer, format: format)
         if usesTimePitch {
@@ -97,12 +101,20 @@ final class AudioEngineGraph {
             engine.connect(balanceMixer, to: equalizer, format: format)
         }
         engine.connect(equalizer, to: engine.mainMixerNode, format: format)
+        engine.reset()
+        // A new connection resets the mixer bus's pan, but `pan` caches its value and ignores an
+        // identical assignment, so set a different value first.
+        player.pan = pan == 0 ? 1 : 0
         player.pan = pan
+        engine.mainMixerNode.outputVolume = volume
     }
 
     /// Re-establishes the output connection after the device configuration changed.
+    /// Stops the engine first: a configuration-change notification can also arrive while it runs
+    /// (late, or posted twice), and reconnecting a running engine silences it.
     func reconnectOutput() {
         guard !isOffline else { return }
+        engine.stop()
         let hardware = engine.outputNode.outputFormat(forBus: 0)
         guard hardware.sampleRate > 0, hardware.channelCount > 0 else { return }
         engine.connect(engine.mainMixerNode, to: engine.outputNode, format: hardware)
@@ -186,7 +198,7 @@ final class AudioEngineGraph {
         for (index, band) in equalizer.bands.enumerated() {
             band.gain = settings.gain(forBand: index)
         }
-        equalizer.globalGain = settings.preamp.clamped(to: EqualizerSettings.preampRange)
+        equalizer.globalGain = settings.preamp.isFinite ? settings.preamp.clamped(to: EqualizerSettings.preampRange) : 0
         equalizer.bypass = !settings.isEnabled || settings.isFlat
     }
 }

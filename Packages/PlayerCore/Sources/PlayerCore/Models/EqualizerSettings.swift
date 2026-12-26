@@ -51,14 +51,15 @@ public struct EqualizerSettings: Sendable, Hashable, Codable {
 
     /// Sets one band's gain (clamped to ``gainRange``) and marks the settings as custom.
     public mutating func setGain(_ gain: Float, forBand band: Int) {
-        guard gains.indices.contains(band) else { return }
+        guard gains.indices.contains(band), !gain.isNaN else { return }
         gains[band] = gain.clamped(to: Self.gainRange)
         presetID = nil
     }
 
-    /// Gain for `band`, clamped to ``gainRange``; 0 for bands missing from malformed data.
+    /// Gain for `band`, clamped to ``gainRange``; 0 for bands missing from malformed data or not finite.
     public func gain(forBand band: Int) -> Float {
-        gains.indices.contains(band) ? gains[band].clamped(to: Self.gainRange) : 0
+        guard gains.indices.contains(band), gains[band].isFinite else { return 0 }
+        return gains[band].clamped(to: Self.gainRange)
     }
 }
 

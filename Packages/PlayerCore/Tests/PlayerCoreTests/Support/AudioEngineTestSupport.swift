@@ -42,6 +42,9 @@ extension AudioEngine {
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else { throw RenderError.allocation }
         var channels = [[Float]](repeating: [], count: Int(format.channelCount))
         var remaining = AVAudioFrameCount(seconds * format.sampleRate)
+        /// Audio rendered while a completion was overdue. Some completions only arrive after further
+        /// rendering (as in real time); one still missing after a second of audio is lost.
+        var overdueFrames: AVAudioFrameCount = 0
         while remaining > 0, isPlaying {
             let frames = min(remaining, chunk)
             let status = try engine.renderOffline(frames, to: buffer)
@@ -50,7 +53,13 @@ extension AudioEngine {
                 channels[channel] += UnsafeBufferPointer(start: data[channel], count: Int(buffer.frameLength))
             }
             remaining -= frames
-            guard await waitUntil({ !hasOverdueCompletions }) else { throw RenderError.missingCompletion }
+            await Task.yield() // don't starve other main-actor work (e.g. real-time tests running in parallel)
+            if await waitUntil(timeout: .milliseconds(300), { !hasOverdueCompletions }) {
+                overdueFrames = 0
+            } else {
+                overdueFrames += frames
+                guard overdueFrames < AVAudioFrameCount(format.sampleRate) else { throw RenderError.missingCompletion }
+            }
         }
         return RenderedAudio(channels: channels)
     }

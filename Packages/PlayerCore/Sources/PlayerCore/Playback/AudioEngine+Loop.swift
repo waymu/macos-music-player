@@ -45,6 +45,12 @@ extension AudioEngine {
         }
     }
 
+    /// The plan in effect for `loop`. A deferred same-range update counts as applied whenever playback
+    /// restarts (seek, resume, device or speed change); otherwise the restart would drop it.
+    func effectivePlan(for loop: LoopSchedule) -> LoopSchedule.Plan {
+        deferredLoopPlan?.plan ?? loop.plan
+    }
+
     func replanLoop(_ plan: LoopSchedule.Plan, at time: AVAudioFramePosition) {
         guard let loop, case .playing(let cursor) = loop.location(at: time) else { return }
         startLoop(plan, at: cursor)

@@ -184,6 +184,21 @@ final class AudioEngineLoopTests {
         #expect(engine.loopStatus?.repeatNumber == 2)
     }
 
+    /// Regression: a pause change waiting for the next pause was dropped when playback restarted
+    /// (seek, resume, device or speed change) before that pause began.
+    @Test func aDeferredPauseChangeSurvivesASeek() async throws {
+        let (engine, _) = try TestAudio.makeEngine()
+        try engine.load(try tone(), at: region.start)
+        engine.setLoopRegion(loop(count: 3, between: 0.5))
+        try engine.play()
+        try await engine.render(seconds: 0.2)
+        engine.setLoopRegion(loop(count: 3, between: 1)) // waits for the pause after repeat 1
+        engine.seek(to: 1.2)
+        try await engine.render(seconds: 0.35) // 0.05 s into the pause
+        let remaining = try #require(engine.loopStatus?.pauseRemaining)
+        #expect(abs(remaining - 0.95) < 0.02, "the new 1 s pause, not the old 0.5 s one")
+    }
+
     @Test func reducingTheCountBelowTheCurrentRepeatFinishesAfterIt() async throws {
         let (engine, spy) = try TestAudio.makeEngine()
         try engine.load(try tone(), at: region.start)

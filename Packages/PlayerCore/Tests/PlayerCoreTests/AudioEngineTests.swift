@@ -169,6 +169,44 @@ final class AudioEngineTests {
         #expect(abs(audio.rms(channel: 0) - Float(0.5 / 2.squareRoot())) < 0.01, "audible after reconnecting")
     }
 
+    /// Regression: after reconnecting for another sample rate the mixers kept a stale timeline, so
+    /// positions (and completion bookkeeping) were off by ~38 ms (22→44 kHz) to ~0.8 s (44→22 kHz).
+    @Test func positionsStayExactAcrossSampleRateChanges() async throws {
+        let (engine, _) = try TestAudio.makeEngine()
+        engine.balance = -1
+        engine.volume = 0.5
+        for (name, rate) in [("a", 22_050.0), ("b", 44_100.0), ("c", 22_050.0), ("d", 48_000.0)] {
+            try engine.load(try tone(name, sampleRate: rate, seconds: 2), at: 0)
+            try engine.play()
+            let audio = try await engine.render(seconds: 0.5)
+            #expect(abs(engine.currentTime - 0.5) < 0.05, "\(rate) Hz: \(engine.currentTime)")
+            #expect(abs(audio.rms(channel: 0, in: 8_000..<22_050) - Float(0.25 / 2.squareRoot())) < 0.01, "volume kept")
+            #expect(audio.rms(channel: 1, in: 8_000..<22_050) < 0.001, "balance kept")
+        }
+    }
+
+    /// Regression: with the time-pitch unit connected, resuming a paused player never delivered the
+    /// completions of already-scheduled audio, so gapless transitions, item ends and loops stalled.
+    @Test func pauseAndResumeAtNonNormalSpeedKeepsCompletions() async throws {
+        let (engine, spy) = try TestAudio.makeEngine()
+        engine.rate = 1.5
+        try engine.load(try tone("a", seconds: 1), at: 0.4)
+        engine.setNext(try tone("b", seconds: 1))
+        try engine.play()
+        try await engine.render(seconds: 0.1)
+        engine.pause()
+        try engine.play()
+        try await engine.render(seconds: 0.5) // the rest of "a" takes 0.3 s at 1.5×
+        #expect(spy.finishes == [true])
+
+        engine.setLoopRegion(LoopRegion(start: 0.6, end: 0.8, repeatCount: 2, pauseBetweenRepeats: 0.1))
+        try await engine.render(seconds: 0.1)
+        engine.pause()
+        try engine.play()
+        try await engine.render(seconds: 2)
+        #expect(spy.loopFinishes == 1)
+    }
+
     @Test func outputRenderedAtDifferentDeviceRate() async throws {
         let (engine, _) = try TestAudio.makeEngine(sampleRate: 48_000)
         try engine.load(try tone("a", seconds: 3), at: 0)
@@ -482,6 +520,27 @@ final class AudioEngineTests {
     }
 
     // MARK: Real time
+
+    /// A configuration-change notification while the engine runs (late or duplicate) must not leave
+    /// it silent or stuck: playback continues from the same position.
+    @Test(.enabled(if: TestAudio.hasOutputDevice), .timeLimit(.minutes(1)))
+    func realTimeConfigurationChangeWhilePlaying() async throws {
+        let engine = AudioEngine()
+        let spy = AudioOutputDelegateSpy()
+        engine.delegate = spy
+        engine.volume = 0
+        try engine.load(try tone("a", seconds: 4), at: 0)
+        try engine.play()
+        try await Task.sleep(for: .milliseconds(400))
+        let before = engine.currentTime
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: engine.graph.engine)
+        #expect(spy.deviceChanges == 1)
+        #expect(engine.isPlaying && engine.graph.isRunning)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(engine.currentTime > before + 0.4, "still advancing: \(before) → \(engine.currentTime)")
+        #expect(spy.failures.isEmpty)
+        engine.stop()
+    }
 
     /// Short real-time check of the device path (`.dataPlayedBack` completions, the preload timer,
     /// pausing audio I/O). Muted.

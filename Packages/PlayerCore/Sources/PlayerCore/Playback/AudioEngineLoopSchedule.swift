@@ -91,6 +91,7 @@ struct LoopSchedule {
     private(set) var isFinished = false
     /// Number of leading `steps` the player has rendered.
     private var renderedCount = 0
+    var renderedStepCount: Int { renderedCount }
     private var lastRepeat: Int
 
     /// Starts a timeline at sample time 0 that plays `plan` from `cursor`.
@@ -177,6 +178,7 @@ struct LoopSchedule {
     /// Uses `newPlan` for the steps not scheduled yet. Only valid when ``firstMismatch(from:under:timing:)`` is `nil`.
     mutating func adopt(_ newPlan: Plan, timing: Timing) {
         plan = newPlan
+        if let count = newPlan.repeatCount { lastRepeat = min(lastRepeat, count) }
         if let last = steps.last {
             nextCursor = Self.step(at: last.cursor, plan: newPlan, timing: timing)?.following
         } else if let cursor = nextCursor {

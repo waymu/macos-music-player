@@ -89,6 +89,8 @@ public final class AudioEngine: AudioOutput {
     var loopFinishTask: Task<Void, Never>?
     /// Player timeline position while the player isn't rendering.
     var pausedSampleTime: AVAudioFramePosition = 0
+    /// The player was paused mid-schedule (rather than freshly scheduled).
+    private var isPlayerPaused = false
     var lastToken = 0
     var preloadTask: Task<Void, Never>?
 
@@ -145,9 +147,15 @@ public final class AudioEngine: AudioOutput {
     public func play() throws(AudioEngineError) {
         guard !isPlaying, item != nil else { return }
         if let loop, loop.isFinished {
-            startLoop(loop.plan, at: .init(repeatNumber: 1, phase: .audio(from: loop.plan.start)))
+            let plan = effectivePlan(for: loop)
+            startLoop(plan, at: .init(repeatNumber: 1, phase: .audio(from: plan.start)))
         } else if loop == nil, hasFinished {
             startSegment(from: 0)
+        } else if isPlayerPaused {
+            // Resuming a paused player loses the completions of what's already scheduled while the
+            // time-pitch unit is connected (they never fire), which would stall gapless transitions,
+            // item ends and loops. Rescheduling from the paused position avoids it.
+            rescheduleFromPausedPosition()
         }
         do {
             try graph.start()
@@ -167,7 +175,17 @@ public final class AudioEngine: AudioOutput {
         pausedSampleTime = timelinePosition
         cancelPreload()
         graph.player.pause()
+        isPlayerPaused = true
         stopRendering()
+    }
+
+    /// Schedules afresh from where playback was paused (normal or loop playback).
+    private func rescheduleFromPausedPosition() {
+        if let loop {
+            if case .playing(let cursor) = loop.location(at: pausedSampleTime) { startLoop(effectivePlan(for: loop), at: cursor) }
+        } else if item != nil {
+            startSegment(from: currentFrame)
+        }
     }
 
     public func stop() {
@@ -188,7 +206,8 @@ public final class AudioEngine: AudioOutput {
         guard let item else { return }
         let frame = Self.frame(for: time, in: item)
         if let loop {
-            startLoop(loop.plan, at: LoopSchedule.entry(at: frame, in: loop.plan, repeatNumber: currentRepeatNumber(in: loop)))
+            let plan = effectivePlan(for: loop)
+            startLoop(plan, at: LoopSchedule.entry(at: frame, in: plan, repeatNumber: currentRepeatNumber(in: loop)))
         } else {
             startSegment(from: frame)
         }
@@ -202,6 +221,7 @@ public final class AudioEngine: AudioOutput {
 
     /// Stops the player and drops everything scheduled; pending completions become stale.
     func haltPlayer() {
+        isPlayerPaused = false
         cancelPreload()
         loopFinishTask?.cancel()
         loopFinishTask = nil
@@ -259,17 +279,43 @@ public final class AudioEngine: AudioOutput {
     /// isn't rendering (before the first render, or after the device changed).
     func playerSampleTime() -> AVAudioFramePosition? {
         guard isPlaying else { return nil }
-        if graph.lastRenderSampleTime != startRenderTime, let sampleTime = graph.playerSampleTime { return sampleTime }
+        if let sampleTime = renderedSampleTime { return sampleTime }
         let elapsed = anchor.instant.duration(to: .now)
         let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) * 1e-18
         return anchor.sampleTime + AVAudioFramePosition(seconds * Double(anchor.rate) * graph.sampleRate)
     }
 
+    /// The player's timeline position at its last render, or `nil` if it hasn't rendered since it
+    /// (re)started: until then its render time still refers to the previous run.
+    private var renderedSampleTime: AVAudioFramePosition? {
+        guard graph.lastRenderSampleTime != startRenderTime else { return nil }
+        return graph.playerSampleTime
+    }
+
     /// Completion callbacks are still due for audio the player already rendered (lets tests wait for them).
     var hasOverdueCompletions: Bool {
-        guard let time = graph.playerSampleTime else { return false }
+        guard let time = renderedSampleTime else { return false }
         if let loop { return loop.hasUnrenderedStep(endingBy: time) }
         return segment.map { $0.timelineEnd <= time } ?? false
+    }
+
+    /// Internal state for test diagnostics (the fuzz tests print it when an invariant breaks).
+    var debugState: String {
+        func describe(_ segment: Segment?) -> String {
+            segment.map { "\($0.token):\($0.timelineStart)+\($0.frameCount)" } ?? "-"
+        }
+        var parts = [
+            "playing \(isPlaying)", "running \(graph.isRunning)", "rate \(rate)", "pitch \(graph.usesTimePitch)",
+            "segment \(describe(segment))", "upcoming \(describe(upcoming))",
+            "rendered \(renderedSampleTime.map(String.init) ?? "-")", "lastRender \(graph.lastRenderSampleTime.map(String.init) ?? "-")",
+        ]
+        if let loop {
+            parts.append("plan \(loop.plan)")
+            parts.append("steps \(loop.steps.map { "\($0.token):\($0.timelineStart)+\($0.frameCount)" })")
+            parts.append("rendered steps \(loop.renderedStepCount), next \(String(describing: loop.nextCursor)), finished \(loop.isFinished)")
+            parts.append("deferred \(deferredLoopPlan.map { "\($0.token)" } ?? "-")")
+        }
+        return parts.joined(separator: ", ")
     }
 
     /// `true` once the successor is scheduled on the player (for tests).
@@ -319,7 +365,7 @@ public final class AudioEngine: AudioOutput {
         isPlaying = false
         reconfigure()
         if let loop {
-            if case .playing(let cursor) = loop.location(at: time) { startLoop(loop.plan, at: cursor) }
+            if case .playing(let cursor) = loop.location(at: time) { startLoop(effectivePlan(for: loop), at: cursor) }
         } else if item != nil, !hasFinished {
             startSegment(from: frame)
         }
