@@ -155,16 +155,23 @@ struct PlayerControllerTests {
         #expect(h.player.isPlaying)
     }
 
-    @Test func stopAfterCurrentPausesAtStartOfSameTrack() async throws {
+    /// "Stop After Each Song" ends every song the way Stop After Current Song does: paused at the start of the
+    /// next song (Android's "Play once" stayed on the song; one rule for both, docs/design/sleep-timer.md).
+    @Test func stopAfterEachSongPausesAtTheStartOfTheNextSong() async throws {
         let h = try await PlayerHarness.make()
         h.player.setRepeatMode(.stopAfterCurrent)
         h.player.play(h.ids, startingAt: 1)
         #expect(h.fake.nextURL == nil)
         h.fake.currentTime = 170
         h.fake.finishItem()
-        #expect(h.player.currentTrack?.id == h.ids[1])
+        #expect(h.player.currentTrack?.id == h.ids[2])
         #expect(!h.player.isPlaying)
         #expect(h.fake.currentTime == 0)
+        #expect(h.fake.nextURL == nil, "still stops after the next one")
+        h.player.resume()
+        h.fake.finishItem()
+        #expect(h.player.currentTrack?.id == h.ids[3])
+        #expect(!h.player.isPlaying)
     }
 
     // MARK: Open With

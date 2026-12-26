@@ -18,8 +18,9 @@ What upstream does ship, and we keep:
 - the countdown runs only while music plays, so pausing freezes it;
 - at zero playback pauses (no fade) and the timer turns off;
 - the last chosen duration is remembered (default 30 min), but a running timer isn't restored after a relaunch;
-- the persistent "Play once" repeat mode (`RepeatMode.PLAY_COMPOSITION_ONCE`): every song stops at its end and
-  stays selected.
+- the persistent "Play once" repeat mode (`RepeatMode.PLAY_COMPOSITION_ONCE`): every song stops at its end.
+  Android stays on the finished song; ours ends the same way as Stop After Current Song (below), so there is one
+  rule for "stop at the end of this song".
 
 ## Model
 
@@ -31,7 +32,9 @@ public var stopsAfterCurrentSong: Bool   // observable, not persisted
 ```
 
 - While it's on, the player schedules **no gapless next item**. When the current song ends, the player moves to the
-  next item in the queue and pauses there at 0:00. The next Play continues where the listener left off.
+  next item in the queue and pauses there at 0:00. The next Play continues where the listener left off. The
+  "Stop After Each Song" repeat mode uses the same code path and end state
+  (`PlayerController.stopsAtEndOfCurrentItem`).
   With Repeat One it stays on the same song. At the end of the queue with Repeat Off it wraps to the first song,
   paused, as usual.
 - The flag clears itself when it fires. It also clears when the user turns it off. It isn't persisted: a relaunch

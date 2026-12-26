@@ -57,6 +57,10 @@ public final class PlayerController {
         didSet { if stopsAfterCurrentSong != oldValue { updateNextItem() } }
     }
 
+    /// Playback stops when the current song ends: the one-shot flag or the "Stop After Each Song" repeat mode.
+    /// Both end the same way (``finishCurrentItem()``).
+    var stopsAtEndOfCurrentItem: Bool { stopsAfterCurrentSong || repeatMode == .stopAfterCurrent }
+
     public var isShuffled: Bool { queue.isShuffled }
     public var currentItem: QueueItem? { queue.currentItem }
     public var hasCurrentItem: Bool { queue.currentItemID != nil }
@@ -513,11 +517,10 @@ public final class PlayerController {
     /// Tells the output which item follows the current one, honoring the repeat mode.
     func updateNextItem() {
         guard loadedItemID != nil else { return }
-        let next: QueueItem? = if stopsAfterCurrentSong { nil } else {
+        let next: QueueItem? = if stopsAtEndOfCurrentItem { nil } else {
             switch repeatMode {
             case .one: queue.currentItem
-            case .stopAfterCurrent: nil
-            case .off: queue.itemAfterCurrent().flatMap { $0.wrapped ? nil : $0.item }
+            case .off, .stopAfterCurrent: queue.itemAfterCurrent().flatMap { $0.wrapped ? nil : $0.item }
             case .all: queue.itemAfterCurrent()?.item
             }
         }
@@ -610,19 +613,23 @@ extension PlayerController: AudioOutputDelegate {
     func finishCurrentItem() {
         if let finished = queue.currentItemID { resumePositions.save(0, for: finished) }
         loopState = .inactive
-        if stopsAfterCurrentSong {
-            // Stop, ready to continue with the following song (with Repeat One: this song again).
-            if repeatMode == .off || repeatMode == .all, let next = queue.itemAfterCurrent() {
+        if stopsAtEndOfCurrentItem {
+            // Stop, ready to continue with the following song, so the next Play carries on where the listener
+            // left off (with Repeat One: this song again). One rule for the one-shot and the repeat mode.
+            if repeatMode != .one, let next = queue.itemAfterCurrent() {
                 queue.select(next.item.id)
                 resumePositions.save(0, for: next.item.id)
             }
             prepareCurrent(autoplay: false, startAt: 0)
-            stopsAfterCurrentSong = false // after loading, so the new item's gapless successor gets planned
+            if stopsAfterCurrentSong {
+                stopsAfterCurrentSong = false // after loading, so the new item's gapless successor gets planned
+                Log.playback.notice("Stopped after the current song")
+            }
             return
         }
         switch repeatMode {
         case .stopAfterCurrent:
-            prepareCurrent(autoplay: false, startAt: 0)
+            break // handled above
         case .one:
             prepareCurrent(autoplay: true, startAt: 0)
         case .off, .all:
