@@ -34,12 +34,13 @@ final class SoakTests: XCTestCase {
         let idleMinutes = environment["SMP_SOAK_IDLE_MINUTES"].flatMap(Double.init) ?? 3
         let activeUntil = Date.now.addingTimeInterval(max(0, minutes - idleMinutes) * 60)
 
-        let songs = app.element("songs.table")
-        XCTAssertTrue(songs.waitForExistence(timeout: 120), "the library loads")
-        let firstSong = songs.descendants(matching: .outlineRow).firstMatch
-        XCTAssertTrue(firstSong.waitForExistence(timeout: 120), "songs appear")
-        firstSong.doubleClick()
-        XCTAssertTrue(app.element("player.title").waitForExistence(timeout: 10), "playback starts")
+        XCTAssertTrue(app.element("songs.table").waitForExistence(timeout: 120), "the library loads")
+        // Start with Shuffle All rather than a row: with 10k songs, row queries make the table build accessibility
+        // elements for every row it can (~1000), which costs the app hundreds of MB and seconds of CPU per query.
+        let shuffleAll = app.buttons["Shuffle All"].firstMatch
+        XCTAssertTrue(shuffleAll.waitForExistence(timeout: 60), "Shuffle All")
+        shuffleAll.click()
+        XCTAssertTrue(app.element("player.title").waitForExistence(timeout: 30), "playback starts")
         addLoops()
 
         var round = 0
