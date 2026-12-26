@@ -49,6 +49,7 @@ final class FolderAccess {
     static func displayPath(_ url: URL) -> String {
         let home = userMusicFolder.deletingLastPathComponent().libraryPath
         let path = url.libraryPath
-        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
+        if path == home { return "~" }
+        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
     }
 }

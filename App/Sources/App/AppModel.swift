@@ -22,6 +22,35 @@ final class AppModel {
     /// The defaults store for settings and UI state (a throwaway suite in test/demo runs).
     @ObservationIgnored let defaults: UserDefaults
 
+    /// Set when the library database couldn't be opened and was moved aside (shown once after launch).
+    var databaseRecoveryNote: String?
+
+    /// Opens the library database. A damaged file is renamed (kept for recovery) and a fresh one created.
+    private static func openDatabase(_ environment: LaunchEnvironment) -> (AppDatabase, String?) {
+        do {
+            if environment.usesInMemoryDatabase { return (try .inMemory(), nil) }
+            return (try .open(at: AppDatabase.defaultURL()), nil)
+        } catch {
+            Log.database.fault("Couldn't open the library database: \(error)")
+        }
+        do {
+            let url = try AppDatabase.defaultURL()
+            let stamp = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: "-")
+            let damaged = url.deletingLastPathComponent().appending(path: "Library (damaged \(stamp)).sqlite")
+            try? FileManager.default.moveItem(at: url, to: damaged)
+            for suffix in ["-wal", "-shm"] {
+                try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path + suffix))
+            }
+            let fresh = try AppDatabase.open(at: url)
+            return (fresh, String(localized: "Your library database couldn’t be opened, so a new one was created. The old file was kept as “\(damaged.lastPathComponent)”. Your music files weren’t changed."))
+        } catch {
+            Log.database.fault("Couldn't create a new library database: \(error)")
+            // Last resort: run without persistence rather than crash.
+            // swiftlint:disable:next force_try
+            return (try! AppDatabase.inMemory(), String(localized: "Your library couldn’t be saved to disk in this session."))
+        }
+    }
+
     /// Where the current queue was started from, for "Go to Current Song".
     private(set) var queueSource: SidebarItem?
 
@@ -33,14 +62,9 @@ final class AppModel {
         self.environment = environment
         let defaults = environment.makeDefaults()
         self.defaults = defaults
-        let database: AppDatabase
-        do {
-            database = environment.usesInMemoryDatabase ? try .inMemory() : try .open(at: AppDatabase.defaultURL())
-        } catch {
-            Log.database.fault("Couldn't open the library database, using a temporary one: \(error)")
-            database = (try? .inMemory())!
-        }
+        let (database, recoveryNote) = Self.openDatabase(environment)
         self.database = database
+        databaseRecoveryNote = recoveryNote
         settings = AppSettings(defaults: defaults)
         library = LibraryModel(database: database, settings: settings, environment: environment, defaults: defaults)
         playlists = PlaylistsModel(database: database)
@@ -154,7 +178,8 @@ final class AppModel {
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = String(localized: "Don’t warn me again")
         let response: NSApplication.ModalResponse
-        if let window = NSApp.mainWindow ?? NSApp.keyWindow {
+        let libraryWindow = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(WindowID.main) == true && $0.isVisible }
+        if let window = libraryWindow ?? NSApp.mainWindow {
             response = await alert.beginSheetModal(for: window)
         } else {
             response = alert.runModal()

@@ -11,19 +11,20 @@ struct PlaylistDetailView: View {
     @Environment(Navigator.self) private var navigator
     @Environment(\.undoManager) private var undoManager
     @State private var entries: [PlaylistEntry] = []
+    @State private var rows: [SongTableRow] = []
     @State private var selection: Set<SongTableRow.ID> = []
     @State private var searchText = ""
     @State private var isConfirmingDelete = false
 
     private var playlist: Playlist? { playlists.playlist(playlistID) }
 
-    private var rows: [SongTableRow] {
+    /// Rebuilds the visible rows; runs only when entries, the search or the library change.
+    private func rebuildRows() {
         let all = entries.enumerated().compactMap { offset, entry in
             library.tracksByID[entry.trackID].map { SongTableRow(id: entry.id, track: $0, number: offset + 1) }
         }
         let query = SearchQuery(searchText)
-        guard !query.isEmpty else { return all }
-        return all.filter { query.matches($0.track.displayTitle, $0.track.artist, $0.track.album) }
+        rows = query.isEmpty ? all : all.filter { query.matches($0.track.displayTitle, $0.track.artist, $0.track.album) }
     }
 
     var body: some View {
@@ -68,6 +69,9 @@ struct PlaylistDetailView: View {
         .navigationSubtitle(playlist.map { Formatting.songsSummary(count: $0.trackCount, duration: $0.totalDuration) } ?? "")
         .searchable(text: $searchText, placement: .toolbar, prompt: "Search Playlist")
         .task(id: playlistID) { await observeEntries() }
+        .onChange(of: entries) { rebuildRows() }
+        .onChange(of: searchText) { rebuildRows() }
+        .onChange(of: library.index.buildID) { rebuildRows() }
         .confirmationDialog(
             String(localized: "Delete the playlist “\(playlist?.name ?? "")”?"),
             isPresented: $isConfirmingDelete
@@ -85,6 +89,7 @@ struct PlaylistDetailView: View {
         do {
             for try await latest in playlists.observeEntries(of: playlistID) {
                 entries = latest
+                playlists.cachedEntries[playlistID] = latest
             }
         } catch {
             Log.ui.error("Playlist entries observation failed: \(error)")
@@ -122,12 +127,7 @@ struct PlaylistDetailView: View {
     }
 
     private func registerUndo(restoring trackIDs: [Track.ID], actionName: String) {
-        let database = app.database
-        let id = playlistID
-        undoManager?.registerUndo(withTarget: app) { _ in
-            Task { try? await database.replaceEntries(of: id, with: trackIDs) }
-        }
-        undoManager?.setActionName(actionName)
+        playlists.registerUndo(undoManager, playlistID: playlistID, restoring: trackIDs, actionName: actionName)
     }
 }
 

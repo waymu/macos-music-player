@@ -39,6 +39,11 @@ struct MainWindow: View {
             MissingFilesView().menuEnvironment(app)
         }
         .onAppear(perform: restoreSceneState)
+        .alert("Library Reset", isPresented: Binding(get: { app.databaseRecoveryNote != nil }, set: { if !$0 { app.databaseRecoveryNote = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(app.databaseRecoveryNote ?? "")
+        }
         .onChange(of: navigator.selection) { _, item in
             if !app.environment.usesEphemeralDefaults { storedSelection = SidebarSelectionStorage(item) }
         }

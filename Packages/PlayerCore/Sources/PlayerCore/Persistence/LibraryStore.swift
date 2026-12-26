@@ -41,25 +41,7 @@ public extension AppDatabase {
     ///     ``missingTrackRetention`` (so unplugging a drive doesn't wipe playlists) and purged afterwards.
     func applyScan(added: [ScannedFile], updated: [ScannedFile], removed: [String], now: Date = .now) async throws {
         try await writer.write { db in
-            // Mark removals first, so a file moved within this pass is matched to its old track by file ID.
-            if !removed.isEmpty {
-                let paths = removed.map(\.precomposedStringWithCanonicalMapping)
-                try TrackRecord
-                    .filter(paths.contains(TrackRecord.Columns.path) && TrackRecord.Columns.missingSince == nil)
-                    .updateAll(db, TrackRecord.Columns.missingSince.set(to: now))
-            }
-            for file in added + updated {
-                if var existing = try Self.existingRecord(for: file, in: db) {
-                    existing.merge(file)
-                    try existing.update(db)
-                } else {
-                    var record = TrackRecord(file: file, dateAdded: now)
-                    try record.insert(db)
-                }
-            }
-            try TrackRecord
-                .filter(TrackRecord.Columns.missingSince < now.addingTimeInterval(-Self.missingTrackRetention))
-                .deleteAll(db)
+            try Self.applyScan(added: added, updated: updated, removed: removed, excluded: [], now: now, in: db)
         }
     }
 
@@ -82,22 +64,6 @@ public extension AppDatabase {
     func trackCount() async throws -> Int {
         try await writer.read { db in try TrackRecord.fetchCount(db) }
     }
-
-    /// The track a scanned file corresponds to: same path, or a missing track with the same file identity
-    /// (the file was moved or renamed).
-    private static func existingRecord(for file: ScannedFile, in db: Database) throws -> TrackRecord? {
-        if let byPath = try TrackRecord.filter(TrackRecord.Columns.path == file.url.libraryPath).fetchOne(db) {
-            return byPath
-        }
-        guard let fileID = file.fileID else { return nil }
-        // File ids are only unique per volume (and reused on some file systems), so also require the
-        // same size — a moved file keeps it.
-        return try TrackRecord
-            .filter(TrackRecord.Columns.fileID == Int64(bitPattern: fileID)
-                && TrackRecord.Columns.missingSince != nil
-                && Column("fileSize") == file.stamp.size)
-            .fetchOne(db)
-    }
 }
 
 extension TrackRecord {
@@ -112,32 +78,75 @@ extension TrackRecord {
 }
 
 public extension AppDatabase {
-    /// Applies a ``ScanResult``: new and changed files are merged, vanished files are kept as missing,
-    /// and files that are now excluded (ignored folder, filtered out) are deleted.
+    /// Applies a ``ScanResult`` in one transaction: new and changed files are merged, vanished files are
+    /// kept as missing, files under excluded folders are hidden and filtered-out files are deleted.
     func apply(_ result: ScanResult, now: Date = .now) async throws {
-        try await applyScan(added: result.added, updated: result.updated, removed: result.removed, now: now)
-        if !result.excluded.isEmpty {
-            let paths = result.excluded.map(\.precomposedStringWithCanonicalMapping)
-            try await writer.write { db in
-                // Files under an excluded folder are hidden (kept for "include again"); other excluded files
-                // (filtered out by duration/extension) are deleted, as in the Android app.
-                let ignored = try String.fetchAll(db, sql: "SELECT path FROM ignoredFolder")
-                let (hidden, deleted) = paths.reduce(into: ([String](), [String]())) { result, path in
-                    if ignored.contains(where: { path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }) {
-                        result.0.append(path)
-                    } else {
-                        result.1.append(path)
-                    }
-                }
-                if !hidden.isEmpty {
-                    try TrackRecord.filter(hidden.contains(TrackRecord.Columns.path) && TrackRecord.Columns.excludedAt == nil)
-                        .updateAll(db, TrackRecord.Columns.excludedAt.set(to: now))
-                }
-                if !deleted.isEmpty {
-                    try TrackRecord.filter(deleted.contains(TrackRecord.Columns.path)).deleteAll(db)
-                }
+        try await writer.write { db in
+            try Self.applyScan(added: result.added, updated: result.updated, removed: result.removed, excluded: result.excluded, now: now, in: db)
+        }
+    }
+
+    internal static func applyScan(added: [ScannedFile], updated: [ScannedFile], removed: [String], excluded: [String], now: Date, in db: Database) throws {
+        let ignored = try String.fetchAll(db, sql: "SELECT path FROM ignoredFolder").map { $0.hasSuffix("/") ? $0 : $0 + "/" }
+        func isIgnored(_ path: String) -> Bool { ignored.contains { path.hasPrefix($0) } }
+
+        // Mark removals first, so a file moved within this pass is matched to its old track by file ID.
+        if !removed.isEmpty {
+            let paths = removed.map(\.precomposedStringWithCanonicalMapping)
+            try TrackRecord
+                .filter(paths.contains(TrackRecord.Columns.path) && TrackRecord.Columns.missingSince == nil)
+                .updateAll(db, TrackRecord.Columns.missingSince.set(to: now))
+        }
+        // Look up existing tracks for all scanned files with two batched queries (not two per file).
+        let files = added + updated
+        let scannedPaths = files.map(\.url.libraryPath)
+        var byPath: [String: TrackRecord] = [:]
+        for record in try TrackRecord.filter(scannedPaths.contains(TrackRecord.Columns.path)).fetchAll(db) {
+            byPath[record.path] = record
+        }
+        let fileIDs = files.compactMap { $0.fileID.map { Int64(bitPattern: $0) } }
+        var missingByFileID: [Int64: [TrackRecord]] = [:]
+        if !fileIDs.isEmpty {
+            for record in try TrackRecord.filter(fileIDs.contains(TrackRecord.Columns.fileID) && TrackRecord.Columns.missingSince != nil).fetchAll(db) {
+                if let id = record.fileID { missingByFileID[id, default: []].append(record) }
             }
         }
+        for (file, path) in zip(files, scannedPaths) {
+            // Same path, or a missing track with the same file identity and size (moved/renamed; file ids
+            // are only unique per volume, so the size must match too).
+            var existing = byPath[path]
+            if existing == nil, let fileID = file.fileID.map({ Int64(bitPattern: $0) }),
+               let index = missingByFileID[fileID]?.firstIndex(where: { $0.fileSize == file.stamp.size }) {
+                existing = missingByFileID[fileID]?.remove(at: index)
+            }
+            if var existing {
+                existing.merge(file)
+                if !isIgnored(existing.path) { existing.excludedAt = nil } // back in a visible folder
+                try existing.update(db)
+                byPath[existing.path] = existing
+            } else {
+                var record = TrackRecord(file: file, dateAdded: now)
+                try record.insert(db)
+                byPath[record.path] = record
+            }
+        }
+        if !excluded.isEmpty {
+            // Files under an excluded folder are hidden (kept for "include again"); other excluded files
+            // (filtered out by duration/extension) are deleted, as in the Android app.
+            let paths = excluded.map(\.precomposedStringWithCanonicalMapping)
+            let hidden = paths.filter(isIgnored)
+            let deleted = paths.filter { !isIgnored($0) }
+            if !hidden.isEmpty {
+                try TrackRecord.filter(hidden.contains(TrackRecord.Columns.path) && TrackRecord.Columns.excludedAt == nil)
+                    .updateAll(db, TrackRecord.Columns.excludedAt.set(to: now))
+            }
+            if !deleted.isEmpty {
+                try TrackRecord.filter(deleted.contains(TrackRecord.Columns.path)).deleteAll(db)
+            }
+        }
+        try TrackRecord
+            .filter(TrackRecord.Columns.missingSince < now.addingTimeInterval(-missingTrackRetention))
+            .deleteAll(db)
     }
 }
 

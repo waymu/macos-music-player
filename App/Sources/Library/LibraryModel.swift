@@ -39,6 +39,10 @@ final class LibraryModel {
     @ObservationIgnored private var watcher: FolderWatcher?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored private var indexTask: Task<Void, Never>?
+    /// Bumped whenever folders or exclusions change; a scan started before is discarded and redone.
+    @ObservationIgnored private var foldersGeneration = 0
+    /// Only the latest reload's result is applied (reloads can finish out of order).
+    @ObservationIgnored private var reloadGeneration = 0
 
     struct ResolvedFolder: Identifiable, Hashable {
         let folder: LibraryFolder
@@ -75,6 +79,8 @@ final class LibraryModel {
     }
 
     func reloadTracks() async {
+        reloadGeneration += 1
+        let generation = reloadGeneration
         do {
             // Tracks in excluded folders, and songs shorter than the minimum duration, are kept in the database
             // (so undoing either restores them with their playlists and loops) but are not visible.
@@ -82,6 +88,7 @@ final class LibraryModel {
             let tracks = try await database.fetchAllTracks().filter { track in
                 !track.isExcluded && (track.duration <= 0 || track.duration >= minimum)
             }
+            guard generation == reloadGeneration else { return } // a newer reload is in flight
             tracksByID = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
             loadError = nil
             rebuildIndex(tracks)
@@ -119,6 +126,7 @@ final class LibraryModel {
     private func runScan(paths: Set<URL>?) async {
         let roots = folders.map(\.url)
         guard !roots.isEmpty else { return }
+        let generation = foldersGeneration
         isScanning = true
         defer {
             isScanning = false
@@ -138,6 +146,11 @@ final class LibraryModel {
                 }
             }
             guard result.hasChanges else { return }
+            guard generation == foldersGeneration else {
+                // Folders changed while scanning (removed/excluded/added): this result is stale.
+                pendingScan = .full
+                return
+            }
             try await database.apply(result)
             await reloadTracks()
         } catch is CancellationError {
@@ -210,6 +223,7 @@ final class LibraryModel {
 
     /// Excludes a folder inside the library ("Exclude from Library"); its songs are removed.
     func exclude(_ url: URL) async {
+        foldersGeneration += 1
         try? await database.ignoreFolder(url)
         ignoredFolders = (try? await database.fetchIgnoredFolders()) ?? ignoredFolders
         await reloadTracks()
@@ -217,6 +231,7 @@ final class LibraryModel {
 
     /// Includes a previously excluded folder again and rescans it.
     func include(_ url: URL) async {
+        foldersGeneration += 1
         try? await database.unignoreFolder(url)
         ignoredFolders = (try? await database.fetchIgnoredFolders()) ?? ignoredFolders
         scan(paths: [url])
@@ -264,6 +279,7 @@ final class LibraryModel {
     }
 
     private func reloadFolders() async {
+        foldersGeneration += 1
         if let override = environment.libraryFolderOverride {
             let folder = LibraryFolder(id: -1, url: override, bookmark: nil, dateAdded: .distantPast)
             folders = [ResolvedFolder(folder: folder, url: override)]

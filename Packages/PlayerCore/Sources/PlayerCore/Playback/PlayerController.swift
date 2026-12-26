@@ -507,8 +507,8 @@ public final class PlayerController {
         let previous = queueSaveTask
         previous?.cancel()
         queueSaveTask = Task { [database] in
-            try? await Task.sleep(for: .milliseconds(250))
             await previous?.value // keep writes ordered
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return } // superseded: a newer save follows
             do {
                 try await database.saveQueue(snapshot)
             } catch {

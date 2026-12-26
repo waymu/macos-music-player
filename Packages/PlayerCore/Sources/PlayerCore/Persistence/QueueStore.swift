@@ -34,7 +34,10 @@ public extension AppDatabase {
             var shuffledPosition: [QueueItem.ID: Int] = [:]
             shuffledPosition.reserveCapacity(queue.shuffledItems.count)
             for (index, item) in queue.shuffledItems.enumerated() { shuffledPosition[item.id] = index }
-            for (index, item) in queue.items.enumerated() {
+            // Skip items whose track was deleted meanwhile (a failing foreign key would roll back the save).
+            let trackIDs = Array(Set(queue.items.map(\.trackID)))
+            let existing = Set(try Int64.fetchAll(db, TrackRecord.select(TrackRecord.Columns.id).filter(trackIDs.contains(TrackRecord.Columns.id))))
+            for (index, item) in queue.items.enumerated() where existing.contains(item.trackID) {
                 try QueueItemRecord(id: item.id, trackId: item.trackID, position: index, shuffledPosition: shuffledPosition[item.id] ?? index)
                     .insert(db)
             }

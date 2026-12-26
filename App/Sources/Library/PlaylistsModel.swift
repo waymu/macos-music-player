@@ -86,6 +86,21 @@ final class PlaylistsModel {
         database.observeEntries(of: id)
     }
 
+    /// Latest known entries per playlist (kept by the detail view), so undo can capture redo state
+    /// synchronously.
+    @ObservationIgnored var cachedEntries: [Playlist.ID: [PlaylistEntry]] = [:]
+
+    /// Registers an undo step that restores `trackIDs`; undoing registers the inverse, so undo/redo repeat.
+    func registerUndo(_ undoManager: UndoManager?, playlistID: Playlist.ID, restoring trackIDs: [Track.ID], actionName: String) {
+        undoManager?.registerUndo(withTarget: self) { [weak undoManager] model in
+            let current = model.cachedEntries[playlistID]?.map(\.trackID) ?? []
+            let database = model.database
+            Task { try? await database.replaceEntries(of: playlistID, with: trackIDs) }
+            model.registerUndo(undoManager, playlistID: playlistID, restoring: current, actionName: actionName)
+        }
+        undoManager?.setActionName(actionName)
+    }
+
     /// Appends (or, with `atStart`, prepends) tracks to a playlist.
     func add(_ trackIDs: [Track.ID], to id: Playlist.ID, atStart: Bool = false) async {
         guard !trackIDs.isEmpty else { return }

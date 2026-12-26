@@ -75,15 +75,17 @@ struct AppCommands: Commands {
                 .disabled(isTyping || !player.hasCurrentItem)
             Button("Skip Forward 10 Seconds") { player.skipForward() }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-                .disabled(!player.hasCurrentItem)
+                .disabled(isTyping || !player.hasCurrentItem)
             Button("Skip Back 10 Seconds") { player.skipBackward() }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-                .disabled(!player.hasCurrentItem)
+                .disabled(isTyping || !player.hasCurrentItem)
             Divider()
             Button("Increase Volume") { player.setVolume(player.volume + 0.1) }
                 .keyboardShortcut(.upArrow)
+                .disabled(isTyping)
             Button("Decrease Volume") { player.setVolume(player.volume - 0.1) }
                 .keyboardShortcut(.downArrow)
+                .disabled(isTyping)
             Divider()
             Toggle("Shuffle", isOn: Binding(get: { player.isShuffled }, set: { player.setShuffled($0) }))
             Picker("Repeat", selection: Binding(get: { player.repeatMode }, set: { player.setRepeatMode($0) })) {

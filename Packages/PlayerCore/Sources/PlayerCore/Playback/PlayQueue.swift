@@ -212,12 +212,8 @@ public struct PlayQueue: Sendable, Equatable {
     /// Re-inserts items removed by ``remove(_:)`` at their original places.
     public mutating func restore(_ removed: RemovedQueueItems) {
         let present = Set(items.map(\.id))
-        for entry in removed.items where !present.contains(entry.item.id) {
-            items.insert(entry.item, at: min(entry.index, items.count))
-        }
-        for entry in removed.shuffled where !present.contains(entry.item.id) {
-            shuffledItems.insert(entry.item, at: min(entry.index, shuffledItems.count))
-        }
+        items = Self.merging(items, with: removed.items.filter { !present.contains($0.item.id) })
+        shuffledItems = Self.merging(shuffledItems, with: removed.shuffled.filter { !present.contains($0.item.id) })
         if currentItemID == nil {
             currentItemID = removed.previousCurrentItemID ?? items.first?.id
         }
@@ -239,6 +235,27 @@ public struct PlayQueue: Sendable, Equatable {
     }
 
     // MARK: Private
+
+    /// Re-inserts entries at their original indices in one linear pass (entries sorted by index).
+    private static func merging(_ remaining: [QueueItem], with entries: [RemovedQueueItems.Entry]) -> [QueueItem] {
+        guard !entries.isEmpty else { return remaining }
+        let sorted = entries.sorted { $0.index < $1.index }
+        var result: [QueueItem] = []
+        result.reserveCapacity(remaining.count + sorted.count)
+        var next = sorted.startIndex
+        var source = remaining.makeIterator()
+        var pending = source.next()
+        while next < sorted.endIndex || pending != nil {
+            if next < sorted.endIndex, sorted[next].index <= result.count || pending == nil {
+                result.append(sorted[next].item)
+                next += 1
+            } else if let item = pending {
+                result.append(item)
+                pending = source.next()
+            }
+        }
+        return result
+    }
 
     private mutating func makeItems(_ trackIDs: [Track.ID]) -> [QueueItem] {
         trackIDs.map { trackID in
