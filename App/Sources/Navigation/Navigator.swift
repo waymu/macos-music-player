@@ -18,6 +18,8 @@ enum Route: Hashable, Codable, Sendable {
     case folder(path: String)
 }
 
+enum GetInfoTab: Hashable, Sendable { case details, artwork, lyrics, file }
+
 enum InspectorTab: String, Hashable, Codable, CaseIterable, Sendable {
     case queue, lyrics, loops
 }
@@ -37,6 +39,8 @@ final class Navigator {
     private(set) var revealRequest: RevealRequest?
     /// The song whose Get Info sheet is shown.
     var infoTrackID: Track.ID?
+    /// The tab Get Info opens on (e.g. Lyrics for "Edit Lyrics…").
+    var infoTab: GetInfoTab = .details
     /// A newly created playlist that should start inline renaming in the sidebar.
     var renamingPlaylistID: Playlist.ID?
     var isMissingFilesPresented = false

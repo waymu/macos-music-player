@@ -8,13 +8,12 @@ struct GetInfoView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var tab: InfoTab = .details
+    @State private var tab: GetInfoTab = .details
     @State private var original: TagDraft?
     @State private var draft = TagDraft()
     @State private var isSaving = false
     @State private var saveError: String?
 
-    enum InfoTab: Hashable { case details, artwork, lyrics, file }
 
     private var track: Track? { app.track(trackID) }
     private var canEdit: Bool { track.map { TagWriter.canEdit($0.url) } ?? false }
@@ -23,10 +22,10 @@ struct GetInfoView: View {
         VStack(spacing: 0) {
             header
             Picker("Section", selection: $tab) {
-                Text("Details").tag(InfoTab.details)
-                Text("Artwork").tag(InfoTab.artwork)
-                Text("Lyrics").tag(InfoTab.lyrics)
-                Text("File").tag(InfoTab.file)
+                Text("Details").tag(GetInfoTab.details)
+                Text("Artwork").tag(GetInfoTab.artwork)
+                Text("Lyrics").tag(GetInfoTab.lyrics)
+                Text("File").tag(GetInfoTab.file)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -53,7 +52,10 @@ struct GetInfoView: View {
             footer
         }
         .frame(width: 540)
-        .task { await load() }
+        .task {
+            tab = app.navigator.infoTab
+            await load()
+        }
         .alert("Couldn’t Save Changes", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
             Button("OK") {}
         } message: {

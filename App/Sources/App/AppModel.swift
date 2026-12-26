@@ -165,7 +165,8 @@ final class AppModel {
         navigator.reveal(trackID)
     }
 
-    func getInfo(_ trackID: Track.ID) {
+    func getInfo(_ trackID: Track.ID, tab: GetInfoTab = .details) {
+        navigator.infoTab = tab
         navigator.infoTrackID = trackID
     }
 
