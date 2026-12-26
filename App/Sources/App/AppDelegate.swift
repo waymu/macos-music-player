@@ -23,6 +23,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        installSpaceKeyMonitor()
+    }
+
+    /// Space toggles play/pause in the main window even when a song table has focus (tables consume Space
+    /// for type-select before menu key equivalents see it). Text fields and focused buttons keep Space.
+    private func installSpaceKeyMonitor() {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == 49, // Space
+                  event.modifierFlags.intersection(.deviceIndependentFlagsMask).isDisjoint(with: [.command, .option, .control, .shift]),
+                  let window = event.window, window.identifier?.rawValue.hasPrefix(WindowID.main) == true,
+                  window.attachedSheet == nil,
+                  !(window.firstResponder is NSText), !(window.firstResponder is NSButton),
+                  let player = self?.model?.player, player.hasCurrentItem
+            else { return event }
+            player.togglePlayPause()
+            return nil
+        }
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false // closing the window keeps the music playing
     }

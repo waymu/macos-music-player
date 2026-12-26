@@ -40,6 +40,12 @@ struct AppCommands: Commands {
             Button("Rescan Library") { model.library.scan() }
         }
 
+        // Edit › Find
+        CommandGroup(after: .textEditing) {
+            Button("Find") { SearchFieldFocus.focusToolbarSearch() }
+                .keyboardShortcut("f")
+        }
+
         // View
         CommandGroup(before: .sidebar) {
             ForEach(Array(SidebarItem.libraryItems.enumerated()), id: \.offset) { offset, item in
