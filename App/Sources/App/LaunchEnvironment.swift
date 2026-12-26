@@ -10,11 +10,15 @@ struct LaunchEnvironment {
     /// Use this folder as the only library folder (no bookmark needed; must be readable by the sandbox).
     var libraryFolderOverride: URL?
 
+    /// `true` when hosting unit tests: never touch the user's library or settings then.
+    var isHostingUnitTests = false
+
     static var current: LaunchEnvironment {
         let arguments = UserDefaults.standard
         var environment = LaunchEnvironment()
-        environment.usesInMemoryDatabase = arguments.bool(forKey: "SMPInMemoryDatabase")
-        environment.usesEphemeralDefaults = arguments.bool(forKey: "SMPEphemeralDefaults")
+        environment.isHostingUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        environment.usesInMemoryDatabase = arguments.bool(forKey: "SMPInMemoryDatabase") || environment.isHostingUnitTests
+        environment.usesEphemeralDefaults = arguments.bool(forKey: "SMPEphemeralDefaults") || environment.isHostingUnitTests
         if let path = arguments.string(forKey: "SMPLibraryFolder"), !path.isEmpty {
             environment.libraryFolderOverride = URL(fileURLWithPath: path, isDirectory: true)
         }

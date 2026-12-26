@@ -71,6 +71,22 @@ targets:
           # Debug builds may additionally read the generated demo/test library in /tmp.
           CODE_SIGN_ENTITLEMENTS: App/SimpleMusicPlayer-Debug.entitlements
 
+  SimpleMusicPlayerTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: AppTests
+    dependencies:
+      - target: SimpleMusicPlayer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.simplemusicplayer.mac.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Simple Music Player.app/Contents/MacOS/Simple Music Player"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+
   SimpleMusicPlayerUITests:
     type: bundle.ui-testing
     platform: macOS
@@ -95,6 +111,7 @@ schemes:
     test:
       config: Debug
       targets:
+        - SimpleMusicPlayerTests
         - SimpleMusicPlayerUITests
     profile:
       config: Release

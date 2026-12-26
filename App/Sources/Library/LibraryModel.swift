@@ -265,7 +265,7 @@ final class LibraryModel {
     /// On first launch, add ~/Music (readable via the Music entitlement), like Android scanning the device.
     private func setUpDefaultFolderIfNeeded() async {
         let key = "library.didSetUpDefaultFolder"
-        guard environment.libraryFolderOverride == nil, !defaults.bool(forKey: key) else { return }
+        guard environment.libraryFolderOverride == nil, !environment.isHostingUnitTests, !defaults.bool(forKey: key) else { return }
         defaults.set(true, forKey: key)
         let music = FolderAccess.userMusicFolder
         guard (try? await database.fetchLibraryFolders())?.isEmpty == true,

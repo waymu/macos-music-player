@@ -102,6 +102,23 @@ struct LibraryStoreTests {
         #expect(try await db.fetchAllTracks().first?.isMissing == true, "NFC removal path matches the stored NFD-input path")
     }
 
+    @Test func replaceMetadataClearsFieldsAndKeepsIdentity() async throws {
+        try await db.applyScan(added: [Self.file("/m/a.mp3", title: "Old", lyrics: "words")], updated: [], removed: [], now: Date(timeIntervalSince1970: 5))
+        let original = try #require(try await db.fetchAllTracks().first)
+        var edited = Self.file("/m/a.mp3", title: nil, artist: nil, size: 120, modified: 3_000)
+        edited.metadata.genres = []
+        try await db.replaceMetadata(of: original.id, with: edited, now: Date(timeIntervalSince1970: 9))
+        let track = try #require(try await db.fetchAllTracks().first)
+        #expect(track.id == original.id)
+        #expect(track.metadata.title == nil)
+        #expect(track.artist == nil)
+        #expect(track.metadata.genres.isEmpty)
+        #expect(try await db.lyrics(for: track.id) == nil)
+        #expect(track.dateAdded == Date(timeIntervalSince1970: 5))
+        #expect(track.dateModified == Date(timeIntervalSince1970: 9))
+        #expect(track.stamp.size == 120)
+    }
+
     @Test func titleFallsBackToFileName() async throws {
         try await db.applyScan(added: [Self.file("/m/untitled jam.mp3")], updated: [], removed: [])
         let track = try #require(try await db.fetchAllTracks().first)

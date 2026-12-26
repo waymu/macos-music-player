@@ -119,3 +119,17 @@ public extension AppDatabase {
         }
     }
 }
+
+public extension AppDatabase {
+    /// Replaces a track's metadata exactly (including cleared fields), e.g. after the user edited its tags.
+    /// Unlike scan merges, empty values do clear the stored ones. Identity and membership are kept.
+    func replaceMetadata(of trackID: Track.ID, with file: ScannedFile, now: Date = .now) async throws {
+        try await writer.write { db in
+            guard let existing = try TrackRecord.fetchOne(db, key: trackID) else { return }
+            var record = TrackRecord(id: existing.id, path: existing.path, file: file, dateAdded: existing.dateAdded)
+            record.dateModified = now
+            record.fileID = file.fileID.map { Int64(bitPattern: $0) } ?? existing.fileID
+            try record.update(db)
+        }
+    }
+}
