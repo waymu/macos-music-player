@@ -173,7 +173,7 @@ playlists, editor, settings and media). Design notes: `docs/design/sleep-timer.m
 |---|---|---|---|---|---|---|---|
 | F-1 | Roots, drill-down, path header, go to root | §3.7 | done | `FoldersView.swift`; title menu lists ancestors | Back with ⌘[ | P2 | S |
 | F-2 | Show in folders | Opens the chain and highlights the row (§3.6) | done | `AppModel.showInFolders` | — | — | — |
-| F-3 | Rename **file** | Base name editable, extension kept, " (n)" on conflict (§10.4) | missing | Get Info's File tab is read-only (`GetInfoView.swift:291`) | Editable name in Get Info › File with a fixed ".ext"; alert if the name exists; move detection keeps the track id | P1 | M |
+| F-3 | Rename **file** | Base name editable, extension kept, " (n)" on conflict (§10.4) | **branch** (v1.1) | Get Info's File tab is read-only (`GetInfoView.swift:291`) | Editable name in Get Info › File with a fixed ".ext"; alert if the name exists; move detection keeps the track id | P1 | M |
 | F-4 | Rename/move/cut/paste/delete **folders** | §3.7, §10.4 | by design | Finder does these. FSEvents plus file-id move detection keep ids, playlists and loops (B21 "not planned"). | — | — | — |
 | F-5 | Delete files | Confirm; no undo | better | Move to Trash with a confirmation; failure alert | Move off the main actor for big selections | P2 | S |
 | F-6 | Hide/exclude folder with undo | Snackbar Cancel | **P0, branch** | P0-2 (undo didn't reload) | Edit › Undo Exclude Folder | P0 | S |
@@ -221,13 +221,13 @@ playlists, editor, settings and media). Design notes: `docs/design/sleep-timer.m
 | PL-7 | Add | Picker from every menu; insert-at-start setting; duplicate dialog with Add / Add without duplicates / Cancel plus a "don't check" checkbox | done | `AppModel.addToPlaylist`. Drops into the playlist table skip the duplicate check. | Route table drops through the same check | P2 | S |
 | PL-8 | Add feedback and undo | Snackbar "N songs added to playlist" | missing | No feedback; menu adds aren't undoable | Register "Undo Add to Playlist" in `AppModel.addToPlaylist` | P2 | S |
 | PL-9 | Remove entry | Snackbar Cancel | better | ⌫, multi-row, ⌘Z | — | — | — |
-| PL-10 | Reorder | Drag; disabled while searching | partial (**bug**) | Visible-row offsets are applied to the full entry list (`SongTable.swift:229-232`, `PlaylistStore.swift:165-174`). With hidden entries (excluded folder, below minimum length) **the wrong entry moves**. | Move by entry id | P1 | S |
+| PL-10 | Reorder | Drag; disabled while searching | **branch** (v1.1) | Visible-row offsets are applied to the full entry list (`SongTable.swift:229-232`, `PlaylistStore.swift:165-174`). With hidden entries (excluded folder, below minimum length) **the wrong entry moves**. | Move by entry id | P1 | S |
 | PL-11 | Sort command | One-time sort (name/artist/duration, reverse), Undo for 18 s (v1.0.2) | partial, **P0 data loss** | `sortedTrackIDs` drops ids not in the index, so entries for hidden songs are **deleted for good** (`PlaylistDetailView.swift:122-127`). | Keep unknown entries after the sorted ones; add Descending | P0 | S |
 | PL-12 | Play | Tap plays the filtered list from the row | done | — | — | — | — |
 | PL-13 | M3U import | Header required; suffix match; overwrite prompt; partial-match message | better | Lenient parser, Keep Both / Replace / Cancel. Ties between same-named files break non-deterministically; Replace isn't atomic. | Deterministic tie-break; replace entries in place | P2 | S |
 | PL-14 | Open .m3u from Finder | Opening an m3u imports it | missing | Only `public.audio` is declared (`project.yml:47-52`) | Declare m3u/m3u8 and route them to the importer | P2 | S |
 | PL-15 | M3U export | "Save as .m3u file", one or many | done (by design) | `.m3u8` with `#EXTINF` and absolute paths, one at a time | — | — | — |
-| PL-16 | Playlist backup | Each playlist mirrored to `files/playlists/<name>.m3u` and reconciled on the first scan, so playlists survive a DB wipe (`PlaylistFilesStorage.kt`, `StoragePlaylistsAnalyzer.kt`) | missing | Playlists live only in the DB. They're lost on damaged-DB recovery (`AppModel.swift:36-45`). | Mirror to `Application Support/…/Playlists/*.m3u8` on change (debounced). At launch, re-import files with no DB row, via the M3U matcher. | P1 | M |
+| PL-16 | Playlist backup | Each playlist mirrored to `files/playlists/<name>.m3u` and reconciled on the first scan, so playlists survive a DB wipe (`PlaylistFilesStorage.kt`, `StoragePlaylistsAnalyzer.kt`) | **branch** (v1.1) | Playlists live only in the DB. They're lost on damaged-DB recovery (`AppModel.swift:36-45`). | Mirror to `Application Support/…/Playlists/*.m3u8` on change (debounced). At launch, re-import files with no DB row, via the M3U matcher. | P1 | M |
 | PL-17 | Missing files | Dialog; Remove confirms | done | "Remove 1 songs" plural slip | Fix the plural (X-4) | P2 | S |
 | PL-18 | New Playlist from Selection | (B16 ⇧⌘N) | missing | — | ⇧⌘N on `selectedSongs` | P2 | S |
 
@@ -237,16 +237,16 @@ playlists, editor, settings and media). Design notes: `docs/design/sleep-timer.m
 |---|---|---|---|---|---|---|---|
 | T-1 | Shell | One dialog per field, written at once (`UI/editor/composition/**`) | by design | Get Info sheet with tabs; OK writes once; MP3/FLAC/M4A editable | — | — | — |
 | T-2 | Title, track, disc, comment, lyrics | §10.1 | done | `GetInfoView.swift`, `TagEdit.swift` | — | — | — |
-| T-3 | Autocomplete artist/album/album artist | Autocomplete from the library | partial | Only Edit Album Info suggests artists | `.textInputSuggestions` from the library index | P1 | S |
+| T-3 | Autocomplete artist/album/album artist | Autocomplete from the library | **branch** (v1.1) | Only Edit Album Info suggests artists | `.textInputSuggestions` from the library index | P1 | S |
 | T-4 | Genres | Chips: add, rename, reorder, remove with undo; autocomplete | partial | Comma-separated field; no completion | Token field with completion | P2 | M |
 | T-5 | Cover set | Picked image downscaled (~1000 px) and stored as one picture | partial, **P0** | Pasting or dropping TIFF/HEIC/GIF previews fine, then saving fails with "must be a JPEG or PNG". Chosen JPEG/PNG files are embedded at full size (`GetInfoView.swift:230-257` vs `ArtworkImage.swift:25-32`). | One normalizer for drop, paste and Choose: decode, downscale to ≤ 1400 px, JPEG (PNG when there's alpha) | P0 | S |
 | T-6 | Cover remove | ✓ | done | — | — | — | — |
-| T-7 | **File rename** | Base name editable, extension kept, `name (n)` on conflict (`EditorInteractor.editCompositionFileName`) | missing | Read-only in Get Info › File | Editable name with a fixed ".ext". Rename inside the folder's security scope; the track id, playlists and loops are kept. | P1 | M |
+| T-7 | **File rename** | Base name editable, extension kept, `name (n)` on conflict (`EditorInteractor.editCompositionFileName`) | **branch** (v1.1) | Read-only in Get Info › File | Editable name with a fixed ".ext". Rename inside the folder's security scope; the track id, playlists and loops are kept. | P1 | M |
 | T-8 | Rename file on tag change | Not upstream | done (parity) | — | — | — | — |
 | T-9 | Year / composer | Not editable or shown upstream | done (parity) | Year stored | — | — | — |
 | T-10 | Re-read tags on open | Editor syncs from the file on open | partial | Re-read only after saving | Re-read on open when the stamp differs | P2 | S |
 | T-11 | Batch album edit | Name and album artist; progress | done | `TagEditSheets.swift`, `BatchTagEdit.swift` | — | — | — |
-| T-12 | Batch artist / genre rename | Renaming onto an **existing** name **merges** (`ArtistsDaoWrapper.kt:76-100`) | partial (**wrong**) | Blocked as a duplicate (`BatchTagEdit.swift:76-82`). "Beatles" can't be merged into "The Beatles". | Allow it; the button reads "Merge" with "Songs will be combined with “X”." | P1 | S |
+| T-12 | Batch artist / genre rename | Renaming onto an **existing** name **merges** (`ArtistsDaoWrapper.kt:76-100`) | **branch** (v1.1) | Blocked as a duplicate (`BatchTagEdit.swift:76-82`). "Beatles" can't be merged into "The Beatles". | Allow it; the button reads "Merge" with "Songs will be combined with “X”." | P1 | S |
 | T-13 | Batch cancel | Cancel during progress | by design | Cancel is disabled while writing | Stop after the current file | P2 | S |
 
 ### 3.10 Lyrics (LY)
@@ -292,7 +292,7 @@ playlists, editor, settings and media). Design notes: `docs/design/sleep-timer.m
 | SE-14 | `show_all_audio_files` | N/A | Dead upstream | — | — |
 | SE-15 | `decrease_volume_on_audio_focus_loss`, `pause_on_audio_focus_loss` | N/A | No audio focus on macOS (P-11) | — | — |
 | SE-16 | `pause_on_zero_volume_level` | by design | P-13 | — | — |
-| SE-17 | `pause_on_audio_device_remove` | partial (**bug**) | The rule is "output is now the built-in speaker". AirPods removed with a display or USB fallback → **no pause**; a config change while already on speakers → **spurious pause** (`PlayerController.audioOutputDeviceDidChange`, `AudioDevices.swift:8-18`). Fix: pause on a transition *from* headphones/Bluetooth to anything else. | P1 | S |
+| SE-17 | `pause_on_audio_device_remove` | **branch** (v1.1) | The rule is "output is now the built-in speaker". AirPods removed with a display or USB fallback → **no pause**; a config change while already on speakers → **spurious pause** (`PlayerController.audioOutputDeviceDidChange`, `AudioDevices.swift:8-18`). Fix: pause on a transition *from* headphones/Bluetooth to anything else. | P1 | S |
 | SE-18 | `is_skip_silence_enabled` | missing | P-10 | P2 | L |
 | SE-19 | `volume_left/right` | done | EQ window balance | — | — |
 | SE-20 | `selected_equalizer_type`, `equalizer_state` | done | EQ window | — | — |
@@ -312,13 +312,13 @@ playlists, editor, settings and media). Design notes: `docs/design/sleep-timer.m
 |---|---|---|---|---|---|---|---|
 | M-1 | Play/pause/toggle, next/prev, seek, repeat, shuffle, rate | `INF/.../MediaSessionHandler.kt` | done | `NowPlayingService.swift` | — | — | — |
 | M-2 | Stop | `onStop` | missing | `stopCommand` isn't registered | `stopCommand`: pause and go to 0:00 | P2 | S |
-| M-3 | Elapsed time | Pushed on every position jump | partial (**bug**) | Refreshed only on seek, play/pause and track change. Loop wraps and loop-path restarts don't refresh it, so the Control Center scrubber drifts (`NowPlayingService.swift:35-43`). | Bump `seekRevision` on every loop jump and restart | P1 | S |
+| M-3 | Elapsed time | Pushed on every position jump | **branch** (v1.1) | Refreshed only on seek, play/pause and track change. Loop wraps and loop-path restarts don't refresh it, so the Control Center scrubber drifts (`NowPlayingService.swift:35-43`). | Bump `seekRevision` on every loop jump and restart | P1 | S |
 | M-4 | Artwork | Bitmap | done (stale) | Cached by track id, so a cover edit doesn't show | Key the cache on (id, stamp) | P2 | S |
 | M-5 | Queue index/count | AVRCP | missing | — | Playback queue index/count properties | P2 | S |
 | M-6 | Dock menu | — (widget menu) | partial | Items enabled with an empty queue; no Shuffle/Repeat. **Branch:** Stop After Current Song. | Disable when empty; add Shuffle and Repeat ▸ | P2 | S |
 | M-7 | Mute, Speed Custom… | (B16/B11) | missing | — | Controls › Mute ⌥⌘↓ | P2 | S |
 | M-8 | **Open With: library file** | Plays in a separate session; the library queue is **never touched** (`ExternalPlayerInteractor.kt`) | **wrong, P0** | Replaces the whole queue with no undo; several files play in dictionary order (`AppModel.open`, against the `AppDelegate.swift:69` doc) | Insert after the current song and play it (Finder's order), as documented; the queue survives | P0 | S |
-| M-9 | Open With: non-library file | Plays any file (title falls back to the file name) | missing | Only offers to add the folder | A transient "From Finder" session that doesn't touch the queue | P1 | M |
+| M-9 | Open With: non-library file | Plays any file (title falls back to the file name) | **branch** (v1.1) | Only offers to add the folder | A transient "From Finder" session that doesn't touch the queue | P1 | M |
 
 ### 3.14 Full Play app (com.github.anrimian.musicplayer): delta vs. the public source (FA)
 
@@ -338,11 +338,11 @@ parity-status.md).
 |---|---|---|---|---|---|---|---|
 | FA-1 | Multiple play queues | "Keeps recent queues by source (folders, albums, playlists, etc.) so you can switch back anytime" | **branch** (Q-2) | Verify: the cap on recent queues and the switcher UX. The user's rules take precedence; anything more specific from the app is adopted. | `docs/design/queues.md` | ask | — |
 | FA-2 | Sleep timer: finish the current track | "Sleep timer with an option to finish the current track" | **branch** (ST-6) | Verify the exact UX (where the option sits; whether it's remembered) | `docs/design/sleep-timer.md` | ask | — |
-| FA-3 | **Favorites playlist** | "Favorites playlist for quick access to your liked tracks" | missing | Verify: how a song is liked (player, menus), where Favorites shows, and whether it can be deleted or renamed | A built-in **Favorites** playlist pinned at the top of the sidebar's Playlists. A ♥ toggle in the player bar and in song menus ("Add to Favorites" / "Remove from Favorites"), a keyboard shortcut, and Now Playing's `likeCommand`. Stored as a flagged playlist (no new system). | P1 | M |
+| FA-3 | **Favorites playlist** | "Favorites playlist for quick access to your liked tracks" | **branch** (v1.1) | Verify: how a song is liked (player, menus), where Favorites shows, and whether it can be deleted or renamed | A built-in **Favorites** playlist pinned at the top of the sidebar's Playlists. A ♥ toggle in the player bar and in song menus ("Add to Favorites" / "Remove from Favorites"), a keyboard shortcut, and Now Playing's `likeCommand`. Stored as a flagged playlist (no new system). | P1 | M |
 | FA-4 | "Now playing" screen | "Optional 'Now playing' screen with a large album cover (off by default)" | missing | Verify the layout and the controls on it | View › **Now Playing**: a big-artwork mode of the main window's content area (or a resizable mini-player window), off by default | P2 | M |
 | FA-5 | Rename artist / album / genre across tracks | listed | done | Rename Artist / Rename Genre / Edit Album Info. Merging onto an existing name: branch (T-12). | — | — | — |
 | FA-6 | Track details in lists | "Option to configure track details in lists (album, comment, and genres). Settings › Display" (2026-12) | partial | Song tables have Album, but no **Genre** or **Comment** columns | Add Genre and Comment columns (hidden by default) to the table's column customization, the Mac way to "configure details in lists". The queue rows could optionally show the album too. | P2 | S |
-| FA-7 | **Opus tag editing** | "Tag editor: added .opus format support" (2026-12) | missing | `.opus`/`.ogg` play, but Get Info is read-only for them: the TagWriter covers MP3, FLAC and M4A | An Ogg Vorbis-comment writer for Opus (`OpusTags`) and Vorbis files: repaginate the header pages, recompute CRCs, renumber the following pages. Uses the same write-copy → verify → swap safety as the other writers. | P1 | L |
+| FA-7 | **Opus tag editing** | "Tag editor: added .opus format support" (2026-12) | **branch** (v1.1) | `.opus`/`.ogg` play, but Get Info is read-only for them: the TagWriter covers MP3, FLAC and M4A | An Ogg Vorbis-comment writer for Opus (`OpusTags`) and Vorbis files: repaginate the header pages, recompute CRCs, renumber the following pages. Uses the same write-copy → verify → swap safety as the other writers. | P1 | L |
 | FA-8 | Tag editor performance | "Significantly improved tag editor performance" | N/A | Our writers stream the copy; batch edits show progress | — | — | — |
 | FA-9 | Equalizer: built-in or the system one | listed | by design | macOS has no system EQ to hand off to (EQ-1) | — | — | — |
 | FA-10 | Lyrics screen with time marks | "Lyrics on a separate screen, view and edit, time marks are supported" | done / verify | Lyrics inspector, plus Get Info › Lyrics (plain or LRC). Verify whether the app has a time-stamping editor. | If it does: "Insert Time Mark" (⌘T) at the playhead in the Lyrics editor | P2 | S |
@@ -395,9 +395,10 @@ The rest of the P2 rows are listed and costed in §3. They stay open unless the 
 - **P0:** 7.
   - Q-8, F-6, L-33, PL-11, T-5 and M-8 are fixed on this branch.
   - P0-4 (nested-root removal) was already fixed by the reviewer.
-- **P1:** 8 (T-7/F-3, T-3, T-12, PL-10, PL-16, SE-17, M-3, M-9).
+- **P1:** 8 (T-7/F-3, T-3, T-12, PL-10, PL-16, SE-17, M-3, M-9). **All implemented on `feature/parity`** for
+  v1.1.0, plus two P1s from the full app: FA-3 Favorites and FA-7 Opus/Vorbis tags.
 - **P2:** about 65.
-- **Explicit asks:** 2. Both are implemented on this branch.
+- **Explicit asks:** 2. Both are implemented on this branch: multiple queues follow the user's rules.
 
 ## 6. Decisions for the user / lead
 
