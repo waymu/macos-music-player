@@ -105,16 +105,22 @@ struct PlaylistDetailView: View {
         selection.subtract(ids)
     }
 
+    /// `source`/`destination` are row offsets; rows leave out entries of hidden songs, so they're mapped to
+    /// entry offsets first (parity PL-10: otherwise the wrong entries moved).
     private func move(_ source: IndexSet, _ destination: Int) {
         let previous = entries.map(\.trackID)
-        Task { await playlists.moveEntries(in: playlistID, fromOffsets: source, toOffset: destination) }
+        let rowIDs = rows.map(\.id), entryIDs = entries.map(\.id)
+        let entrySource = PlaylistRowMapping.entryOffsets(forRows: source, rows: rowIDs, entries: entryIDs)
+        let entryDestination = PlaylistRowMapping.entryOffset(forRowOffset: destination, rows: rowIDs, entries: entryIDs)
+        Task { await playlists.moveEntries(in: playlistID, fromOffsets: entrySource, toOffset: entryDestination) }
         registerUndo(restoring: previous, actionName: String(localized: "Move Songs"))
     }
 
     private func insert(_ trackIDs: [Track.ID], at index: Int) {
         guard !trackIDs.isEmpty else { return }
         let previous = entries.map(\.trackID)
-        Task { try? await app.database.insertTracks(trackIDs, intoPlaylist: playlistID, at: index) }
+        let entryIndex = PlaylistRowMapping.entryOffset(forRowOffset: index, rows: rows.map(\.id), entries: entries.map(\.id))
+        Task { try? await app.database.insertTracks(trackIDs, intoPlaylist: playlistID, at: entryIndex) }
         registerUndo(restoring: previous, actionName: String(localized: "Add to Playlist"))
     }
 
@@ -181,5 +187,20 @@ private struct PlaylistHeader: View {
         .controlSize(.large)
         .disabled(false)
         .padding(20)
+    }
+}
+
+/// Maps positions among a playlist's visible rows to positions among all its entries. Rows leave out entries
+/// whose songs are hidden (excluded folder, below the minimum length).
+nonisolated enum PlaylistRowMapping {
+    /// "Before row i" becomes "before that row's entry"; past the last row becomes right after its entry.
+    static func entryOffset(forRowOffset offset: Int, rows: [PlaylistEntry.ID], entries: [PlaylistEntry.ID]) -> Int {
+        if rows.indices.contains(offset), let index = entries.firstIndex(of: rows[offset]) { return index }
+        if let last = rows.last, let index = entries.firstIndex(of: last) { return index + 1 }
+        return entries.count
+    }
+
+    static func entryOffsets(forRows rowOffsets: IndexSet, rows: [PlaylistEntry.ID], entries: [PlaylistEntry.ID]) -> IndexSet {
+        IndexSet(rowOffsets.compactMap { rows.indices.contains($0) ? entries.firstIndex(of: rows[$0]) : nil })
     }
 }

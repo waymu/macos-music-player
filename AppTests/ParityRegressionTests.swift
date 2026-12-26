@@ -28,4 +28,21 @@ struct ParityRegressionTests {
         await library.include(folder)
         #expect(library.tracksByID.count == 1, "visible again without waiting for a scan with changes")
     }
+
+    /// Entries 2 and 4 belong to hidden songs, so the table shows rows [1, 3, 5]. Row offsets must be mapped to
+    /// entry offsets, or dragging moved the wrong entries (parity PL-10).
+    @Test func playlistRowOffsetsMapToEntryOffsets() {
+        let entries: [PlaylistEntry.ID] = [1, 2, 3, 4, 5]
+        let rows: [PlaylistEntry.ID] = [1, 3, 5]
+        #expect(PlaylistRowMapping.entryOffsets(forRows: [1], rows: rows, entries: entries) == [2])
+        #expect(PlaylistRowMapping.entryOffset(forRowOffset: 0, rows: rows, entries: entries) == 0)
+        #expect(PlaylistRowMapping.entryOffset(forRowOffset: 2, rows: rows, entries: entries) == 4, "before row 5")
+        #expect(PlaylistRowMapping.entryOffset(forRowOffset: 3, rows: rows, entries: entries) == 5, "after the last row")
+        var moved = entries
+        moved.moveElements(
+            fromOffsets: PlaylistRowMapping.entryOffsets(forRows: [2], rows: rows, entries: entries),
+            toOffset: PlaylistRowMapping.entryOffset(forRowOffset: 0, rows: rows, entries: entries)
+        )
+        #expect(moved == [5, 1, 2, 3, 4], "dragging the third row to the top moves entry 5, hidden ones stay")
+    }
 }
