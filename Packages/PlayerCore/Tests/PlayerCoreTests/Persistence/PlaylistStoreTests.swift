@@ -54,6 +54,17 @@ struct PlaylistStoreTests {
         #expect(try await db.fetchEntries(of: playlistID).map(\.trackID) == [ids[3], ids[0], ids[2], ids[1]])
     }
 
+    @Test func replaceAndInsertEntries() async throws {
+        let ids = try await makeTracks(3)
+        let playlistID = try await db.createPlaylist(named: "P", trackIDs: [ids[0]])
+        try await db.replaceEntries(of: playlistID, with: [ids[2], ids[1]])
+        #expect(try await db.fetchEntries(of: playlistID).map(\.trackID) == [ids[2], ids[1]])
+        try await db.insertTracks([ids[0], ids[0]], intoPlaylist: playlistID, at: 1)
+        #expect(try await db.fetchEntries(of: playlistID).map(\.trackID) == [ids[2], ids[0], ids[0], ids[1]])
+        try await db.insertTracks([ids[1]], intoPlaylist: playlistID, at: 99)
+        #expect(try await db.fetchEntries(of: playlistID).last?.trackID == ids[1])
+    }
+
     @Test func renameAndDelete() async throws {
         let id = try await db.createPlaylist(named: "Old", now: Date(timeIntervalSince1970: 1))
         try await db.renamePlaylist(id, to: "New", now: Date(timeIntervalSince1970: 2))

@@ -131,6 +131,27 @@ public extension AppDatabase {
         }
     }
 
+    /// Replaces all entries of a playlist with `trackIDs`, in order (used for undo and permanent sorting).
+    func replaceEntries(of playlistID: Playlist.ID, with trackIDs: [Track.ID], now: Date = .now) async throws {
+        try await writer.write { db in
+            try PlaylistEntryRecord.filter(Column("playlistId") == playlistID).deleteAll(db)
+            try Self.append(trackIDs, to: playlistID, in: db)
+            try Self.touch(playlistID, now: now, in: db)
+        }
+    }
+
+    /// Inserts tracks at `index` (clamped) in a playlist.
+    func insertTracks(_ trackIDs: [Track.ID], intoPlaylist playlistID: Playlist.ID, at index: Int, now: Date = .now) async throws {
+        guard !trackIDs.isEmpty else { return }
+        try await writer.write { db in
+            var ids = try Int64.fetchAll(db, sql: "SELECT trackId FROM playlistEntry WHERE playlistId = ? ORDER BY position", arguments: [playlistID])
+            ids.insert(contentsOf: trackIDs, at: min(max(0, index), ids.count))
+            try PlaylistEntryRecord.filter(Column("playlistId") == playlistID).deleteAll(db)
+            try Self.append(ids, to: playlistID, in: db)
+            try Self.touch(playlistID, now: now, in: db)
+        }
+    }
+
     func removeEntries(_ entryIDs: [PlaylistEntry.ID], fromPlaylist playlistID: Playlist.ID, now: Date = .now) async throws {
         guard !entryIDs.isEmpty else { return }
         try await writer.write { db in
