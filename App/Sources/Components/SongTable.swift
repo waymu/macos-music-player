@@ -188,6 +188,7 @@ struct SongTable: View {
         }
         .trashConfirmation($trashRequest)
         .focusedValue(\.selectedSongs, selection.isEmpty ? nil : trackIDs(for: selection))
+        .fixedRowHeight(showsArtwork ? 32 : 24)
         .accessibilityIdentifier(accessibilityID)
         .onAppear(perform: loadColumns)
         .onChange(of: customization) { _, value in

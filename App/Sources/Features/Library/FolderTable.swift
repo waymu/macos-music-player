@@ -142,6 +142,7 @@ struct FolderTable: View {
         }
         .trashConfirmation($trashRequest)
         .focusedValue(\.selectedSongs, selection.isEmpty ? nil : songIDs(in: selection))
+        .fixedRowHeight(showsArtwork ? 32 : 24)
         .accessibilityIdentifier("folders.table")
     }
 
