@@ -1,6 +1,6 @@
 # Playlist integrity
 
-Status: D1 and C3 implemented on `feature/parity`; D2 in progress. Rows PL-10, PL-11 and PL-16 in
+Status: implemented on `feature/parity` (C3 in v1.0.0; D1 and D2 in v1.1.0). Rows PL-10, PL-11 and PL-16 in
 `docs/review/android-parity.md`.
 
 ## Hidden songs and row offsets (C3, D1)

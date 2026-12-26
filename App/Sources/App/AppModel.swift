@@ -59,6 +59,7 @@ final class AppModel {
     }
 
     @ObservationIgnored private var nowPlaying: NowPlayingService?
+    @ObservationIgnored private var playlistBackup: PlaylistBackupService?
     @ObservationIgnored private var pendingOpenURLs: [URL] = []
     @ObservationIgnored private var started = false
 
@@ -90,11 +91,25 @@ final class AppModel {
         await player.restore(library: library.tracksByID)
         nowPlaying = NowPlayingService(player: player, artwork: artwork)
         library.startMonitoring()
+        startPlaylistBackup()
         if !pendingOpenURLs.isEmpty {
             let urls = pendingOpenURLs
             pendingOpenURLs = []
             open(urls)
         }
+    }
+
+    /// Playlist backup files next to the library database (not for in-memory test runs).
+    private func startPlaylistBackup() {
+        guard !environment.usesInMemoryDatabase,
+              let databaseURL = (try? environment.scratchDatabaseURL()) ?? (try? AppDatabase.defaultURL())
+        else { return }
+        // "Playlists" next to Library.sqlite; scratch databases (test runs) get their own folder.
+        let name = databaseURL.deletingPathExtension().lastPathComponent
+        let folder = databaseURL.deletingLastPathComponent().appending(path: name == "Library" ? "Playlists" : "\(name) Playlists")
+        let backup = PlaylistBackup(folder: folder, database: database)
+        playlistBackup = PlaylistBackupService(backup: backup, playlists: playlists, library: library)
+        playlistBackup?.start()
     }
 
     /// Audio files opened from Finder ("Open With"). Held until the library has loaded on a cold launch.
