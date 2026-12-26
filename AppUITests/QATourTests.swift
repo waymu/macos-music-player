@@ -5,7 +5,7 @@ import XCTest
 ///
 /// Not a behavior test: missing elements are recorded as failures but the tour keeps going, so one run
 /// yields as many screenshots as possible. Run it on demand, e.g.
-/// `xcodebuild test -project SimpleMusicPlayer.xcodeproj -scheme SimpleMusicPlayer -only-testing:AppUITests/QATourTests`.
+/// `xcodebuild test -project SimpleMusicPlayer.xcodeproj -scheme SimpleMusicPlayer -only-testing:SimpleMusicPlayerUITests/QATourTests`.
 @MainActor
 final class QATourTests: XCTestCase {
     private var app: XCUIApplication!
