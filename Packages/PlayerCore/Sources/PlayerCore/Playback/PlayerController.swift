@@ -26,7 +26,10 @@ public final class PlayerController {
     public internal(set) var queues: [QueueSummary] = []
     public internal(set) var activeQueueID: QueueSummary.ID = 1
     /// The track of the current queue item (also set when it failed to load).
-    public private(set) var currentTrack: Track?
+    public internal(set) var currentTrack: Track?
+    /// A file from outside the library playing on its own (Open With), leaving every queue as it was; the
+    /// queue's song comes back, paused, when it ends (docs/design/open-with.md).
+    public internal(set) var transientTrack: Track?
     /// `true` while playing (or about to play).
     public private(set) var isPlaying = false
     public private(set) var repeatMode: RepeatMode = .off
@@ -63,10 +66,10 @@ public final class PlayerController {
 
     public var isShuffled: Bool { queue.isShuffled }
     public var currentItem: QueueItem? { queue.currentItem }
-    public var hasCurrentItem: Bool { queue.currentItemID != nil }
+    public var hasCurrentItem: Bool { queue.currentItemID != nil || transientTrack != nil }
 
     /// Position in the current track, in seconds. Not observable.
-    public var currentTime: TimeInterval { loadedItemID == nil ? 0 : output.currentTime }
+    public var currentTime: TimeInterval { loadedItemID == nil && transientTrack == nil ? 0 : output.currentTime }
 
     /// The loop playing now (also during its lead-in), while the current track's loops are active.
     public var activeLoopSectionID: LoopSection.ID? {
@@ -78,7 +81,7 @@ public final class PlayerController {
 
     /// Duration of the current track, in seconds.
     public var duration: TimeInterval {
-        if loadedItemID != nil, output.duration > 0 { return output.duration }
+        if loadedItemID != nil || transientTrack != nil, output.duration > 0 { return output.duration }
         return currentTrack?.duration ?? 0
     }
 
@@ -168,12 +171,12 @@ public final class PlayerController {
             let currentGone = queue.currentItem.map { gone.contains($0.trackID) } ?? false
             queue.removeTracks(gone)
             scheduleQueueSave()
-            if currentGone {
+            if currentGone, transientTrack == nil {
                 prepareCurrent(autoplay: isPlaying)
                 return
             }
         }
-        if let item = queue.currentItem, let track = library[item.trackID] {
+        if transientTrack == nil, let item = queue.currentItem, let track = library[item.trackID] {
             if loadedItemID == item.id, let loadedStamp, loadedStamp != track.stamp {
                 // The file itself changed: reload it at the same position.
                 prepareCurrent(autoplay: isPlaying, startAt: output.currentTime)
@@ -260,11 +263,16 @@ public final class PlayerController {
 
     /// Starts or resumes playback of the current item.
     public func resume() {
+        if transientTrack != nil { return playOutput() }
         guard let current = queue.currentItemID else { return }
         guard loadedItemID == current else {
             prepareCurrent(autoplay: true)
             return
         }
+        playOutput()
+    }
+
+    private func playOutput() {
         do {
             try output.play()
             if !isPlaying { isPlaying = true }
@@ -273,6 +281,34 @@ public final class PlayerController {
             report(error, track: currentTrack)
             isPlaying = false
         }
+    }
+
+    /// Plays a file that isn't in the library (Open With) without touching any queue. Next, Previous, playing
+    /// anything else, or the file's end bring the queue's song back (paused at the end). Not persisted.
+    public func playTransient(_ track: Track) {
+        if let id = loadedItemID { resumePositions.save(output.currentTime, for: id) }
+        do {
+            try output.load(track.url, at: 0)
+        } catch {
+            report(error, track: track)
+            return
+        }
+        loadedItemID = nil
+        loadedStamp = nil
+        scheduledNextItemID = nil
+        if loopState != .inactive { loopState = .inactive }
+        if currentLoops != nil { currentLoops = nil }
+        if stopsAfterCurrentSong { stopsAfterCurrentSong = false }
+        transientTrack = track
+        currentTrack = track
+        seekRevision += 1
+        playOutput()
+    }
+
+    /// Leaves the Finder file and goes back to the queue's song.
+    public func endTransient(autoplay: Bool = false) {
+        guard transientTrack != nil else { return }
+        prepareCurrent(autoplay: autoplay)
     }
 
     public func pause() {
@@ -286,6 +322,7 @@ public final class PlayerController {
 
     /// Goes to the next item (wrapping to the first), keeping the play/pause state.
     public func next() {
+        if transientTrack != nil { return endTransient(autoplay: isPlaying) }
         guard let next = queue.itemAfterCurrent() else { return }
         saveCurrentPositionWhenSkipping()
         queue.select(next.item.id)
@@ -295,6 +332,7 @@ public final class PlayerController {
     /// Restarts the track if it played for more than 15 s; otherwise goes to the previous playable item.
     /// With loops active, "restart" means the first loop at play 1 (see ``restartLoopsInsteadOfGoingBack()``).
     public func previous() {
+        if transientTrack != nil { return endTransient(autoplay: isPlaying) }
         guard let current = queue.currentItemID else { return }
         if loadedItemID == current {
             if restartLoopsInsteadOfGoingBack() { return }
@@ -321,8 +359,13 @@ public final class PlayerController {
     /// (keeping the count if it already was), seeking outside all loops plays from there into the next
     /// loop, and past the last loop the song plays to its end.
     public func seek(to time: TimeInterval) {
-        guard let id = loadedItemID else { return }
         let target = min(max(0, time), duration)
+        if transientTrack != nil {
+            output.seek(to: target)
+            seekRevision += 1
+            return
+        }
+        guard let id = loadedItemID else { return }
         prepareLoops(forSeekTo: target)
         output.seek(to: target)
         resumePositions.save(target, for: id)
@@ -400,7 +443,7 @@ public final class PlayerController {
         let removed = queue.remove(itemIDs)
         resumePositions.retain(only: Set(queue.items.map(\.id)))
         scheduleQueueSave()
-        if currentRemoved {
+        if currentRemoved, transientTrack == nil {
             prepareCurrent(autoplay: isPlaying)
         } else {
             updateNextItem()
@@ -462,6 +505,7 @@ public final class PlayerController {
     /// the next item is tried; at the end of the queue playback stops (no wrap-around, so a queue of
     /// broken files is walked once).
     func prepareCurrent(autoplay: Bool, startAt: TimeInterval? = nil) {
+        if transientTrack != nil { transientTrack = nil } // anything from a queue ends the Finder file
         var startAt = startAt
         var attempts = 0
         while let item = queue.currentItem {
@@ -495,6 +539,7 @@ public final class PlayerController {
     }
 
     private func unload(keepCurrentTrack: Bool = false) {
+        if transientTrack != nil { transientTrack = nil }
         output.stop()
         loadedItemID = nil
         loadedStamp = nil
@@ -589,6 +634,7 @@ public final class PlayerController {
 
 extension PlayerController: AudioOutputDelegate {
     public func audioOutputDidFinishItem(startedNext: Bool) {
+        if transientTrack != nil { return endTransient() }
         guard let finished = queue.currentItem else { return }
         resumePositions.save(0, for: finished.id)
 
@@ -643,6 +689,7 @@ extension PlayerController: AudioOutputDelegate {
 
     public func audioOutputDidFail(_ error: any Error) {
         report(error, track: currentTrack)
+        if transientTrack != nil { return endTransient() }
         if let track = currentTrack { unplayableTrackIDs.insert(track.id) }
         guard let next = queue.itemAfterCurrent(), !next.wrapped else {
             return unload(keepCurrentTrack: true)

@@ -75,13 +75,31 @@ private struct NowPlayingInfo: View {
                 }
             }
         }
-        .modifier(CurrentSongMenu(trackID: track?.id, app: app, trash: TrashAction { trashRequest = $0 }))
+        .modifier(CurrentSongMenu(trackID: player.transientTrack == nil ? track?.id : nil, app: app, trash: TrashAction { trashRequest = $0 }))
         .trashConfirmation($trashRequest)
     }
 
     @ViewBuilder
     private func subtitle(for track: Track) -> some View {
-        if let failure = player.lastFailure, failure.trackID == track.id, player.unplayableTrackIDs.contains(track.id) {
+        if player.transientTrack != nil {
+            // A file from Finder that isn't in the library (docs/design/open-with.md).
+            HStack(spacing: 4) {
+                Text("From Finder · \(Formatting.artistName(track.artist))")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Button { player.endTransient() } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 11)) }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Back to the Queue")
+                    .accessibilityLabel("Back to the Queue")
+                    .accessibilityIdentifier("player.endFinderFile")
+            }
+            .contextMenu {
+                Button("Add Folder to Library…") { app.addFolder(containing: track.url) }
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([track.url]) }
+            }
+        } else if let failure = player.lastFailure, failure.trackID == track.id, player.unplayableTrackIDs.contains(track.id) {
             Label(failure.message, systemImage: "exclamationmark.triangle.fill")
                 .font(.subheadline)
                 .foregroundStyle(.red)

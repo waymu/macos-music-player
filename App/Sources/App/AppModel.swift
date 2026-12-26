@@ -106,22 +106,27 @@ final class AppModel {
         // Finder's order; the songs play next, so the queue the user built is kept (it used to be replaced).
         let idsByPath = Dictionary(library.tracksByID.values.map { ($0.url.libraryPath, $0.id) }, uniquingKeysWith: { first, _ in first })
         let ids = urls.compactMap { idsByPath[$0.libraryPath] }
-        if ids.isEmpty {
-            offerToAddFolder(of: urls)
-        } else {
+        if !ids.isEmpty {
             player.insertAndPlay(ids)
+        } else if let url = urls.first {
+            playFromFinder(url)
         }
     }
 
-    /// Opened files that aren't in the library: offer to add their folder (the app plays library songs).
-    private func offerToAddFolder(of urls: [URL]) {
-        guard let folder = urls.first?.deletingLastPathComponent() else { return }
-        let alert = NSAlert()
-        alert.messageText = String(localized: "This song isn’t in your library.")
-        alert.informativeText = String(localized: "Add its folder “\(folder.lastPathComponent)” to your library to play it.")
-        alert.addButton(withTitle: String(localized: "Add Folder…"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+    /// A file that isn't in the library plays on its own, leaving every queue as it was (parity M-9,
+    /// docs/design/open-with.md). The player bar offers to add its folder.
+    private func playFromFinder(_ url: URL) {
+        Task {
+            let metadata = (try? await MetadataReader().read(url)) ?? TrackMetadata(duration: 0)
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            let stamp = FileStamp(size: Int64(values?.fileSize ?? 0), modifiedAt: values?.contentModificationDate ?? .now)
+            player.playTransient(Track(id: -1, url: url, metadata: metadata, stamp: stamp, dateAdded: .now, dateModified: .now))
+        }
+    }
+
+    /// "Add Folder to Library…" for the file playing from Finder: a folder picker opened on its folder.
+    func addFolder(containing url: URL) {
+        let folder = url.deletingLastPathComponent()
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

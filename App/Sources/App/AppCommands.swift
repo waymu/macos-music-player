@@ -132,12 +132,17 @@ extension AppCommands {
     /// One selected song in the focused list, else the current song (several selected: none; batch Get
     /// Info is P2, matching the context menu).
     private var infoTarget: Track.ID? {
-        guard let selectedSongs else { return player.currentTrack?.id }
+        guard let selectedSongs else { return currentLibrarySong }
         return selectedSongs.count == 1 ? selectedSongs.first : nil
     }
 
     private var finderTargets: [Track.ID] {
-        selectedSongs ?? player.currentTrack.map { [$0.id] } ?? []
+        selectedSongs ?? currentLibrarySong.map { [$0] } ?? []
+    }
+
+    /// The current song unless it's a file playing from Finder (not in the library).
+    private var currentLibrarySong: Track.ID? {
+        player.transientTrack == nil ? player.currentTrack?.id : nil
     }
 }
 
