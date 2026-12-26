@@ -5,6 +5,8 @@ import SwiftUI
 struct AppCommands: Commands {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
+    /// The focused list's selected songs; Get Info / Show in Finder fall back to the current song.
+    @FocusedValue(\.selectedSongs) private var selectedSongs
 
     private var player: PlayerController { model.player }
     private var navigator: Navigator { model.navigator }
@@ -30,12 +32,12 @@ struct AppCommands: Commands {
             }
             .disabled(selectedPlaylistID == nil)
             Divider()
-            Button("Get Info") { if let id = player.currentTrack?.id { model.getInfo(id) } }
+            Button("Get Info") { if let id = infoTarget { model.getInfo(id) } }
                 .keyboardShortcut("i")
-                .disabled(player.currentTrack == nil)
-            Button("Show in Finder") { if let id = player.currentTrack?.id { model.showInFinder([id]) } }
+                .disabled(infoTarget == nil)
+            Button("Show in Finder") { model.showInFinder(finderTargets) }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(player.currentTrack == nil)
+                .disabled(finderTargets.isEmpty)
             Divider()
             Button("Rescan Library") { model.library.scan() }
         }
@@ -123,6 +125,17 @@ struct AppCommands: Commands {
 
 extension AppCommands {
     static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+    /// One selected song in the focused list, else the current song (several selected: none; batch Get
+    /// Info is P2, matching the context menu).
+    private var infoTarget: Track.ID? {
+        guard let selectedSongs else { return player.currentTrack?.id }
+        return selectedSongs.count == 1 ? selectedSongs.first : nil
+    }
+
+    private var finderTargets: [Track.ID] {
+        selectedSongs ?? player.currentTrack.map { [$0.id] } ?? []
+    }
 }
 
 /// Controls › Sleep Timer (docs/research/android-ui.md B10). The countdown only runs while playing.

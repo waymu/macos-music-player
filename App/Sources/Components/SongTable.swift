@@ -187,6 +187,7 @@ struct SongTable: View {
             return .handled
         }
         .trashConfirmation($trashRequest)
+        .focusedValue(\.selectedSongs, selection.isEmpty ? nil : trackIDs(for: selection))
         .accessibilityIdentifier(accessibilityID)
         .onAppear(perform: loadColumns)
         .onChange(of: customization) { _, value in
