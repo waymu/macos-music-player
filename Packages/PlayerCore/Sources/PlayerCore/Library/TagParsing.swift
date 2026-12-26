@@ -94,9 +94,17 @@ enum TagParsing {
         return data.reduce(0) { $0 << 8 | Int($1) }
     }
 
-    /// Genre name for an MP4 `gnre` atom value (ID3v1 index + 1).
+    /// Genre name for an MP4 `gnre` atom value (ID3v1 index + 1). Corrupt values (≤ 0, e.g. `Int.min` from an
+    /// 8-byte payload with the high bit set) return `nil` instead of overflowing.
     static func mp4PredefinedGenre(_ value: Int) -> String? {
-        ID3v1Genres.name(for: value - 1)
+        guard value > 0 else { return nil }
+        return ID3v1Genres.name(for: value - 1)
+    }
+
+    /// `value` rounded to an `Int` when it is finite and within `range`; `nil` otherwise (never traps).
+    static func wholeNumber(_ value: Double, in range: ClosedRange<Double>) -> Int? {
+        guard value.isFinite, range.contains(value) else { return nil }
+        return Int(value.rounded())
     }
 
     private static let trimSet = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\0"))

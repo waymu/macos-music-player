@@ -74,4 +74,18 @@ struct TagParsingTests {
         #expect(TagParsing.mp4PredefinedGenre(18) == "Rock")
         #expect(TagParsing.bigEndianInteger(Data([0, 18])) == 18)
     }
+
+    @Test func corruptNumbersNeverTrap() {
+        #expect(TagParsing.mp4PredefinedGenre(Int.min) == nil)
+        #expect(TagParsing.mp4PredefinedGenre(0) == nil)
+        #expect(TagParsing.mp4PredefinedGenre(-5) == nil)
+        #expect(TagParsing.mp4PredefinedGenre(Int.max) == nil)
+        // An 8-byte gnre payload with the high bit set decodes to a negative number.
+        let negative = TagParsing.bigEndianInteger(Data(repeating: 0xFF, count: 8))
+        #expect(negative.flatMap(TagParsing.mp4PredefinedGenre) == nil)
+        #expect(TagParsing.wholeNumber(.nan, in: 0...10) == nil)
+        #expect(TagParsing.wholeNumber(.infinity, in: 0...Double.greatestFiniteMagnitude) == nil)
+        #expect(TagParsing.wholeNumber(1e300, in: 0...1e10) == nil)
+        #expect(TagParsing.wholeNumber(4.6, in: 0...10) == 5)
+    }
 }

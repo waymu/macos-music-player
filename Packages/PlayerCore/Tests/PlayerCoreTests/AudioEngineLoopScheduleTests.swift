@@ -34,6 +34,11 @@ struct LoopScheduleTests {
         #expect(sanitized.start == 0 && sanitized.end == 100)
         #expect(sanitized.repeatCount == 1)
         #expect(sanitized.pauseBetween == 0 && sanitized.pauseAfter == 0)
+        let huge = try #require(LoopSchedule.Plan(
+            LoopRegion(start: 1e300, end: 2e300, repeatCount: 1, pauseBetweenRepeats: 1e300, pauseAfter: 1e300),
+            sampleRate: 10, length: 100))
+        #expect(huge.start == 99 && huge.end == 100, "absurd times clamp instead of overflowing")
+        #expect(huge.pauseBetween == 86_400 && huge.pauseAfter == 86_400)
         let tiny = try #require(LoopSchedule.Plan(LoopRegion(start: 5, end: 5.01, repeatCount: 1), sampleRate: 1_000, length: 10_000))
         #expect(tiny.end - tiny.start == 100, "extended to the minimum duration")
     }

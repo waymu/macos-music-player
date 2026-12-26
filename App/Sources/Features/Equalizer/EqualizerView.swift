@@ -72,7 +72,7 @@ struct EqualizerView: View {
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 44)
-            VerticalSlider(value: value, range: range, onChange: set)
+            EqualizerSlider(axis: .vertical, value: value, range: range, format: Self.decibels, onChange: set)
                 .frame(width: 22, height: 150)
                 .accessibilityLabel(label == "Preamp" ? String(localized: "Preamp") : String(localized: "\(label) Hz band"))
             Text(LocalizedStringKey(label))
@@ -124,12 +124,13 @@ private struct BalanceRow: View {
         HStack(spacing: 8) {
             Text("Balance")
             Text("L").foregroundStyle(.secondary)
-            Slider(value: Binding(get: { Double(player.balance) }, set: { set(Float($0)) }), in: -1...1)
-                .controlSize(.small)
-                .simultaneousGesture(TapGesture(count: 2).onEnded { player.setBalance(0) })
-                .accessibilityLabel("Balance")
-                .accessibilityValue(Self.description(player.balance))
-                .accessibilityIdentifier("equalizer.balance")
+            EqualizerSlider(
+                axis: .horizontal, value: player.balance, range: -1...1, step: 0.1, resolution: 0.01,
+                format: Self.description, onChange: set
+            )
+            .frame(height: 22)
+            .accessibilityLabel("Balance")
+            .accessibilityIdentifier("equalizer.balance")
             Text("R").foregroundStyle(.secondary)
         }
         .frame(maxWidth: 360)
@@ -146,74 +147,99 @@ private struct BalanceRow: View {
     }
 }
 
-/// A vertical slider for equalizer bands: drag to set, double-click to reset to 0 dB, arrow keys and
-/// VoiceOver adjust in 1 dB steps. The fill runs from 0 dB to the value.
-private struct VerticalSlider: View {
+/// A slider for equalizer bands (vertical) and balance (horizontal): drag to set, double-click to reset
+/// to the neutral value, arrow keys and VoiceOver adjust by `step`. The fill runs from neutral to the value.
+/// Custom rather than `Slider` so double-click reliably resets (a native slider consumes the clicks).
+private struct EqualizerSlider: View {
+    enum Axis { case vertical, horizontal }
+
+    let axis: Axis
     let value: Float
     let range: ClosedRange<Float>
+    var neutral: Float = 0
+    var step: Float = 1
+    /// Drag positions snap to this grid.
+    var resolution: Float = 0.5
+    let format: (Float) -> String
     let onChange: (Float) -> Void
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         GeometryReader { geometry in
-            let height = geometry.size.height
+            let length = axis == .vertical ? geometry.size.height : geometry.size.width
             let knob: CGFloat = 14
-            let y = position(of: value, height: height, knob: knob)
-            let zeroY = position(of: 0, height: height, knob: knob)
-            ZStack(alignment: .top) {
-                Capsule()
-                    .fill(.quaternary)
-                    .frame(width: 4)
-                    .frame(maxHeight: .infinity)
-                Rectangle()
-                    .fill(Color.accentColor)
-                    .frame(width: 4, height: abs(zeroY - y))
-                    .offset(y: min(y, zeroY))
+            let position = offset(of: value, length: length, knob: knob)
+            let neutralPosition = offset(of: neutral, length: length, knob: knob)
+            ZStack(alignment: axis == .vertical ? .top : .leading) {
+                track
+                fill(from: min(position, neutralPosition), length: abs(neutralPosition - position))
                 Circle()
                     .fill(.background)
                     .overlay(Circle().strokeBorder(.separator))
                     .shadow(color: .black.opacity(0.15), radius: 1, y: 0.5)
                     .frame(width: knob, height: knob)
-                    .offset(y: y - knob / 2)
+                    .offset(x: axis == .horizontal ? position - knob / 2 : 0, y: axis == .vertical ? position - knob / 2 : 0)
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)
             .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in onChange(self.value(at: drag.location.y, height: height, knob: knob)) }
+                DragGesture(minimumDistance: 0).onChanged { drag in
+                    let point = axis == .vertical ? drag.location.y : drag.location.x
+                    onChange(self.value(at: point, length: length, knob: knob))
+                }
             )
-            .onTapGesture(count: 2) { onChange(0) }
+            .simultaneousGesture(TapGesture(count: 2).onEnded { onChange(neutral) })
         }
         .accessibilityElement()
-        .accessibilityValue(EqualizerView.decibels(value))
+        .accessibilityValue(format(value))
         .accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: onChange(min(range.upperBound, (value + 1).rounded()))
-            case .decrement: onChange(max(range.lowerBound, (value - 1).rounded()))
+            case .increment: nudge(1)
+            case .decrement: nudge(-1)
             @unknown default: break
             }
         }
         .focusable()
         .onMoveCommand { direction in
-            switch direction {
-            case .up: onChange(min(range.upperBound, (value + 1).rounded()))
-            case .down: onChange(max(range.lowerBound, (value - 1).rounded()))
+            switch (axis, direction) {
+            case (.vertical, .up), (.horizontal, .right): nudge(1)
+            case (.vertical, .down), (.horizontal, .left): nudge(-1)
             default: break
             }
         }
         .opacity(isEnabled ? 1 : 0.5)
     }
 
-    /// Top of the track is the maximum.
-    private func position(of value: Float, height: CGFloat, knob: CGFloat) -> CGFloat {
-        let fraction = CGFloat((value - range.lowerBound) / (range.upperBound - range.lowerBound))
-        return knob / 2 + (1 - fraction) * (height - knob)
+    private var track: some View {
+        Capsule()
+            .fill(.quaternary)
+            .frame(width: axis == .vertical ? 4 : nil, height: axis == .horizontal ? 4 : nil)
+            .frame(maxWidth: axis == .horizontal ? .infinity : nil, maxHeight: axis == .vertical ? .infinity : nil)
     }
 
-    /// Value under `y`, snapped to 0.5 dB.
-    private func value(at y: CGFloat, height: CGFloat, knob: CGFloat) -> Float {
-        let fraction = 1 - (y - knob / 2) / max(1, height - knob)
+    private func fill(from start: CGFloat, length: CGFloat) -> some View {
+        Rectangle()
+            .fill(Color.accentColor)
+            .frame(width: axis == .vertical ? 4 : length, height: axis == .vertical ? length : 4)
+            .offset(x: axis == .horizontal ? start : 0, y: axis == .vertical ? start : 0)
+    }
+
+    private func nudge(_ direction: Float) {
+        let stepped = ((value / step).rounded() + direction) * step
+        onChange(min(max(stepped, range.lowerBound), range.upperBound))
+    }
+
+    /// Distance from the start of the track (the top is the maximum when vertical).
+    private func offset(of value: Float, length: CGFloat, knob: CGFloat) -> CGFloat {
+        let fraction = CGFloat((value - range.lowerBound) / (range.upperBound - range.lowerBound))
+        return knob / 2 + (axis == .vertical ? 1 - fraction : fraction) * (length - knob)
+    }
+
+    /// Value under `point`, snapped to `resolution`.
+    private func value(at point: CGFloat, length: CGFloat, knob: CGFloat) -> Float {
+        var fraction = (point - knob / 2) / max(1, length - knob)
+        if axis == .vertical { fraction = 1 - fraction }
         let raw = range.lowerBound + Float(min(max(fraction, 0), 1)) * (range.upperBound - range.lowerBound)
-        return (raw * 2).rounded() / 2
+        return (raw / resolution).rounded() * resolution
     }
 }

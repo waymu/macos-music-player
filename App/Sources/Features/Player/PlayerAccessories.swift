@@ -3,10 +3,13 @@ import SwiftUI
 
 /// Speed · sleep timer · Queue/Lyrics/Loops toggles · volume (B7 right zone).
 struct PlayerAccessories: View {
+    /// Shows the custom sleep timer sheet (hosted by the player bar).
+    let changeSleepTimer: () -> Void
+
     var body: some View {
         HStack(spacing: 14) {
             SpeedButton()
-            SleepTimerChip()
+            SleepTimerChip(requestChange: changeSleepTimer)
             InspectorToggles()
             VolumeControl()
         }
@@ -73,10 +76,12 @@ private struct InspectorToggles: View {
 }
 
 /// App volume: mute toggle + slider (persisted by the player, not system volume).
+///
+/// Muted means volume 0, so it stays in sync with menu and keyboard volume changes; the volume to restore
+/// is remembered across launches.
 private struct VolumeControl: View {
     @Environment(PlayerController.self) private var player
-    /// Volume to restore when unmuting; non-nil while muted.
-    @State private var volumeBeforeMute: Float?
+    @AppStorage("player.volumeBeforeMute") private var volumeBeforeMute = 1.0
 
     var body: some View {
         let volume = player.volume
@@ -87,9 +92,9 @@ private struct VolumeControl: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 22, height: 22, alignment: .leading)
             }
-            .help(volumeBeforeMute == nil ? "Mute" : "Unmute")
-            .accessibilityLabel(volumeBeforeMute == nil ? "Mute" : "Unmute")
-            Slider(value: Binding(get: { Double(volume) }, set: { setVolume(Float($0)) }), in: 0...1)
+            .help(volume > 0 ? "Mute" : "Unmute")
+            .accessibilityLabel(volume > 0 ? "Mute" : "Unmute")
+            Slider(value: Binding(get: { Double(volume) }, set: { player.setVolume(Float($0)) }), in: 0...1)
                 .controlSize(.small)
                 .frame(minWidth: 50, idealWidth: 90, maxWidth: 90)
                 .accessibilityLabel("Volume")
@@ -98,27 +103,20 @@ private struct VolumeControl: View {
     }
 
     private func symbol(for volume: Float) -> String {
-        if volumeBeforeMute != nil { return "speaker.slash.fill" }
         switch volume {
-        case ...0: return "speaker.fill"
-        case ..<0.33: return "speaker.wave.1.fill"
-        case ..<0.66: return "speaker.wave.2.fill"
-        default: return "speaker.wave.3.fill"
+        case ...0: "speaker.slash.fill"
+        case ..<0.33: "speaker.wave.1.fill"
+        case ..<0.66: "speaker.wave.2.fill"
+        default: "speaker.wave.3.fill"
         }
     }
 
     private func toggleMute() {
-        if let restored = volumeBeforeMute {
-            volumeBeforeMute = nil
-            player.setVolume(restored > 0 ? restored : 0.5)
-        } else {
-            volumeBeforeMute = player.volume
+        if player.volume > 0 {
+            volumeBeforeMute = Double(player.volume)
             player.setVolume(0)
+        } else {
+            player.setVolume(Float(volumeBeforeMute > 0.01 ? volumeBeforeMute : 0.5))
         }
-    }
-
-    private func setVolume(_ volume: Float) {
-        volumeBeforeMute = nil
-        player.setVolume(volume)
     }
 }

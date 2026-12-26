@@ -11,6 +11,9 @@ struct QueueView: View {
     @State private var selection: Set<QueueItem.ID> = []
     /// When the user last scrolled the list; auto-follow waits 3 s after that.
     @State private var lastUserScroll = Date.distantPast
+    @State private var trashRequest: [Track.ID]?
+    /// Total length of the queue, recomputed only when the queue or library changes (not per render).
+    @State private var totalDuration: TimeInterval = 0
 
     var body: some View {
         let items = player.queue.activeItems
@@ -39,7 +42,7 @@ struct QueueView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Play Queue")
                     .font(.headline)
-                Text(Formatting.songsSummary(count: items.count, duration: totalDuration(items)))
+                Text(Formatting.songsSummary(count: items.count, duration: totalDuration))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -62,10 +65,21 @@ struct QueueView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .task(id: SummaryKey(
+            generation: player.queueGeneration, count: items.count, first: items.first?.id, last: items.last?.id,
+            libraryCount: app.library.tracksByID.count
+        )) {
+            totalDuration = items.reduce(0) { $0 + (app.track($1.trackID)?.duration ?? 0) }
+        }
     }
 
-    private func totalDuration(_ items: [QueueItem]) -> TimeInterval {
-        items.reduce(0) { $0 + (app.track($1.trackID)?.duration ?? 0) }
+    /// Cheap fingerprint of the queue and library for refreshing the cached total.
+    private struct SummaryKey: Hashable {
+        let generation: Int
+        let count: Int
+        let first: QueueItem.ID?
+        let last: QueueItem.ID?
+        let libraryCount: Int
     }
 
     // MARK: List
@@ -84,7 +98,7 @@ struct QueueView: View {
                     QueueRow(
                         track: track,
                         isCurrent: item.id == currentID,
-                        isPlaying: isPlaying,
+                        isPlaying: item.id == currentID && isPlaying, // other rows don't change on play/pause
                         showsArtwork: showsArtwork,
                         isUnplayable: track.map { unplayable.contains($0.id) || $0.isMissing } ?? true
                     )
@@ -104,12 +118,11 @@ struct QueueView: View {
                     trackIDs: orderedItems(ids).map(\.trackID), context: .queue,
                     onPlay: { playFirst(ids) }, onRemove: { remove(ids) }
                 )
-                .environment(app)
-                .environment(app.playlists)
+                .menuEnvironment(app, trash: TrashAction { trashRequest = $0 })
             } primaryAction: { ids in
                 play(ids)
             }
-            .trashConfirmation()
+            .trashConfirmation($trashRequest)
             .onDeleteCommand { remove(selection) }
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting || phase == .decelerating || phase == .tracking { lastUserScroll = .now }
@@ -161,18 +174,22 @@ struct QueueView: View {
         guard !ids.isEmpty else { return }
         let removed = player.removeFromQueue(ids)
         selection.subtract(ids)
-        registerUndo(of: removed, ids: ids, actionName: String(localized: actionName))
+        if let undoManager {
+            Self.registerUndo(of: removed, ids: ids, actionName: String(localized: actionName), player: player, undoManager: undoManager)
+        }
     }
 
-    private func registerUndo(of removed: RemovedQueueItems, ids: Set<QueueItem.ID>, actionName: String) {
-        guard let undoManager else { return }
-        let player = player
+    /// Undo restores the items and registers a redo that removes them again (which registers its own
+    /// undo), so undo/redo can alternate any number of times.
+    private static func registerUndo(
+        of removed: RemovedQueueItems, ids: Set<QueueItem.ID>, actionName: String,
+        player: PlayerController, undoManager: UndoManager
+    ) {
         undoManager.registerUndo(withTarget: player) { player in
             player.restoreQueueItems(removed)
             undoManager.registerUndo(withTarget: player) { player in
                 let again = player.removeFromQueue(ids)
-                undoManager.registerUndo(withTarget: player) { $0.restoreQueueItems(again) }
-                undoManager.setActionName(actionName)
+                registerUndo(of: again, ids: ids, actionName: actionName, player: player, undoManager: undoManager)
             }
             undoManager.setActionName(actionName)
         }
@@ -230,6 +247,7 @@ private struct QueueRow: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.yellow)
                     .help("This song can’t be played.")
+                    .accessibilityLabel("Can’t be played")
             }
         }
         .frame(height: 44)
@@ -237,6 +255,6 @@ private struct QueueRow: View {
             isCurrent ? RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.12)).padding(.horizontal, 6) : nil
         )
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+        .accessibilityValue(isCurrent ? Text(isPlaying ? "Now Playing" : "Paused") : Text(""))
     }
 }

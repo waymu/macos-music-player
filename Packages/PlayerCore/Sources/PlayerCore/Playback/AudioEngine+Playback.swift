@@ -37,7 +37,21 @@ extension AudioEngine {
 
     func preloadNext() {
         preloadTask = nil
-        guard loop == nil, let segment, upcoming == nil, let url = nextURL else { return }
+        guard loop == nil, segment != nil, upcoming == nil, let url = nextURL else { return }
+        guard !graph.isOffline else { return scheduleUpcoming(url) }
+        // Opening a file can block on slow or network volumes: try it off the main actor first, then
+        // open it here, by which time the file system has it cached.
+        preloadTask = Task { [weak self] in
+            let readable = await Task.detached(priority: .utility) { (try? AudioEngineError.openFile(url)) != nil }.value
+            guard readable, !Task.isCancelled else { return }
+            self?.scheduleUpcoming(url)
+        }
+    }
+
+    /// Opens `url` and schedules it right behind the current segment if it still applies.
+    private func scheduleUpcoming(_ url: URL) {
+        preloadTask = nil
+        guard loop == nil, let segment, upcoming == nil, nextURL == url else { return }
         // On failure the controller surfaces the error when it loads the item after this one ends.
         guard let file = try? AudioEngineError.openFile(url) else { return }
         guard file.processingFormat.sampleRate == graph.sampleRate else {

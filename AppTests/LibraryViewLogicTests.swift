@@ -101,6 +101,9 @@ struct SongListLogicTests {
         #expect(wide.columns == 5)
         #expect((160...220).contains(wide.tileWidth))
         #expect(wide.tileWidth * 5 + 20 * 4 <= 1000)
+        // Odd geometry never traps in Int conversions.
+        #expect(SongListLogic.gridLayout(width: .nan).columns == 1)
+        #expect(SongListLogic.gridLayout(width: .infinity).columns == 1)
     }
 
     @Test func trashTitles() {
@@ -209,6 +212,13 @@ struct BatchTagEditTests {
         let changes = BatchTagEdit.genreChanges(tracks: tracks, from: "Rock", to: "Rock & Roll")
         #expect(changes.map(\.track.id) == [1])
         #expect(changes.first?.edit.genres == ["Punk Rock", "Rock & Roll"]) // not the "Rock" inside "Punk Rock"
+    }
+
+    @Test func albumArtistSuggestionsArePlainValues() {
+        let index = LibraryIndex(tracks: [song(1, artist: "Zoë Laurent"), song(2, artist: "Zoe Band"), song(3, artist: "Mira")], roots: [])
+        #expect(EditAlbumInfoSheet.artistSuggestions(for: "zoe", in: index) == ["Zoe Band", "Zoë Laurent"])
+        #expect(EditAlbumInfoSheet.artistSuggestions(for: "Mira", in: index).isEmpty) // exact match isn't suggested
+        #expect(EditAlbumInfoSheet.artistSuggestions(for: " ", in: index).isEmpty)
     }
 
     @Test func nameValidation() {

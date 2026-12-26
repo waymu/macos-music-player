@@ -117,6 +117,7 @@ struct PlayerHoldButton<Label: View>: View {
 
     @State private var didRepeat = false
     @State private var repeatTask: Task<Void, Never>?
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button {
@@ -125,13 +126,18 @@ struct PlayerHoldButton<Label: View>: View {
             label
         }
         .buttonStyle(PressReportingButtonStyle(onPressChange: pressChanged))
-        .onDisappear { repeatTask?.cancel() }
+        .onDisappear { stopRepeating() }
+        .onChange(of: isEnabled) { _, enabled in if !enabled { stopRepeating() } }
+    }
+
+    private func stopRepeating() {
+        repeatTask?.cancel()
+        repeatTask = nil
     }
 
     private func pressChanged(_ isPressed: Bool) {
-        repeatTask?.cancel()
-        repeatTask = nil
-        guard isPressed else { return }
+        stopRepeating()
+        guard isPressed, isEnabled else { return }
         didRepeat = false
         repeatTask = Task {
             try? await Task.sleep(for: interval)

@@ -8,6 +8,9 @@ import SwiftUI
 /// minimum even with the sleep-timer chip, so the bar never forces the window wider. Only ``PlayerSeekRow`` and the sleep-timer chip observe changing time, so the rest
 /// of the bar re-renders only when the song or a mode changes (B20).
 struct PlayerBar: View {
+    @Environment(SleepTimer.self) private var sleepTimer
+    @State private var isSleepTimerSheetPresented = false
+
     var body: some View {
         HStack(spacing: 12) {
             NowPlayingInfo()
@@ -17,7 +20,7 @@ struct PlayerBar: View {
                 PlayerSeekRow()
             }
             .frame(minWidth: 340, maxWidth: 560)
-            PlayerAccessories()
+            PlayerAccessories { isSleepTimerSheetPresented = true }
                 .frame(minWidth: 180, maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 12)
@@ -26,6 +29,7 @@ struct PlayerBar: View {
         .overlay(alignment: .top) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.bar")
+        .sheet(isPresented: $isSleepTimerSheetPresented) { SleepTimerSheet().environment(sleepTimer) }
     }
 }
 
@@ -33,6 +37,7 @@ struct PlayerBar: View {
 private struct NowPlayingInfo: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppModel.self) private var app
+    @State private var trashRequest: [Track.ID]?
 
     var body: some View {
         let track = player.currentTrack
@@ -65,14 +70,8 @@ private struct NowPlayingInfo: View {
                 }
             }
         }
-        .contextMenu {
-            if let track {
-                SongContextMenu(trackIDs: [track.id], context: .currentSong)
-                    .environment(app)
-                    .environment(app.playlists)
-            }
-        }
-        .trashConfirmation()
+        .modifier(CurrentSongMenu(trackID: track?.id, app: app, trash: TrashAction { trashRequest = $0 }))
+        .trashConfirmation($trashRequest)
     }
 
     @ViewBuilder
@@ -97,5 +96,23 @@ private struct NowPlayingInfo: View {
         let artist = Formatting.artistName(artist)
         guard let album, !album.isEmpty else { return artist }
         return "\(artist) — \(album)"
+    }
+}
+
+/// The current-song context menu (B6), attached only while there is a current song.
+private struct CurrentSongMenu: ViewModifier {
+    let trackID: Track.ID?
+    let app: AppModel
+    let trash: TrashAction
+
+    func body(content: Content) -> some View {
+        if let trackID {
+            content.contextMenu {
+                SongContextMenu(trackIDs: [trackID], context: .currentSong)
+                    .menuEnvironment(app, trash: trash)
+            }
+        } else {
+            content
+        }
     }
 }

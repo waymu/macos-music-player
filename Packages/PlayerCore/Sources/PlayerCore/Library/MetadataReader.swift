@@ -25,7 +25,7 @@ public struct MetadataReader: Sendable {
         }
         let tags = await MetadataTags(items: items, includeArtworkData: false)
         var metadata = Self.metadata(from: tags)
-        metadata.duration = Self.seconds(duration) ?? Self.fallbackDuration(url) ?? 0
+        metadata.duration = Self.plausibleDuration(Self.seconds(duration)) ?? Self.plausibleDuration(Self.fallbackDuration(url)) ?? 0
         await Self.applyAudioProperties(of: audioTrack, url: url, to: &metadata)
         return metadata
     }
@@ -123,6 +123,16 @@ public struct MetadataReader: Sendable {
         return time.seconds
     }
 
+    /// Durations a corrupt header can claim (NaN, ∞, centuries) are treated as unknown, so they never reach
+    /// integer conversions in formatting or sums.
+    static func plausibleDuration(_ seconds: TimeInterval?) -> TimeInterval? {
+        guard let seconds, seconds.isFinite, seconds > 0, seconds < maximumDuration else { return nil }
+        return seconds
+    }
+
+    /// 100 days: longer than any real recording.
+    static let maximumDuration: TimeInterval = 100 * 24 * 3600
+
     private static func fallbackDuration(_ url: URL) -> TimeInterval? {
         guard let file = try? AVAudioFile(forReading: url), file.fileFormat.sampleRate > 0, file.length > 0 else { return nil }
         return Double(file.length) / file.fileFormat.sampleRate
@@ -135,18 +145,32 @@ public struct MetadataReader: Sendable {
             (descriptions, dataRate) = loaded
         }
         let format = descriptions.lazy.compactMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee }.first
-        if let format {
-            metadata.sampleRate = format.mSampleRate > 0 ? format.mSampleRate : nil
-            metadata.channelCount = format.mChannelsPerFrame > 0 ? Int(format.mChannelsPerFrame) : nil
+        let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        let properties = audioProperties(format: format, dataRate: dataRate, fileSize: size, duration: metadata.duration)
+        metadata.sampleRate = properties.sampleRate
+        metadata.channelCount = properties.channelCount
+        metadata.bitRate = properties.bitRate
+    }
+
+    /// Sample rate, channels and average bit rate from a track's stream description and data rate, falling
+    /// back to PCM math or file size ÷ duration (FLAC reports no data rate). Values from damaged files —
+    /// NaN, ∞, absurd rates — become `nil` rather than trapping in integer conversions.
+    static func audioProperties(
+        format: AudioStreamBasicDescription?, dataRate: Float, fileSize: Int?, duration: TimeInterval
+    ) -> (sampleRate: Double?, channelCount: Int?, bitRate: Int?) {
+        let sampleRate = format.flatMap { $0.mSampleRate.isFinite && $0.mSampleRate > 0 && $0.mSampleRate < 10_000_000 ? $0.mSampleRate : nil }
+        let channels = format.flatMap { (1...1_024).contains($0.mChannelsPerFrame) ? Int($0.mChannelsPerFrame) : nil }
+        let maximumBitRate = 1e10 // 10 Gbit/s
+        var bitRate: Int?
+        if dataRate.isFinite, dataRate > 0 {
+            bitRate = TagParsing.wholeNumber(Double(dataRate), in: 1...maximumBitRate)
+        } else if let format, format.mFormatID == kAudioFormatLinearPCM, let sampleRate, let channels,
+                  (1...64).contains(format.mBitsPerChannel) {
+            bitRate = TagParsing.wholeNumber(sampleRate * Double(channels) * Double(format.mBitsPerChannel), in: 1...maximumBitRate)
+        } else if let fileSize, fileSize > 0, duration.isFinite, duration > 0 {
+            bitRate = TagParsing.wholeNumber(Double(fileSize) * 8 / duration, in: 1...maximumBitRate)
         }
-        if dataRate > 0 {
-            metadata.bitRate = Int(dataRate.rounded())
-        } else if let format, format.mFormatID == kAudioFormatLinearPCM, format.mBitsPerChannel > 0 {
-            metadata.bitRate = Int(format.mSampleRate) * Int(format.mChannelsPerFrame) * Int(format.mBitsPerChannel)
-        } else if metadata.duration > 0, let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
-            // Lossless formats (FLAC) report no data rate: use the file's average.
-            metadata.bitRate = Int((Double(size) * 8 / metadata.duration).rounded())
-        }
+        return (sampleRate, channels, bitRate)
     }
 }
 

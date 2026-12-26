@@ -313,4 +313,24 @@ struct PlayerControllerRobustnessTests {
         h.player.addToQueue([h.ids[1]])
         #expect(!h.player.queue.items.contains { $0.trackID == h.ids[1] })
     }
+
+    @Test func equalizerAppliesImmediatelyAndPersistsDebounced() async throws {
+        let h = try await PlayerHarness.make()
+        var eq = EqualizerSettings.flat
+        eq.isEnabled = true
+        for gain in stride(from: Float(0), through: 6, by: 1) {
+            eq.gains[0] = gain
+            h.player.setEqualizer(eq)
+        }
+        #expect(h.fake.appliedEqualizer?.gains[0] == 6, "applied live")
+        #expect(h.state.equalizer.gains[0] == 0, "not yet persisted mid-drag")
+        // The debounced write lands shortly after the last change (poll: the suite runs in parallel).
+        for _ in 0..<100 where h.state.equalizer.gains[0] != 6 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(h.state.equalizer.gains[0] == 6)
+        // Saving state (e.g. at quit) flushes a pending write immediately.
+        eq.gains[0] = -3
+        h.player.setEqualizer(eq)
+        await h.player.saveState()
+        #expect(h.state.equalizer.gains[0] == -3)
+    }
 }

@@ -85,6 +85,7 @@ public final class PlayerController {
     @ObservationIgnored var loopsSaveTask: Task<Void, Never>?
     @ObservationIgnored var loopsByTrack: [Track.ID: TrackLoops] = [:]
     @ObservationIgnored private var positionSaveTask: Task<Void, Never>?
+    @ObservationIgnored private var equalizerSaveTask: Task<Void, Never>?
 
     public init(
         output: any AudioOutput,
@@ -162,6 +163,8 @@ public final class PlayerController {
     public func saveState() async {
         if let id = loadedItemID { resumePositions.save(output.currentTime, for: id) }
         persistPlayerState()
+        equalizerSaveTask?.cancel()
+        state.equalizer = equalizer
         await flushQueueSave()
     }
 
@@ -335,10 +338,17 @@ public final class PlayerController {
         state.volume = volume
     }
 
+    /// Applies equalizer settings immediately; persisting is debounced so slider drags don't write
+    /// to disk on every change.
     public func setEqualizer(_ settings: EqualizerSettings) {
         equalizer = settings
         output.apply(settings)
-        state.equalizer = settings
+        equalizerSaveTask?.cancel()
+        equalizerSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self, !Task.isCancelled else { return }
+            self.state.equalizer = self.equalizer
+        }
     }
 
     // MARK: Queue editing

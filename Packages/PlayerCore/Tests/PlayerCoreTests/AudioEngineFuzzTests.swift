@@ -348,6 +348,9 @@ struct SplitMix64: RandomNumberGenerator {
 
     /// Valid, tiny, inverted, NaN or out-of-range regions with random counts and pauses.
     mutating func region(duration: TimeInterval) -> LoopRegion {
+        if index(20) == 0 {   // absurd but finite values must clamp, not overflow
+            return LoopRegion(start: -1e300, end: 1e300, repeatCount: Int.max, pauseBetweenRepeats: 1e300, pauseAfter: 1e300)
+        }
         let start = double(in: -0.2...max(0.01, duration))
         let end: TimeInterval = switch index(6) {
         case 0: start - double(in: 0...0.5)               // inverted

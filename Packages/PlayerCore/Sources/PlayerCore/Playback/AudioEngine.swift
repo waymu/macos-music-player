@@ -91,6 +91,8 @@ public final class AudioEngine: AudioOutput {
     var pausedSampleTime: AVAudioFramePosition = 0
     /// The player was paused mid-schedule (rather than freshly scheduled).
     private var isPlayerPaused = false
+    /// Retries resuming after a device change (the new device may not be ready yet).
+    private var resumeRetryTask: Task<Void, Never>?
     var lastToken = 0
     var preloadTask: Task<Void, Never>?
 
@@ -108,6 +110,7 @@ public final class AudioEngine: AudioOutput {
 
     isolated deinit {
         preloadTask?.cancel()
+        resumeRetryTask?.cancel()
         loopFinishTask?.cancel()
         if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
         graph.stop()
@@ -120,6 +123,7 @@ public final class AudioEngine: AudioOutput {
     /// - Throws: ``AudioEngineError`` when the file is missing, unsupported or unreadable.
     public func load(_ url: URL, at time: TimeInterval) throws(AudioEngineError) {
         let file = try AudioEngineError.openFile(url)
+        cancelResumeRetry()
         haltPlayer()
         stopRendering()
         nextURL = nil
@@ -145,6 +149,7 @@ public final class AudioEngine: AudioOutput {
     /// Starts or resumes playback. After the item (or loop region) ended, it restarts it.
     /// - Throws: ``AudioEngineError/outputUnavailable`` if audio output can't start.
     public func play() throws(AudioEngineError) {
+        cancelResumeRetry()
         guard !isPlaying, item != nil else { return }
         if let loop, loop.isFinished {
             let plan = effectivePlan(for: loop)
@@ -171,6 +176,7 @@ public final class AudioEngine: AudioOutput {
     }
 
     public func pause() {
+        cancelResumeRetry()
         guard isPlaying else { return }
         pausedSampleTime = timelinePosition
         cancelPreload()
@@ -189,6 +195,7 @@ public final class AudioEngine: AudioOutput {
     }
 
     public func stop() {
+        cancelResumeRetry()
         haltPlayer()
         isPlaying = false
         item = nil
@@ -370,11 +377,32 @@ public final class AudioEngine: AudioOutput {
             startSegment(from: frame)
         }
         guard wasPlaying else { return }
+        resumeAfterRestart(attempt: 0)
+    }
+
+    /// Resumes after the engine was reconfigured. A device that just appeared (often Bluetooth) may not
+    /// accept I/O yet, so starting is retried after 0.2 s and 1 s before reporting a failure. Any
+    /// transport call cancels the retries.
+    private func resumeAfterRestart(attempt: Int) {
         do {
             try play()
         } catch {
-            delegate?.audioOutputDidFail(error)
+            let delays: [Duration] = [.milliseconds(200), .seconds(1)]
+            guard attempt < delays.count else {
+                delegate?.audioOutputDidFail(error)
+                return
+            }
+            Log.playback.notice("Audio output not ready; retrying (\(attempt + 1))")
+            resumeRetryTask = Task { [weak self] in
+                do { try await Task.sleep(for: delays[attempt]) } catch { return }
+                self?.resumeAfterRestart(attempt: attempt + 1)
+            }
         }
+    }
+
+    private func cancelResumeRetry() {
+        resumeRetryTask?.cancel()
+        resumeRetryTask = nil
     }
 }
 

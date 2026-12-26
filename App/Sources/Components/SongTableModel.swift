@@ -127,7 +127,7 @@ nonisolated enum SongListLogic {
 
     /// Album grid layout for a content width (UI spec B4.4: tiles 160–220 pt with 20 pt spacing).
     static func gridLayout(width: CGFloat, minimum: CGFloat = 160, maximum: CGFloat = 220, spacing: CGFloat = 20) -> (columns: Int, tileWidth: CGFloat) {
-        let available = max(width, minimum)
+        let available = width.isFinite ? max(width, minimum) : minimum
         let columns = max(1, Int((available + spacing) / (minimum + spacing)))
         let tile = (available - spacing * CGFloat(columns - 1)) / CGFloat(columns)
         return (columns, min(max(tile, minimum), maximum).rounded(.down))

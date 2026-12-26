@@ -51,7 +51,7 @@ private struct LyricsContent: View {
                 .lineLimit(1)
             Spacer()
             Menu {
-                Button("Edit Lyrics…", systemImage: "pencil") { app.getInfo(track.id) }
+                Button("Edit Lyrics…", systemImage: "pencil") { app.getInfo(track.id, tab: .lyrics) }
                 Button("Copy Lyrics", systemImage: "doc.on.doc") {
                     if case .loaded(let lyrics) = state { LyricsPasteboard.copy(lyrics.text) }
                 }
@@ -79,7 +79,7 @@ private struct LyricsContent: View {
             } description: {
                 Text("This song doesn’t have lyrics.")
             } actions: {
-                Button("Add Lyrics…") { app.getInfo(track.id) }
+                Button("Add Lyrics…") { app.getInfo(track.id, tab: .lyrics) }
             }
         case .loaded(let lyrics) where lyrics.isSynced:
             SyncedLyricsView(lyrics: lyrics)
@@ -216,8 +216,11 @@ private struct SyncedLyricsView: View {
                 Button("Copy Lyrics") { LyricsPasteboard.copy(lyrics.text) }
             }
             .accessibilityAddTraits(isSeekable ? .isButton : [])
-            .accessibilityAddTraits(isCurrent ? .isSelected : [])
+            .accessibilityValue(isCurrent ? Text("Current line") : Text(""))
             .accessibilityHint(isSeekable ? Text("Plays from this line") : Text(""))
+            .accessibilityAction {
+                if let start = line.startTime { player.seek(to: start) }
+            }
             .id(index)
     }
 

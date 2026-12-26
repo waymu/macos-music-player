@@ -24,9 +24,13 @@ struct LoopSchedule {
         /// `nil` when the region is empty or inverted.
         init?(_ region: LoopRegion, sampleRate: Double, length: AVAudioFramePosition) {
             guard region.start.isFinite, region.end.isFinite, region.end > region.start, length > 0 else { return nil }
-            start = AVAudioFramePosition((max(0, region.start) * sampleRate).rounded()).clamped(to: 0...(length - 1))
+            // Clamp in floating point first: converting a huge (finite) time to an integer would trap.
+            func frame(_ time: TimeInterval) -> AVAudioFramePosition {
+                AVAudioFramePosition((time * sampleRate).rounded().clamped(to: 0...Double(length)))
+            }
+            start = min(frame(region.start), length - 1)
             let minimumEnd = start + AVAudioFramePosition(Self.minimumDuration * sampleRate)
-            end = max(AVAudioFramePosition((region.end * sampleRate).rounded()), minimumEnd).clamped(to: (start + 1)...length)
+            end = max(frame(region.end), minimumEnd).clamped(to: (start + 1)...length)
             repeatCount = region.repeatCount.map { max(1, $0) }
             pauseBetween = Self.sanitize(region.pauseBetweenRepeats)
             pauseAfter = Self.sanitize(region.pauseAfter)
@@ -40,8 +44,9 @@ struct LoopSchedule {
             isLast(repeatNumber) ? pauseAfter : pauseBetween
         }
 
+        /// Non-negative and finite; capped at a day so frame counts can't overflow.
         private static func sanitize(_ seconds: TimeInterval) -> TimeInterval {
-            seconds.isFinite ? max(0, seconds) : 0
+            seconds.isFinite ? min(max(0, seconds), 86_400) : 0
         }
     }
 

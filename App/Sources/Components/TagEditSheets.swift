@@ -93,8 +93,10 @@ struct EditAlbumInfoSheet: View {
             Text("Edit Album Info").font(.headline)
             Form {
                 TextField("Album", text: $name)
+                // Suggestion popups are hosted separately: give them plain values, no environment reads.
+                let suggestions = Self.artistSuggestions(for: albumArtist, in: app.library.index)
                 TextField("Album Artist", text: $albumArtist)
-                    .textInputSuggestions { ArtistSuggestions(text: albumArtist) }
+                    .textInputSuggestions(suggestions, id: \.self) { Text($0).textInputCompletion($0) }
             }
             .disabled(editor.isRunning)
             BatchEditFooter(editor: editor, actionTitle: "Save", canSubmit: canSave, cancel: { dismiss() }, submit: save)
@@ -103,6 +105,13 @@ struct EditAlbumInfoSheet: View {
         .frame(width: 380)
         .interactiveDismissDisabled(editor.isRunning)
         .batchSummaryAlert($summary) { dismiss() }
+    }
+
+    /// Library artists matching the typed text (up to 8).
+    static func artistSuggestions(for text: String, in index: LibraryIndex) -> [String] {
+        let query = SearchQuery(text)
+        guard !query.isEmpty else { return [] }
+        return index.searchArtists(query).prefix(8).map(\.name).filter { $0 != text }
     }
 
     private func save() {
@@ -205,18 +214,6 @@ private struct BatchEditFooter: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSubmit || editor.isRunning)
         }
-    }
-}
-
-/// Library artists matching the typed text, for `textInputSuggestions`.
-private struct ArtistSuggestions: View {
-    let text: String
-    @Environment(LibraryModel.self) private var library
-
-    var body: some View {
-        let query = SearchQuery(text)
-        let names = query.isEmpty ? [] : library.index.searchArtists(query).prefix(8).map(\.name).filter { $0 != text }
-        ForEach(names, id: \.self) { Text($0).textInputCompletion($0) }
     }
 }
 

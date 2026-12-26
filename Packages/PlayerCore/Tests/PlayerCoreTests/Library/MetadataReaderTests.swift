@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 @testable import PlayerCore
@@ -141,5 +142,56 @@ struct MetadataReaderTests {
         await #expect(throws: MetadataReaderError.self) {
             try await reader.read(URL(fileURLWithPath: "/nonexistent/file.mp3"))
         }
+    }
+}
+
+/// Values a damaged file can report must never trap (scans run automatically at launch).
+@Suite("MetadataReader with corrupt values")
+struct MetadataReaderCorruptValueTests {
+    private func format(sampleRate: Double, channels: UInt32 = 2, bits: UInt32 = 16, id: AudioFormatID = kAudioFormatLinearPCM) -> AudioStreamBasicDescription {
+        var description = AudioStreamBasicDescription()
+        description.mSampleRate = sampleRate
+        description.mChannelsPerFrame = channels
+        description.mBitsPerChannel = bits
+        description.mFormatID = id
+        return description
+    }
+
+    @Test func normalValues() {
+        let pcm = MetadataReader.audioProperties(format: format(sampleRate: 44_100), dataRate: 0, fileSize: nil, duration: 10)
+        #expect(pcm.sampleRate == 44_100)
+        #expect(pcm.channelCount == 2)
+        #expect(pcm.bitRate == 1_411_200)
+        let compressed = MetadataReader.audioProperties(format: format(sampleRate: 48_000, id: kAudioFormatMPEG4AAC), dataRate: 256_000.4, fileSize: nil, duration: 10)
+        #expect(compressed.bitRate == 256_000)
+        let flac = MetadataReader.audioProperties(format: format(sampleRate: 44_100, id: kAudioFormatFLAC), dataRate: 0, fileSize: 1_000_000, duration: 8)
+        #expect(flac.bitRate == 1_000_000)
+    }
+
+    @Test(arguments: [Float.nan, .infinity, -.infinity, .greatestFiniteMagnitude])
+    func badDataRates(dataRate: Float) {
+        let result = MetadataReader.audioProperties(format: format(sampleRate: 44_100, id: kAudioFormatMPEGLayer3), dataRate: dataRate, fileSize: nil, duration: 10)
+        #expect(result.bitRate == nil || (result.bitRate ?? 0) > 0)
+    }
+
+    @Test(arguments: [Double.nan, .infinity, -1, 0, 1e300])
+    func badSampleRates(sampleRate: Double) {
+        let result = MetadataReader.audioProperties(format: format(sampleRate: sampleRate, channels: .max, bits: .max), dataRate: 0, fileSize: 1_000, duration: 1)
+        #expect(result.sampleRate == nil)
+        #expect(result.channelCount == nil)
+        #expect(result.bitRate == 8_000) // falls back to size ÷ duration
+    }
+
+    @Test(arguments: [Double.nan, .infinity, -5, 0, 1e-300])
+    func badDurations(duration: TimeInterval) {
+        let result = MetadataReader.audioProperties(format: nil, dataRate: .nan, fileSize: Int.max, duration: duration)
+        #expect(result.bitRate == nil) // Int.max × 8 ÷ duration is out of range, never converted
+        if !(duration > 0 && duration.isFinite) { #expect(MetadataReader.plausibleDuration(duration) == nil) }
+    }
+
+    @Test func implausibleDurationsAreUnknown() {
+        #expect(MetadataReader.plausibleDuration(1e20) == nil)
+        #expect(MetadataReader.plausibleDuration(nil) == nil)
+        #expect(MetadataReader.plausibleDuration(245.5) == 245.5)
     }
 }

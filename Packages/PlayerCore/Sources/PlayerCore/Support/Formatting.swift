@@ -14,7 +14,7 @@ public enum Formatting {
     /// A track or position time: `m:ss`, or `h:mm:ss` from one hour (truncated, like Android).
     /// Negative and non-finite values show as `0:00`.
     public static func duration(_ seconds: TimeInterval) -> String {
-        let total = seconds.isFinite ? max(0, Int(seconds)) : 0
+        let total = safeSeconds(seconds)
         let (hours, minutes, secs) = (total / 3600, total / 60 % 60, total % 60)
         let ss = secs < 10 ? "0\(secs)" : "\(secs)"
         guard hours > 0 else { return "\(minutes):\(ss)" }
@@ -23,9 +23,15 @@ public enum Formatting {
 
     /// A long total, abbreviated: "1 hr, 12 min", "45 min", "30 sec".
     public static func totalDuration(_ seconds: TimeInterval) -> String {
-        let total = seconds.isFinite ? max(0, Int(seconds.rounded())) : 0
+        let total = safeSeconds(seconds.rounded())
         let units: Set<Duration.UnitsFormatStyle.Unit> = total < 60 ? [.seconds] : [.hours, .minutes]
         return Duration.seconds(total).formatted(.units(allowed: units, width: .abbreviated))
+    }
+
+    /// Whole seconds for display: negative and non-finite values are 0, absurd ones are capped (never traps).
+    private static func safeSeconds(_ seconds: TimeInterval) -> Int {
+        guard seconds.isFinite, seconds > 0 else { return 0 }
+        return Int(min(seconds, 1e12))
     }
 
     /// "1 song", "5,234 songs".
