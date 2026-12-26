@@ -7,13 +7,16 @@ import XCTest
 /// tables until the row shows up.
 @MainActor
 enum UITest {
+    /// The fixture library (`scripts/make-fixtures.sh`).
+    static let fixtureFolder = "/private/tmp/SimpleMusicPlayerFixtures"
+
     /// A throwaway, fixture-backed app: in-memory database, fresh settings, no restored windows.
-    static func makeApp() -> XCUIApplication {
+    static func makeApp(libraryFolder: String = fixtureFolder) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-SMPInMemoryDatabase", "YES",
             "-SMPEphemeralDefaults", "YES",
-            "-SMPLibraryFolder", "/private/tmp/SimpleMusicPlayerFixtures",
+            "-SMPLibraryFolder", libraryFolder,
             "-ApplePersistenceIgnoreState", "YES",
             // Uncaught exceptions crash (with a report) instead of being swallowed, which can leave the app wedged.
             "-NSApplicationCrashOnExceptions", "YES",
@@ -37,10 +40,10 @@ extension XCTestCase {
             let buttons = element.buttons.allElementsBoundByIndex
             let texts = element.staticTexts.allElementsBoundByIndex.map { $0.value as? String ?? $0.label }
             // Alert buttons carry their text as the title, not the label (a crash report's Reopen/Report…/Ignore).
-            func name(_ button: XCUIElement) -> String { button.label.isEmpty ? button.title : button.label }
+            @MainActor func name(_ button: XCUIElement) -> String { button.label.isEmpty ? button.title : button.label }
             print("UI interruption: '\(element.label)' \(texts) buttons \(buttons.map(name))")
             let safe = ["Ignore", "Cancel", "Don't Allow", "Don’t Allow", "Not Now", "Close", "Later", "Dismiss"]
-            let names = buttons.map(name).filter { !$0.isEmpty && $0 != "Help" }
+            let names = buttons.map(name).filter { !$0.isEmpty && !["Help", "info"].contains($0) }
             if let button = buttons.first(where: { safe.contains(name($0)) }) ?? (names == ["OK"] ? buttons.first { name($0) == "OK" } : nil) {
                 button.click()
                 return true

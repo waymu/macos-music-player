@@ -266,9 +266,8 @@ exception for `/private/tmp/SimpleMusicPlayerFixtures/`, and Release builds don'
 - It includes covers, synced and plain lyrics, the multi-disc album "Desert Bloom", the "Summer Mix" compilation,
   untagged files and a `notes.txt` that must be ignored.
 - Tests assume exactly these 25 songs (`Fixtures.audioFileCount`). Override the path with `SMP_FIXTURES`.
-- `scripts/make-perf-fixtures.sh [count=10000] [dir]` writes into `…/SimpleMusicPlayerFixtures/Perf` by default.
-  That inflates the fixture library and breaks UI-test expectations. **Delete it** (`rm -rf …/Perf`) or pass
-  another directory.
+- `scripts/make-perf-fixtures.sh [count=10000] [dir]` writes into `/private/tmp/SimpleMusicPlayerPerfFixtures` by
+  default, apart from the UI-test library (the Debug entitlements allow reading both). `scripts/soak.sh` uses it.
 
 **Package-test environment variables** (run from `Packages/PlayerCore`)
 
