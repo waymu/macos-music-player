@@ -128,30 +128,47 @@ enum AudioPayload {
         let basic = try #require(CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee)
         var cookieSize = 0
         let cookie = CMAudioFormatDescriptionGetMagicCookie(format, sizeOut: &cookieSize)
-        let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-        reader.add(output)
-        #expect(reader.startReading())
-        var bytes = Data()
-        var count = 0
-        while let buffer = output.copyNextSampleBuffer() {
-            count += CMSampleBufferGetNumSamples(buffer)
-            guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
-            let length = CMBlockBufferGetDataLength(block)
-            var chunk = Data(count: length)
-            let status = chunk.withUnsafeMutableBytes { pointer in
-                CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: pointer.baseAddress!)
-            }
-            #expect(status == noErr)
-            bytes.append(chunk)
-        }
-        #expect(reader.status == .completed)
+        let read = try await compressedSamples(of: track, in: asset)
+        #expect(read.started && read.completed && read.copiesSucceeded)
+        let (bytes, count) = (read.bytes, read.count)
         return MP4Samples(
             formatID: basic.mFormatID, sampleRate: basic.mSampleRate, channels: basic.mChannelsPerFrame,
             framesPerPacket: basic.mFramesPerPacket,
             magicCookie: cookie.map { Data(bytes: $0, count: cookieSize) } ?? Data(),
             sampleCount: count, bytes: bytes, duration: try await asset.load(.duration).seconds
         )
+    }
+
+    /// Every compressed sample of `track`. `copyNextSampleBuffer` blocks while CoreMedia reads, so the loop runs on a
+    /// dispatch thread (GCD adds threads when its threads block; the cooperative pool can't): three tests blocked in it
+    /// at once took every concurrency thread of a 3-core CI runner and deadlocked the suite (run 51961884130).
+    private static func compressedSamples(of track: AVAssetTrack, in asset: AVURLAsset) async throws
+        -> (bytes: Data, count: Int, started: Bool, completed: Bool, copiesSucceeded: Bool) {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: Result {
+                    let reader = try AVAssetReader(asset: asset)
+                    let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+                    reader.add(output)
+                    let started = reader.startReading()
+                    var bytes = Data()
+                    var count = 0
+                    var copiesSucceeded = true
+                    while let buffer = output.copyNextSampleBuffer() {
+                        count += CMSampleBufferGetNumSamples(buffer)
+                        guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
+                        let length = CMBlockBufferGetDataLength(block)
+                        var chunk = Data(count: length)
+                        let status = chunk.withUnsafeMutableBytes { pointer in
+                            CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: pointer.baseAddress!)
+                        }
+                        copiesSucceeded = copiesSucceeded && status == noErr
+                        bytes.append(chunk)
+                    }
+                    return (bytes, count, started, reader.status == .completed, copiesSucceeded)
+                })
+            }
+        }
     }
 
     /// Top-level MP4 atoms as (type, range).
