@@ -42,6 +42,13 @@ Re-running a release workflow is safe. If the release already exists, the run re
 (`gh release upload --clobber`) instead of failing. Two release runs never overlap: the `release` concurrency
 group queues the second one. To redo a bad release, delete the GitHub release and the tag, fix, then tag again.
 
+### Release candidates
+
+Tag `vX.Y.Z-rc.N` (for example `v1.0.0-rc.1`) to publish a **pre-release** through the same pipeline: same tests,
+signing and DMG. The app inside reports version `X.Y.Z`; the build number (the workflow run number) tells candidates
+apart, and the asset is named `Simple-Music-Player-X.Y.Z-rc.N.dmg`. GitHub doesn't mark pre-releases as "Latest", so
+the final `vX.Y.Z` release still shows up as the current one.
+
 ### Dry run (rehearsal)
 
 Actions › Release › **Run workflow**:
@@ -238,7 +245,7 @@ connected.
 | Preflight: "Xcode is X, expected 26.6" or "Xcode_26.6.app is not on this runner image" | The runner image changed. See "Pinned toolchain" above. |
 | `shasum: WARNING: 1 computed checksum did NOT match` (xcodegen) | The download was corrupted or the asset changed upstream. Re-run; if it persists, check the 2.49.0 release assets before changing the hash. |
 | "Missing repository secrets: …" | Set them (see [Secrets](#secrets)). |
-| "Release tags look like v1.2.3" / "Tag … doesn't exist on GitHub" | Use `vX.Y.Z` and push the tag before a non-dry run. |
+| "Release tags look like v1.2.3 or v1.2.3-rc.1" / "Tag … doesn't exist on GitHub" | Use `vX.Y.Z` (or `vX.Y.Z-rc.N`) and push the tag before a non-dry run. |
 | "identity '…' not found in …" / "no identity found" | `SIGNING_IDENTITY` doesn't match the `.p12`'s certificate, or the keychain isn't in the search list (see "What codesign needs"). |
 | `errSecInternalComponent` / codesign hangs | The keychain is locked, or the partition list wasn't set (see item 6 above). |
 | "Release entitlements contain get-task-allow …" | `CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO` is missing, or Release picked up the Debug entitlements. |
