@@ -1,0 +1,66 @@
+# Simple Music Player for macOS
+
+A native macOS music player for your own music files, ported from Anrimian's
+[Simple Music Player for Android](https://github.com/Anrimian/music-player): same behavior and
+features, redesigned for the Mac with SwiftUI.
+
+- **Library**: songs, artists, albums, genres and folders, built from the folders you choose. Changes
+  on disk are picked up automatically. Search ignores case and accents. Missing files are kept for
+  90 days, so unplugging a drive doesn't wipe your playlists.
+- **Playback**: gapless playback, a play queue with shuffle that keeps its own order, four repeat
+  modes (Off, All, One, Stop After Current Song), per-song resume positions, speed from 0.25× to 2×
+  with pitch kept, left/right balance, and a 10-band equalizer with presets.
+- **Loops (A-B repeat)**: mark any number of loops in a song. Each loop has its own repeat count
+  (or forever) and pause between repeats, and there's a pause between loops. Loop boundaries are
+  sample-accurate.
+- **Lyrics**: embedded plain or synced (LRC) lyrics; the current line is highlighted and you can
+  click a line to jump to it.
+- **Playlists**: create and name them inline, drag to reorder, undo, sort permanently, and import or
+  export M3U.
+- **Get Info**: edit tags and artwork in the file itself (MP3, FLAC, M4A). Changes are written to a
+  copy, checked, and then swapped in.
+- **Mac integration**: menu commands and shortcuts, Now Playing, media keys and AirPods controls, a
+  Dock menu, and a sleep timer that only counts while music plays.
+
+## Requirements
+
+- macOS 26 or later.
+- Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+- To generate the demo/test library: ffmpeg (`brew install ffmpeg`).
+
+## Build and run
+
+```sh
+make build      # generate the Xcode project and do a Debug build
+make run        # open the app with your real library (it starts with ~/Music)
+make demo       # run against a generated fictional demo library with throwaway state
+make release    # Release build (ad-hoc signed) in build/DerivedData/Build/Products/Release
+make test       # package tests, app unit tests and UI smoke tests
+```
+
+You can also run `make project` and open `SimpleMusicPlayer.xcodeproj` in Xcode.
+
+## Architecture
+
+```
+App/                     SwiftUI app (single window: sidebar · content · inspector · player bar)
+  Sources/App            composition root (AppModel), commands, app delegate
+  Sources/Features       Library, Playlists, Player, Queue, Lyrics, Loops, Equalizer, Get Info
+  Sources/Components     shared views: SongTable, song menus, artwork
+Packages/PlayerCore/     all non-UI logic, unit tested with Swift Testing
+  Library/               AVFoundation metadata, incremental scanner, FSEvents watcher, artwork cache, LibraryIndex
+  Playback/              AVAudioEngine engine (gapless, loops, EQ, speed, balance), PlayQueue, PlayerController
+  Persistence/           GRDB/SQLite: tracks, playlists, queue, loops, folders
+  Editing/               safe tag writer (ID3v2, FLAC, MP4)
+  Lyrics/  Playlists/    LRC parser, M3U import
+docs/                    research specs (behavior, UI) and the Loops UX spec
+```
+
+The app follows current macOS conventions: Swift 6 with strict concurrency, Observation, App Sandbox
+with security-scoped bookmarks, `NavigationSplitView` + `Table` + `.inspector`, system materials and
+SF Symbols. GRDB is the only dependency.
+
+## License
+
+GPL-3.0, the same as the original Android app. Copyright (C) 2017-2026 Anrimian for the original
+design and behavior. See [LICENSE](LICENSE).

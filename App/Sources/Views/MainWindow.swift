@@ -4,6 +4,7 @@ import SwiftUI
 /// The main window: sidebar · content · inspector, with the player bar along the bottom
 /// (docs/research/android-ui.md B1).
 struct MainWindow: View {
+    @Environment(AppModel.self) private var app
     @Environment(Navigator.self) private var navigator
     @Environment(LibraryModel.self) private var library
     @SceneStorage("inspectorTab") private var storedInspectorTab: InspectorTab = .queue
@@ -36,12 +37,20 @@ struct MainWindow: View {
             MissingFilesView()
         }
         .onAppear(perform: restoreSceneState)
-        .onChange(of: navigator.selection) { _, item in storedSelection = SidebarSelectionStorage(item) }
-        .onChange(of: navigator.inspectorTab) { _, tab in storedInspectorTab = tab }
-        .onChange(of: navigator.isInspectorPresented) { _, shown in storedInspectorShown = shown }
+        .onChange(of: navigator.selection) { _, item in
+            if !app.environment.usesEphemeralDefaults { storedSelection = SidebarSelectionStorage(item) }
+        }
+        .onChange(of: navigator.inspectorTab) { _, tab in
+            if !app.environment.usesEphemeralDefaults { storedInspectorTab = tab }
+        }
+        .onChange(of: navigator.isInspectorPresented) { _, shown in
+            if !app.environment.usesEphemeralDefaults { storedInspectorShown = shown }
+        }
     }
 
     private func restoreSceneState() {
+        // Test and demo runs share the bundle's saved state with real runs; never restore it there.
+        guard !app.environment.usesEphemeralDefaults else { return }
         navigator.inspectorTab = storedInspectorTab
         navigator.isInspectorPresented = storedInspectorShown
         if let item = storedSelection.item { navigator.selection = item }

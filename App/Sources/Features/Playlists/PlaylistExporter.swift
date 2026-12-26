@@ -38,13 +38,3 @@ enum PlaylistExporter {
         }
     }
 }
-
-// PLACEHOLDER detail view until the shared song table lands — lead session.
-struct PlaylistDetailView: View {
-    let playlistID: Playlist.ID
-    @Environment(PlaylistsModel.self) private var playlists
-
-    var body: some View {
-        ContentUnavailableView(playlists.playlist(playlistID)?.name ?? "", systemImage: "music.note.list")
-    }
-}

@@ -296,3 +296,21 @@ struct PlayerControllerTests {
         #expect(h.player.isPlaying)
     }
 }
+
+@MainActor
+@Suite("PlayerController robustness")
+struct PlayerControllerRobustnessTests {
+    @Test func staleTrackIDsFromViewsAreIgnored() async throws {
+        let h = try await PlayerHarness.make()
+        var library = h.library
+        library[h.ids[1]] = nil
+        h.player.setLibrary(library)
+        // A view still showing the removed track asks to play from the row after it.
+        h.player.play(h.ids, startingAt: 2)
+        #expect(h.player.queue.items.map(\.trackID) == [h.ids[0], h.ids[2], h.ids[3], h.ids[4]])
+        #expect(h.player.currentTrack?.id == h.ids[2], "start index is remapped past the removed row")
+        h.player.playNext([h.ids[1]])
+        h.player.addToQueue([h.ids[1]])
+        #expect(!h.player.queue.items.contains { $0.trackID == h.ids[1] })
+    }
+}

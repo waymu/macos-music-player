@@ -9,6 +9,9 @@ struct AppCommands: Commands {
     private var player: PlayerController { model.player }
     private var navigator: Navigator { model.navigator }
     private var isTyping: Bool { model.textInput.isEditingText }
+    private var selectedPlaylistID: Playlist.ID? {
+        if case .playlist(let id) = navigator.selection { id } else { nil }
+    }
 
     var body: some Commands {
         // File
@@ -18,6 +21,14 @@ struct AppCommands: Commands {
             Divider()
             Button("Add Folder to Library…") { FolderPicker.addFolder(to: model.library) }
                 .keyboardShortcut("o")
+            Button("Import Playlist…") { PlaylistImporter.run(app: model) }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+            Button("Export Playlist…") {
+                if case .playlist(let id) = navigator.selection, let playlist = model.playlists.playlist(id) {
+                    PlaylistExporter.export(playlist, app: model)
+                }
+            }
+            .disabled(selectedPlaylistID == nil)
             Divider()
             Button("Get Info") { if let id = player.currentTrack?.id { model.getInfo(id) } }
                 .keyboardShortcut("i")
@@ -81,6 +92,15 @@ struct AppCommands: Commands {
                 Text("One").tag(RepeatMode.one)
                 Text("Stop After Current Song").tag(RepeatMode.stopAfterCurrent)
             }
+            Picker("Playback Speed", selection: Binding(get: { player.rate }, set: { player.setRate($0) })) {
+                ForEach(Self.speeds, id: \.self) { rate in
+                    Text(rate == 1 ? String(localized: "Normal") : rate.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(rate)
+                }
+                if !Self.speeds.contains(player.rate) {
+                    Text(player.rate.formatted(.number.precision(.fractionLength(2))) + "×").tag(player.rate)
+                }
+            }
+            SleepTimerCommands(timer: model.sleepTimer)
             Divider()
             LoopCommands(player: player, navigator: navigator)
             Divider()
@@ -93,33 +113,60 @@ struct AppCommands: Commands {
     }
 }
 
-/// Loops (A-B repeat) items in the Controls menu (docs/design/ab-repeat.md §2).
+extension AppCommands {
+    static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+}
+
+/// Controls › Sleep Timer (docs/research/android-ui.md B10). The countdown only runs while playing.
+private struct SleepTimerCommands: View {
+    let timer: SleepTimer
+    static let presets: [TimeInterval] = [15 * 60, 30 * 60, 45 * 60, 60 * 60, 120 * 60]
+
+    var body: some View {
+        Picker("Sleep Timer", selection: Binding<TimeInterval>(
+            get: { timer.isRunning ? timer.duration : 0 },
+            set: { duration in duration == 0 ? timer.stop() : timer.start(duration: duration) }
+        )) {
+            Text("Off").tag(TimeInterval(0))
+            Divider()
+            ForEach(Self.presets, id: \.self) { duration in
+                Text(Duration.seconds(duration).formatted(.units(allowed: [.hours, .minutes], width: .wide))).tag(duration)
+            }
+            if timer.isRunning, !Self.presets.contains(timer.duration) {
+                Text(Duration.seconds(timer.duration).formatted(.units(allowed: [.hours, .minutes], width: .wide))).tag(timer.duration)
+            }
+        }
+    }
+}
+
+/// Loops (A-B repeat) group of the Controls menu (docs/design/ab-repeat.md §2). Actions go through
+/// `LoopActions`, so they are undoable and behave like the Loops panel.
 private struct LoopCommands: View {
     let player: PlayerController
     let navigator: Navigator
 
     var body: some View {
+        let loops = player.currentLoops
+        let hasLoops = loops.map { !$0.sections.isEmpty } ?? false
         let isMarking = if case .marking = player.loopState { true } else { false }
-        Menu("Loops") {
-            Toggle("Loops", isOn: Binding(get: { player.currentLoops?.isEnabled == true }, set: { player.setLoopsEnabled($0) }))
-                .keyboardShortcut("l", modifiers: [.command, .control])
-                .disabled(player.currentTrack == nil)
-            Divider()
-            Button(isMarking ? "Set Loop End" : "Set Loop Start") {
-                if isMarking { player.markLoopEnd() } else { player.markLoopStart() }
-            }
-            .keyboardShortcut(isMarking ? "]" : "[", modifiers: [.command, .option])
-            .disabled(!player.hasCurrentItem)
-            Button("Add Loop Here") { player.addLoop() }
-                .disabled(!player.hasCurrentItem)
-            Divider()
-            Button("Next Loop") { player.nextLoopSection() }
-                .keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
-                .disabled(player.currentLoops?.isActive != true)
-            Button("Previous Loop") { player.previousLoopSection() }
-                .keyboardShortcut(.leftArrow, modifiers: [.command, .shift])
-                .disabled(player.currentLoops?.isActive != true)
-        }
+        let canMark = player.hasCurrentItem && player.duration >= 1
+        // ⇧⌘←/→ pass through to a text field being edited (same rule as Space and ⌘←/⌘→).
+        let isTyping = LoopsSession.shared.textInput.isEditingText
+        Toggle("Loops", isOn: Binding(get: { hasLoops && loops?.isEnabled == true }, set: { LoopActions.forMenu(player).setEnabled($0) }))
+            .keyboardShortcut("l", modifiers: [.command, .control])
+            .disabled(!hasLoops)
+        Button("Set Loop Start") { LoopActions.forMenu(player).markStart() }
+            .keyboardShortcut("[", modifiers: [.command, .option])
+            .disabled(!canMark)
+        Button("Set Loop End") { LoopActions.forMenu(player).markEnd() }
+            .keyboardShortcut("]", modifiers: [.command, .option])
+            .disabled(!isMarking)
+        Button("Next Loop") { player.nextLoopSection() }
+            .keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
+            .disabled(isTyping || loops?.isActive != true)
+        Button("Previous Loop") { player.previousLoopSection() }
+            .keyboardShortcut(.leftArrow, modifiers: [.command, .shift])
+            .disabled(isTyping || loops?.isActive != true)
     }
 }
 

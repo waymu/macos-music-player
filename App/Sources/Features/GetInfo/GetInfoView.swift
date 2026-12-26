@@ -241,7 +241,7 @@ private struct ArtworkTab: View {
                 return true
             }
             .onPasteCommand(of: [.image]) { providers in
-                _ = providers.first?.loadDataRepresentation(for: .image) { data, _ in
+                _ = providers.first?.loadDataRepresentation(for: .image) { @Sendable data, _ in
                     guard let data, NSImage(data: data) != nil else { return }
                     Task { @MainActor in draft.artwork = data }
                 }

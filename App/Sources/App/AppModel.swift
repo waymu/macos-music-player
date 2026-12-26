@@ -17,6 +17,8 @@ final class AppModel {
     let navigator = Navigator()
     let textInput = TextInputMonitor()
     @ObservationIgnored let artwork: ArtworkProvider
+    /// How the app was launched (tests and demos use throwaway state).
+    @ObservationIgnored let environment: LaunchEnvironment
 
     /// Where the current queue was started from, for "Go to Current Song".
     private(set) var queueSource: SidebarItem?
@@ -25,6 +27,7 @@ final class AppModel {
     @ObservationIgnored private var started = false
 
     init(environment: LaunchEnvironment = .current) {
+        self.environment = environment
         let defaults = environment.makeDefaults()
         let database: AppDatabase
         do {
@@ -86,8 +89,49 @@ final class AppModel {
 
     func addToQueue(_ trackIDs: [Track.ID]) { player.addToQueue(trackIDs) }
 
+    /// Adds songs to a playlist, first warning about songs already in it (when that setting is on).
     func addToPlaylist(_ trackIDs: [Track.ID], playlist: Playlist.ID) async {
-        await playlists.add(trackIDs, to: playlist, atStart: settings.addsSongsToPlaylistStart)
+        var toAdd = trackIDs
+        if settings.warnsAboutDuplicates {
+            let existing = Set(await playlists.entries(of: playlist).map(\.trackID))
+            let duplicates = trackIDs.filter(existing.contains)
+            if !duplicates.isEmpty {
+                switch confirmDuplicates(duplicates, total: trackIDs.count, playlist: playlist) {
+                case .addAnyway: break
+                case .skipDuplicates: toAdd = trackIDs.filter { !existing.contains($0) }
+                case .cancel: return
+                }
+            }
+        }
+        await playlists.add(toAdd, to: playlist, atStart: settings.addsSongsToPlaylistStart)
+    }
+
+    private enum DuplicateChoice { case addAnyway, skipDuplicates, cancel }
+
+    /// "Some songs are already in “Chill”." (docs/research/android-ui.md B14)
+    private func confirmDuplicates(_ duplicates: [Track.ID], total: Int, playlist: Playlist.ID) -> DuplicateChoice {
+        let alert = NSAlert()
+        let name = playlists.playlist(playlist)?.name ?? ""
+        alert.messageText = duplicates.count == 1 && total == 1
+            ? String(localized: "This song is already in “\(name)”.")
+            : String(localized: "Some songs are already in “\(name)”.")
+        let titles = duplicates.prefix(5).compactMap { track($0)?.displayTitle }
+        var text = titles.joined(separator: "\n")
+        if duplicates.count > 5 { text += "\n" + String(localized: "and \(duplicates.count - 5) more") }
+        alert.informativeText = text
+        alert.addButton(withTitle: String(localized: "Add Anyway"))
+        let canSkip = duplicates.count < total
+        if canSkip { alert.addButton(withTitle: String(localized: "Skip Duplicates")) }
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = String(localized: "Don’t warn me again")
+        let response = alert.runModal()
+        if alert.suppressionButton?.state == .on { settings.warnsAboutDuplicates = false }
+        switch response {
+        case .alertFirstButtonReturn: return .addAnyway
+        case .alertSecondButtonReturn: return canSkip ? .skipDuplicates : .cancel
+        default: return .cancel
+        }
     }
 
     /// Creates "Untitled Playlist" (optionally with songs), selects it and starts renaming.

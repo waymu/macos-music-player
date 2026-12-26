@@ -1,0 +1,211 @@
+import PlayerCore
+import SwiftUI
+
+/// Folders root: the library folders (UI spec B4.6). Search looks inside all of them.
+struct FoldersView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(LibraryModel.self) private var library
+    @Environment(Navigator.self) private var navigator
+    @AppStorage("folders.sort") private var sort = SongSort.folders
+    @State private var search = SearchMemory.query(for: "folders")
+    @State private var selection: String?
+    @State private var tableSelection: Set<FolderItem.ID> = []
+    @State private var results: [FolderItem]?
+    @State private var folderToRemove: LibraryModel.ResolvedFolder?
+
+    var body: some View {
+        LibraryContent {
+            if search.isEmpty {
+                roots
+            } else if let results, results.isEmpty {
+                ContentUnavailableView.search(text: search)
+            } else {
+                FolderTable(
+                    items: results ?? [], selection: $tableSelection, sort: $sort,
+                    onOpen: { navigator.path = FolderPath.routes(to: $0.path, in: library.index) },
+                    onPlay: { ids, start in app.play(ids, startingAt: start, from: .folders) }
+                )
+            }
+        }
+        .navigationTitle("Folders")
+        .navigationSubtitle(Formatting.songCount(library.index.tracks.count))
+        .searchable(text: $search, placement: .toolbar, prompt: "Search Folders")
+        .toolbar {
+            ToolbarItem {
+                Button("Shuffle", systemImage: "shuffle") { app.shuffle(library.index.tracks.map(\.id), from: .folders) }
+                    .help("Shuffle All")
+                    .disabled(library.index.tracks.isEmpty)
+            }
+        }
+        .derived($results, key: SearchKey(search: search, sort: sort, build: library.index.buildID), search: search) {
+            [index = library.index, search, sort] in
+            FolderContent.searchItems(in: index, roots: index.rootFolders.map(\.path), sort: sort, search: search)
+        }
+        .onChange(of: search) { _, text in SearchMemory.set(text, for: "folders") }
+        .alert(
+            folderToRemove.map { String(localized: "Remove “\($0.url.lastPathComponent)” from your library?") } ?? "",
+            isPresented: Binding(get: { folderToRemove != nil }, set: { if !$0 { folderToRemove = nil } }),
+            presenting: folderToRemove
+        ) { folder in
+            Button("Remove", role: .destructive) { Task { await library.removeFolder(folder) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its songs are removed from your library. The files stay on disk.")
+        }
+    }
+
+    nonisolated private struct SearchKey: Hashable, Sendable {
+        let search: String
+        let sort: SongSort
+        let build: UUID
+    }
+
+    private var roots: some View {
+        List(selection: $selection) {
+            ForEach(library.folders) { folder in
+                let path = folder.url.libraryPath
+                RootFolderRow(folder: folder, trackCount: library.index.trackCount(inFolder: folder.url))
+                    .tag(path)
+            }
+        }
+        .contextMenu(forSelectionType: String.self) { paths in
+            if let path = paths.first, let folder = library.folders.first(where: { $0.url.libraryPath == path }) {
+                FolderMenu(path: path, url: folder.url) { folderToRemove = folder }
+            }
+        } primaryAction: { paths in
+            if let path = paths.first { navigator.path = [.folder(path: path)] }
+        }
+        .accessibilityIdentifier("folders.roots")
+    }
+}
+
+/// A library folder at the Folders root: icon, display path, song count.
+private struct RootFolderRow: View {
+    let folder: LibraryModel.ResolvedFolder
+    let trackCount: Int
+
+    var body: some View {
+        let isAvailable = folder.isAvailable
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(FolderPath.displayPath(folder.url)).lineLimit(1).truncationMode(.middle)
+                Text(isAvailable ? Formatting.songCount(trackCount) : String(localized: "Not Connected"))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: folder.url.path.hasPrefix("/Volumes/") ? "externaldrive" : "folder")
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
+        .opacity(isAvailable ? 1 : 0.5)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A folder inside the library (pushed via `Route.folder`): sub-folders first, then songs.
+struct FolderView: View {
+    let path: String
+    @Environment(AppModel.self) private var app
+    @Environment(LibraryModel.self) private var library
+    @Environment(Navigator.self) private var navigator
+    @AppStorage("folders.sort") private var sort = SongSort.folders
+    @State private var search = SearchMemory.query(for: "folder")
+    @State private var items: [FolderItem]?
+    @State private var selection: Set<FolderItem.ID> = []
+    @State private var scrollRequest: FolderItem.ID?
+    @State private var pendingReveal: Track.ID?
+
+    var body: some View {
+        let index = library.index
+        if let node = index.folder(at: path) {
+            content(node)
+                .navigationTitle(node.name)
+                .navigationSubtitle(Formatting.songCount(node.recursiveTrackCount))
+                .searchable(text: $search, placement: .toolbar, prompt: Text("Search in “\(node.name)”"))
+                .toolbar {
+                    ToolbarItem {
+                        Button("Shuffle", systemImage: "shuffle") { app.shuffle(index.allTrackIDs(inFolder: path), from: .folders) }
+                            .help("Shuffle Folder")
+                            .disabled(node.recursiveTrackCount == 0)
+                    }
+                }
+                .toolbarTitleMenu {
+                    Button("Folders") { navigator.path = [] }
+                    ForEach(FolderPath.ancestors(of: path, in: index), id: \.path) { ancestor in
+                        Button(ancestor.name) { navigator.path = FolderPath.routes(to: ancestor.path, in: index) }
+                    }
+                }
+                .derived($items, key: ItemsKey(path: path, search: search, sort: sort, build: index.buildID), search: search, onUpdate: { _ in revealIfNeeded() }) {
+                    [index, path, sort, search] in FolderContent.items(in: index, path: path, sort: sort, search: search)
+                }
+                .onChange(of: search) { _, text in SearchMemory.set(text, for: "folder") }
+                .onChange(of: navigator.revealRequest, initial: true) { _, _ in revealIfNeeded() }
+        } else {
+            ContentUnavailableView("Folder Not Found", systemImage: "folder", description: Text("It’s no longer in your library."))
+        }
+    }
+
+    nonisolated private struct ItemsKey: Hashable, Sendable {
+        let path: String
+        let search: String
+        let sort: SongSort
+        let build: UUID
+    }
+
+    @ViewBuilder
+    private func content(_ node: FolderNode) -> some View {
+        if node.recursiveTrackCount == 0 {
+            ContentUnavailableView("No Songs in This Folder", systemImage: "folder")
+        } else if let items, items.isEmpty, !search.isEmpty {
+            ContentUnavailableView.search(text: search)
+        } else {
+            FolderTable(
+                items: items ?? [], selection: $selection, sort: $sort, scrollRequest: scrollRequest,
+                onOpen: { navigator.path = FolderPath.routes(to: $0.path, in: library.index) },
+                onPlay: { ids, start in app.play(ids, startingAt: start, from: .folders) }
+            )
+        }
+    }
+
+    /// Show in Folders: selects the song once this folder's rows are loaded (clearing a search hiding it).
+    private func revealIfNeeded() {
+        guard let node = library.index.folder(at: path) else { return }
+        if let id = RevealTracker.claim(navigator.revealRequest, if: { node.trackIDs.contains($0) }) {
+            pendingReveal = id
+            if items?.contains(where: { $0.id == .song(id) }) != true, !search.isEmpty { search = "" }
+        }
+        guard let id = pendingReveal, let items, items.contains(where: { $0.id == .song(id) }) else { return }
+        pendingReveal = nil
+        selection = [.song(id)]
+        scrollRequest = .song(id)
+    }
+}
+
+/// Folder path helpers for navigation.
+enum FolderPath {
+    /// The navigation routes from the root down to `path` (inclusive).
+    static func routes(to path: String, in index: LibraryIndex) -> [Route] {
+        (ancestors(of: path, in: index) + [index.folder(at: path)].compactMap { $0 }).map { .folder(path: $0.path) }
+    }
+
+    /// The folders above `path`, root first.
+    static func ancestors(of path: String, in index: LibraryIndex) -> [FolderNode] {
+        var chain: [FolderNode] = []
+        var parent = index.folder(at: path)?.parentPath
+        while let current = parent, let node = index.folder(at: current) {
+            chain.append(node)
+            parent = node.parentPath
+        }
+        return chain.reversed()
+    }
+
+    /// "~/Music" for folders in the user's home, otherwise the full path.
+    static func displayPath(_ url: URL) -> String {
+        let path = url.path
+        guard let home = getpwuid(getuid())?.pointee.pw_dir.map({ String(cString: $0) }), path.hasPrefix(home + "/") || path == home else {
+            return path
+        }
+        return "~" + path.dropFirst(home.count)
+    }
+}

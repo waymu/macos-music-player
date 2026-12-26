@@ -1,0 +1,159 @@
+import PlayerCore
+import SwiftUI
+
+/// Shuffle · Previous · Play/Pause · Next · Repeat (B7 centre zone, row 1).
+struct PlayerTransportControls: View {
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        let enabled = player.hasCurrentItem
+        HStack(spacing: 18) {
+            Button { player.toggleShuffle() } label: {
+                Image(systemName: "shuffle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(player.isShuffled ? Color.accentColor : .secondary)
+                    .frame(width: 28, height: 28)
+            }
+            .help(player.isShuffled ? "Shuffle On" : "Shuffle Off")
+            .accessibilityLabel("Shuffle")
+            .accessibilityValue(player.isShuffled ? "On" : "Off")
+            .accessibilityIdentifier("player.shuffle")
+
+            PlayerHoldButton(action: player.previous, repeatAction: player.skipBackward) {
+                Image(systemName: "backward.fill")
+                    .font(.system(size: 15))
+                    .frame(width: 28, height: 28)
+            }
+            .help("Previous (hold to rewind)")
+            .accessibilityLabel("Previous")
+            .accessibilityIdentifier("player.previous")
+            .disabled(!enabled)
+
+            Button { player.togglePlayPause() } label: {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 20))
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 36, height: 36)
+            }
+            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+            .accessibilityIdentifier("player.playPause")
+            .disabled(!enabled)
+
+            PlayerHoldButton(action: player.next, repeatAction: player.skipForward) {
+                Image(systemName: "forward.fill")
+                    .font(.system(size: 15))
+                    .frame(width: 28, height: 28)
+            }
+            .help("Next (hold to fast-forward)")
+            .accessibilityLabel("Next")
+            .accessibilityIdentifier("player.next")
+            .disabled(!enabled)
+
+            RepeatButton()
+        }
+        .buttonStyle(.borderless)
+        .contentShape(.rect)
+    }
+}
+
+/// Click cycles Off → All → One → Off; right-click offers every mode, including Stop After Current Song.
+private struct RepeatButton: View {
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        let mode = player.repeatMode
+        Button { player.setRepeatMode(Self.nextOnClick(mode)) } label: {
+            Image(systemName: Self.symbol(mode))
+                .font(.system(size: 13))
+                .foregroundStyle(mode == .off ? .secondary : Color.accentColor)
+                .frame(width: 28, height: 28)
+        }
+        .help(Self.title(mode))
+        .accessibilityLabel("Repeat")
+        .accessibilityValue(Self.title(mode))
+        .accessibilityIdentifier("player.repeat")
+        .contextMenu {
+            Picker("Repeat", selection: Binding(get: { player.repeatMode }, set: { player.setRepeatMode($0) })) {
+                ForEach([RepeatMode.off, .all, .one, .stopAfterCurrent], id: \.self) { Text(Self.title($0)).tag($0) }
+            }
+            .pickerStyle(.inline)
+        }
+    }
+
+    /// The button's cycle intentionally differs from `RepeatMode.next` (B7).
+    static func nextOnClick(_ mode: RepeatMode) -> RepeatMode {
+        switch mode {
+        case .off: .all
+        case .all: .one
+        case .one, .stopAfterCurrent: .off
+        }
+    }
+
+    static func symbol(_ mode: RepeatMode) -> String {
+        switch mode {
+        case .off, .all: "repeat"
+        case .one: "repeat.1"
+        case .stopAfterCurrent: "arrow.right.to.line"
+        }
+    }
+
+    static func title(_ mode: RepeatMode) -> LocalizedStringKey {
+        switch mode {
+        case .off: "Repeat Off"
+        case .all: "Repeat All"
+        case .one: "Repeat One"
+        case .stopAfterCurrent: "Stop After Current Song"
+        }
+    }
+}
+
+/// A borderless button that runs `repeatAction` every 400 ms while held (after an initial 400 ms),
+/// instead of `action` on release. Keeps normal button semantics for keyboard and accessibility.
+struct PlayerHoldButton<Label: View>: View {
+    let action: () -> Void
+    let repeatAction: () -> Void
+    var interval: Duration = .milliseconds(400)
+    @ViewBuilder let label: Label
+
+    @State private var didRepeat = false
+    @State private var repeatTask: Task<Void, Never>?
+
+    var body: some View {
+        Button {
+            if didRepeat { didRepeat = false } else { action() }
+        } label: {
+            label
+        }
+        .buttonStyle(PressReportingButtonStyle(onPressChange: pressChanged))
+        .onDisappear { repeatTask?.cancel() }
+    }
+
+    private func pressChanged(_ isPressed: Bool) {
+        repeatTask?.cancel()
+        repeatTask = nil
+        guard isPressed else { return }
+        didRepeat = false
+        repeatTask = Task {
+            try? await Task.sleep(for: interval)
+            while !Task.isCancelled {
+                didRepeat = true
+                repeatAction()
+                try? await Task.sleep(for: interval)
+            }
+        }
+    }
+}
+
+/// Borderless look (dimmed while pressed) that reports press changes.
+private struct PressReportingButtonStyle: ButtonStyle {
+    let onPressChange: (Bool) -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isEnabled ? .primary : .tertiary)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(.rect)
+            .onChange(of: configuration.isPressed) { _, pressed in onPressChange(pressed) }
+    }
+}

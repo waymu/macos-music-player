@@ -169,9 +169,15 @@ public final class PlayerController {
 
     /// Replaces the queue with `trackIDs` (in display order) and plays from `index` (or the start).
     public func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil) {
+        // Views may hold ids of tracks removed by a concurrent rescan; keep only known tracks.
+        let known = knownTracks(trackIDs)
+        var start: Int?
+        if let index, trackIDs.indices.contains(index), tracks[trackIDs[index]] != nil {
+            start = trackIDs[..<index].reduce(0) { count, id in tracks[id] != nil ? count + 1 : count }
+        }
         saveCurrentPositionWhenSkipping()
         do {
-            try queue.replace(with: trackIDs, startIndex: index)
+            try queue.replace(with: known, startIndex: start)
         } catch {
             report(error, track: nil)
             return
@@ -183,7 +189,7 @@ public final class PlayerController {
 
     /// Turns shuffle on and plays `trackIDs` in a new random order.
     public func shuffleAndPlay(_ trackIDs: [Track.ID]) {
-        guard !trackIDs.isEmpty else { return }
+        guard !knownTracks(trackIDs).isEmpty else { return }
         queue.setShuffled(true)
         state.isShuffled = true
         play(trackIDs)
@@ -192,14 +198,14 @@ public final class PlayerController {
     /// Inserts tracks right after the current one.
     public func playNext(_ trackIDs: [Track.ID]) {
         let wasEmpty = queue.isEmpty
-        do { try queue.insertNext(trackIDs) } catch { report(error, track: nil); return }
+        do { try queue.insertNext(knownTracks(trackIDs)) } catch { report(error, track: nil); return }
         queueDidChange(wasEmpty: wasEmpty)
     }
 
     /// Appends tracks to the end of the queue.
     public func addToQueue(_ trackIDs: [Track.ID]) {
         let wasEmpty = queue.isEmpty
-        do { try queue.append(trackIDs) } catch { report(error, track: nil); return }
+        do { try queue.append(knownTracks(trackIDs)) } catch { report(error, track: nil); return }
         queueDidChange(wasEmpty: wasEmpty)
     }
 
@@ -355,6 +361,8 @@ public final class PlayerController {
     public func restoreQueueItems(_ removed: RemovedQueueItems) {
         let wasEmpty = queue.isEmpty
         queue.restore(removed)
+        let gone = Set(queue.items.map(\.trackID)).filter { tracks[$0] == nil }
+        if !gone.isEmpty { queue.removeTracks(gone) }
         queueDidChange(wasEmpty: wasEmpty)
     }
 
@@ -377,6 +385,11 @@ public final class PlayerController {
     }
 
     // MARK: - Internals
+
+    /// `trackIDs` without ids that are no longer in the library (order and duplicates kept).
+    private func knownTracks(_ trackIDs: [Track.ID]) -> [Track.ID] {
+        trackIDs.filter { tracks[$0] != nil }
+    }
 
     private func queueDidChange(wasEmpty: Bool) {
         scheduleQueueSave()

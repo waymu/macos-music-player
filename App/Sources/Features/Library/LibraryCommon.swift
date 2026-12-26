@@ -1,0 +1,180 @@
+import PlayerCore
+import SwiftUI
+
+// MARK: Off-main computation
+
+extension View {
+    /// Computes `value` off the main actor whenever `key` changes, debouncing edits of `search`
+    /// (UI spec B3: 150 ms). The previous value stays visible until the new one arrives; `nil` until the
+    /// first result.
+    /// - Parameter onUpdate: Called after each new value is stored.
+    func derived<Key: Hashable & Sendable, Value: Sendable>(
+        _ value: Binding<Value?>, key: Key, search: String, onUpdate: ((Value) -> Void)? = nil,
+        compute: @escaping @Sendable () -> Value
+    ) -> some View {
+        modifier(DerivedValue(value: value, key: key, search: search, onUpdate: onUpdate, compute: compute))
+    }
+}
+
+private struct DerivedValue<Key: Hashable & Sendable, Value: Sendable>: ViewModifier {
+    @Binding var value: Value?
+    let key: Key
+    let search: String
+    let onUpdate: ((Value) -> Void)?
+    let compute: @Sendable () -> Value
+    @State private var lastSearch: String?
+
+    func body(content: Content) -> some View {
+        content.task(id: TaskKey(key: key, search: search)) {
+            if let lastSearch, lastSearch != search {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+            }
+            let result = await Task.detached(priority: .userInitiated, operation: compute).value
+            guard !Task.isCancelled else { return }
+            value = result
+            lastSearch = search
+            onUpdate?(result)
+        }
+    }
+
+    nonisolated private struct TaskKey: Hashable {
+        let key: Key
+        let search: String
+    }
+}
+
+// MARK: Session state
+
+/// Search text per view, kept for the session (UI spec B3: "each view keeps its own query").
+@MainActor
+enum SearchMemory {
+    private static var queries: [String: String] = [:]
+
+    static func query(for view: String) -> String { queries[view] ?? "" }
+    static func set(_ query: String, for view: String) { queries[view] = query }
+}
+
+/// Makes sure each reveal request (Go to Current Song, Show in Folders) is handled once, by the first
+/// visible list that can show the song.
+@MainActor
+enum RevealTracker {
+    private static var handled: Set<UUID> = []
+
+    /// The requested track, if the request hasn't been handled yet; marks it handled.
+    static func claim(_ request: Navigator.RevealRequest?, if canShow: (Track.ID) -> Bool) -> Track.ID? {
+        guard let request, !handled.contains(request.token), canShow(request.trackID) else { return nil }
+        handled.insert(request.token)
+        return request.trackID
+    }
+}
+
+// MARK: Shared views
+
+/// Toolbar "Sort" menu for non-table views (UI spec B3): sort options, then Ascending/Descending.
+struct SortMenu<Key: Hashable & RawRepresentable & Sendable & CaseIterable>: View where Key.RawValue == String, Key.AllCases: RandomAccessCollection {
+    @Binding var sort: ListSort<Key>
+    let title: (Key) -> String
+
+    var body: some View {
+        Menu("Sort", systemImage: "arrow.up.arrow.down") {
+            Picker("Sort By", selection: $sort.key) {
+                ForEach(Key.allCases, id: \.self) { Text(title($0)).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Divider()
+            Picker("Order", selection: $sort.order) {
+                Text("Ascending").tag(SortOrder.forward)
+                Text("Descending").tag(SortOrder.reverse)
+            }
+            .pickerStyle(.inline)
+        }
+        .help("Sort")
+    }
+}
+
+/// Header of artist, genre and album details: title, metadata line, Play and Shuffle (UI spec B4.3–B4.5).
+struct DetailHeader<Leading: View, Extra: View>: View {
+    let title: String
+    var subtitle: String?
+    var subtitleLine: String
+    let play: () -> Void
+    let shuffle: () -> Void
+    var isEmpty = false
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var extra: Extra
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 20) {
+            leading
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.title.bold()).lineLimit(2).textSelection(.enabled)
+                if let subtitle { Text(subtitle).font(.title3).foregroundStyle(.secondary).lineLimit(1) }
+                Text(subtitleLine).font(.callout).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Button("Play", systemImage: "play.fill", action: play)
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("detail.play")
+                    Button("Shuffle", systemImage: "shuffle", action: shuffle)
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("detail.shuffle")
+                    extra
+                }
+                .controlSize(.large)
+                .disabled(isEmpty)
+                .padding(.top, 6)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+    }
+}
+
+extension DetailHeader where Leading == EmptyView, Extra == EmptyView {
+    init(title: String, subtitleLine: String, isEmpty: Bool, play: @escaping () -> Void, shuffle: @escaping () -> Void) {
+        self.init(title: title, subtitleLine: subtitleLine, play: play, shuffle: shuffle, isEmpty: isEmpty, leading: { EmptyView() }, extra: { EmptyView() })
+    }
+}
+
+/// Shows loading, error and empty-library states (UI spec B15) instead of `content` when they apply.
+struct LibraryContent<Content: View>: View {
+    /// Shown when the library has songs but this view has nothing (e.g. no albums).
+    var emptyTitle: LocalizedStringKey?
+    var emptySymbol = "music.note"
+    var emptyDescription: LocalizedStringKey?
+    var isEmpty = false
+    @ViewBuilder var content: Content
+    @Environment(LibraryModel.self) private var library
+
+    var body: some View {
+        if let error = library.loadError {
+            ContentUnavailableView {
+                Label("Couldn’t Load Library", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(error)
+            } actions: {
+                Button("Try Again") { Task { await library.reloadTracks() } }
+            }
+        } else if !library.isLoaded {
+            ProgressView()
+        } else if library.tracksByID.isEmpty {
+            if library.isScanning {
+                ProgressView("Scanning Library…")
+            } else {
+                ContentUnavailableView {
+                    Label("No Songs", systemImage: "music.note")
+                } description: {
+                    Text("No songs were found in your music folders.")
+                } actions: {
+                    Button("Rescan") { library.scan() }
+                }
+            }
+        } else if library.index.tracks.isEmpty {
+            ProgressView() // the index is being built
+        } else if isEmpty, let emptyTitle {
+            ContentUnavailableView(emptyTitle, systemImage: emptySymbol, description: emptyDescription.map { Text($0) })
+        } else {
+            content
+        }
+    }
+}

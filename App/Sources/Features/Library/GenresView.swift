@@ -1,0 +1,120 @@
+import PlayerCore
+import SwiftUI
+
+/// Genres master–detail (UI spec B4.5).
+struct GenresView: View {
+    @Environment(LibraryModel.self) private var library
+    @Environment(Navigator.self) private var navigator
+    @AppStorage("genres.sort") private var sort = GroupSort(LibraryDefaults.genreSort.key, LibraryDefaults.genreSort.order)
+    @SceneStorage("genres.selection") private var selectedName: String?
+    @State private var search = SearchMemory.query(for: "genres")
+    @State private var revealTrackID: Track.ID?
+
+    private var genres: [Genre] {
+        let index = library.index
+        return index.sortedGenres(index.searchGenres(SearchQuery(search)), by: sort.key, order: sort.order)
+    }
+
+    var body: some View {
+        let genres = genres
+        LibraryContent(
+            emptyTitle: "No Genres", emptySymbol: "guitars",
+            emptyDescription: "They appear here once your songs have genre tags.", isEmpty: library.index.genres.isEmpty
+        ) {
+            // A fixed-width list: HSplitView (or any minimum width) inside the detail column makes
+            // NavigationSplitView loop on min-size updates and AppKit throws.
+            HStack(spacing: 0) {
+                list(genres)
+                    .frame(width: 240)
+                Divider()
+                Group {
+                    if let name = selectedName, let genre = library.index.genre(named: name) {
+                        GenreDetailView(genre: genre, revealTrackID: $revealTrackID)
+                            .id(genre.name)
+                    } else {
+                        ContentUnavailableView("No Genre Selected", systemImage: "guitars")
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .navigationTitle("Genres")
+        .navigationSubtitle(Formatting.genreCount(library.index.genres.count))
+        .searchable(text: $search, placement: .toolbar, prompt: "Search Genres")
+        .toolbar {
+            ToolbarItem { SortMenu(sort: $sort) { $0 == .name ? String(localized: "Name") : String(localized: "Song Count") } }
+        }
+        .onChange(of: genres.first?.name, initial: true) { _, first in
+            if selectedName.flatMap(library.index.genre(named:)) == nil { selectedName = first }
+        }
+        .onChange(of: search) { _, text in SearchMemory.set(text, for: "genres") }
+        .onChange(of: navigator.revealRequest, initial: true) { _, request in
+            let index = library.index
+            guard let id = RevealTracker.claim(request, if: { index.track($0)?.metadata.genres.isEmpty == false }),
+                  let track = index.track(id) else { return }
+            // Keep the selected genre if the song is in it, otherwise show its first genre.
+            let name = track.metadata.genres.contains(selectedName ?? "") ? selectedName : track.metadata.genres.first
+            if let name, !genres.contains(where: { $0.name == name }) { search = "" }
+            selectedName = name
+            revealTrackID = id
+        }
+    }
+
+    private func list(_ genres: [Genre]) -> some View {
+        List(selection: $selectedName) {
+            ForEach(genres) { genre in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(genre.name).lineLimit(1)
+                    Text(Formatting.songsSummary(count: genre.trackCount, duration: genre.duration))
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .padding(.vertical, 2)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .contextMenu(forSelectionType: String.self) { names in
+            if let genre = names.first.flatMap(library.index.genre(named:)) { GenreMenu(genre: genre) }
+        }
+        .overlay {
+            if genres.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) }
+        }
+        .accessibilityIdentifier("genres.list")
+    }
+}
+
+/// Genre detail: header and the genre's songs.
+struct GenreDetailView: View {
+    let genre: Genre
+    @Binding var revealTrackID: Track.ID?
+    @Environment(AppModel.self) private var app
+    @Environment(LibraryModel.self) private var library
+    @AppStorage("genre.songs.sort") private var sort = SongSort.genreSongs
+    @State private var selection: Set<SongTableRow.ID> = []
+    @State private var scrollRequest: ScrollRequest?
+
+    var body: some View {
+        let rows = SongListQuery(trackIDs: genre.trackIDs, sort: sort).rows(in: library.index)
+        let trackIDs = rows.map(\.track.id)
+        VStack(alignment: .leading, spacing: 0) {
+            DetailHeader(
+                title: genre.name, subtitleLine: Formatting.songsSummary(count: genre.trackCount, duration: genre.duration),
+                isEmpty: rows.isEmpty, play: { app.play(trackIDs, startingAt: 0) }, shuffle: { app.shuffle(trackIDs) }
+            )
+            if rows.isEmpty {
+                ContentUnavailableView("No Songs", systemImage: "music.note")
+            } else {
+                SongTable(
+                    rows: rows, selection: $selection, sort: $sort, viewID: "genreSongs",
+                    onPlay: { rows, start in app.play(rows.map(\.track.id), startingAt: start) },
+                    scrollRequest: scrollRequest
+                )
+            }
+        }
+        .onChange(of: revealTrackID, initial: true) { _, id in
+            guard let id, rows.contains(where: { $0.id == id }) else { return }
+            selection = [id]
+            scrollRequest = ScrollRequest(rowID: id)
+            revealTrackID = nil
+        }
+    }
+}

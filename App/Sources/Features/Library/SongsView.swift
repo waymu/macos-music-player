@@ -1,0 +1,80 @@
+import PlayerCore
+import SwiftUI
+
+/// All songs (UI spec B4.2): the shared song table with header sorting, search and Shuffle All.
+struct SongsView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(LibraryModel.self) private var library
+    @Environment(Navigator.self) private var navigator
+    @Environment(AppSettings.self) private var settings
+    @AppStorage("songs.sort") private var sort = SongSort.songs
+    @State private var search = SearchMemory.query(for: "songs")
+    @State private var rows: [SongTableRow]?
+    @State private var selection: Set<SongTableRow.ID> = []
+    @State private var scrollRequest: ScrollRequest?
+    @State private var pendingReveal: Track.ID?
+
+    private var query: SongListQuery {
+        SongListQuery(sort: sort, search: search, matchesFileNames: settings.showsFileNames)
+    }
+
+    var body: some View {
+        LibraryContent {
+            if let rows {
+                if rows.isEmpty, !search.isEmpty {
+                    ContentUnavailableView.search(text: search)
+                } else {
+                    SongTable(
+                        rows: rows, selection: $selection, sort: $sort, viewID: "songs",
+                        onPlay: { rows, start in app.play(rows.map(\.track.id), startingAt: start, from: .songs) },
+                        scrollRequest: scrollRequest
+                    )
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle("Songs")
+        .navigationSubtitle(Formatting.songCount(library.index.tracks.count))
+        .searchable(text: $search, placement: .toolbar, prompt: "Search Songs")
+        .toolbar {
+            ToolbarItem {
+                Button("Shuffle All", systemImage: "shuffle") {
+                    app.shuffle(rows?.map(\.track.id) ?? [], from: .songs)
+                }
+                .help("Shuffle All")
+                .disabled(rows?.isEmpty ?? true)
+            }
+        }
+        .derived($rows, key: DerivedKey(query: query, build: library.index.buildID), search: search, onUpdate: revealPending) {
+            [index = library.index, query] in query.rows(in: index)
+        }
+        .onChange(of: search) { _, text in SearchMemory.set(text, for: "songs") }
+        .onChange(of: navigator.revealRequest, initial: true) { _, request in
+            if let id = RevealTracker.claim(request, if: { library.tracksByID[$0] != nil }) { reveal(id) }
+        }
+    }
+
+    nonisolated private struct DerivedKey: Hashable, Sendable {
+        let query: SongListQuery
+        let build: UUID
+    }
+
+    /// Selects and scrolls to a song, clearing the search if it hides the song.
+    private func reveal(_ id: Track.ID) {
+        if rows?.contains(where: { $0.id == id }) == true {
+            selection = [id]
+            scrollRequest = ScrollRequest(rowID: id)
+        } else {
+            pendingReveal = id
+            search = ""
+        }
+    }
+
+    private func revealPending(_ rows: [SongTableRow]) {
+        guard let id = pendingReveal, rows.contains(where: { $0.id == id }) else { return }
+        pendingReveal = nil
+        selection = [id]
+        scrollRequest = ScrollRequest(rowID: id)
+    }
+}

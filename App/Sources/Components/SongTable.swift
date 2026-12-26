@@ -1,0 +1,289 @@
+import PlayerCore
+import SwiftUI
+
+/// Columns a ``SongTable`` can show. Date Added, Size and File Name start hidden (users can show them
+/// from the header's context menu; the layout is saved per view).
+struct SongColumns: OptionSet, Hashable {
+    let rawValue: Int
+    static let status = SongColumns(rawValue: 1 << 0)
+    static let number = SongColumns(rawValue: 1 << 1)
+    static let title = SongColumns(rawValue: 1 << 2)
+    static let artist = SongColumns(rawValue: 1 << 3)
+    static let album = SongColumns(rawValue: 1 << 4)
+    static let time = SongColumns(rawValue: 1 << 5)
+    static let dateAdded = SongColumns(rawValue: 1 << 6)
+    static let size = SongColumns(rawValue: 1 << 7)
+    static let fileName = SongColumns(rawValue: 1 << 8)
+
+    /// Songs, genre detail.
+    static let library: SongColumns = [.status, .title, .artist, .album, .time, .dateAdded, .size, .fileName]
+    /// Playlists: position plus the library columns.
+    static let playlist: SongColumns = library.union(.number)
+}
+
+/// The shared song list (UI spec B4.1): a native `Table` with multi-selection, header sorting, column
+/// customization, the song context menu, double-click/Return to play, drag and drop.
+struct SongTable: View {
+    let rows: [SongTableRow]
+    @Binding var selection: Set<SongTableRow.ID>
+    /// `nil` disables header sorting (albums, playlists: their order is intrinsic).
+    var sort: Binding<SongSort>?
+    var columns: SongColumns
+    /// Group rows into "Disc N" sections when they span several discs.
+    var sectionsByDisc: Bool
+    var menuContext: SongMenuContext
+    /// Called with the rows to play and the index to start at.
+    var onPlay: ([SongTableRow], Int) -> Void
+    /// ⌫ and "Remove from Playlist/Queue".
+    var onDelete: ((Set<SongTableRow.ID>) -> Void)?
+    /// Reordering by dragging rows within the table.
+    var onMove: ((IndexSet, Int) -> Void)?
+    /// Songs dropped onto the table from elsewhere, with the insertion row.
+    var onInsert: (([Track.ID], Int) -> Void)?
+    /// Scrolls the given row into view when it changes.
+    var scrollRequest: ScrollRequest?
+
+    @Environment(AppSettings.self) private var settings
+    @Environment(PlayerController.self) private var player
+    @State private var customization: TableColumnCustomization<SongTableRow>
+    @State private var drag = DragSession()
+    @State private var trashRequest: [Track.ID]?
+    private let customizationKey: String
+    private let accessibilityID: String
+
+    /// - Parameter viewID: Identifies the view for saving the column layout, e.g. `"songs"`; the table's
+    ///   accessibility identifier is `"<viewID>.table"`.
+    init(
+        rows: [SongTableRow], selection: Binding<Set<SongTableRow.ID>>, sort: Binding<SongSort>? = nil,
+        columns: SongColumns = .library, viewID: String, sectionsByDisc: Bool = false,
+        menuContext: SongMenuContext = .library, onPlay: @escaping ([SongTableRow], Int) -> Void,
+        onDelete: ((Set<SongTableRow.ID>) -> Void)? = nil, onMove: ((IndexSet, Int) -> Void)? = nil,
+        onInsert: (([Track.ID], Int) -> Void)? = nil, scrollRequest: ScrollRequest? = nil
+    ) {
+        self.rows = rows
+        _selection = selection
+        self.sort = sort
+        self.columns = columns
+        self.sectionsByDisc = sectionsByDisc
+        self.menuContext = menuContext
+        self.onPlay = onPlay
+        self.onDelete = onDelete
+        self.onMove = onMove
+        self.onInsert = onInsert
+        self.scrollRequest = scrollRequest
+        customizationKey = "songTable.columns.\(viewID)"
+        accessibilityID = "\(viewID).table"
+        let stored = UserDefaults.standard.data(forKey: customizationKey)
+            .flatMap { try? JSONDecoder().decode(TableColumnCustomization<SongTableRow>.self, from: $0) }
+        _customization = State(initialValue: stored ?? TableColumnCustomization())
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            table
+                .onChange(of: scrollRequest) { _, request in
+                    if let request { proxy.scrollTo(request.rowID, anchor: .center) }
+                }
+        }
+    }
+
+    private var table: some View {
+        let showsArtwork = settings.showsArtworkInLists
+        let showsFileNames = settings.showsFileNames
+        return Table(of: SongTableRow.self, selection: $selection, sortOrder: sortOrder, columnCustomization: $customization) {
+            if columns.contains(.number) {
+                TableColumn("#") { row in
+                    SongCellText(text: row.number.map(String.init) ?? "", track: row.track, player: player, secondary: true, monospaced: true)
+                }
+                .width(32)
+                .alignment(.trailing)
+                .customizationID("number")
+            }
+            if columns.contains(.status) {
+                TableColumn("") { row in SongStatusCell(track: row.track, player: player) }
+                    .width(22)
+                    .disabledCustomizationBehavior(.visibility)
+                    .customizationID("status")
+            }
+            if columns.contains(.title) {
+                TableColumn("Title", value: \.sortTitle) { row in
+                    SongTitleCell(track: row.track, showsArtwork: showsArtwork, showsFileName: showsFileNames, player: player)
+                }
+                .width(min: 180, ideal: 320)
+                .disabledCustomizationBehavior(.visibility)
+                .customizationID("title")
+            }
+            if columns.contains(.artist) {
+                TableColumn("Artist", value: \.sortArtist) { row in ArtistCell(track: row.track, player: player) }
+                    .width(min: 100, ideal: 180)
+                    .customizationID("artist")
+            }
+            if columns.contains(.album) {
+                TableColumn("Album", value: \.sortAlbum) { row in SongCellText(text: row.track.album ?? "", track: row.track, player: player) }
+                    .width(min: 100, ideal: 180)
+                    .customizationID("album")
+            }
+            if columns.contains(.time) {
+                TableColumn("Time", value: \.sortDuration) { row in
+                    SongCellText(text: row.time, track: row.track, player: player, secondary: true, monospaced: true)
+                }
+                .width(56)
+                .alignment(.trailing)
+                .customizationID("time")
+            }
+            if columns.contains(.dateAdded) {
+                TableColumn("Date Added", value: \.sortDateAdded) { row in
+                    SongCellText(text: row.track.dateAdded.formatted(date: .abbreviated, time: .omitted), track: row.track, player: player, secondary: true)
+                }
+                .width(110)
+                .defaultVisibility(.hidden)
+                .customizationID("dateAdded")
+            }
+            if columns.contains(.size) {
+                TableColumn("Size", value: \.sortSize) { row in
+                    SongCellText(text: Formatting.fileSize(row.track.stamp.size), track: row.track, player: player, secondary: true, monospaced: true)
+                }
+                .width(70)
+                .alignment(.trailing)
+                .defaultVisibility(.hidden)
+                .customizationID("size")
+            }
+            if columns.contains(.fileName) {
+                TableColumn("File Name", value: \.sortFileName) { row in SongCellText(text: row.track.fileName, track: row.track, player: player) }
+                    .width(min: 120, ideal: 200)
+                    .defaultVisibility(.hidden)
+                    .customizationID("fileName")
+            }
+        } rows: {
+            if sectionsByDisc, discSections.count > 1 {
+                ForEach(discSections) { section in
+                    Section(section.title) {
+                        ForEach(section.rows) { row in TableRow(row).draggable(dragPayload(for: row)) }
+                    }
+                }
+            } else if onInsert != nil || onMove != nil {
+                ForEach(rows) { row in TableRow(row).draggable(dragPayload(for: row)) }
+                    .dropDestination(for: TrackDragPayload.self) { offset, payloads in drop(payloads, at: offset) }
+            } else {
+                ForEach(rows) { row in TableRow(row).draggable(dragPayload(for: row)) }
+            }
+        }
+        .contextMenu(forSelectionType: SongTableRow.ID.self) { ids in
+            if !ids.isEmpty {
+                SongContextMenu(trackIDs: trackIDs(for: ids), context: menuContext, onRemove: onDelete.map { remove in { remove(ids) } })
+            }
+        } primaryAction: { ids in
+            if let request = SongListLogic.playRequest(rows: rows, selected: ids) { onPlay(request.rows, request.start) }
+        }
+        .onDeleteCommand(perform: onDelete.map { remove in { remove(selection) } })
+        .onKeyPress(.delete, phases: .down) { press in
+            guard press.modifiers.contains(.command), !selection.isEmpty else { return .ignored }
+            trashRequest = trackIDs(for: selection)
+            return .handled
+        }
+        .trashConfirmation($trashRequest)
+        .accessibilityIdentifier(accessibilityID)
+        .onChange(of: customization) { _, value in
+            UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: customizationKey)
+        }
+    }
+
+    // MARK: Helpers
+
+    private var discSections: [SongListLogic.DiscSection] { SongListLogic.discSections(rows) }
+
+    /// Track ids of the given rows, in table order.
+    private func trackIDs(for ids: Set<SongTableRow.ID>) -> [Track.ID] {
+        rows.filter { ids.contains($0.id) }.map(\.track.id)
+    }
+
+    /// Evaluated when a drag starts: the selection if the row is part of it. Remembers the rows so a drop
+    /// back onto this table is a move.
+    private func dragPayload(for row: SongTableRow) -> TrackDragPayload {
+        let trackIDs = SongListLogic.draggedTrackIDs(row: row, rows: rows, selection: selection)
+        drag.begin(rowIDs: selection.contains(row.id) ? selection : [row.id], trackIDs: trackIDs)
+        return TrackDragPayload(trackIDs: trackIDs)
+    }
+
+    private func drop(_ payloads: [TrackDragPayload], at offset: Int) {
+        let trackIDs = payloads.flatMap(\.trackIDs)
+        defer { drag.end() }
+        if let onMove, drag.isDragging(trackIDs) {
+            onMove(IndexSet(rows.indices.filter { drag.rowIDs.contains(rows[$0].id) }), offset)
+        } else if !trackIDs.isEmpty {
+            onInsert?(trackIDs, offset)
+        }
+    }
+
+    private var sortOrder: Binding<[KeyPathComparator<SongTableRow>]> {
+        guard let sort else { return .constant([]) }
+        return Binding {
+            [Self.comparator(for: sort.wrappedValue)]
+        } set: { comparators in
+            if let first = comparators.first, let key = Self.key(for: first) {
+                sort.wrappedValue = SongSort(key, first.order)
+            }
+        }
+    }
+
+    private static let sortKeyPaths: [(SongSortKey, PartialKeyPath<SongTableRow>)] = [
+        (.title, \.sortTitle), (.artist, \.sortArtist), (.album, \.sortAlbum), (.duration, \.sortDuration),
+        (.dateAdded, \.sortDateAdded), (.size, \.sortSize), (.fileName, \.sortFileName),
+    ]
+
+    static func key(for comparator: KeyPathComparator<SongTableRow>) -> SongSortKey? {
+        sortKeyPaths.first { $0.1 == comparator.keyPath }?.0
+    }
+
+    static func comparator(for sort: SongSort) -> KeyPathComparator<SongTableRow> {
+        switch sort.key {
+        case .title: KeyPathComparator(\.sortTitle, order: sort.order)
+        case .artist: KeyPathComparator(\.sortArtist, order: sort.order)
+        case .album: KeyPathComparator(\.sortAlbum, order: sort.order)
+        case .duration: KeyPathComparator(\.sortDuration, order: sort.order)
+        case .dateAdded: KeyPathComparator(\.sortDateAdded, order: sort.order)
+        case .size: KeyPathComparator(\.sortSize, order: sort.order)
+        case .fileName: KeyPathComparator(\.sortFileName, order: sort.order)
+        }
+    }
+}
+
+/// Asks a ``SongTable`` to scroll a row into view; a new request re-scrolls even to the same row.
+struct ScrollRequest: Equatable {
+    let rowID: SongTableRow.ID
+    let token = UUID()
+}
+
+/// Artist column: "Unknown Artist" in secondary style when missing.
+private struct ArtistCell: View {
+    let track: Track
+    let player: PlayerController
+
+    var body: some View {
+        SongCellText(text: Formatting.artistName(track.artist), track: track, player: player, secondary: track.artist == nil)
+    }
+}
+
+/// Remembers which rows a drag from this table started with (without causing view updates), so a drop
+/// back onto the same table can be told apart from songs dropped in from elsewhere.
+@MainActor
+private final class DragSession {
+    private(set) var rowIDs: Set<SongTableRow.ID> = []
+    private var trackIDs: [Track.ID] = []
+    private var startedAt = Date.distantPast
+
+    func begin(rowIDs: Set<SongTableRow.ID>, trackIDs: [Track.ID]) {
+        self.rowIDs = rowIDs
+        self.trackIDs = trackIDs
+        startedAt = .now
+    }
+
+    func isDragging(_ trackIDs: [Track.ID]) -> Bool {
+        !rowIDs.isEmpty && trackIDs == self.trackIDs && Date.now.timeIntervalSince(startedAt) < 120
+    }
+
+    func end() {
+        rowIDs = []
+        trackIDs = []
+    }
+}

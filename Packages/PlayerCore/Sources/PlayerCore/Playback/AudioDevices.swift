@@ -17,7 +17,7 @@ public enum AudioDevices {
         return source == fourCharCode("ispk")
     }
 
-    private static func defaultOutputDevice() -> AudioDeviceID? {
+    static func defaultOutputDevice() -> AudioDeviceID? {
         let device: AudioDeviceID? = property(kAudioHardwarePropertyDefaultOutputDevice, of: AudioObjectID(kAudioObjectSystemObject), scope: kAudioObjectPropertyScopeGlobal)
         return device.flatMap { $0 == kAudioObjectUnknown ? nil : $0 }
     }
@@ -33,5 +33,81 @@ public enum AudioDevices {
 
     private static func fourCharCode(_ string: String) -> UInt32 {
         string.utf8.reduce(0) { ($0 << 8) | UInt32($1) }
+    }
+}
+
+/// Reports output routing changes that `AVAudioEngineConfigurationChange` can miss: a new default output
+/// device, and the default device's data source changing (built-in speakers ⇄ headphone jack), which
+/// keeps the same device and format.
+///
+/// Callbacks arrive on the main queue. Create it on the main actor and keep it alive while needed.
+@MainActor
+public final class OutputDeviceMonitor {
+    private let onChange: @MainActor () -> Void
+    /// The device whose data source is being watched.
+    private(set) var watchedDevice: AudioDeviceID?
+    // Stored as blocks so the same block object is passed when removing the listeners.
+    private var defaultDeviceListener: AudioObjectPropertyListenerBlock?
+    private var dataSourceListener: AudioObjectPropertyListenerBlock?
+
+    private static let defaultDeviceAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    private static let dataSourceAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyDataSource,
+        mScope: kAudioDevicePropertyScopeOutput,
+        mElement: kAudioObjectPropertyElementMain
+    )
+
+    public init(onChange: @escaping @MainActor () -> Void) {
+        self.onChange = onChange
+        let defaultDeviceListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.defaultDeviceDidChange() }
+        }
+        var address = Self.defaultDeviceAddress
+        let status = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, defaultDeviceListener)
+        if status == noErr {
+            self.defaultDeviceListener = defaultDeviceListener
+        } else {
+            Log.playback.error("Can't observe the default output device (\(status))")
+        }
+        watchDataSource(of: AudioDevices.defaultOutputDevice())
+    }
+
+    isolated deinit {
+        watchDataSource(of: nil)
+        if let defaultDeviceListener {
+            var address = Self.defaultDeviceAddress
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, defaultDeviceListener)
+        }
+    }
+
+    func defaultDeviceDidChange() {
+        watchDataSource(of: AudioDevices.defaultOutputDevice())
+        onChange()
+    }
+
+    func dataSourceDidChange() {
+        onChange()
+    }
+
+    /// Moves the data-source listener to `device` (only devices that have one, like the built-in output).
+    private func watchDataSource(of device: AudioDeviceID?) {
+        guard device != watchedDevice else { return }
+        var address = Self.dataSourceAddress
+        if let watchedDevice, let dataSourceListener {
+            AudioObjectRemovePropertyListenerBlock(watchedDevice, &address, .main, dataSourceListener)
+        }
+        watchedDevice = nil
+        dataSourceListener = nil
+        guard let device, AudioObjectHasProperty(device, &address) else { return }
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.dataSourceDidChange() }
+        }
+        guard AudioObjectAddPropertyListenerBlock(device, &address, .main, listener) == noErr else { return }
+        watchedDevice = device
+        dataSourceListener = listener
     }
 }

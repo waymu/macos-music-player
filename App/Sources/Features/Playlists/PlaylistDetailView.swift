@@ -1,0 +1,184 @@
+import PlayerCore
+import SwiftUI
+
+/// A playlist's songs in manual order (docs/research/android-ui.md B4.7).
+struct PlaylistDetailView: View {
+    let playlistID: Playlist.ID
+
+    @Environment(AppModel.self) private var app
+    @Environment(PlaylistsModel.self) private var playlists
+    @Environment(LibraryModel.self) private var library
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.undoManager) private var undoManager
+    @State private var entries: [PlaylistEntry] = []
+    @State private var selection: Set<SongTableRow.ID> = []
+    @State private var searchText = ""
+    @State private var isConfirmingDelete = false
+
+    private var playlist: Playlist? { playlists.playlist(playlistID) }
+
+    private var rows: [SongTableRow] {
+        let all = entries.enumerated().compactMap { offset, entry in
+            library.tracksByID[entry.trackID].map { SongTableRow(id: entry.id, track: $0, number: offset + 1) }
+        }
+        let query = SearchQuery(searchText)
+        guard !query.isEmpty else { return all }
+        return all.filter { query.matches($0.track.displayTitle, $0.track.artist, $0.track.album) }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let playlist {
+                PlaylistHeader(
+                    playlist: playlist,
+                    onPlay: { app.play(entries.map(\.trackID), from: .playlist(playlistID)) },
+                    onShuffle: { app.shuffle(entries.map(\.trackID), from: .playlist(playlistID)) },
+                    onSort: sort,
+                    onDelete: { isConfirmingDelete = true }
+                )
+                Divider()
+            }
+            if entries.isEmpty {
+                ContentUnavailableView {
+                    Label("Playlist Is Empty", systemImage: "music.note.list")
+                } description: {
+                    Text("Drag songs here, or use Add to Playlist in any song’s menu.")
+                }
+                .dropDestination(for: TrackDragPayload.self) { payloads, _ in
+                    insert(payloads.flatMap(\.trackIDs), at: 0)
+                    return true
+                }
+            } else if rows.isEmpty {
+                ContentUnavailableView.search(text: searchText)
+            } else {
+                SongTable(
+                    rows: rows,
+                    selection: $selection,
+                    columns: .playlist,
+                    viewID: "playlist",
+                    menuContext: .playlist,
+                    onPlay: { rows, start in app.play(rows.map(\.track.id), startingAt: start, from: .playlist(playlistID)) },
+                    onDelete: { remove($0) },
+                    onMove: searchText.isEmpty ? { move($0, $1) } : nil,
+                    onInsert: searchText.isEmpty ? { ids, index in insert(ids, at: index) } : nil
+                )
+            }
+        }
+        .navigationTitle(playlist?.name ?? "")
+        .navigationSubtitle(playlist.map { Formatting.songsSummary(count: $0.trackCount, duration: $0.totalDuration) } ?? "")
+        .searchable(text: $searchText, placement: .toolbar, prompt: "Search Playlist")
+        .task(id: playlistID) { await observeEntries() }
+        .confirmationDialog(
+            String(localized: "Delete the playlist “\(playlist?.name ?? "")”?"),
+            isPresented: $isConfirmingDelete
+        ) {
+            Button("Delete", role: .destructive) {
+                Task { await playlists.delete([playlistID]) }
+                navigator.selection = .songs
+            }
+        } message: {
+            Text("The songs stay in your library.")
+        }
+    }
+
+    private func observeEntries() async {
+        do {
+            for try await latest in playlists.observeEntries(of: playlistID) {
+                entries = latest
+            }
+        } catch {
+            Log.ui.error("Playlist entries observation failed: \(error)")
+        }
+    }
+
+    // MARK: Editing (all undoable)
+
+    private func remove(_ ids: Set<SongTableRow.ID>) {
+        let previous = entries.map(\.trackID)
+        Task { await playlists.removeEntries(Array(ids), from: playlistID) }
+        registerUndo(restoring: previous, actionName: String(localized: "Remove from Playlist"))
+        selection.subtract(ids)
+    }
+
+    private func move(_ source: IndexSet, _ destination: Int) {
+        let previous = entries.map(\.trackID)
+        Task { await playlists.moveEntries(in: playlistID, fromOffsets: source, toOffset: destination) }
+        registerUndo(restoring: previous, actionName: String(localized: "Move Songs"))
+    }
+
+    private func insert(_ trackIDs: [Track.ID], at index: Int) {
+        guard !trackIDs.isEmpty else { return }
+        let previous = entries.map(\.trackID)
+        Task { try? await app.database.insertTracks(trackIDs, intoPlaylist: playlistID, at: index) }
+        registerUndo(restoring: previous, actionName: String(localized: "Add to Playlist"))
+    }
+
+    /// "Sort Playlist By" permanently reorders the entries.
+    private func sort(_ key: SongSortKey, _ order: SortOrder) {
+        let previous = entries.map(\.trackID)
+        let sorted = library.index.sortedTrackIDs(previous, by: key, order: order)
+        Task { try? await app.database.replaceEntries(of: playlistID, with: sorted) }
+        registerUndo(restoring: previous, actionName: String(localized: "Sort Playlist"))
+    }
+
+    private func registerUndo(restoring trackIDs: [Track.ID], actionName: String) {
+        let database = app.database
+        let id = playlistID
+        undoManager?.registerUndo(withTarget: app) { _ in
+            Task { try? await database.replaceEntries(of: id, with: trackIDs) }
+        }
+        undoManager?.setActionName(actionName)
+    }
+}
+
+private struct PlaylistHeader: View {
+    let playlist: Playlist
+    let onPlay: () -> Void
+    let onShuffle: () -> Void
+    let onSort: (SongSortKey, SortOrder) -> Void
+    let onDelete: () -> Void
+    @Environment(AppModel.self) private var app
+    @Environment(Navigator.self) private var navigator
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(playlist.name).font(.title).bold().lineLimit(1)
+                Text(Formatting.songsSummary(count: playlist.trackCount, duration: playlist.totalDuration))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(action: onPlay) { Label("Play", systemImage: "play.fill") }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("detail.play")
+            Button(action: onShuffle) { Label("Shuffle", systemImage: "shuffle") }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("detail.shuffle")
+            Menu {
+                Button("Rename") {
+                    navigator.renamingPlaylistID = playlist.id
+                }
+                Menu("Sort Playlist By") {
+                    Button("Name") { onSort(.title, .forward) }
+                    Button("Artist") { onSort(.artist, .forward) }
+                    Button("Album") { onSort(.album, .forward) }
+                    Button("Duration") { onSort(.duration, .forward) }
+                    Button("Date Added") { onSort(.dateAdded, .reverse) }
+                }
+                Button("Export Playlist…") { PlaylistExporter.export(playlist, app: app) }
+                Divider()
+                Button("Delete Playlist…", role: .destructive, action: onDelete)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More")
+        }
+        .controlSize(.large)
+        .disabled(false)
+        .padding(20)
+    }
+}

@@ -26,6 +26,8 @@ public struct LibraryIndex: Sendable {
     public let missingTrackCount: Int
     /// Total duration of all tracks, in seconds.
     public let totalDuration: TimeInterval
+    /// Unique per build: use it to tell that the index changed (e.g. as a `.task(id:)` key).
+    public let buildID = UUID()
 
     /// Per-track keys, parallel to ``tracks``.
     let entries: [Entry]

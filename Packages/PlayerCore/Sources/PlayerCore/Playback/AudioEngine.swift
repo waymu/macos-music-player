@@ -71,6 +71,8 @@ public final class AudioEngine: AudioOutput {
     /// refers to the previous run and the position is estimated instead.
     private var startRenderTime: AVAudioFramePosition?
     private var configurationObserver: (any NSObjectProtocol)?
+    /// Default-output and data-source changes (real-time engines only).
+    private var deviceMonitor: OutputDeviceMonitor?
 
     // State shared with the AudioEngine+Loop / +Playback extensions; nothing else should touch it.
     var item: Item?
@@ -93,6 +95,7 @@ public final class AudioEngine: AudioOutput {
     public init() {
         graph = AudioEngineGraph()
         observeConfigurationChanges()
+        deviceMonitor = OutputDeviceMonitor { [weak self] in self?.outputRouteDidChange() }
     }
 
     /// Renders offline instead of to the audio device. Tests drive rendering through `graph.engine`.
@@ -297,6 +300,13 @@ public final class AudioEngine: AudioOutput {
     private func handleConfigurationChange() {
         Log.playback.info("Audio output configuration changed")
         restartPlayback { graph.reconnectOutput() }
+        delegate?.audioOutputDeviceDidChange()
+    }
+
+    /// The default output device or its data source changed (e.g. headphones unplugged from the jack),
+    /// possibly without an engine configuration change. The controller decides whether to pause.
+    func outputRouteDidChange() {
+        Log.playback.info("Audio output route changed")
         delegate?.audioOutputDeviceDidChange()
     }
 

@@ -80,12 +80,17 @@ final class NowPlayingService {
         artworkTask = Task { [weak self, artwork] in
             guard let image = await artwork.image(for: track.url, maxPixelSize: 600), !Task.isCancelled,
                   let self, self.player.currentTrack?.id == track.id else { return }
-            let size = CGSize(width: image.width, height: image.height)
-            let item = MPMediaItemArtwork(boundsSize: size) { _ in NSImage(cgImage: image, size: size) }
+            let item = Self.makeArtwork(image)
             var info = self.center.nowPlayingInfo ?? [:]
             info[MPMediaItemPropertyArtwork] = item
             self.center.nowPlayingInfo = info
         }
+    }
+
+    /// MediaPlayer calls the artwork handler on its own queue, so it must not be MainActor-isolated.
+    nonisolated private static func makeArtwork(_ image: CGImage) -> MPMediaItemArtwork {
+        let size = CGSize(width: image.width, height: image.height)
+        return MPMediaItemArtwork(boundsSize: size) { @Sendable _ in NSImage(cgImage: image, size: size) }
     }
 
     // MARK: Commands
@@ -98,31 +103,28 @@ final class NowPlayingService {
         handle(commands.nextTrackCommand) { $0.player.next() }
         handle(commands.previousTrackCommand) { $0.player.previous() }
 
-        commands.changePlaybackPositionCommand.addTarget { [weak self] event in
-            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            MainActor.assumeIsolated { self?.player.seek(to: event.positionTime) }
-            return .success
+        Self.addTarget(commands.changePlaybackPositionCommand, service: self,
+                       extract: { ($0 as? MPChangePlaybackPositionCommandEvent)?.positionTime }) { service, position in
+            service.player.seek(to: position)
         }
-        commands.changeRepeatModeCommand.addTarget { [weak self] event in
-            guard let event = event as? MPChangeRepeatModeCommandEvent else { return .commandFailed }
-            let mode: RepeatMode = switch event.repeatType {
+        Self.addTarget(commands.changeRepeatModeCommand, service: self, extract: { event -> RepeatMode? in
+            guard let event = event as? MPChangeRepeatModeCommandEvent else { return nil }
+            return switch event.repeatType {
             case .one: .one
             case .all: .all
             default: .off
             }
-            MainActor.assumeIsolated { self?.player.setRepeatMode(mode) }
-            return .success
+        }) { service, mode in
+            service.player.setRepeatMode(mode)
         }
-        commands.changeShuffleModeCommand.addTarget { [weak self] event in
-            guard let event = event as? MPChangeShuffleModeCommandEvent else { return .commandFailed }
-            MainActor.assumeIsolated { self?.player.setShuffled(event.shuffleType != .off) }
-            return .success
+        Self.addTarget(commands.changeShuffleModeCommand, service: self,
+                       extract: { ($0 as? MPChangeShuffleModeCommandEvent).map { $0.shuffleType != .off } }) { service, shuffled in
+            service.player.setShuffled(shuffled)
         }
         commands.changePlaybackRateCommand.supportedPlaybackRates = [0.5, 0.75, 1, 1.25, 1.5, 2]
-        commands.changePlaybackRateCommand.addTarget { [weak self] event in
-            guard let event = event as? MPChangePlaybackRateCommandEvent else { return .commandFailed }
-            MainActor.assumeIsolated { self?.player.setRate(event.playbackRate) }
-            return .success
+        Self.addTarget(commands.changePlaybackRateCommand, service: self,
+                       extract: { ($0 as? MPChangePlaybackRateCommandEvent)?.playbackRate }) { service, rate in
+            service.player.setRate(rate)
         }
         // Without these disabled, macOS shows ±15 s buttons instead of next/previous.
         commands.skipForwardCommand.isEnabled = false
@@ -130,10 +132,22 @@ final class NowPlayingService {
     }
 
     private func handle(_ command: MPRemoteCommand, _ action: @escaping @MainActor (NowPlayingService) -> Void) {
+        Self.addTarget(command, service: self, extract: { _ in () }) { service, _ in action(service) }
+    }
+
+    /// Registers a handler that may be called on any thread: `extract` pulls the Sendable values out of the
+    /// event right away, then `action` runs on the main actor.
+    nonisolated private static func addTarget<Payload: Sendable>(
+        _ command: MPRemoteCommand, service: NowPlayingService,
+        extract: @escaping @Sendable (MPRemoteCommandEvent) -> Payload?,
+        _ action: @escaping @MainActor (NowPlayingService, Payload) -> Void
+    ) {
         command.isEnabled = true
-        command.addTarget { [weak self] _ in
-            guard let self else { return .commandFailed }
-            MainActor.assumeIsolated { action(self) }
+        command.addTarget { @Sendable [weak service] event in
+            guard let payload = extract(event) else { return .commandFailed }
+            Task { @MainActor in
+                if let service { action(service, payload) }
+            }
             return .success
         }
     }

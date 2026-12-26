@@ -216,6 +216,11 @@ struct LibraryIndexTests {
         #expect(index.sortedGenres(index.genres, by: .trackCount, order: .reverse).map(\.name) == ["Rock", "Pop"])
     }
 
+    @Test func everyBuildHasItsOwnID() {
+        #expect(LibraryIndex(tracks: [], roots: []).buildID != LibraryIndex(tracks: [], roots: []).buildID)
+        #expect(LibraryIndex.empty.buildID == LibraryIndex.empty.buildID)
+    }
+
     @Test func emptyIndex() {
         #expect(LibraryIndex.empty.tracks.isEmpty)
         #expect(LibraryIndex.empty.missingTrackCount == 0)

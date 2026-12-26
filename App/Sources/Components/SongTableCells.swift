@@ -1,0 +1,76 @@
+import PlayerCore
+import SwiftUI
+
+/// Status column: now-playing indicator, or a warning for missing/unplayable files (UI spec B4.1).
+///
+/// Cells take the player explicitly (table cells can be rendered where environment objects aren't
+/// available) and each observes only the player state it shows, so track changes don't re-render the table.
+struct SongStatusCell: View {
+    let track: Track
+    let player: PlayerController
+
+    var body: some View {
+        if player.currentTrack?.id == track.id {
+            Image(systemName: player.isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
+                .foregroundStyle(.tint)
+                .accessibilityLabel(player.isPlaying ? Text("Playing") : Text("Paused"))
+        } else if track.isMissing || player.unplayableTrackIDs.contains(track.id) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.secondary)
+                .help(track.isMissing ? Text("File not found") : Text("Unknown playback error"))
+                .accessibilityLabel(track.isMissing ? Text("File not found") : Text("Unknown playback error"))
+        }
+    }
+}
+
+/// Title column: optional artwork plus the title (or file name); accent-coloured while playing.
+struct SongTitleCell: View {
+    let track: Track
+    var showsArtwork: Bool
+    var showsFileName: Bool
+    let player: PlayerController
+
+    private var title: String { showsFileName ? track.fileName : track.displayTitle }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if showsArtwork { ArtworkView(track: track, size: 24) }
+            Text(title).lineLimit(1)
+        }
+        .foregroundStyle(style)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+    }
+
+    private var style: AnyShapeStyle {
+        if player.currentTrack?.id == track.id { return AnyShapeStyle(.tint) }
+        return SongCellText.isBroken(track, player: player) ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary)
+    }
+}
+
+/// A plain text cell, dimmed for missing/unplayable files.
+struct SongCellText: View {
+    let text: String
+    let track: Track
+    let player: PlayerController
+    var secondary = false
+    var monospaced = false
+
+    var body: some View {
+        Text(text)
+            .lineLimit(1)
+            .monospacedDigit(monospaced)
+            .foregroundStyle(SongCellText.isBroken(track, player: player) ? AnyShapeStyle(.tertiary) : secondary ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+    }
+
+    static func isBroken(_ track: Track, player: PlayerController) -> Bool {
+        track.isMissing || player.unplayableTrackIDs.contains(track.id)
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func monospacedDigit(_ enabled: Bool) -> some View {
+        if enabled { monospacedDigit() } else { self }
+    }
+}
