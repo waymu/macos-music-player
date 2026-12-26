@@ -48,13 +48,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Audio files opened from Finder ("Open With") are queued after the current song and played.
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let model else { return }
-        let paths = Set(urls.map(\.libraryPath))
-        let ids = model.library.tracksByID.values.filter { paths.contains($0.url.libraryPath) }.map(\.id)
-        if ids.isEmpty {
-            Log.ui.info("Opened files are not in the library; add their folder to play them.")
+        if let model {
+            model.open(urls)
         } else {
-            model.play(ids)
+            pendingOpenURLs.append(contentsOf: urls) // before the window's task wired up the model
+        }
+    }
+
+    /// Files opened before the model existed; handed over when it is set.
+    private var pendingOpenURLs: [URL] = []
+
+    func attach(_ model: AppModel) {
+        self.model = model
+        if !pendingOpenURLs.isEmpty {
+            model.open(pendingOpenURLs)
+            pendingOpenURLs = []
         }
     }
 }

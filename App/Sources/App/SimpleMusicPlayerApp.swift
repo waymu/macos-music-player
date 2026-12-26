@@ -11,7 +11,7 @@ struct SimpleMusicPlayerApp: App {
             MainWindow()
                 .withAppEnvironment(model)
                 .task {
-                    appDelegate.model = model
+                    appDelegate.attach(model)
                     await model.start()
                 }
         }

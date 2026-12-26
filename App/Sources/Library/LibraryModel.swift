@@ -61,11 +61,15 @@ final class LibraryModel {
 
     // MARK: Lifecycle
 
-    /// Loads the cached library, then scans and watches the music folders.
-    func start() async {
+    /// Loads folders and the cached library (fast; no disk scanning).
+    func prepare() async {
         await setUpDefaultFolderIfNeeded()
         await reloadFolders()
         await reloadTracks()
+    }
+
+    /// Starts watching the music folders and scans them for changes since the last launch.
+    func startMonitoring() {
         startWatching()
         scan()
     }

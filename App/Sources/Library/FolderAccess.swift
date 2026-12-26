@@ -23,7 +23,10 @@ final class FolderAccess {
         do {
             var isStale = false
             let url = try URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &isStale)
-            if url.startAccessingSecurityScopedResource() { accessed.append(url) }
+            // Start each folder's access once; every start must be balanced by a stop.
+            if !accessed.contains(where: { $0.libraryPath == url.libraryPath }), url.startAccessingSecurityScopedResource() {
+                accessed.append(url)
+            }
             return (url, isStale ? makeBookmark(for: url) : nil)
         } catch {
             Log.library.error("Couldn't resolve bookmark for \(folder.url.path, privacy: .private): \(error)")

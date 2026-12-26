@@ -26,6 +26,7 @@ final class AppModel {
     private(set) var queueSource: SidebarItem?
 
     @ObservationIgnored private var nowPlaying: NowPlayingService?
+    @ObservationIgnored private var pendingOpenURLs: [URL] = []
     @ObservationIgnored private var started = false
 
     init(environment: LaunchEnvironment = .current) {
@@ -56,10 +57,30 @@ final class AppModel {
         playlists.start()
         library.onTracksChanged = { [weak self] tracks in self?.player.setLibrary(tracks) }
         observeSettings()
-        await library.reloadTracks()
+        await library.prepare()
         await player.restore(library: library.tracksByID)
         nowPlaying = NowPlayingService(player: player, artwork: artwork)
-        await library.start()
+        library.startMonitoring()
+        if !pendingOpenURLs.isEmpty {
+            let urls = pendingOpenURLs
+            pendingOpenURLs = []
+            open(urls)
+        }
+    }
+
+    /// Audio files opened from Finder ("Open With"). Held until the library has loaded on a cold launch.
+    func open(_ urls: [URL]) {
+        guard library.isLoaded else {
+            pendingOpenURLs.append(contentsOf: urls)
+            return
+        }
+        let paths = Set(urls.map(\.libraryPath))
+        let ids = library.tracksByID.values.filter { paths.contains($0.url.libraryPath) }.map(\.id)
+        if ids.isEmpty {
+            Log.ui.info("Opened files are not in the library; add their folder to play them.")
+        } else {
+            play(ids)
+        }
     }
 
     /// Saves playback state; call when the app terminates.
