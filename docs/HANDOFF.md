@@ -468,3 +468,36 @@ From the parity review of 2026-12-26 (`docs/review/android-parity.md`).
   - Manual: QA steps 39–50.
 - **Needs hardware checks before release:** the headphone/Bluetooth pause rule (wired, AirPods, display or USB
   fallback).
+
+## 13. Diagnosing from the log
+
+Everything the app logs uses `Log.<category>` (`Packages/PlayerCore/Sources/PlayerCore/Support/Log.swift`), subsystem
+`dev.simplemusicplayer`. The bar: a user-reported problem can be diagnosed from the log alone.
+
+```sh
+# Everything from the last hour (notices and errors are persisted; info/debug only if enabled, see below)
+log show --last 1h --info --debug --style compact --predicate 'subsystem == "dev.simplemusicplayer"'
+# Live, while reproducing
+log stream --level debug --predicate 'subsystem == "dev.simplemusicplayer"'
+# One category: app | library | database | playback | tags | ui
+log show --last 1h --info --predicate 'subsystem == "dev.simplemusicplayer" && category == "library"'
+# Errors and faults only
+log show --last 1d --predicate 'subsystem == "dev.simplemusicplayer" && (messageType == error || messageType == fault)'
+# Persist info + debug while reproducing (then reset)
+sudo log config --subsystem dev.simplemusicplayer --mode "level:debug,persist:debug"
+sudo log config --reset --subsystem dev.simplemusicplayer
+```
+
+- **What's logged and at which level:** see `docs/review/v1-review.md` §4. Notices cover the events needed after the
+  fact: launch phases, database open/migrations/recovery, scan start and summary, folder changes, each track loaded,
+  device-triggered pauses, tag writes, playlist import/export and quit. Info covers detail: play/pause, loop
+  activations, watcher batches, index build time. Every caught error is logged with its text (`.public`). File names
+  are public; full paths are private.
+- **Never log** from real-time audio callbacks or per-frame code.
+- **Launch timing from the log:** `category == "app"` prints "Models ready / Main window shown / Ready N ms after
+  launch", measured from the process start.
+- **Signposts** (Instruments › Points of Interest, or `xcrun xctrace record --template 'Time Profiler' --launch -- <app>`):
+  `Launch`, `Scan`, `Index build`, `Search`.
+- **Release crash reports** are stripped (`STRIP_STYLE=non-global`; PlayerCore's public symbols remain).
+  Symbolicate app frames with the release's `Simple-Music-Player-<version>.dSYM.zip`:
+  `atos -o "Simple Music Player.app.dSYM/Contents/Resources/DWARF/Simple Music Player" -arch arm64 -l <load address> <address>…`.
