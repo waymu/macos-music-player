@@ -2,12 +2,15 @@
 # The CI test pipeline. ci.yml and release.yml run exactly these steps, so any CI failure reproduces locally with
 # one command.
 #
-#   scripts/ci-test.sh [all|preflight|fixtures|core|app|build]...    (default: all, which runs them in that order)
+#   scripts/ci-test.sh [all|preflight|fixtures|core|core-strict|app|build]...    (default: all, in that order)
 #
 # Steps:
 #   preflight  print the toolchain and assert the EXPECT_* values that are set (CI pins them; unset = print only)
 #   fixtures   generate the fixture library unless a complete one exists (needs ffmpeg)
 #   core       PlayerCore package tests with SMP_CI=1 (real-time/output-device tests off), pinned package versions
+#   core-strict  the same with a one-thread cooperative pool (LIBDISPATCH_COOPERATIVE_POOL_STRICT=1): catches code
+#              or tests that block a concurrency thread. Both run under a hang guard: no output for CORE_STALL_SECONDS
+#              (default 180) samples the test processes into RESULTS_DIR/<name>-hang.txt and fails the step.
 #   app        app unit tests (SimpleMusicPlayerTests, hosted: launches the app, so it needs a GUI session)
 #   build      ad-hoc signed Release build + unsigned DMG through scripts/build-release.sh
 # UI steps (not part of `all`; they drive the GUI, so run them only on a machine nobody is using):
@@ -109,52 +112,92 @@ step_fixtures() {
   fi
 }
 
-# stall_watchdog <log file> <seconds> <process pattern>: when the log stops growing for <seconds>, samples the
-# matching processes (thread stacks into $RESULTS_DIR and the job log), then kills them, so a hung test run fails
-# fast with evidence instead of running into the step timeout. Runs until the processes are gone.
-stall_watchdog() {
-  local log_file="$1" limit="$2" pattern="$3" last=-1 size quiet=0 pid pids
-  while :; do
-    sleep 10
-    size="$(stat -f %z "$log_file" 2>/dev/null || echo 0)"
-    if [[ "$size" == "$last" ]]; then quiet=$((quiet + 10)); else quiet=0; last="$size"; fi
-    (( quiet >= limit )) || continue
-    pids="$(pgrep -f "$pattern" || true)"
-    [[ -n "$pids" ]] || continue # still building or resolving
-    for pid in $pids; do
-      local sample_file="$RESULTS_DIR/stall-sample-$pid.txt"
-      sample "$pid" 5 -mayDie -file "$sample_file" >/dev/null 2>&1 \
-        || sudo -n sample "$pid" 5 -mayDie -file "$sample_file" >/dev/null 2>&1 || true
-      echo "::group::Stalled for ${quiet}s: thread stacks of $(ps -o comm= -p "$pid" 2>/dev/null) ($pid)"
-      sed -n '/^Call graph:/,/^Total number in stack/p' "$sample_file" 2>/dev/null | cut -c1-200 | head -400
-      echo "::endgroup::"
-      kill "$pid" 2>/dev/null || true
-    done
-    echo "::error::Test output stalled for ${quiet}s; stacks above and in $RESULTS_DIR/stall-sample-*.txt"
-    return 0
-  done
+# MARK: Hang guard
+
+# descendants <pid>: every process below <pid>, depth first.
+descendants() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null || true); do echo "$child"; descendants "$child"; done
 }
 
-step_core() {
-  log "PlayerCore tests (SMP_CI=1)"
-  local log_file="$RESULTS_DIR/core-tests.log" status=0 watchdog
-  : > "$log_file"
-  stall_watchdog "$log_file" "${STALL_SECONDS:-180}" 'swiftpm-testing-helper|PlayerCorePackageTests' &
-  watchdog=$!
-  (
-    cd Packages/PlayerCore
-    retry 3 swift package ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} --force-resolved-versions resolve
-    swift test ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} --force-resolved-versions -j "$JOBS" --xunit-output "$RESULTS_DIR/core-tests.xml"
-  ) 2>&1 | tee "$log_file" || status=$?
-  kill "$watchdog" 2>/dev/null || true
+# watched <log> <stall-seconds> <command…>: runs the command with its output in <log>, echoing it as it grows.
+# A run that produces no output for <stall-seconds> counts as hung: every process of the run is sampled (`sample`,
+# all threads) into <log minus .log>-hang.txt, the run is killed and this returns 124. So a hang fails within minutes,
+# with the blocking stacks in the results artifact, instead of running into the step timeout with nothing to show.
+watched() {
+  local log="$1" stall="$2"; shift 2
+  : > "$log"
+  "$@" >> "$log" 2>&1 &
+  local pid=$! shown=0 size=0 quiet=0 hang p
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep 5
+    size="$(wc -c < "$log" | tr -d ' ')"
+    if (( size > shown )); then
+      tail -c "+$((shown + 1))" "$log" | head -c "$((size - shown))"
+      shown="$size"; quiet=0
+    else
+      quiet=$((quiet + 5))
+    fi
+    if (( quiet >= stall )); then
+      hang="${log%.log}-hang.txt"
+      echo
+      echo "::error::No test output for ${stall}s: sampling every process of the run into $(basename "$hang"), then stopping it"
+      for p in $(descendants "$pid"); do
+        { echo "=== $(ps -o pid=,command= -p "$p" 2>/dev/null || true)"; sample "$p" 2 2>&1 || true; echo; } >> "$hang"
+      done
+      # Where the test code is (the full samples are in the results artifact).
+      grep -E '^===|PlayerCoreTests|PlayerCore[.]' "$hang" | head -60 || true
+      # shellcheck disable=SC2046 # one pid per word
+      kill -TERM $(descendants "$pid") 2>/dev/null || true
+      sleep 3
+      # shellcheck disable=SC2046 # one pid per word
+      kill -KILL $(descendants "$pid") "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      return 124
+    fi
+  done
+  size="$(wc -c < "$log" | tr -d ' ')"
+  if (( size > shown )); then tail -c "+$((shown + 1))" "$log"; fi
+  wait "$pid"
+}
+
+# run_core_tests <xunit name>: the PlayerCore suite with pinned packages. NSUnbufferedIO makes the test process write
+# each line as it happens; through a pipe its output is otherwise block-buffered, and a hang then hid the last
+# 4–16 KB of output, including which tests were still running (CI run 51955970457).
+run_core_tests() {
+  cd Packages/PlayerCore
+  retry 3 swift package ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} --force-resolved-versions resolve
+  NSUnbufferedIO=YES swift test ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} --force-resolved-versions -j "$JOBS" \
+    --xunit-output "$RESULTS_DIR/$1.xml"
+}
+
+# core_tests <title> <log name>: runs the suite under the hang guard and reports the result.
+core_tests() {
+  local title="$1" name="$2" status=0
+  local log_file="$RESULTS_DIR/$name.log"
+  log "$title"
+  watched "$log_file" "${CORE_STALL_SECONDS:-180}" run_core_tests "$name" || status=$?
   if (( status != 0 )); then
-    summary "### ❌ PlayerCore tests failed"
+    summary "### ❌ $title failed$( (( status == 124 )) && echo ': hung (stacks in the results artifact)')"
     summary '```'
-    summary "$(grep -E '✘|error:|fatal error|Fatal error' "$log_file" | head -40)"
+    summary "$(grep -E '✘|error:|fatal error|Fatal error|No test output' "$log_file" | head -40)"
     summary '```'
     return "$status"
   fi
-  summary "✅ PlayerCore tests: $(grep -Eo 'Test run with [0-9]+ tests?[^.]*passed[^.]*' "$log_file" | tail -1)"
+  summary "✅ $title: $(grep -Eo 'Test run with [0-9]+ tests?[^.]*passed[^.]*' "$log_file" | tail -1)"
+}
+
+step_core() {
+  core_tests "PlayerCore tests (SMP_CI=1)" core-tests
+}
+
+# The same suite with one cooperative thread. Anything that blocks a Swift-concurrency thread (a spin, a semaphore, a
+# synchronous wait) then deadlocks on every machine, not just on small CI runners whose pool has 3 threads (b2d0315).
+step_core_strict() {
+  (
+    export LIBDISPATCH_COOPERATIVE_POOL_STRICT=1
+    core_tests "PlayerCore tests, one-thread pool (hang guard)" core-tests-strict
+  )
 }
 
 generate_project() {
@@ -404,10 +447,11 @@ steps=("$@")
 (( ${#steps[@]} > 0 )) || steps=(all)
 for step in "${steps[@]}"; do
   case "$step" in
-    all) step_preflight; step_fixtures; step_core; step_app; step_build ;;
+    all) step_preflight; step_fixtures; step_core; step_core_strict; step_app; step_build ;;
     preflight|fixtures|core|app|build|audio|ui) "step_$step" ;;
+    core-strict) step_core_strict ;;
     ui-preflight) step_ui_preflight ;;
     ui-tour) step_ui_tour ;;
-    *) die "unknown step '$step' (all, preflight, fixtures, core, app, build, audio, ui-preflight, ui, ui-tour)" ;;
+    *) die "unknown step '$step' (all, preflight, fixtures, core, core-strict, app, build, audio, ui-preflight, ui, ui-tour)" ;;
   esac
 done

@@ -15,6 +15,10 @@ on:
         description: Also run the QA tour (UI screenshots, uploaded as an artifact)
         type: boolean
         default: true
+      ui:
+        description: Run the UI test job (off for a quick test-only run)
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       ref:
@@ -134,6 +138,12 @@ jobs:
       - name: PlayerCore tests
         timeout-minutes: 20
         run: scripts/ci-test.sh core
+
+      # One cooperative thread: catches code or tests that block a concurrency thread on any runner size. Both core
+      # steps sample the test processes and fail after 3 minutes without output (stacks in the results artifact).
+      - name: PlayerCore tests, one-thread pool (hang guard)
+        timeout-minutes: 15
+        run: scripts/ci-test.sh core-strict
 
       - name: Audio output device (report only)
         timeout-minutes: 3
