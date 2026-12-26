@@ -154,7 +154,7 @@ enum AudioPayload {
                     var bytes = Data()
                     var count = 0
                     var copiesSucceeded = true
-                    while let buffer = output.copyNextSampleBuffer() {
+                    while let buffer = output.copyNextSampleBuffer() { // blocking-ok: on a GCD thread (see above)
                         count += CMSampleBufferGetNumSamples(buffer)
                         guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
                         let length = CMBlockBufferGetDataLength(block)
@@ -206,7 +206,7 @@ enum MediaTools {
         process.standardError = FileHandle.nullDevice
         try process.run()
         let output = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        process.waitUntilExit() // blocking-ok: waits only for an external process, which needs none of our threads
         guard process.terminationStatus == 0 else { throw TagTestError.toolFailed(arguments.joined(separator: " ")) }
         return output
     }
