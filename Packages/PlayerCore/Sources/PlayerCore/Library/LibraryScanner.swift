@@ -34,6 +34,9 @@ public struct LibraryScanner: Sendable {
         _ request: ScanRequest, progress: (@Sendable (ScanProgress) -> Void)? = nil
     ) async throws -> ScanResult {
         let started = ContinuousClock.now
+        let signpost = Log.signposter.beginInterval("Scan", id: Log.signposter.makeSignpostID())
+        defer { Log.signposter.endInterval("Scan", signpost) }
+        Log.library.notice("Scan started: \(request.paths.map { "\($0.count) changed paths" } ?? "all folders", privacy: .public) in \(request.roots.count) folders, \(request.knownFiles.count) known files")
         var result = ScanResult()
         var reporter = ProgressReporter(handler: progress)
         let finder = LibraryFileFinder(ignoredPaths: request.ignoredFolders.map(\.libraryPath), extensions: request.extensions)
@@ -49,6 +52,9 @@ public struct LibraryScanner: Sendable {
             }
         }
         let unavailablePaths = result.unavailableRoots.map(\.libraryPath)
+        for root in result.unavailableRoots {
+            Log.library.notice("Library folder \(root.lastPathComponent, privacy: .public) isn't available (unmounted or moved?); its songs are left as they are")
+        }
         let scopes = Self.scopes(for: request, availableRoots: availableRoots, finder: finder)
 
         // 2. Discover files on disk.
@@ -109,7 +115,7 @@ public struct LibraryScanner: Sendable {
         result.excluded.sort()
         result.unreadable.sort { $0.path < $1.path }
 
-        Log.library.info("""
+        Log.library.notice("""
             Scanned \(disk.count) files in \(ContinuousClock.now - started, privacy: .public): \
             +\(result.added.count) ~\(result.updated.count) -\(result.removed.count) \
             excluded \(result.excluded.count), unreadable \(result.unreadable.count), unchanged \(result.unchangedCount)
@@ -166,7 +172,7 @@ public struct LibraryScanner: Sendable {
         case .notAudioYet: return .keep // empty or replaced right now, e.g. while another app rewrites it
         case .qualifies:
             // Still a valid file, but the walk couldn't list its folder (e.g. a permission error): keep it.
-            Log.library.error("Known file wasn't listed by the scan: \(path, privacy: .public)")
+            Log.library.error("Known file wasn't listed by the scan: \(path, privacy: .private(mask: .hash))")
             return .keep
         }
     }
@@ -229,7 +235,7 @@ extension LibraryScanner {
                     do {
                         gate.finish(try await readFile(url))
                     } catch {
-                        Log.library.error("\(error.localizedDescription, privacy: .public)")
+                        Log.library.error("Couldn't read \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
                         gate.finish(nil)
                     }
                 })

@@ -106,6 +106,8 @@ public extension LibraryIndex {
     func searchTracks(_ query: SearchQuery, in ids: [Track.ID]? = nil, matchingFileNames: Bool = false) -> [Track.ID] {
         let candidates = ids.map { $0.compactMap { positions[$0] } } ?? Array(tracks.indices)
         if query.isEmpty { return candidates.map { tracks[$0].id } }
+        let signpost = Log.signposter.beginInterval("Search", id: Log.signposter.makeSignpostID(), "\(candidates.count) tracks")
+        defer { Log.signposter.endInterval("Search", signpost) }
         return candidates.filter { position in
             let entry = entries[position]
             return query.matches(matchingFileNames ? entry.fileNameSearch : entry.titleSearch, entry.artistSearch, entry.albumSearch)
@@ -143,7 +145,11 @@ public extension LibraryIndex {
                 return query.matches(entries[position].titleSearch, entries[position].artistSearch)
             }
         }
-        if !query.isEmpty, let node = self.folders[path] { visit(node) }
+        if !query.isEmpty, let node = self.folders[path] {
+            let signpost = Log.signposter.beginInterval("Search", id: Log.signposter.makeSignpostID(), "folder")
+            visit(node)
+            Log.signposter.endInterval("Search", signpost)
+        }
         return (folders, trackIDs)
     }
 }

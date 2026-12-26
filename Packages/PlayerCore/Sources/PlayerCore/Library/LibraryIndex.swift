@@ -50,6 +50,8 @@ public struct LibraryIndex: Sendable {
 
     /// Builds the index. Synchronous and CPU-bound: call it from a background task.
     public init(tracks: [Track], roots: [URL]) {
+        let signpost = Log.signposter.beginInterval("Index build", id: Log.signposter.makeSignpostID(), "\(tracks.count) tracks")
+        defer { Log.signposter.endInterval("Index build", signpost) }
         self.tracks = tracks
         self.roots = roots
         let entries = tracks.map { track in

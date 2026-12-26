@@ -119,19 +119,21 @@ public final class PlayerController {
         do {
             loopsByTrack = try await database.fetchAllLoops()
         } catch {
-            Log.playback.error("Failed to load loops: \(error)")
+            Log.playback.error("Failed to load loops: \(error, privacy: .public)")
         }
         do {
             let stored = try await database.loadQueue()
             queue = PlayQueue(items: stored.items, shuffledItems: stored.shuffledItems, currentItemID: state.currentItemID, isShuffled: state.isShuffled)
         } catch {
-            Log.playback.error("Failed to load the play queue: \(error)")
+            Log.playback.error("Failed to load the play queue: \(error, privacy: .public)")
         }
         let unknown = Set(queue.items.map(\.trackID)).filter { library[$0] == nil }
         if !unknown.isEmpty {
+            Log.playback.notice("Dropped \(unknown.count) queued songs that are no longer in the library")
             queue.removeTracks(unknown)
             scheduleQueueSave()
         }
+        Log.playback.notice("Restored the queue: \(self.queue.count) songs, \(self.loopsByTrack.count) songs with loops")
         prepareCurrent(autoplay: false)
     }
 
@@ -242,7 +244,10 @@ public final class PlayerController {
         }
         do {
             try output.play()
-            if !isPlaying { isPlaying = true }
+            if !isPlaying {
+                isPlaying = true
+                Log.playback.info("Playing")
+            }
             startPeriodicPositionSaving()
         } catch {
             report(error, track: currentTrack)
@@ -254,6 +259,7 @@ public final class PlayerController {
         guard isPlaying else { return }
         output.pause()
         isPlaying = false
+        Log.playback.info("Paused")
         stopPeriodicPositionSaving()
         if let id = loadedItemID { resumePositions.save(output.currentTime, for: id) }
         persistPlayerState()
@@ -438,6 +444,7 @@ public final class PlayerController {
                 guard let track else { throw PlaybackError.trackNotInLibrary }
                 let position = startAt ?? resumePositions.position(for: item.id)
                 try output.load(track.url, at: position)
+                Log.playback.notice("Loaded track \(track.id) (\(track.url.lastPathComponent, privacy: .public)) at \(position, format: .fixed(precision: 1)) s\(autoplay ? ", playing" : "", privacy: .public)")
                 loadedItemID = item.id
                 loadedStamp = track.stamp
                 // Observable writes only when something changes: every visible song row reads these.
@@ -504,7 +511,7 @@ public final class PlayerController {
     }
 
     private func report(_ error: any Error, track: Track?) {
-        Log.playback.error("Playback error for \(track?.url.lastPathComponent ?? "-", privacy: .public): \(error)")
+        Log.playback.error("Playback error for \(track?.url.lastPathComponent ?? "-", privacy: .public): \(error, privacy: .public)")
         lastFailure = PlaybackFailure(trackID: track?.id, message: error.localizedDescription)
     }
 
@@ -527,7 +534,7 @@ public final class PlayerController {
             do {
                 try await database.saveQueue(snapshot)
             } catch {
-                Log.playback.error("Failed to save the play queue: \(error)")
+                Log.playback.error("Failed to save the play queue: \(error, privacy: .public)")
             }
         }
     }
@@ -559,6 +566,7 @@ extension PlayerController: AudioOutputDelegate {
 
         if startedNext, let nextID = scheduledNextItemID, queue.select(nextID), let track = tracks[queue.currentItem?.trackID ?? -1] {
             // The output already moved on gaplessly.
+            Log.playback.notice("Continued gaplessly with track \(track.id) (\(track.url.lastPathComponent, privacy: .public))")
             resumePositions.save(0, for: nextID)
             loadedItemID = nextID
             loadedStamp = track.stamp
@@ -584,7 +592,10 @@ extension PlayerController: AudioOutputDelegate {
         case .one:
             prepareCurrent(autoplay: true, startAt: 0)
         case .off, .all:
-            guard let next = queue.itemAfterCurrent() else { return unload() }
+            guard let next = queue.itemAfterCurrent() else {
+                Log.playback.notice("Reached the end of the queue")
+                return unload()
+            }
             queue.select(next.item.id)
             resumePositions.save(0, for: next.item.id)
             let stopsAtEnd = next.wrapped && repeatMode == .off
@@ -604,6 +615,7 @@ extension PlayerController: AudioOutputDelegate {
 
     public func audioOutputDeviceDidChange() {
         if isPlaying, pausesWhenHeadphonesDisconnect, isOutputBuiltInSpeaker() {
+            Log.playback.notice("Output switched to the built-in speakers; pausing")
             pause()
         }
     }

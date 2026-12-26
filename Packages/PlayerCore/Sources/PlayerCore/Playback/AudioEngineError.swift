@@ -44,7 +44,7 @@ extension AudioEngineError {
             file = try AVAudioFile(forReading: url)
         } catch {
             let status = OSStatus(truncatingIfNeeded: (error as NSError).code)
-            Log.playback.error("Can't open \(url.lastPathComponent): \(error, privacy: .public)")
+            Log.playback.error("Can't open \(url.lastPathComponent, privacy: .public): \(error, privacy: .public)")
             switch status {
             case kAudioFileUnsupportedFileTypeError, kAudioFileUnsupportedDataFormatError,
                  kAudioConverterErr_FormatNotSupported, kExtAudioFileError_InvalidDataFormat:
@@ -55,7 +55,7 @@ extension AudioEngineError {
         }
         let format = file.processingFormat
         guard file.length > 0, format.sampleRate > 0, format.channelCount > 0 else {
-            Log.playback.error("\(url.lastPathComponent) has no audio frames")
+            Log.playback.error("\(url.lastPathComponent, privacy: .public) has no audio frames")
             throw .unreadableFile(url)
         }
         return file
