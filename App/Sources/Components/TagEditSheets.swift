@@ -157,6 +157,10 @@ struct RenameSheet: View {
         BatchTagEdit.nameError(kind, original: original, proposed: name, existing: existing)
     }
 
+    private var mergeTarget: String? {
+        BatchTagEdit.mergeTarget(original: original, proposed: name, existing: existing)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(kind == .artist ? "Rename Artist" : "Rename Genre").font(.headline)
@@ -165,9 +169,11 @@ struct RenameSheet: View {
                 .disabled(editor.isRunning)
             if let error {
                 Text(error).font(.callout).foregroundStyle(.red)
+            } else if let mergeTarget {
+                Text("Songs will be combined with “\(mergeTarget)”.").font(.callout).foregroundStyle(.secondary)
             }
             BatchEditFooter(
-                editor: editor, actionTitle: "Rename",
+                editor: editor, actionTitle: mergeTarget == nil ? "Rename" : "Merge",
                 canSubmit: error == nil && BatchTagEdit.canRename(original: original, proposed: name),
                 cancel: { dismiss() }, submit: rename
             )
@@ -179,7 +185,7 @@ struct RenameSheet: View {
     }
 
     private func rename() {
-        let newName = BatchTagEdit.trimmed(name)
+        let newName = mergeTarget ?? BatchTagEdit.trimmed(name)
         let changes = plan(newName)
         Task {
             let outcome = await editor.run(changes, app: app)

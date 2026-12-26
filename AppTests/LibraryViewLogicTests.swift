@@ -244,11 +244,15 @@ struct BatchTagEditTests {
 
     @Test func nameValidation() {
         let names = ["Aurora", "Mira", "Zoë"]
-        #expect(BatchTagEdit.nameError(.artist, original: "Aurora", proposed: "mira", existing: names) == "An artist with this name already exists.")
+        #expect(BatchTagEdit.nameError(.artist, original: "Aurora", proposed: "mira", existing: names) == nil, "an existing name merges")
+        #expect(BatchTagEdit.mergeTarget(original: "Aurora", proposed: " mira ", existing: names) == "Mira", "spelled as it exists")
+        #expect(BatchTagEdit.mergeTarget(original: "Aurora", proposed: "AURORA", existing: names) == nil, "case-only rename")
+        #expect(BatchTagEdit.mergeTarget(original: "Aurora", proposed: "Nova", existing: names) == nil)
         #expect(BatchTagEdit.nameError(.artist, original: "Aurora", proposed: "AURORA", existing: names) == nil) // case-only rename
         #expect(BatchTagEdit.nameError(.artist, original: "Aurora", proposed: "Nova", existing: names) == nil)
         #expect(BatchTagEdit.nameError(.genre, original: "Jazz", proposed: "Jazz, Latin", existing: []) != nil)
-        #expect(BatchTagEdit.nameError(.genre, original: "Jazz", proposed: "Pop", existing: ["Pop"]) == "A genre with this name already exists.")
+        #expect(BatchTagEdit.nameError(.genre, original: "Jazz", proposed: "Pop", existing: ["Pop"]) == nil)
+        #expect(BatchTagEdit.mergeTarget(original: "Jazz", proposed: "pop", existing: ["Pop"]) == "Pop")
         #expect(!BatchTagEdit.canRename(original: "Aurora", proposed: " Aurora "))
         #expect(!BatchTagEdit.canRename(original: "Aurora", proposed: ""))
         #expect(BatchTagEdit.canRename(original: "Aurora", proposed: "aurora"))
