@@ -72,9 +72,12 @@ final class LibraryModel {
 
     func reloadTracks() async {
         do {
-            // Tracks in excluded folders are kept in the database (so including the folder again restores
-            // them) but are not part of the visible library.
-            let tracks = try await database.fetchAllTracks().filter { !$0.isExcluded }
+            // Tracks in excluded folders, and songs shorter than the minimum duration, are kept in the database
+            // (so undoing either restores them with their playlists and loops) but are not visible.
+            let minimum = TimeInterval(settings.minimumSongDuration)
+            let tracks = try await database.fetchAllTracks().filter { track in
+                !track.isExcluded && (track.duration <= 0 || track.duration >= minimum)
+            }
             tracksByID = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
             loadError = nil
             rebuildIndex(tracks)
@@ -159,6 +162,15 @@ final class LibraryModel {
             for await changed in watcher.changes {
                 self?.scan(paths: changed)
             }
+        }
+    }
+
+    /// The "Ignore songs shorter than" setting changed: re-filter immediately, then scan for files that
+    /// now qualify.
+    func minimumDurationDidChange() {
+        Task {
+            await reloadTracks()
+            scan()
         }
     }
 

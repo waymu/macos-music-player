@@ -100,7 +100,7 @@ struct AppCommands: Commands {
                     Text(player.rate.formatted(.number.precision(.fractionLength(2))) + "×").tag(player.rate)
                 }
             }
-            SleepTimerCommands(timer: model.sleepTimer)
+            SleepTimerCommands(timer: model.sleepTimer, navigator: navigator)
             Divider()
             LoopCommands(player: player, navigator: navigator)
             Divider()
@@ -120,6 +120,7 @@ extension AppCommands {
 /// Controls › Sleep Timer (docs/research/android-ui.md B10). The countdown only runs while playing.
 private struct SleepTimerCommands: View {
     let timer: SleepTimer
+    let navigator: Navigator
     static let presets: [TimeInterval] = [15 * 60, 30 * 60, 45 * 60, 60 * 60, 120 * 60]
 
     var body: some View {
@@ -136,7 +137,7 @@ private struct SleepTimerCommands: View {
                 Text(Duration.seconds(timer.duration).formatted(.units(allowed: [.hours, .minutes], width: .wide))).tag(timer.duration)
             }
         }
-    }
+        Button("Custom Sleep Timer…") { navigator.isSleepTimerSheetPresented = true }
 }
 
 /// Loops (A-B repeat) group of the Controls menu (docs/design/ab-repeat.md §2). Actions go through

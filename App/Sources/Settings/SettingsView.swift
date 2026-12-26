@@ -119,7 +119,7 @@ private struct LibrarySettingsView: View {
                         Text("seconds")
                     }
                 }
-                .onChange(of: settings.minimumSongDuration) { library.scan() }
+                .onChange(of: settings.minimumSongDuration) { library.minimumDurationDidChange() }
             }
 
             if library.missingTrackCount > 0 {

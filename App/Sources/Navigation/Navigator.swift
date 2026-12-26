@@ -44,6 +44,8 @@ final class Navigator {
     /// A newly created playlist that should start inline renaming in the sidebar.
     var renamingPlaylistID: Playlist.ID?
     var isMissingFilesPresented = false
+    /// Controls › Sleep Timer › Custom… (the sheet is hosted by the player bar).
+    var isSleepTimerSheetPresented = false
 
     struct RevealRequest: Equatable {
         let trackID: Track.ID
