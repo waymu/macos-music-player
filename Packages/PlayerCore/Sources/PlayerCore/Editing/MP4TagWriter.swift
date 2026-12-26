@@ -62,7 +62,9 @@ struct MP4TagWriter: TagFormatWriter {
             let offset = wide ? Int64(clamping: try reader.uint64BE()) : Int64(try reader.uint32BE())
             var newOffset = offset
             if offset >= moovRange.upperBound {
-                newOffset += delta
+                let (shifted, overflow) = offset.addingReportingOverflow(delta)
+                guard !overflow, shifted >= 0 else { throw TagFormatError.corrupt("Invalid MP4 chunk offset.") }
+                newOffset = shifted
             } else if offset >= moovRange.lowerBound {
                 throw TagFormatError.corrupt("An MP4 chunk offset points into the movie atom.")
             }

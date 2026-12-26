@@ -1,9 +1,15 @@
 import PlayerCore
 import SwiftUI
 
+extension ArtworkProvider {
+    /// The app-wide artwork loader and cache.
+    static let shared = ArtworkProvider()
+}
+
 extension EnvironmentValues {
-    /// Shared artwork loader/cache.
-    @Entry var artworkProvider = ArtworkProvider()
+    /// Shared artwork loader/cache. The default is the shared instance (an `@Entry` default is evaluated on
+    /// every read, so it must not create a new provider with an empty cache).
+    @Entry var artworkProvider: ArtworkProvider = .shared
 }
 
 /// Square album artwork for a track, loaded lazily at the right pixel size, with a neutral placeholder.

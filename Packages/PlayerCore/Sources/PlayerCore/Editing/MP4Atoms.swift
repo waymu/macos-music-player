@@ -70,7 +70,7 @@ struct MP4Box: Sendable, Equatable {
                 let rest = data.subdata(in: data.startIndex + start..<data.endIndex)
                 return (children, rest)
             }
-            guard size >= headerSize, start + size <= data.count else {
+            guard size >= headerSize, size <= data.count - start else { // no `start + size` overflow
                 throw TagFormatError.corrupt("Invalid size of MP4 atom “\(type)”.")
             }
             let content = try reader.bytes(size - headerSize)
@@ -155,7 +155,7 @@ struct MP4TopLevelAtom: Sendable, Equatable {
             } else if size == 0 {
                 size = source.size - offset
             }
-            guard size >= headerSize, offset + size <= source.size else {
+            guard size >= headerSize, size <= source.size - offset else { // no `offset + size` overflow
                 throw TagFormatError.corrupt("The MP4 file is truncated.")
             }
             atoms.append(MP4TopLevelAtom(type: type, range: offset..<offset + size, headerSize: headerSize))

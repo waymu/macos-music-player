@@ -45,7 +45,7 @@ final class AppModel {
         playlists = PlaylistsModel(database: database)
         player = PlayerController(output: AudioEngine(), database: database, state: PlayerStateStore(defaults: defaults))
         sleepTimer = SleepTimer(player: player, defaults: defaults)
-        artwork = ArtworkProvider()
+        artwork = .shared
     }
 
     /// Loads everything and starts background work. Safe to call more than once.
@@ -99,7 +99,7 @@ final class AppModel {
             let existing = Set(await playlists.entries(of: playlist).map(\.trackID))
             let duplicates = trackIDs.filter(existing.contains)
             if !duplicates.isEmpty {
-                switch confirmDuplicates(duplicates, total: trackIDs.count, playlist: playlist) {
+                switch await confirmDuplicates(duplicates, total: trackIDs.count, playlist: playlist) {
                 case .addAnyway: break
                 case .skipDuplicates: toAdd = trackIDs.filter { !existing.contains($0) }
                 case .cancel: return
@@ -112,7 +112,9 @@ final class AppModel {
     private enum DuplicateChoice { case addAnyway, skipDuplicates, cancel }
 
     /// "Some songs are already in “Chill”." (docs/research/android-ui.md B14)
-    private func confirmDuplicates(_ duplicates: [Track.ID], total: Int, playlist: Playlist.ID) -> DuplicateChoice {
+    /// Shown as a window-modal sheet (not `runModal`), because this can be reached from a drop while
+    /// AppKit is still finishing the drag session.
+    private func confirmDuplicates(_ duplicates: [Track.ID], total: Int, playlist: Playlist.ID) async -> DuplicateChoice {
         let alert = NSAlert()
         let name = playlists.playlist(playlist)?.name ?? ""
         alert.messageText = duplicates.count == 1 && total == 1
@@ -128,7 +130,12 @@ final class AppModel {
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = String(localized: "Don’t warn me again")
-        let response = alert.runModal()
+        let response: NSApplication.ModalResponse
+        if let window = NSApp.mainWindow ?? NSApp.keyWindow {
+            response = await alert.beginSheetModal(for: window)
+        } else {
+            response = alert.runModal()
+        }
         if alert.suppressionButton?.state == .on { settings.warnsAboutDuplicates = false }
         switch response {
         case .alertFirstButtonReturn: return .addAnyway

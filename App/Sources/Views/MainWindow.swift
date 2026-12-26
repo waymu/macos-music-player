@@ -30,11 +30,12 @@ struct MainWindow: View {
             PlayerBar()
         }
         .frame(minWidth: 900, minHeight: 560)
+        // Presented content is hosted separately: re-inject the models explicitly.
         .sheet(item: $navigator.infoTrackID.asIdentifiable) { item in
-            GetInfoView(trackID: item.id)
+            GetInfoView(trackID: item.id).menuEnvironment(app)
         }
         .sheet(isPresented: $navigator.isMissingFilesPresented) {
-            MissingFilesView()
+            MissingFilesView().menuEnvironment(app)
         }
         .onAppear(perform: restoreSceneState)
         .onChange(of: navigator.selection) { _, item in

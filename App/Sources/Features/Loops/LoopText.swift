@@ -49,7 +49,8 @@ enum LoopText {
         guard (1...3).contains(parts.count), let last = parts.last, let seconds = decimal(last) else { return nil }
         var wholeParts: [Int] = []
         for part in parts.dropLast() {
-            guard !part.isEmpty, part.allSatisfy(\.isASCIIDigit), let value = Int(part) else { return nil }
+            // At most 6 digits per part, so the arithmetic below can't overflow.
+            guard !part.isEmpty, part.count <= 6, part.allSatisfy(\.isASCIIDigit), let value = Int(part) else { return nil }
             wholeParts.append(value)
         }
         if !wholeParts.isEmpty, seconds >= 60 { return nil }

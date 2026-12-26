@@ -252,9 +252,12 @@ final class LibraryModel {
         } else {
             let stored = (try? await database.fetchLibraryFolders()) ?? []
             var resolved: [ResolvedFolder] = []
+            var seen: Set<String> = []
             for folder in stored {
                 let (url, refreshed) = access.startAccessing(folder)
                 if let refreshed { try? await database.updateBookmark(refreshed, forFolder: folder.id) }
+                // Two bookmarks can resolve to the same folder (moved/renamed drive): keep one root.
+                guard seen.insert(url.libraryPath).inserted else { continue }
                 resolved.append(ResolvedFolder(folder: folder, url: url))
             }
             folders = resolved

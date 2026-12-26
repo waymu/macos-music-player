@@ -19,7 +19,13 @@ struct SidebarView: View {
             }
             Section("Playlists") {
                 ForEach(playlists.playlists) { playlist in
-                    PlaylistSidebarRow(playlist: playlist)
+                    // Rows get plain values and closures, never environment objects (TEAM.md stability rule 1).
+                    PlaylistSidebarRow(
+                        playlist: playlist,
+                        isRenaming: navigator.renamingPlaylistID == playlist.id,
+                        rename: { [playlists] name throws(PlaylistsModel.RenameError) in try await playlists.rename(playlist.id, to: name) },
+                        endRenaming: { [navigator] in navigator.renamingPlaylistID = nil }
+                    )
                         .tag(SidebarItem.playlist(playlist.id))
                         .contextMenu { contextMenu(for: playlist) }
                         .dropDestination(for: TrackDragPayload.self) { payloads, _ in
@@ -75,13 +81,12 @@ struct SidebarView: View {
 /// A playlist row with inline renaming (Return commits, Esc cancels).
 private struct PlaylistSidebarRow: View {
     let playlist: Playlist
-    @Environment(Navigator.self) private var navigator
-    @Environment(PlaylistsModel.self) private var playlists
+    let isRenaming: Bool
+    let rename: (String) async throws(PlaylistsModel.RenameError) -> Void
+    let endRenaming: () -> Void
     @State private var draftName = ""
     @State private var renameError: PlaylistsModel.RenameError?
     @FocusState private var isFocused: Bool
-
-    private var isRenaming: Bool { navigator.renamingPlaylistID == playlist.id }
 
     var body: some View {
         Label {
@@ -90,7 +95,7 @@ private struct PlaylistSidebarRow: View {
                     .textFieldStyle(.plain)
                     .focused($isFocused)
                     .onSubmit(commit)
-                    .onExitCommand { navigator.renamingPlaylistID = nil }
+                    .onExitCommand { endRenaming() }
                     .onAppear {
                         draftName = playlist.name
                         isFocused = true
@@ -111,8 +116,8 @@ private struct PlaylistSidebarRow: View {
         let name = draftName
         Task {
             do throws(PlaylistsModel.RenameError) {
-                try await playlists.rename(playlist.id, to: name)
-                navigator.renamingPlaylistID = nil
+                try await rename(name)
+                endRenaming()
             } catch {
                 renameError = error
             }

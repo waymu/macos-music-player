@@ -89,11 +89,14 @@ final class PlaylistsModel {
     /// Appends (or, with `atStart`, prepends) tracks to a playlist.
     func add(_ trackIDs: [Track.ID], to id: Playlist.ID, atStart: Bool = false) async {
         guard !trackIDs.isEmpty else { return }
-        try? await database.addTracks(trackIDs, toPlaylist: id)
-        if atStart {
-            let count = await entries(of: id).count
-            let added = IndexSet(integersIn: (count - trackIDs.count)..<count)
-            try? await database.moveEntries(inPlaylist: id, fromOffsets: added, toOffset: 0)
+        do {
+            if atStart {
+                try await database.insertTracks(trackIDs, intoPlaylist: id, at: 0) // one atomic write
+            } else {
+                try await database.addTracks(trackIDs, toPlaylist: id)
+            }
+        } catch {
+            Log.database.error("Couldn't add songs to playlist: \(error)")
         }
     }
 
