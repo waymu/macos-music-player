@@ -45,6 +45,13 @@ public extension LibraryIndex {
         return order == .forward ? sorted : sorted.reversed()
     }
 
+    /// `ids` sorted by `key`, keeping the ids the index doesn't know (songs hidden by an excluded folder or the
+    /// minimum length, or not loaded yet) after the sorted ones, in their original order. Use it for permanent
+    /// reorders such as Sort Playlist By, which must never drop entries.
+    func sortedTrackIDsKeepingUnknown(_ ids: [Track.ID], by key: SongSortKey, order: SortOrder = .forward) -> [Track.ID] {
+        sortedTrackIDs(ids, by: key, order: order) + ids.filter { positions[$0] == nil }
+    }
+
     func sortedAlbums(_ albums: [Album], by key: AlbumSortKey, order: SortOrder = .forward) -> [Album] {
         albums.sorted { a, b in
             let primary = switch key {

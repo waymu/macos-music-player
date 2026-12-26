@@ -121,7 +121,8 @@ struct PlaylistDetailView: View {
     /// "Sort Playlist By" permanently reorders the entries.
     private func sort(_ key: SongSortKey, _ order: SortOrder) {
         let previous = entries.map(\.trackID)
-        let sorted = library.index.sortedTrackIDs(previous, by: key, order: order)
+        // Entries of hidden songs aren't in the index; they must survive the rewrite (parity PL-11).
+        let sorted = library.index.sortedTrackIDsKeepingUnknown(previous, by: key, order: order)
         Task { try? await app.database.replaceEntries(of: playlistID, with: sorted) }
         registerUndo(restoring: previous, actionName: String(localized: "Sort Playlist"))
     }
