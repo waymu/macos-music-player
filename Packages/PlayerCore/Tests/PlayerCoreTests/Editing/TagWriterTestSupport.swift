@@ -47,6 +47,10 @@ enum TestImage {
         try encode(width: width, height: height, red: red, type: .jpeg)
     }
 
+    static func tiff(width: Int = 32, height: Int = 32) throws -> Data {
+        try encode(width: width, height: height, red: 0.5, type: .tiff)
+    }
+
     private static func encode(width: Int, height: Int, red: CGFloat, type: UTType) throws -> Data {
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,

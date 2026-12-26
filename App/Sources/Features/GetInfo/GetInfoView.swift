@@ -227,15 +227,16 @@ private struct ArtworkTab: View {
             }
             .frame(width: 240, height: 240)
             .clipShape(.rect(cornerRadius: 8))
+            // Any picture is accepted; it's stored as JPEG/PNG of a sensible size (the writers' formats).
             .dropDestination(for: Data.self) { items, _ in
-                guard let data = items.first, NSImage(data: data) != nil else { return false }
+                guard let data = items.first.flatMap(ArtworkNormalizer.normalized) else { return false }
                 draft.artwork = data
                 return true
             }
             .onPasteCommand(of: [.image]) { providers in
                 _ = providers.first?.loadDataRepresentation(for: .image) { @Sendable data, _ in
-                    guard let data, NSImage(data: data) != nil else { return }
-                    Task { @MainActor in draft.artwork = data }
+                    guard let artwork = data.flatMap(ArtworkNormalizer.normalized) else { return }
+                    Task { @MainActor in draft.artwork = artwork }
                 }
             }
             HStack {
@@ -249,15 +250,10 @@ private struct ArtworkTab: View {
 
     private func chooseImage() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.jpeg, .png, .heic, .tiff]
+        panel.allowedContentTypes = [.image]
         guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url),
-              let image = NSImage(data: data) else { return }
-        // Store as JPEG or PNG, which every tag format supports.
-        if url.pathExtension.lowercased() == "png" || url.pathExtension.lowercased().hasPrefix("jp") {
-            draft.artwork = data
-        } else if let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) {
-            draft.artwork = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.9])
-        }
+              let artwork = ArtworkNormalizer.normalized(data) else { return }
+        draft.artwork = artwork
     }
 }
 
