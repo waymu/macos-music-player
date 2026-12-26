@@ -36,6 +36,7 @@ extension XCTestCase {
     /// grants nothing; transient HUDs (a display utility's brightness overlay) fade on their own, so they are waited
     /// out. Either way the element is logged, so a run's log says what got in the way.
     func waitOutTransientOverlays() {
+        dismissCrashReportAlerts()
         addUIInterruptionMonitor(withDescription: "Other processes' alerts and overlays") { element in
             let buttons = element.buttons.allElementsBoundByIndex
             let texts = element.staticTexts.allElementsBoundByIndex.map { $0.value as? String ?? $0.label }
@@ -50,6 +51,22 @@ extension XCTestCase {
             }
             Thread.sleep(forTimeInterval: 2)
             return true
+        }
+    }
+}
+
+@MainActor
+extension XCTestCase {
+    /// A "… quit unexpectedly" alert left by an earlier crash (of any build, from any run) floats over every window:
+    /// screenshots show it and hit tests can land on it, and the interruption monitor only acts once a test touches
+    /// something under it. Dismiss it with Ignore before a test starts; the crash itself stays in the crash reports.
+    func dismissCrashReportAlerts() {
+        let center = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter")
+        for alert in center.dialogs.allElementsBoundByIndex {
+            let texts = alert.staticTexts.allElementsBoundByIndex.map { ($0.value as? String) ?? $0.label }
+            guard texts.contains(where: { $0.hasSuffix("quit unexpectedly.") }) else { continue }
+            print("Dismissing a crash report alert: \(texts.first ?? "")")
+            alert.buttons.allElementsBoundByIndex.first { $0.title == "Ignore" || $0.label == "Ignore" }?.click()
         }
     }
 }

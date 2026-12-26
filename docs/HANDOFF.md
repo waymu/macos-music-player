@@ -392,3 +392,39 @@ scripts/crash-summary.py --full "Simple Music Player-2026-12-26-171757.ips"   # 
   script attributes builds by the stub's UUID, which changes on every rebuild.
 - The minimum song duration is a visibility filter, not a deletion, so lowering it brings songs back.
 - Excluded folders are hidden (`excludedAt`), not deleted. Missing files are kept for 90 days.
+
+## 11. UI testing on a shared Mac (learned on mbp2, 2026-12-26)
+
+Every item below caused real failures; the fixes are in the harness, so keep them.
+
+- **One GUI run at a time.** `scripts/gui-run.sh` takes a desktop lock (`SMP_UI_LOCK`, set by `scripts/mbp2-env.sh`;
+  the file names its owner) and other runs wait. Run every GUI launch through it, including hosted unit tests.
+- **Terminal refuses documents opened from a sandboxed process** (an agent sandbox): it shows "Sandbox is not allowed
+  to open documents in Terminal" and runs nothing. gui-run exits 69 after 30 s in that case. From an agent, the
+  command line that calls gui-run must itself run unsandboxed (e.g. contain an allowlisted `xcodebuild`).
+- **Hot corners.** A window drag ending in a screen corner can trigger a hot corner (Quick Note at bottom-right by
+  default), which takes focus. `StabilityTests.dragCorner` clamps every drag to the screen's visible frame inset 24 pt.
+- **Other processes' alerts.** A "… quit unexpectedly" alert from any earlier crash floats over the app. Test setUp
+  dismisses it (`dismissCrashReportAlerts`), and the interruption monitor clicks a button that grants nothing
+  (Ignore/Cancel/Don't Allow/lone OK). The crash still counts: check `scripts/crash-summary.py --since` after a run.
+- **Predicates are evaluated inside the app.** A string operator (`BEGINSWITH`, `CONTAINS`) on `value` throws for
+  numeric values (sliders, splitters); AppKit swallows the exception and the app stops answering queries (2-minute
+  timeouts). Restrict such clauses to `elementType == staticText`, or use identifiers.
+- **UI-test launches crash on uncaught exceptions** (`-NSApplicationCrashOnExceptions YES`), so a swallowed exception
+  shows up as a crash report instead of a wedged app.
+- **The UI-test runner is sandboxed** (read-only outside its container). Screenshots go to XCTest attachments;
+  `scripts/ci-test.sh ui-tour` exports them to `/tmp/smp-shots`. Tests that need writable files use the app's
+  Debug-only `-SMPWritableLibrary`; relaunch tests use `-SMPScratchState`.
+- **Big tables and accessibility.** With 10k songs, a query that enumerates the Songs table's rows makes it build
+  accessibility elements for ~1000 rows (+600 MB, ~20 s CPU in the app). Query by identifier or start playback from a
+  button (Shuffle All) in tests that use the perf library.
+- **Privacy.** Local `.xcresult` bundles contain screen recordings of the whole desktop. Never upload them; delete them
+  after triage.
+- **Soak and hangs.** `scripts/soak.sh [minutes]` runs SoakTests on the perf library
+  (`/private/tmp/SimpleMusicPlayerPerfFixtures`, `scripts/make-perf-fixtures.sh`) with `-SMPHangWatchdog`, samples
+  footprint and CPU into a CSV and applies pass criteria. Any launch can log main-thread stalls with
+  `-SMPHangWatchdog <ms>` ("Main thread hang: N ms", category ui).
+- **CI.** Hosted macOS arm64 runners can be unavailable for an hour or more ("job was not acquired"); re-run
+  (`gh run rerun <id>`). PlayerCore steps fail after 3 minutes without output and attach thread samples
+  (`core-tests-hang.txt`); the `core-strict` step runs the suite on one cooperative thread to catch code that blocks
+  a concurrency thread (a test stub spinning on `try? await Task.sleep` hung the 3-core runners).
