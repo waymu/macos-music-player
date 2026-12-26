@@ -22,6 +22,9 @@ struct ContentRouter: View {
                 }
             }
         }
+        // Stability guard: content must never raise the split view's minimum width above the window's
+        // (sidebar + content + inspector minimums > window minimum → infinite constraint passes → abort).
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
     }
 
     private var isPlaylist: Bool {
@@ -34,10 +37,13 @@ struct RouteView: View {
     let route: Route
 
     var body: some View {
-        switch route {
-        case .album(let artist, let name): AlbumDetailView(artist: artist, name: name)
-        case .folder(let path): FolderView(path: path)
+        Group {
+            switch route {
+            case .album(let artist, let name): AlbumDetailView(artist: artist, name: name)
+            case .folder(let path): FolderView(path: path)
+            }
         }
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity) // see ContentRouter
     }
 }
 

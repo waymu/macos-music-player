@@ -28,6 +28,13 @@ struct LaunchEnvironment {
     /// The defaults store for settings and player state.
     func makeDefaults() -> UserDefaults {
         guard usesEphemeralDefaults else { return .standard }
+        // AppKit autosaves window/split/toolbar geometry in the app's standard domain, shared with real runs.
+        // Test and demo runs start from the default layout so they are independent of each other.
+        let standard = UserDefaults.standard
+        for key in standard.dictionaryRepresentation().keys
+        where key.hasPrefix("NSWindow Frame") || key.hasPrefix("NSSplitView Subview Frames") || key.hasPrefix("NSToolbar Configuration") {
+            standard.removeObject(forKey: key)
+        }
         let name = "SimpleMusicPlayer.Ephemeral"
         UserDefaults.standard.removePersistentDomain(forName: name)
         return UserDefaults(suiteName: name) ?? .standard
