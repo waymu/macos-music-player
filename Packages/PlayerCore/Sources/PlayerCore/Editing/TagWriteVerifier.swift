@@ -40,6 +40,11 @@ enum TagWriteVerifier {
         }
         applyNumber(edit.trackNumber, number: &expected.trackNumber, total: &expected.trackCount)
         applyNumber(edit.discNumber, number: &expected.discNumber, total: &expected.discCount)
+        switch edit.year {
+        case .keep: break
+        case .remove: expected.year = nil
+        case let .set(year): expected.year = year
+        }
         switch edit.artwork {
         case .keep: break
         case .remove: expected.hasArtwork = false
