@@ -1,8 +1,6 @@
 import Foundation
 import os
 
-let tagWriterLog = Logger(subsystem: Log.subsystem, category: "tags")
-
 /// Writes tag changes into audio files (MP3, FLAC, M4A/M4B) safely.
 ///
 /// The original file is never modified in place. A complete new file is built in a temporary folder on the
@@ -52,7 +50,7 @@ public struct TagWriter: Sendable {
             try await write(normalized, format: format, to: URL(fileURLWithPath: url.realPath ?? url.path))
         } catch {
             let mapped = TagWriterError(error)
-            tagWriterLog.error("Couldn’t write tags to \(url.lastPathComponent, privacy: .private): \(String(describing: error), privacy: .public)")
+            Log.tags.error("Couldn’t write tags to \(url.lastPathComponent, privacy: .public): \(String(describing: error), privacy: .public)")
             throw mapped
         }
     }
@@ -94,7 +92,7 @@ public struct TagWriter: Sendable {
         let result = try fileManager.replaceItemAt(url, withItemAt: temporary) ?? url
         // `replaceItemAt` keeps the creation date, extended attributes and Finder tags but not the mode bits.
         try? fileManager.setAttributes([.posixPermissions: Int(snapshot.permissions)], ofItemAtPath: result.path)
-        tagWriterLog.info("Wrote tags to \(url.lastPathComponent, privacy: .private)")
+        Log.tags.notice("Wrote tags to \(url.lastPathComponent, privacy: .public)")
     }
 }
 

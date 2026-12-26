@@ -17,7 +17,7 @@ enum TagWriteVerifier {
             problems.append("artwork")
         }
         guard problems.isEmpty else {
-            tagWriterLog.error("Tag verification failed for fields: \(problems.joined(separator: ", "), privacy: .public)")
+            Log.tags.error("Tag verification failed for fields: \(problems.joined(separator: ", "), privacy: .public)")
             throw TagWriterError.failed(
                 "The tags couldn’t be saved correctly (\(problems.joined(separator: ", "))), so the original was left untouched."
             )
