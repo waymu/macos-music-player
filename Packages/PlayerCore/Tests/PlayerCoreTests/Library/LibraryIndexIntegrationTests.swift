@@ -41,8 +41,35 @@ struct LibraryIndexIntegrationTests {
         #expect(index.subfolders(of: root).map(\.name) == [
             "Aurora Fields", "Classical", "Compilations", "Glass Harbor", "Mira Solano", "Night Owls", "Unsorted",
         ])
+        // Drill-down as in Folders: root → Mira Solano → Desert Bloom → Disc 1 / Disc 2.
+        let mira = try #require(index.subfolders(of: root).first { $0.name == "Mira Solano" })
+        let bloomFolder = try #require(index.subfolders(of: mira).first)
+        #expect(bloomFolder.name == "Desert Bloom")
+        #expect(index.subfolders(of: bloomFolder).map(\.name) == ["Disc 1", "Disc 2"])
+        #expect(index.allTrackIDs(inFolder: mira.path).count == 5)
         let etude = try #require(index.tracks.first { $0.displayTitle == "Étude No. 1 in C" })
         #expect(index.folderChain(for: etude).map(\.lastPathComponent) == [root.name, "Classical", "Études"])
         #expect(index.searchTracks(SearchQuery("etude")).count == 2)
+    }
+
+    /// Exactly as the app builds it: the root as given (`/private/tmp/…`), tracks from the database (paths
+    /// normalized by `libraryPath`), then the Folders drill-down by node path.
+    @Test func folderDrillDownThroughTheDatabaseLikeTheApp() async throws {
+        let root = URL(fileURLWithPath: Fixtures.root.path, isDirectory: true)
+        let database = try AppDatabase.inMemory()
+        try await database.apply(try await LibraryScanner().scan(ScanRequest(roots: [root])))
+        let index = LibraryIndex(tracks: try await database.fetchAllTracks(), roots: [root])
+        let top = try #require(index.folder(at: root.libraryPath))
+        let mira = try #require(index.subfolders(of: top).first { $0.name == "Mira Solano" })
+        let bloom = try #require(index.subfolders(of: mira).first)
+        #expect(index.subfolders(of: bloom).map(\.name) == ["Disc 1", "Disc 2"])
+        // Every folder holding songs is reachable from the root, and their counts add up.
+        var reachableTracks = 0
+        func walk(_ node: FolderNode) {
+            reachableTracks += node.trackIDs.count
+            index.subfolders(of: node).forEach(walk)
+        }
+        walk(top)
+        #expect(reachableTracks == Fixtures.audioFileCount)
     }
 }

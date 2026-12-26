@@ -32,7 +32,9 @@ struct FolderTreeBuilder {
                 missing.append(path)
                 path = Self.parent(of: path)
             }
-            for path in missing {
+            // Shallowest first, so each new folder's parent exists when it's linked (a track several levels
+            // below the deepest existing folder creates the whole chain at once).
+            for path in missing.reversed() {
                 let parent = Self.parent(of: path)
                 nodes[path] = Node(parent: parent)
                 nodes[parent]?.children.append(path)

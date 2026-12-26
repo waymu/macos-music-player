@@ -134,6 +134,28 @@ struct LibraryIndexTests {
         #expect(index.trackCount(inFolder: URL(filePath: "/Nope")) == 0)
     }
 
+    @Test func deepFirstTrackLinksTheWholeFolderChain() throws {
+        // Regression: the first track three levels down created B and C without linking them (children []).
+        let index = LibraryIndex(tracks: [
+            makeTrack(1, "/Music/A/B/C/x.mp3"), makeTrack(2, "/Music/A/B/D/y.mp3"), makeTrack(3, "/Music/E/F/G/H/z.mp3"),
+        ], roots: [URL(filePath: "/Music")])
+        let root = try #require(index.rootFolders.first)
+        #expect(root.childFolderPaths == ["/Music/A", "/Music/E"])
+        #expect(index.folder(at: "/Music/A")?.childFolderPaths == ["/Music/A/B"])
+        #expect(index.folder(at: "/Music/A/B")?.childFolderPaths == ["/Music/A/B/C", "/Music/A/B/D"])
+        #expect(index.folder(at: "/Music/E/F/G")?.childFolderPaths == ["/Music/E/F/G/H"])
+        #expect(index.folder(at: "/Music/E/F/G/H")?.trackIDs == [3])
+        // Every node is reachable from the root, and the counts agree.
+        var reachable = 0
+        func walk(_ node: FolderNode) {
+            reachable += 1
+            index.subfolders(of: node).forEach(walk)
+        }
+        walk(root)
+        #expect(reachable == 9) // Music, A, B, C, D, E, F, G, H
+        #expect(root.recursiveTrackCount == 3)
+    }
+
     @Test func nestedRootsCountEachTrackOnce() {
         let index = LibraryIndex(tracks: [
             makeTrack(1, "/Music/a.mp3"), makeTrack(2, "/Music/Live/b.mp3"),
