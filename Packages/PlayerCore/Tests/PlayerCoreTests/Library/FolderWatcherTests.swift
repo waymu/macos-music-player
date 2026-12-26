@@ -28,11 +28,13 @@ struct FolderWatcherTests {
         try folder.write("x", to: ".DS_Store")
         try folder.write("x", to: ".hidden/inside.mp3")
         try folder.write("x", to: "notes.txt")
+        // Back to back, so all three land inside one debounce window however busy the machine is.
         for index in 1...3 {
             try folder.write("x", to: "track\(index).flac")
-            try await Task.sleep(for: .milliseconds(50))
         }
-        let batch = try #require(await firstElement(of: watcher.changes))
+        // The first batch with a track (an earlier one can hold just the root folder's own creation event, when
+        // the machine is slow enough that it flushes before these writes).
+        let batch = try #require(await firstElement(of: watcher.changes) { $0.contains { $0.pathExtension == "flac" } })
         let names = Set(batch.map(\.lastPathComponent))
         #expect(names.isSuperset(of: ["track1.flac", "track2.flac", "track3.flac"]))
         #expect(names.isDisjoint(with: [".DS_Store", "inside.mp3", ".hidden", "notes.txt"]))

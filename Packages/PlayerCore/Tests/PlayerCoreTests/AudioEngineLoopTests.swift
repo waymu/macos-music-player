@@ -124,7 +124,9 @@ final class AudioEngineLoopTests {
         #expect(spy.loopFinishes == 1)
         try engine.play()
         #expect(engine.loopStatus == LoopStatus(repeatNumber: 1, pauseRemaining: nil))
-        #expect(engine.currentTime == region.start)
+        // Until the next render the position is extrapolated from the wall clock since play(), so allow the few
+        // frames that pass before this line on a busy machine (exact equality failed under a starved thread pool).
+        #expect(abs(engine.currentTime - region.start) < 0.05)
     }
 
     // MARK: Pausing
