@@ -1,0 +1,75 @@
+import Foundation
+import Observation
+
+/// Pauses playback after a chosen amount of *listening* time.
+///
+/// As in the Android app, the countdown only runs while music is playing; pausing freezes it. When it
+/// reaches zero playback is paused and the timer turns off. The timer is not persisted across launches,
+/// but the last chosen duration is (see ``duration``).
+@MainActor
+@Observable
+public final class SleepTimer {
+    public static let defaultDuration: TimeInterval = 30 * 60
+
+    /// Seconds left, or `nil` when the timer is off.
+    public private(set) var remaining: TimeInterval?
+    /// The duration used by ``start()``; remembered across launches.
+    public var duration: TimeInterval {
+        didSet { defaults.set(duration, forKey: Self.durationKey) }
+    }
+
+    public var isRunning: Bool { remaining != nil }
+
+    @ObservationIgnored private let player: PlayerController
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let tick: Duration
+    @ObservationIgnored private var task: Task<Void, Never>?
+    private static let durationKey = "sleepTimer.duration"
+
+    public init(player: PlayerController, defaults: UserDefaults = .standard, tick: Duration = .seconds(1)) {
+        self.player = player
+        self.defaults = defaults
+        self.tick = tick
+        let saved = defaults.double(forKey: Self.durationKey)
+        duration = saved > 0 ? saved : Self.defaultDuration
+    }
+
+    /// Starts (or restarts) the countdown with `duration`.
+    public func start(duration: TimeInterval? = nil) {
+        if let duration { self.duration = max(1, duration) }
+        remaining = self.duration
+        task?.cancel()
+        task = Task { [weak self, tick] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: tick)
+                guard let self, !Task.isCancelled else { return }
+                self.advance(by: tick)
+            }
+        }
+    }
+
+    public func stop() {
+        task?.cancel()
+        task = nil
+        remaining = nil
+    }
+
+    /// Counts down by one tick if music is playing; fires when time is up.
+    func advance(by elapsed: Duration) {
+        guard let current = remaining, player.isPlaying else { return }
+        let left = current - elapsed.timeInterval
+        if left <= 0 {
+            stop()
+            player.pause()
+        } else {
+            remaining = left
+        }
+    }
+}
+
+extension Duration {
+    var timeInterval: TimeInterval {
+        let (seconds, attoseconds) = components
+        return TimeInterval(seconds) + TimeInterval(attoseconds) / 1e18
+    }
+}

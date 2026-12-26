@@ -36,6 +36,8 @@ public final class PlayerController {
     public private(set) var lastFailure: PlaybackFailure?
     /// Incremented whenever a new queue starts, so queue views can scroll to the current item.
     public private(set) var queueGeneration = 0
+    /// Incremented on every explicit seek, so observers (e.g. Now Playing) can resync the elapsed time.
+    public private(set) var seekRevision = 0
     /// A-B repeat loops of the current track, if it has any.
     public internal(set) var currentLoops: TrackLoops?
     /// What the loop system is doing for the current track.
@@ -275,6 +277,7 @@ public final class PlayerController {
         prepareLoops(forSeekTo: target)
         output.seek(to: target)
         resumePositions.save(target, for: id)
+        seekRevision += 1
     }
 
     /// Jumps 10 s ahead; ignored when that would pass the end of the track.

@@ -1,0 +1,99 @@
+import Foundation
+
+/// Walks library folders and collects supported audio files with their stamps.
+///
+/// Skips hidden files and folders, package contents, empty files and ignored subtrees. Symbolic links
+/// inside the folders are not followed (avoids cycles and duplicates); a root given through a symbolic
+/// link is walked at its real location, but results are reported under the path as given.
+struct LibraryFileFinder {
+    struct Found: Sendable {
+        var url: URL
+        var stamp: FileStamp
+        /// `URLResourceValues.fileIdentifier` (inode-based; survives renames and moves on the same volume).
+        var fileID: UInt64?
+    }
+
+    /// ``URL/libraryPath``s of ignored folders.
+    var ignoredPaths: [String]
+    var extensions: Set<String>
+
+    func isIgnored(_ path: String) -> Bool {
+        ignoredPaths.contains { path.isWithin(libraryPath: $0) }
+    }
+
+    /// Whether `path` has a hidden component (`.name`) below `root`.
+    static func isHidden(_ path: String, below root: String) -> Bool {
+        path.dropFirst(root.count).split(separator: "/").contains { $0.hasPrefix(".") }
+    }
+
+    /// Whether the item at `url` would be collected (a non-empty regular file with a supported extension);
+    /// `nil` if nothing is there.
+    func qualifies(_ url: URL) -> Bool? {
+        guard let values = try? url.resourceValues(forKeys: Self.keySet) else { return nil }
+        return Self.found(url, values: values, extensions: extensions) != nil
+    }
+
+    /// Adds the audio files at `url` (a folder, scanned recursively, or a single file) to `files`, keyed by
+    /// ``URL/libraryPath``. `onFound` is called with the running total after each file.
+    /// Checks for cancellation periodically.
+    /// - Parameter isRoot: Follow `url` if it is a symbolic link to a folder (library roots only).
+    func collect(_ url: URL, isRoot: Bool, into files: inout [String: Found], onFound: (Int) -> Void) throws {
+        guard let values = try? url.resourceValues(forKeys: Self.keySet.union([.isSymbolicLinkKey, .isHiddenKey])),
+              values.isHidden != true, !isIgnored(url.libraryPath)
+        else { return }
+        if values.isRegularFile == true {
+            if let found = Self.found(url, values: values, extensions: extensions) {
+                files[url.libraryPath] = found
+                onFound(files.count)
+            }
+            return
+        }
+        // The enumerator walks (and reports) the real path, e.g. /private/var/… for /var/…; map results back.
+        guard let realPath = url.realPath else { return }
+        let isDirectory = values.isDirectory == true
+            || (isRoot && values.isSymbolicLink == true
+                && (try? URL(fileURLWithPath: realPath).resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true)
+        guard isDirectory else { return }
+        func rebased(_ item: URL) -> URL {
+            let path = item.path
+            guard realPath != url.path, path.hasPrefix(realPath + "/") else { return item }
+            return url.appending(path: String(path.dropFirst(realPath.count + 1)))
+        }
+
+        let enumerator = FileManager.default.enumerator(
+            at: URL(fileURLWithPath: realPath, isDirectory: true), includingPropertiesForKeys: Self.keys,
+            options: [.skipsHiddenFiles, .skipsPackageDescendants],
+            errorHandler: { url, error in
+                Log.library.error("Can't list \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                return true
+            }
+        )
+        guard let enumerator else { return }
+        var visited = 0
+        while let item = enumerator.nextObject() as? URL {
+            visited += 1
+            if visited.isMultiple(of: 256) { try Task.checkCancellation() }
+            guard let values = try? item.resourceValues(forKeys: Self.keySet) else { continue }
+            if values.isDirectory == true {
+                if !ignoredPaths.isEmpty, isIgnored(rebased(item).libraryPath) { enumerator.skipDescendants() }
+                continue
+            }
+            let fileURL = rebased(item)
+            guard let found = Self.found(fileURL, values: values, extensions: extensions) else { continue }
+            files[fileURL.libraryPath] = found
+            onFound(files.count)
+        }
+    }
+
+    private static func found(_ url: URL, values: URLResourceValues, extensions: Set<String>) -> Found? {
+        guard values.isRegularFile == true, extensions.contains(url.pathExtension.lowercased()),
+              let size = values.fileSize, size > 0, let date = values.contentModificationDate
+        else { return nil }
+        return Found(url: url, stamp: FileStamp(size: Int64(size), modifiedAt: date), fileID: values.fileIdentifier)
+    }
+
+    private static let keys: [URLResourceKey] = [
+        .isDirectoryKey, .isRegularFileKey, .fileSizeKey, .contentModificationDateKey, .fileIdentifierKey,
+    ]
+    private static let keySet = Set(keys)
+}

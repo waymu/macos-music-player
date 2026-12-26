@@ -1,0 +1,90 @@
+import Foundation
+
+/// Input of a ``LibraryScanner`` run.
+public struct ScanRequest: Sendable {
+    /// Library folders to scan recursively.
+    public var roots: [URL]
+    /// Folders (and their subtrees) to exclude.
+    public var ignoredFolders: [URL]
+    /// Files already in the library, keyed by ``URL/libraryPath`` (see `AppDatabase.fetchFileStamps()`).
+    public var knownFiles: [String: FileStamp]
+    /// Files with a known duration shorter than this are left out (Android default: 10 s).
+    /// Files whose duration can't be determined are kept, as on Android.
+    public var minimumDuration: TimeInterval
+    /// Lower-cased file extensions to include.
+    public var extensions: Set<String>
+    /// Restricts the scan to these files/folders (e.g. paths from ``FolderWatcher``); `nil` scans all roots.
+    /// Known files outside these paths are left untouched and not counted.
+    public var paths: [URL]?
+
+    public init(
+        roots: [URL], ignoredFolders: [URL] = [], knownFiles: [String: FileStamp] = [:],
+        minimumDuration: TimeInterval = 10, extensions: Set<String> = AudioFileTypes.defaultExtensions,
+        paths: [URL]? = nil
+    ) {
+        self.roots = roots
+        self.ignoredFolders = ignoredFolders
+        self.knownFiles = knownFiles
+        self.minimumDuration = minimumDuration
+        self.extensions = extensions
+        self.paths = paths
+    }
+}
+
+/// The difference between the known library and what is on disk.
+///
+/// Every known file in scope ends up in exactly one of `updated`, `removed`, `excluded`, `unreadable` or
+/// `unchangedCount` (known files under an unavailable root are not counted at all).
+public struct ScanResult: Sendable, Equatable {
+    /// New audio files, with metadata and file identity (moved files are matched by ``ScannedFile/fileID``).
+    /// Sorted by path.
+    public var added: [ScannedFile] = []
+    /// Known files whose size or modification date changed, with fresh metadata. Sorted by path.
+    public var updated: [ScannedFile] = []
+    /// ``URL/libraryPath``s of known files that no longer exist (deleted, moved or renamed). Android keeps
+    /// these as *missing*, so a file that comes back (or is found at a new path) keeps its playlists.
+    public var removed: [String] = []
+    /// ``URL/libraryPath``s of known files that still exist but no longer belong to the library: inside an
+    /// ignored folder, outside every root, hidden, empty, no longer a supported type, or now shorter than the
+    /// minimum duration. Android deletes these from the library.
+    public var excluded: [String] = []
+    /// Audio-looking files that couldn't be opened (corrupt/unsupported). They are not in `added`/`updated`;
+    /// known ones keep their existing library entry.
+    public var unreadable: [URL] = []
+    /// Known files left as they are (present and unchanged).
+    public var unchangedCount = 0
+    /// Roots that don't exist or aren't reachable right now (e.g. an unmounted drive). Their known files
+    /// are left untouched rather than reported as removed.
+    public var unavailableRoots: [URL] = []
+
+    public init() {}
+
+    /// Whether applying this result would change the library.
+    public var hasChanges: Bool {
+        !(added.isEmpty && updated.isEmpty && removed.isEmpty && excluded.isEmpty)
+    }
+}
+
+/// Progress of a running scan, reported at most every ~100 ms and once per phase change.
+public struct ScanProgress: Sendable, Hashable {
+    public enum Phase: Sendable, Hashable {
+        /// Walking the folders.
+        case discovering
+        /// Reading tags of new and changed files.
+        case reading
+    }
+
+    public var phase: Phase
+    /// Audio files found on disk so far.
+    public var filesFound: Int
+    /// New or changed files whose tags need reading.
+    public var filesToRead: Int
+    /// Files read so far (including unreadable ones).
+    public var filesRead: Int
+
+    /// 0…1 during ``Phase/reading``; `nil` while discovering (the total isn't known yet).
+    public var fractionCompleted: Double? {
+        guard phase == .reading else { return nil }
+        return filesToRead == 0 ? 1 : Double(filesRead) / Double(filesToRead)
+    }
+}

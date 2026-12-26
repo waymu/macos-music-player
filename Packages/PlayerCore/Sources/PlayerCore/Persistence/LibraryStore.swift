@@ -105,3 +105,17 @@ extension TrackRecord {
         static let fileID = CodingKeys.fileID
     }
 }
+
+public extension AppDatabase {
+    /// Applies a ``ScanResult``: new and changed files are merged, vanished files are kept as missing,
+    /// and files that are now excluded (ignored folder, filtered out) are deleted.
+    func apply(_ result: ScanResult, now: Date = .now) async throws {
+        try await applyScan(added: result.added, updated: result.updated, removed: result.removed, now: now)
+        if !result.excluded.isEmpty {
+            let paths = result.excluded.map(\.precomposedStringWithCanonicalMapping)
+            _ = try await writer.write { db in
+                try TrackRecord.filter(paths.contains(TrackRecord.Columns.path)).deleteAll(db)
+            }
+        }
+    }
+}

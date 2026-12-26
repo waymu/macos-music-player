@@ -1,0 +1,276 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import PlayerCore
+
+@Suite("LibraryScanner", .enabled(if: Fixtures.isAvailable))
+struct LibraryScannerTests {
+    let scanner = LibraryScanner()
+
+    // MARK: Full scans of the fixture library
+
+    @Test func fullScanFindsEveryAudioFile() async throws {
+        let result = try await scanner.scan(ScanRequest(roots: [Fixtures.root]))
+        #expect(result.added.count == Fixtures.audioFileCount)
+        #expect(result.updated.isEmpty)
+        #expect(result.removed.isEmpty)
+        #expect(result.unreadable.isEmpty)
+        #expect(result.unchangedCount == 0)
+        let names = Set(result.added.map(\.url.lastPathComponent))
+        #expect(!names.contains("notes.txt"))
+        #expect(!names.contains("cover.png"))
+        #expect(Set(result.added.map(\.url.libraryPath)).count == Fixtures.audioFileCount)
+        #expect(result.added.map(\.url.path) == result.added.map(\.url.path).sorted())
+
+        let morning = try #require(result.added.first { $0.url.lastPathComponent == "01 Morning Light.mp3" })
+        #expect(morning.metadata.title == "Morning Light")
+        #expect(morning.stamp == FileStamp(contentsOf: Fixtures.mp3WithSyncedLyrics))
+        // Untagged files are kept; the UI falls back to the file name.
+        let wav = try #require(result.added.first { $0.url.lastPathComponent == "voice memo 2024-03-02.wav" })
+        #expect(wav.metadata.title == nil)
+    }
+
+    @Test func ignoredFolderIsExcluded() async throws {
+        let request = ScanRequest(roots: [Fixtures.root], ignoredFolders: [Fixtures.url("Unsorted")])
+        let result = try await scanner.scan(request)
+        #expect(result.added.count == Fixtures.audioFileCount - 2)
+        #expect(!result.added.contains { $0.url.libraryPath.contains("/Unsorted/") })
+    }
+
+    @Test func rescanOfUnchangedFilesIsStable() async throws {
+        let request = ScanRequest(roots: [Fixtures.url("Classical/Études")])
+        let first = try await scanner.scan(request)
+        #expect(first.added.map(\.metadata.title) == ["Étude No. 1 in C", "Étude No. 2 in E"])
+
+        var again = request
+        again.knownFiles = first.knownFiles()
+        let second = try await scanner.scan(again)
+        #expect(!second.hasChanges)
+        #expect(second.added.isEmpty && second.updated.isEmpty && second.removed.isEmpty)
+        #expect(second.unchangedCount == 2)
+    }
+
+    @Test func minimumDurationFiltersShortFiles() async throws {
+        let result = try await scanner.scan(ScanRequest(roots: [Fixtures.url("Unsorted")], minimumDuration: 28))
+        // untitled jam.mp3 is 27 s, voice memo.wav 30 s.
+        #expect(result.added.map(\.url.lastPathComponent) == ["voice memo 2024-03-02.wav"])
+        #expect(result.unreadable.isEmpty)
+    }
+
+    @Test func progressIsReported() async throws {
+        let events = Events()
+        let result = try await scanner.scan(ScanRequest(roots: [Fixtures.url("Glass Harbor")])) { events.append($0) }
+        let all = events.all
+        #expect(all.first?.phase == .discovering)
+        let last = try #require(all.last)
+        #expect(last.phase == .reading)
+        #expect(last.filesFound == 4)
+        #expect(last.filesToRead == 4)
+        #expect(last.filesRead == 4)
+        #expect(last.fractionCompleted == 1)
+        #expect(result.added.count == 4)
+    }
+
+    @Test func cancellationThrows() async throws {
+        let scanner = scanner
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await scanner.scan(ScanRequest(roots: [Fixtures.root]))
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
+    // MARK: Incremental scans on a copy
+
+    @Test func incrementalDiff() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let album = "Aurora Fields/Northern Lights (2019)"
+        for name in ["01 Morning Light", "02 Polar Drift", "03 Glacier Song", "04 Snowfield"] {
+            try folder.copyFixture("\(album)/\(name).mp3", to: "Aurora/\(name).mp3")
+        }
+        let request = ScanRequest(roots: [folder.url])
+        let first = try await scanner.scan(request)
+        #expect(first.added.count == 4)
+
+        // Touch one, delete one, add one, add a non-audio file.
+        let touched = folder.url.appending(path: "Aurora/02 Polar Drift.mp3")
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: touched.path)
+        try FileManager.default.removeItem(at: folder.url.appending(path: "Aurora/03 Glacier Song.mp3"))
+        try folder.copyFixture("\(album)/05 Long Night.mp3", to: "Aurora/05 Long Night.mp3")
+        try folder.write("hello", to: "Aurora/readme.txt")
+
+        var again = request
+        again.knownFiles = first.knownFiles()
+        let second = try await scanner.scan(again)
+        #expect(second.added.map(\.url.lastPathComponent) == ["05 Long Night.mp3"])
+        #expect(second.updated.map(\.url.lastPathComponent) == ["02 Polar Drift.mp3"])
+        #expect(second.updated.first?.metadata.title == "Polar Drift")
+        #expect(second.removed == [folder.url.appending(path: "Aurora/03 Glacier Song.mp3").libraryPath])
+        #expect(second.unchangedCount == 2)
+
+        // Applying the diff and rescanning yields no changes.
+        again.knownFiles = second.knownFiles(merging: again.knownFiles)
+        #expect(!(try await scanner.scan(again).hasChanges))
+    }
+
+    @Test func movedFileKeepsItsFileID() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let original = try folder.copyFixture("Unsorted/untitled jam.mp3", to: "jam.mp3")
+        let first = try await scanner.scan(ScanRequest(roots: [folder.url]))
+        let firstID = try #require(first.added.first?.fileID)
+
+        let renamed = folder.url.appending(path: "Jams/Renamed Jam.mp3")
+        try FileManager.default.createDirectory(at: renamed.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: original, to: renamed)
+
+        // The move shows up as removed + added with the same file identity; the database pairs them.
+        let moved = try await scanner.scan(ScanRequest(roots: [folder.url], knownFiles: first.knownFiles()))
+        #expect(moved.removed == [original.libraryPath])
+        #expect(moved.excluded.isEmpty)
+        #expect(moved.added.map(\.url.libraryPath) == [renamed.libraryPath])
+        #expect(moved.added.first?.fileID == firstID)
+    }
+
+    @Test func emptyFilesAreSkipped() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        try folder.write("", to: "empty.mp3")
+        let result = try await scanner.scan(ScanRequest(roots: [folder.url]))
+        #expect(result.added.isEmpty)
+        #expect(result.unreadable.isEmpty)
+    }
+
+    @Test func unreadableFilesAreReportedNotAdded() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        try folder.copyFixture("Unsorted/untitled jam.mp3", to: "good.mp3")
+        let broken = try folder.write(String(repeating: "not audio ", count: 500), to: "broken.mp3")
+        let result = try await scanner.scan(ScanRequest(roots: [folder.url]))
+        #expect(result.added.map(\.url.lastPathComponent) == ["good.mp3"])
+        #expect(result.unreadable.map(\.libraryPath) == [broken.libraryPath])
+
+        // A known file that becomes unreadable keeps its library entry.
+        var request = ScanRequest(roots: [folder.url], knownFiles: result.knownFiles())
+        request.knownFiles[broken.libraryPath] = FileStamp(size: 1, modifiedAt: .distantPast)
+        let again = try await scanner.scan(request)
+        #expect(again.removed.isEmpty)
+        #expect(again.unreadable.count == 1)
+    }
+
+    @Test func hiddenFilesAndFoldersAreSkipped() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        try folder.copyFixture("Unsorted/untitled jam.mp3", to: "visible.mp3")
+        try folder.copyFixture("Unsorted/untitled jam.mp3", to: ".hidden.mp3")
+        try folder.copyFixture("Unsorted/untitled jam.mp3", to: ".secret/inside.mp3")
+        let result = try await scanner.scan(ScanRequest(roots: [folder.url]))
+        #expect(result.added.map(\.url.lastPathComponent) == ["visible.mp3"])
+    }
+
+    @Test func ignoredFoldersMatchWholeComponents() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        try folder.copyFixture("Unsorted/untitled jam.mp3", to: "Rock/a.mp3")
+        try folder.copyFixture("Unsorted/untitled jam.mp3", to: "Rockabilly/b.mp3")
+        let first = try await scanner.scan(ScanRequest(roots: [folder.url]))
+        #expect(first.added.count == 2)
+
+        let request = ScanRequest(
+            roots: [folder.url], ignoredFolders: [folder.url.appending(path: "Rock")], knownFiles: first.knownFiles()
+        )
+        let result = try await scanner.scan(request)
+        #expect(result.excluded == [folder.url.appending(path: "Rock/a.mp3").libraryPath])
+        #expect(result.removed.isEmpty)
+        #expect(result.unchangedCount == 1)
+    }
+
+    @Test func filesNoLongerInTheLibraryAreExcludedNotRemoved() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let jam = try folder.copyFixture("Unsorted/untitled jam.mp3", to: "jam.mp3")
+        let wav = try folder.copyFixture("Unsorted/voice memo 2024-03-02.wav", to: "memo.wav")
+        let gone = folder.url.appending(path: "deleted.mp3").libraryPath
+        let elsewhere = "/Volumes/Elsewhere/song.mp3"
+        let stale = FileStamp(size: 1, modifiedAt: .distantPast)
+        var known = [jam.libraryPath: stale, wav.libraryPath: try #require(FileStamp(contentsOf: wav)), gone: stale, elsewhere: stale]
+
+        // jam.mp3 (27 s) changed and is now too short; memo.wav is no longer a supported type;
+        // song.mp3 is outside every root; deleted.mp3 is gone.
+        var request = ScanRequest(roots: [folder.url], knownFiles: known, minimumDuration: 28, extensions: ["mp3"])
+        let result = try await scanner.scan(request)
+        #expect(Set(result.excluded) == [jam.libraryPath, wav.libraryPath, elsewhere])
+        #expect(result.removed == [gone])
+        #expect(result.updated.isEmpty)
+
+        known[elsewhere] = nil
+        request = ScanRequest(roots: [folder.url], knownFiles: known, minimumDuration: 1)
+        let again = try await scanner.scan(request)
+        #expect(again.updated.map(\.url.lastPathComponent) == ["jam.mp3"]) // the stamp differed
+        #expect(again.unchangedCount == 1)
+    }
+
+    @Test func rootBehindSymlinkReportsPathsUnderTheGivenRoot() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        try folder.copyFixture("Unsorted/untitled jam.mp3", to: "Real/Keep/a.mp3")
+        try folder.copyFixture("Unsorted/untitled jam.mp3", to: "Real/Skip/b.mp3")
+        let link = folder.url.appending(path: "Link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder.url.appending(path: "Real"))
+
+        let request = ScanRequest(roots: [link], ignoredFolders: [link.appending(path: "Skip")])
+        let result = try await scanner.scan(request)
+        #expect(result.added.map(\.url.libraryPath) == [link.appending(path: "Keep/a.mp3").libraryPath])
+
+        var again = request
+        again.knownFiles = result.knownFiles()
+        again.paths = [link.appending(path: "Keep")]
+        let scoped = try await scanner.scan(again)
+        #expect(!scoped.hasChanges)
+        #expect(scoped.unchangedCount == 1)
+    }
+
+    @Test func unavailableRootKeepsItsFiles() async throws {
+        let missingRoot = URL(fileURLWithPath: "/Volumes/Unplugged Drive \(UUID().uuidString)/Music")
+        let known = [missingRoot.appending(path: "a.mp3").libraryPath: FileStamp(size: 1, modifiedAt: .now)]
+        let result = try await scanner.scan(ScanRequest(roots: [missingRoot], knownFiles: known))
+        #expect(result.unavailableRoots == [missingRoot])
+        #expect(!result.hasChanges)
+    }
+
+    // MARK: Scoped scans (paths from FolderWatcher)
+
+    @Test func scopedScanOnlyTouchesGivenPaths() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let a = try folder.copyFixture("Unsorted/untitled jam.mp3", to: "A/a.mp3")
+        try folder.copyFixture("Unsorted/untitled jam.mp3", to: "B/b.mp3")
+        let first = try await scanner.scan(ScanRequest(roots: [folder.url]))
+        #expect(first.added.count == 2)
+
+        // b.mp3 is deleted but not in scope: not reported. a.mp3 deleted and in scope: removed.
+        try FileManager.default.removeItem(at: folder.url.appending(path: "B"))
+        try FileManager.default.removeItem(at: a)
+        let c = try folder.copyFixture("Unsorted/voice memo 2024-03-02.wav", to: "A/c.wav")
+        let outside = URL(fileURLWithPath: "/tmp/not-in-library.mp3")
+        let request = ScanRequest(roots: [folder.url], knownFiles: first.knownFiles(), paths: [a, c, outside])
+        let result = try await scanner.scan(request)
+        #expect(result.added.map(\.url.libraryPath) == [c.libraryPath])
+        #expect(result.removed == [a.libraryPath])
+        #expect(result.unchangedCount == 0)
+
+        // A folder path rescans its subtree.
+        let folderScope = ScanRequest(roots: [folder.url], knownFiles: first.knownFiles(), paths: [folder.url.appending(path: "B")])
+        let removedB = try await scanner.scan(folderScope)
+        #expect(removedB.removed == [folder.url.appending(path: "B/b.mp3").libraryPath])
+        #expect(removedB.added.isEmpty)
+    }
+}
+
+/// Collects progress events from the scanner's callback.
+private final class Events: Sendable {
+    private let events = Mutex<[ScanProgress]>([])
+    func append(_ event: ScanProgress) { events.withLock { $0.append(event) } }
+    var all: [ScanProgress] { events.withLock { $0 } }
+}

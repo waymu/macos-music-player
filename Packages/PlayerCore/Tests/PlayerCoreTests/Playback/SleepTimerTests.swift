@@ -1,0 +1,42 @@
+import Foundation
+import Testing
+@testable import PlayerCore
+
+@MainActor
+@Suite("SleepTimer")
+struct SleepTimerTests {
+    func makeTimer() async throws -> (SleepTimer, PlayerHarness) {
+        let h = try await PlayerHarness.make()
+        let defaults = UserDefaults(suiteName: "SleepTimer-\(UUID().uuidString)")!
+        // A very long tick so the background task never fires during the test; we drive `advance` manually.
+        return (SleepTimer(player: h.player, defaults: defaults, tick: .seconds(3600)), h)
+    }
+
+    @Test func countsDownOnlyWhilePlaying() async throws {
+        let (timer, h) = try await makeTimer()
+        timer.start(duration: 10)
+        timer.advance(by: .seconds(4))
+        #expect(timer.remaining == 10, "not playing → frozen")
+        h.player.play(h.ids)
+        timer.advance(by: .seconds(4))
+        #expect(timer.remaining == 6)
+    }
+
+    @Test func firingPausesAndTurnsOff() async throws {
+        let (timer, h) = try await makeTimer()
+        h.player.play(h.ids)
+        timer.start(duration: 3)
+        timer.advance(by: .seconds(3))
+        #expect(!timer.isRunning)
+        #expect(!h.player.isPlaying)
+    }
+
+    @Test func durationIsRememberedAndStopClears() async throws {
+        let (timer, _) = try await makeTimer()
+        #expect(timer.duration == SleepTimer.defaultDuration)
+        timer.start(duration: 90)
+        #expect(timer.duration == 90)
+        timer.stop()
+        #expect(timer.remaining == nil)
+    }
+}
