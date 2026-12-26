@@ -25,8 +25,10 @@ final class AppModel {
     /// Set when the library database couldn't be opened and was moved aside (shown once after launch).
     var databaseRecoveryNote: String?
 
-    /// Opens the library database. A damaged file is renamed (kept for recovery) and a fresh one created.
+    /// Opens the library database. A damaged file is renamed (kept for recovery) and a fresh one created;
+    /// any other failure (e.g. the file is locked or the disk is full) leaves the file alone for next time.
     private static func openDatabase(_ environment: LaunchEnvironment) -> (AppDatabase, String?) {
+        let unsaved = String(localized: "Your library couldn’t be saved to disk in this session.")
         do {
             if environment.usesInMemoryDatabase { return (try .inMemory(), nil) }
             if let scratch = try environment.scratchDatabaseURL() {
@@ -36,26 +38,22 @@ final class AppModel {
                 }
                 return (try .open(at: scratch), nil)
             }
-            return (try .open(at: AppDatabase.defaultURL()), nil)
-        } catch {
-            Log.database.fault("Couldn't open the library database: \(error)")
-        }
-        do {
             let url = try AppDatabase.defaultURL()
-            let stamp = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: "-")
-            let damaged = url.deletingLastPathComponent().appending(path: "Library (damaged \(stamp)).sqlite")
-            try? FileManager.default.moveItem(at: url, to: damaged)
-            for suffix in ["-wal", "-shm"] {
-                try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path + suffix))
+            do {
+                return (try .open(at: url), nil)
+            } catch where AppDatabase.isDamaged(error) {
+                Log.database.fault("The library database is damaged: \(error, privacy: .public)")
+                let damaged = try AppDatabase.moveDamagedFile(at: url)
+                Log.database.notice("Moved the damaged database to \(damaged.lastPathComponent, privacy: .public)")
+                let fresh = try AppDatabase.open(at: url)
+                return (fresh, String(localized: "Your library database couldn’t be opened, so a new one was created. The old file was kept as “\(damaged.lastPathComponent)”. Your music files weren’t changed."))
             }
-            let fresh = try AppDatabase.open(at: url)
-            return (fresh, String(localized: "Your library database couldn’t be opened, so a new one was created. The old file was kept as “\(damaged.lastPathComponent)”. Your music files weren’t changed."))
         } catch {
-            Log.database.fault("Couldn't create a new library database: \(error)")
-            // Last resort: run without persistence rather than crash.
-            // swiftlint:disable:next force_try
-            return (try! AppDatabase.inMemory(), String(localized: "Your library couldn’t be saved to disk in this session."))
+            Log.database.fault("Couldn't open the library database; using a temporary one: \(error, privacy: .public)")
         }
+        // Last resort: run without persistence rather than crash.
+        // swiftlint:disable:next force_try
+        return (try! AppDatabase.inMemory(), unsaved)
     }
 
     /// Where the current queue was started from, for "Go to Current Song".

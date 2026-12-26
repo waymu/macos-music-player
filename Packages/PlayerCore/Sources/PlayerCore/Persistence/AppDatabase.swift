@@ -15,6 +15,39 @@ public final class AppDatabase: Sendable {
         return try AppDatabase(pool)
     }
 
+    /// Whether `error` (thrown by ``open(at:)``) means the file isn't a usable database: corrupt, or not a
+    /// database at all. Other failures (locked by another process, disk full, no permission) can go away by
+    /// themselves, so the file must be left alone then.
+    public static func isDamaged(_ error: any Error) -> Bool {
+        guard let error = error as? DatabaseError else { return false }
+        return error.resultCode == .SQLITE_CORRUPT || error.resultCode == .SQLITE_NOTADB
+    }
+
+    /// Renames a damaged database to "<name> (damaged <date>).sqlite" next to it, together with its `-wal`
+    /// and `-shm` files (the WAL can hold the most recent changes), so a fresh database can be created at
+    /// `url` and the old data stays recoverable.
+    /// - Returns: The new location of the database file.
+    public static func moveDamagedFile(at url: URL, now: Date = .now) throws -> URL {
+        let fileManager = FileManager.default
+        let stamp = now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
+            .replacingOccurrences(of: ":", with: "-")
+        let name = "\(url.deletingPathExtension().lastPathComponent) (damaged \(stamp)).\(url.pathExtension)"
+        let damaged = url.deletingLastPathComponent().appending(path: name)
+        try fileManager.moveItem(at: url, to: damaged)
+        for suffix in ["-wal", "-shm"] {
+            let sidecar = URL(fileURLWithPath: url.path + suffix)
+            guard fileManager.fileExists(atPath: sidecar.path) else { continue }
+            do {
+                try fileManager.moveItem(at: sidecar, to: URL(fileURLWithPath: damaged.path + suffix))
+            } catch {
+                // A WAL left at the old path would be replayed into the fresh database: remove it instead.
+                Log.database.error("Couldn't move \(sidecar.lastPathComponent, privacy: .public) aside, removing it: \(error, privacy: .public)")
+                try fileManager.removeItem(at: sidecar)
+            }
+        }
+        return damaged
+    }
+
     /// A fresh, empty in-memory database.
     public static func inMemory() throws -> AppDatabase {
         try AppDatabase(DatabaseQueue(configuration: makeConfiguration()))
