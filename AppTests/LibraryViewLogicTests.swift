@@ -242,6 +242,14 @@ struct BatchTagEditTests {
         #expect(EditAlbumInfoSheet.artistSuggestions(for: " ", in: index).isEmpty)
     }
 
+    @Test func albumSuggestionsListEachNameOnce() {
+        let index = LibraryIndex(tracks: [
+            song(1, artist: "A", album: "Desert Bloom"), song(2, artist: "B", album: "Desert Bloom"), song(3, album: "Deserted"),
+        ], roots: [])
+        #expect(EditAlbumInfoSheet.albumSuggestions(for: "desert", in: index).sorted() == ["Desert Bloom", "Deserted"])
+        #expect(EditAlbumInfoSheet.albumSuggestions(for: "Deserted", in: index).isEmpty) // exact match isn't suggested
+    }
+
     @Test func nameValidation() {
         let names = ["Aurora", "Mira", "Zoë"]
         #expect(BatchTagEdit.nameError(.artist, original: "Aurora", proposed: "mira", existing: names) == nil, "an existing name merges")

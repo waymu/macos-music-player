@@ -114,6 +114,14 @@ struct EditAlbumInfoSheet: View {
         return index.searchArtists(query).prefix(8).map(\.name).filter { $0 != text }
     }
 
+    /// Library album names matching the typed text (up to 8, each name once: albums are per album artist).
+    static func albumSuggestions(for text: String, in index: LibraryIndex) -> [String] {
+        let query = SearchQuery(text)
+        guard !query.isEmpty else { return [] }
+        var seen = Set<String>()
+        return Array(index.searchAlbums(query).map(\.name).filter { $0 != text && seen.insert($0).inserted }.prefix(8))
+    }
+
     private func save() {
         let index = app.library.index
         let changes = BatchTagEdit.albumChanges(tracks: index.tracks(album.trackIDs), originalArtist: album.artist, name: name, albumArtist: albumArtist)

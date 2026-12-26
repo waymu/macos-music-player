@@ -34,7 +34,7 @@ struct GetInfoView: View {
 
             Group {
                 switch tab {
-                case .details: DetailsTab(draft: $draft, placeholderTitle: track?.fileNameWithoutExtension ?? "")
+                case .details: DetailsTab(draft: $draft, placeholderTitle: track?.fileNameWithoutExtension ?? "", index: app.library.index)
                 case .artwork: ArtworkTab(draft: $draft)
                 case .lyrics: LyricsTab(lyrics: $draft.lyrics)
                 case .file: if let track { FileTab(track: track) }
@@ -179,13 +179,19 @@ struct TagDraft: Equatable {
 private struct DetailsTab: View {
     @Binding var draft: TagDraft
     let placeholderTitle: String
+    /// For completing artist and album names from the library (parity T-3). Suggestion popups are hosted
+    /// separately, so they get plain values.
+    let index: LibraryIndex
 
     var body: some View {
         Form {
             TextField("Title", text: $draft.title, prompt: Text(placeholderTitle))
             TextField("Artist", text: $draft.artist)
+                .textInputSuggestions(EditAlbumInfoSheet.artistSuggestions(for: draft.artist, in: index), id: \.self) { Text($0).textInputCompletion($0) }
             TextField("Album", text: $draft.album)
+                .textInputSuggestions(EditAlbumInfoSheet.albumSuggestions(for: draft.album, in: index), id: \.self) { Text($0).textInputCompletion($0) }
             TextField("Album Artist", text: $draft.albumArtist)
+                .textInputSuggestions(EditAlbumInfoSheet.artistSuggestions(for: draft.albumArtist, in: index), id: \.self) { Text($0).textInputCompletion($0) }
             TextField("Genre", text: $draft.genres, prompt: Text("Rock, Indie"))
             LabeledContent("Track") {
                 HStack {
