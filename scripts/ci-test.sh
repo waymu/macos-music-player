@@ -109,14 +109,44 @@ step_fixtures() {
   fi
 }
 
+# stall_watchdog <log file> <seconds> <process pattern>: when the log stops growing for <seconds>, samples the
+# matching processes (thread stacks into $RESULTS_DIR and the job log), then kills them, so a hung test run fails
+# fast with evidence instead of running into the step timeout. Runs until the processes are gone.
+stall_watchdog() {
+  local log_file="$1" limit="$2" pattern="$3" last=-1 size quiet=0 pid pids
+  while :; do
+    sleep 10
+    size="$(stat -f %z "$log_file" 2>/dev/null || echo 0)"
+    if [[ "$size" == "$last" ]]; then quiet=$((quiet + 10)); else quiet=0; last="$size"; fi
+    (( quiet >= limit )) || continue
+    pids="$(pgrep -f "$pattern" || true)"
+    [[ -n "$pids" ]] || continue # still building or resolving
+    for pid in $pids; do
+      local sample_file="$RESULTS_DIR/stall-sample-$pid.txt"
+      sample "$pid" 5 -mayDie -file "$sample_file" >/dev/null 2>&1 \
+        || sudo -n sample "$pid" 5 -mayDie -file "$sample_file" >/dev/null 2>&1 || true
+      echo "::group::Stalled for ${quiet}s: thread stacks of $(ps -o comm= -p "$pid" 2>/dev/null) ($pid)"
+      sed -n '/^Call graph:/,/^Total number in stack/p' "$sample_file" 2>/dev/null | cut -c1-200 | head -400
+      echo "::endgroup::"
+      kill "$pid" 2>/dev/null || true
+    done
+    echo "::error::Test output stalled for ${quiet}s; stacks above and in $RESULTS_DIR/stall-sample-*.txt"
+    return 0
+  done
+}
+
 step_core() {
   log "PlayerCore tests (SMP_CI=1)"
-  local log_file="$RESULTS_DIR/core-tests.log" status=0
+  local log_file="$RESULTS_DIR/core-tests.log" status=0 watchdog
+  : > "$log_file"
+  stall_watchdog "$log_file" "${STALL_SECONDS:-180}" 'swiftpm-testing-helper|PlayerCorePackageTests' &
+  watchdog=$!
   (
     cd Packages/PlayerCore
     retry 3 swift package ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} --force-resolved-versions resolve
     swift test ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} --force-resolved-versions -j "$JOBS" --xunit-output "$RESULTS_DIR/core-tests.xml"
   ) 2>&1 | tee "$log_file" || status=$?
+  kill "$watchdog" 2>/dev/null || true
   if (( status != 0 )); then
     summary "### ❌ PlayerCore tests failed"
     summary '```'

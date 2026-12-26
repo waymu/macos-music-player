@@ -22,7 +22,7 @@ on:
         type: string
         default: ""
       xcode27:
-        description: Also run the non-blocking Xcode 27 job
+        description: Also run the non-blocking Xcode 27 job (when called from a scheduled or manual run)
         type: boolean
         default: true
       ui:
@@ -56,9 +56,10 @@ jobs:
       fail-fast: false
       matrix:
         # Blocking: macos-26 with Xcode 26.6, the main Mac's toolchain. Non-blocking: the Xcode 27 image, to catch
-        # newer-toolchain breakage early.
+        # newer-toolchain breakage early; weekly and on manual runs only, because hosted macOS arm64 capacity is
+        # limited and every push already needs two macOS runners (a third left jobs unassigned for 15 min).
         # (`format` because null == false is true in expressions: on push/PR `inputs` is empty.)
-        xcode: ${{ fromJSON(format('{0}', inputs.xcode27) == 'false' && '["26.6"]' || '["26.6", "27"]') }}
+        xcode: ${{ fromJSON(format('{0}', inputs.xcode27) != 'false' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["26.6", "27"]' || '["26.6"]') }}
     runs-on: ${{ matrix.xcode == '27' && 'xcode-27' || 'macos-26' }}
     continue-on-error: ${{ matrix.xcode == '27' }}
     timeout-minutes: 75
