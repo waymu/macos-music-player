@@ -115,6 +115,12 @@ Simple Music Player.app (sandboxed)                      SimpleMusicPlayerDownlo
   pointer switches. Rollback is one pointer swap.
 - Settings › Downloads › "Remove Downloader Components (N MB)" deletes all of it.
 
+Brief §7's `Vendor/tools.lock.json`, `scripts/fetch-tools.sh` and `make tools` were for bundling the tools and don't
+apply: nothing is fetched at build time or shipped in the app. The pins live in the app instead (`PinnedRuntime`:
+QuickJS-NG version, URL, size and SHA-256 per architecture); yt-dlp is verified against its release's `SHA2-256SUMS`.
+`build-release.sh` checks the embedded service (present, same certificate, hardened runtime, no sandbox or debug
+entitlements) and prints its size; CI runs it on every push.
+
 ### 2.5 yt-dlp invocation (flags checked against 2026.12.22's `--help`)
 
 Common: `--ignore-config --no-plugin-dirs --color never --no-js-runtimes --js-runtimes quickjs:<abs> --cache-dir <abs>
