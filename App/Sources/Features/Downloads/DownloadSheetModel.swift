@@ -1,0 +1,259 @@
+import AppKit
+import DownloadCore
+import Observation
+import PlayerCore
+
+/// State of the Download from YouTube sheet (docs/design/youtube-download.md §3.2–3.4).
+@MainActor
+@Observable
+final class DownloadSheetModel {
+    enum Step: Equatable {
+        case link
+        case setup
+        case installing(InstallProgress?)
+        case fetching
+        case review
+        case playlist
+    }
+
+    var step: Step = .link
+    var linkText: String
+    /// Shown inline (Link step, Set Up step, or below the review form).
+    var error: DownloadError?
+
+    // Review (one song)
+    private(set) var link: YouTubeLink?
+    private(set) var info: VideoInfo?
+    private(set) var infoJSON: Data?
+    private(set) var infoFetchedAt: Date?
+    var draft = TagDraft()
+    var artwork: Data?
+    private(set) var isLoadingArtwork = false
+    /// The video's playlist, looked up in the background ("Download all N instead").
+    private(set) var containingPlaylist: PlaylistSummary?
+
+    // Review (playlist)
+    private(set) var playlist: PlaylistSummary?
+    var selectedItems: Set<String> = []
+
+    // Save to
+    var folder: SaveFolder?
+    var addsFolderToLibrary = true
+
+    let downloads: DownloadsModel
+    @ObservationIgnored private var work: Task<Void, Never>?
+
+    init(downloads: DownloadsModel, prefill: String?) {
+        self.downloads = downloads
+        linkText = prefill ?? ""
+        folder = downloads.defaultFolder
+    }
+
+    var parsedLink: YouTubeLink? { YouTubeLink(linkText) }
+
+    var isBusy: Bool {
+        switch step {
+        case .installing, .fetching: true
+        default: false
+        }
+    }
+
+    /// The original title, channel, duration, format and size, for the review step's source line.
+    var sourceSummary: String {
+        guard let info else { return "" }
+        var parts: [String] = []
+        if let channel = info.channel ?? info.uploader { parts.append(channel) }
+        if let duration = info.duration { parts.append(Formatting.duration(duration)) }
+        if let format = info.bestAACFormat {
+            parts.append(format.abr.map { "AAC \(Int($0.rounded())) kbps" } ?? "AAC")
+            if let size = format.filesize ?? format.filesizeApprox {
+                parts.append("~" + ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+            }
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var existingTrack: Track? {
+        link?.videoID.flatMap(downloads.existingTrack(videoID:))
+    }
+
+    var isFolderInLibrary: Bool {
+        folder.map { downloads.isInLibrary($0.url) } ?? true
+    }
+
+    var canDownload: Bool {
+        guard folder != nil, !isBusy else { return false }
+        return step == .playlist ? !selectedItems.isEmpty : step == .review
+    }
+
+    // MARK: Actions
+
+    /// Continue on the Link step (also after Set Up).
+    func continueFromLink() {
+        error = nil
+        guard let link = parsedLink else {
+            error = DownloadError(.invalidLink)
+            return
+        }
+        self.link = link
+        work?.cancel()
+        work = Task {
+            if downloads.toolStatus == nil { await downloads.refreshStatus() }
+            guard downloads.toolStatus?.isInstalled == true else {
+                step = .setup
+                return
+            }
+            await fetch(link)
+        }
+    }
+
+    func setUp() {
+        error = nil
+        step = .installing(nil)
+        work?.cancel()
+        work = Task {
+            do throws(DownloadError) {
+                try await downloads.setUp { progress in
+                    Task { @MainActor in self.showInstallProgress(progress) }
+                }
+                guard let link else { step = .link; return }
+                await fetch(link)
+            } catch {
+                if error.isCancellation { step = .setup; return }
+                self.error = error
+                step = .setup
+            }
+        }
+    }
+
+    private func showInstallProgress(_ progress: InstallProgress) {
+        guard case .installing = step else { return }
+        step = .installing(progress)
+    }
+
+    /// Download all songs of the playlist this video is in, instead of the one song.
+    func switchToPlaylist() {
+        guard let summary = containingPlaylist else { return }
+        showPlaylist(summary)
+    }
+
+    func cancelWork() {
+        work?.cancel()
+        work = nil
+        switch step {
+        case .installing: step = .setup
+        case .fetching: step = .link
+        default: break
+        }
+    }
+
+    private func fetch(_ link: YouTubeLink) async {
+        step = .fetching
+        let playlistOnly = link.isPlaylistOnly
+        guard let url = (playlistOnly ? link.playlistURL : link.videoURL)?.absoluteString else { return }
+        do throws(DownloadError) {
+            let data = try await downloads.fetchInfo(url: url, playlist: playlistOnly)
+            guard !Task.isCancelled else { return }
+            guard let info = try? VideoInfo.decode(data) else {
+                throw DownloadError(.unknown, title: String(localized: "The Video Info Couldn’t Be Read"), details: .init(url: url))
+            }
+            if info.isPlaylist {
+                let summary = PlaylistSummary(info)
+                guard !summary.items.isEmpty else { throw DownloadError(.unavailable, detail: String(localized: "The playlist is empty."), details: .init(url: url)) }
+                showPlaylist(summary)
+            } else {
+                if info.isLiveOrUpcoming { throw DownloadError(.liveOrUpcoming, details: .init(url: url)) }
+                if info.lacksCompatibleFormat { throw DownloadError(.noCompatibleFormat, details: .init(url: url)) }
+                showReview(info, json: data)
+                if link.playlistID != nil { lookUpContainingPlaylist(link) }
+            }
+        } catch {
+            guard !error.isCancellation, !Task.isCancelled else { return }
+            self.error = error
+            step = .link
+        }
+    }
+
+    private func showReview(_ info: VideoInfo, json: Data) {
+        self.info = info
+        infoJSON = json
+        infoFetchedAt = .now
+        let tags = MetadataInference.infer(from: info, music: link?.isMusic ?? false)
+        var draft = TagDraft()
+        draft.title = tags.title ?? ""
+        draft.artist = tags.artist ?? ""
+        draft.album = tags.album ?? ""
+        draft.albumArtist = tags.albumArtist ?? ""
+        draft.genres = tags.genres.joined(separator: ", ")
+        draft.year = tags.year.map(String.init) ?? ""
+        draft.trackNumber = tags.trackNumber.map(String.init) ?? ""
+        draft.discNumber = tags.discNumber.map(String.init) ?? ""
+        draft.comment = tags.comment ?? ""
+        self.draft = draft
+        step = .review
+        loadArtwork(tags.artworkURLs)
+    }
+
+    private func showPlaylist(_ summary: PlaylistSummary) {
+        playlist = summary
+        selectedItems = Set(summary.items.map(\.id))
+        var draft = TagDraft()
+        draft.album = summary.album ?? ""
+        draft.albumArtist = summary.albumArtist ?? ""
+        self.draft = draft
+        artwork = nil
+        step = .playlist
+        loadArtwork(summary.artworkURLs)
+    }
+
+    private func loadArtwork(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        isLoadingArtwork = true
+        Task {
+            let data = await downloads.artwork(for: urls)
+            isLoadingArtwork = false
+            if artwork == nil { artwork = data }
+        }
+    }
+
+    private func lookUpContainingPlaylist(_ link: YouTubeLink) {
+        guard let url = link.playlistURL?.absoluteString else { return }
+        Task {
+            guard let data = try? await downloads.fetchInfo(url: url, playlist: true), let info = try? VideoInfo.decode(data) else { return }
+            let summary = PlaylistSummary(info)
+            if summary.items.count > 1, step == .review { containingPlaylist = summary }
+        }
+    }
+
+    // MARK: Download
+
+    /// Queues the download(s). Returns `false` when it needs a confirmation first (more than 100 songs).
+    func download(confirmedLarge: Bool = false) -> Bool {
+        guard let folder, canDownload else { return false }
+        if step == .playlist, selectedItems.count > 100, !confirmedLarge { return false }
+        if !isFolderInLibrary, addsFolderToLibrary { downloads.addToLibrary(folder) }
+        let music = link?.isMusic ?? false
+        if step == .review, let link, let url = link.videoURL?.absoluteString {
+            let tags = DownloadTags(
+                title: TagDraft.text(draft.title), artist: TagDraft.text(draft.artist), album: TagDraft.text(draft.album),
+                albumArtist: TagDraft.text(draft.albumArtist), year: Int(draft.year), trackNumber: Int(draft.trackNumber),
+                discNumber: Int(draft.discNumber), genres: draft.genreList, comment: TagDraft.text(draft.comment)
+            )
+            let request = DownloadRequest(url: url, isMusicLink: music, infoJSON: infoJSON, infoFetchedAt: infoFetchedAt, tags: tags,
+                                          artwork: artwork, destination: folder.destination)
+            downloads.enqueue(request, title: tags.title ?? info?.title ?? url, artist: tags.artist, artwork: artwork, folder: folder)
+        } else if step == .playlist, let playlist {
+            let isAlbum = playlist.isAlbum
+            for item in playlist.items where selectedItems.contains(item.id) {
+                let tags = DownloadTags(
+                    album: TagDraft.text(draft.album), albumArtist: TagDraft.text(draft.albumArtist), year: Int(draft.year),
+                    trackNumber: isAlbum ? item.position : nil, genres: draft.genreList
+                )
+                let request = DownloadRequest(url: YouTubeLink.sourceURL(videoID: item.id, music: music), isMusicLink: music, tags: tags,
+                                              infersItemTags: true, artwork: artwork, fetchesArtwork: artwork == nil, destination: folder.destination)
+                downloads.enqueue(request, title: item.title ?? item.id, artist: nil, artwork: artwork, folder: folder)
+            }
+        }
+        return true
+    }
+}

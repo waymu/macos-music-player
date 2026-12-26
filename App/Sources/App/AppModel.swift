@@ -14,6 +14,7 @@ final class AppModel {
     let playlists: PlaylistsModel
     let player: PlayerController
     let sleepTimer: SleepTimer
+    let downloads: DownloadsModel
     let navigator = Navigator()
     let textInput = TextInputMonitor()
     @ObservationIgnored let artwork: ArtworkProvider
@@ -78,6 +79,7 @@ final class AppModel {
         playlists = PlaylistsModel(database: database)
         player = PlayerController(output: AudioEngine(), database: database, state: PlayerStateStore(defaults: defaults))
         sleepTimer = SleepTimer(player: player, defaults: defaults)
+        downloads = DownloadsModel(environment: environment, defaults: defaults, library: library)
         artwork = .shared
     }
 
@@ -87,6 +89,7 @@ final class AppModel {
         started = true
         textInput.start()
         playlists.start()
+        downloads.start()
         library.onTracksChanged = { [weak self] tracks in self?.player.setLibrary(tracks) }
         observeSettings()
         await library.prepare()

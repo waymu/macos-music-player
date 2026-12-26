@@ -18,6 +18,7 @@ struct ContentRouter: View {
                 case .genres: GenresView()
                 case .folders: FoldersView()
                 case .playlist(let id): PlaylistDetailView(playlistID: id)
+                case .downloads: DownloadsView()
                 case nil: ContentUnavailableView("Select an Item", systemImage: "sidebar.left")
                 }
             }
@@ -27,8 +28,12 @@ struct ContentRouter: View {
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
     }
 
+    /// Playlists and Downloads make sense without library folders.
     private var isPlaylist: Bool {
-        if case .playlist = item { true } else { false }
+        switch item {
+        case .playlist, .downloads: true
+        default: false
+        }
     }
 }
 

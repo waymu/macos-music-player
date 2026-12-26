@@ -23,6 +23,8 @@ struct AppCommands: Commands {
                 .keyboardShortcut("o")
             Button("Import Playlist…") { PlaylistImporter.run(app: model) }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
+            Button("Download from YouTube…") { navigator.showDownloadSheet() }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
             Button("Export Playlist…") {
                 if case .playlist(let id) = navigator.selection, let playlist = model.playlists.playlist(id) {
                     PlaylistExporter.export(playlist, app: model)
@@ -189,6 +191,7 @@ extension SidebarItem {
         case .genres: "Genres"
         case .folders: "Folders"
         case .playlist: "Playlist"
+        case .downloads: "Downloads"
         }
     }
 
@@ -200,6 +203,7 @@ extension SidebarItem {
         case .genres: "guitars"
         case .folders: "folder"
         case .playlist: "music.note.list"
+        case .downloads: "arrow.down.circle"
         }
     }
 }

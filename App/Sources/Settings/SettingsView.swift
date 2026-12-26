@@ -1,12 +1,14 @@
 import PlayerCore
 import SwiftUI
 
-/// Settings window: General and Library tabs (docs/research/android-ui.md B12).
+/// Settings window: General, Library and Downloads tabs (docs/research/android-ui.md B12,
+/// docs/design/youtube-download.md §3.6).
 struct SettingsView: View {
     var body: some View {
         TabView {
             Tab("General", systemImage: "gearshape") { GeneralSettingsView() }
             Tab("Library", systemImage: "music.note.house") { LibrarySettingsView() }
+            Tab("Downloads", systemImage: "arrow.down.circle") { DownloadsSettingsView() }
         }
         .frame(width: 520)
         .scenePadding()

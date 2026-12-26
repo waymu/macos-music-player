@@ -6,6 +6,8 @@ import PlayerCore
 enum SidebarItem: Hashable, Codable, Sendable {
     case songs, artists, albums, genres, folders
     case playlist(Playlist.ID)
+    /// This session's YouTube downloads (shown once there are any).
+    case downloads
 
     static let libraryItems: [SidebarItem] = [.songs, .artists, .albums, .genres, .folders]
 }
@@ -46,6 +48,12 @@ final class Navigator {
     var isMissingFilesPresented = false
     /// Controls › Sleep Timer › Custom… (the sheet is hosted by the player bar).
     var isSleepTimerSheetPresented = false
+    /// Download from YouTube… (menu, toolbar, ⌘V or a dropped link), optionally with a link to fill in.
+    var downloadSheetRequest: DownloadSheetRequest?
+
+    func showDownloadSheet(prefill: String? = nil) {
+        downloadSheetRequest = DownloadSheetRequest(prefill: prefill)
+    }
 
     struct RevealRequest: Equatable {
         let trackID: Track.ID
@@ -69,4 +77,10 @@ final class Navigator {
             isInspectorPresented = true
         }
     }
+}
+
+/// A request to present the download sheet.
+struct DownloadSheetRequest: Identifiable {
+    let id = UUID()
+    var prefill: String?
 }

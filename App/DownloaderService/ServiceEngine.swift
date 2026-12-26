@@ -1,0 +1,273 @@
+import Darwin
+import DownloadCore
+import Foundation
+
+/// The service's state: installed tools, running jobs, and the folders it owns.
+actor ServiceEngine {
+    static let shared = ServiceEngine()
+
+    /// `~/Library/Application Support/dev.simplemusicplayer.mac.downloader`.
+    static let supportFolder: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appending(path: "Library/Application Support")
+        return base.appending(path: downloaderServiceName, directoryHint: .isDirectory)
+    }()
+
+    /// The service's own temporary folder (staging, downloads in progress, process records).
+    static let temporaryFolder = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: downloaderServiceName, directoryHint: .isDirectory)
+    static var stagingFolder: URL { temporaryFolder.appending(path: "staging", directoryHint: .isDirectory) }
+    static var processRecords: URL { temporaryFolder.appending(path: "processes", directoryHint: .isDirectory) }
+
+    let store = ToolStore(root: supportFolder.appending(path: "Tools", directoryHint: .isDirectory))
+    private var jobs: [String: @Sendable () -> Void] = [:]
+    private var cancelled: Set<String> = []
+
+    // MARK: Tools
+
+    func status() -> ToolStatus {
+        ToolStatus(
+            downloaderVersion: store.executable(.ytdlp) == nil ? nil : store.currentVersion(.ytdlp),
+            runtimeName: PinnedRuntime.current.displayName,
+            runtimeVersion: store.executable(.runtime) == nil ? nil : store.currentVersion(.runtime),
+            sizeBytes: store.size()
+        )
+    }
+
+    /// Installs yt-dlp (`version`, or the latest on `channel`) and the pinned runtime if it's missing or outdated.
+    func install(channel: UpdateChannel, version: String?, progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) -> ToolStatus {
+        let runtime = PinnedRuntime.current
+        guard let runtimeAsset = runtime.assetForThisMac else { throw DownloadError(.setupFailed, details: .init(note: "No runtime for this Mac’s architecture")) }
+        let needsRuntime = store.currentVersion(.runtime) != runtime.version || store.executable(.runtime) == nil
+        let target = try await resolveVersion(channel: channel, requested: version)
+        let needsDownloader = store.currentVersion(.ytdlp) != target || store.executable(.ytdlp) == nil
+        let downloaderSize: Int64 = 38_000_000 // refined from Content-Length once the download starts
+        let total = Totals(downloader: needsDownloader ? downloaderSize : 0, runtime: needsRuntime ? runtimeAsset.size : 0)
+        if needsRuntime {
+            try await installRuntime(runtime, asset: runtimeAsset) { bytes, _ in
+                progress(total.progress(runtime: bytes))
+            }
+        }
+        if needsDownloader {
+            try await installDownloader(channel: channel, version: target) { bytes, expected in
+                total.setDownloaderSize(expected)
+                progress(total.progress(downloader: bytes))
+            }
+        }
+        return status()
+    }
+
+    func checkForUpdate(channel: UpdateChannel, install: Bool) async throws(DownloadError) -> UpdateCheck {
+        let latest = try await resolveVersion(channel: channel, requested: nil)
+        var check = UpdateCheck(latestVersion: latest, installedVersion: store.currentVersion(.ytdlp), didInstall: false)
+        if install, check.isUpdateAvailable, store.executable(.runtime) != nil {
+            try await installDownloader(channel: channel, version: latest) { _, _ in }
+            check.didInstall = true
+            check.installedVersion = store.currentVersion(.ytdlp)
+        }
+        return check
+    }
+
+    func removeTools() throws(DownloadError) -> ToolStatus {
+        cancelAll()
+        do {
+            try store.removeAll()
+            try? FileManager.default.removeItem(at: Self.supportFolder.appending(path: "Cache"))
+        } catch {
+            throw DownloadError(.unknown, title: String(localized: "Couldn’t Remove the Downloader Components"), details: .init(note: error.localizedDescription))
+        }
+        return status()
+    }
+
+    private func resolveVersion(channel: UpdateChannel, requested: String?) async throws(DownloadError) -> String {
+        if let requested {
+            guard ToolVersion(requested) != nil else { throw DownloadError(.setupFailed, details: .init(note: "Invalid version \(requested)")) }
+            return requested
+        }
+        do {
+            let url = try await Fetcher.resolveRedirect(channel.latestReleaseURL)
+            guard let version = UpdateChannel.version(fromReleaseURL: url) else {
+                throw DownloadError(.setupFailed, details: .init(url: url.absoluteString, note: "Unexpected release page"))
+            }
+            return version
+        } catch let error as DownloadError {
+            throw error
+        } catch {
+            throw DownloadError(.setupFailed, details: .init(url: channel.latestReleaseURL.absoluteString, note: error.localizedDescription))
+        }
+    }
+
+    private func installDownloader(channel: UpdateChannel, version: String, progress: @escaping @Sendable (Int64, Int64) -> Void) async throws(DownloadError) {
+        guard let sumsURL = channel.assetURL(version: version, asset: "SHA2-256SUMS"),
+              let binaryURL = channel.assetURL(version: version, asset: DownloaderTool.ytdlp.binaryName)
+        else { throw DownloadError(.setupFailed) }
+        let folder = Self.temporaryFolder.appending(path: "install-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        do {
+            let sumsFile = try await Fetcher.download(sumsURL, into: folder) { _, _ in }
+            let sums = SHA256Sums.parse(try String(contentsOf: sumsFile, encoding: .utf8))
+            guard let expected = sums[DownloaderTool.ytdlp.binaryName] else {
+                throw DownloadError(.setupFailed, details: .init(url: sumsURL.absoluteString, note: "No checksum listed for yt-dlp_macos"))
+            }
+            let binary = try await Fetcher.download(binaryURL, into: folder, progress: progress)
+            try ToolStore.verify(binary, sha256: expected)
+            try await store.install(.ytdlp, version: version, from: binary) { candidate in
+                let output = try await Self.selfTest(candidate, arguments: ["--version"])
+                guard output == version else { throw DownloadError(.setupFailed, details: .init(note: "Self-test printed “\(output)”, expected \(version)")) }
+            }
+        } catch {
+            throw Self.setupError(error, url: binaryURL)
+        }
+    }
+
+    private func installRuntime(_ runtime: PinnedRuntime, asset: PinnedRuntime.Asset, progress: @escaping @Sendable (Int64, Int64) -> Void) async throws(DownloadError) {
+        let folder = Self.temporaryFolder.appending(path: "install-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        do {
+            let file = try await Fetcher.download(asset.url, into: folder, progress: progress)
+            try ToolStore.verify(file, sha256: asset.sha256) // pinned in the app
+            try await store.install(.runtime, version: runtime.version, from: file) { candidate in
+                let output = try await Self.selfTest(candidate, arguments: ["-e", "print(6*7)"])
+                guard output == "42" else { throw DownloadError(.setupFailed, details: .init(note: "Runtime self-test printed “\(output)”")) }
+            }
+        } catch {
+            throw Self.setupError(error, url: asset.url)
+        }
+    }
+
+    /// Runs a freshly downloaded tool and returns its trimmed stdout.
+    static func selfTest(_ binary: URL, arguments: [String]) async throws -> String {
+        let configuration = ProcessRunner.Configuration(
+            executable: binary, arguments: arguments,
+            environment: ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "TMPDIR": temporaryFolder.path, "LANG": "en_US.UTF-8"],
+            timeout: .seconds(60), stdoutLimit: 4096
+        )
+        let result = try await ProcessRunner.run(configuration)
+        guard result.succeeded else { throw DownloadError(.toolDamaged, details: .init(exitStatus: result.exitStatus, stderrTail: result.stderrText)) }
+        return String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func setupError(_ error: any Error, url: URL) -> DownloadError {
+        if let error = error as? DownloadError { return error }
+        if case let ToolStore.StoreError.checksumMismatch(expected, actual) = error {
+            return DownloadError(.setupFailed, detail: String(localized: "The downloaded file didn’t match its published checksum, so it wasn’t installed."),
+                                 details: .init(url: url.absoluteString, note: "SHA-256 expected \(expected), got \(actual)"))
+        }
+        if case ToolStore.StoreError.selfTestFailed(let detail) = error {
+            return DownloadError(.setupFailed, detail: String(localized: "The downloaded component didn’t start correctly, so it wasn’t installed."),
+                                 details: .init(url: url.absoluteString, note: detail))
+        }
+        return DownloadError(.setupFailed, details: .init(url: url.absoluteString, note: error.localizedDescription))
+    }
+
+    // MARK: Jobs
+
+    private func client() throws(DownloadError) -> YTDLPClient {
+        guard let ytdlp = store.executable(.ytdlp), let runtime = store.executable(.runtime) else {
+            throw DownloadError(.toolDamaged, details: .init(note: "The downloader components aren’t installed."))
+        }
+        let cache = Self.supportFolder.appending(path: "Cache/yt-dlp", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: Self.temporaryFolder, withIntermediateDirectories: true)
+        let invocation = YTDLPInvocation(ytdlp: ytdlp, runtime: runtime, cacheFolder: cache,
+                                         home: URL(fileURLWithPath: NSHomeDirectory()), temporaryFolder: Self.temporaryFolder)
+        return YTDLPClient(invocation: invocation, downloaderVersion: store.currentVersion(.ytdlp), runtimeVersion: "\(PinnedRuntime.current.displayName) \(store.currentVersion(.runtime) ?? "?")")
+    }
+
+    func fetchInfo(jobID: String, url: String, playlist: Bool) async throws(DownloadError) -> Data {
+        let client = try client()
+        return try await runJob(jobID) { () async throws(DownloadError) -> Data in
+            try await client.fetchInfo(url: url, playlist: playlist)
+        }
+    }
+
+    func download(jobID: String, infoJSON: Data, progress: @escaping @Sendable (DownloadProgress) -> Void) async throws(DownloadError) -> (URL, URL) {
+        let client = try client()
+        let staging = Self.stagingFolder.appending(path: jobID.filter { $0.isLetter || $0.isNumber || $0 == "-" }, directoryHint: .isDirectory)
+        do {
+            let file = try await runJob(jobID) { () async throws(DownloadError) -> URL in
+                try await client.download(infoJSON: infoJSON, staging: staging, url: nil, onProgress: progress)
+            }
+            return (file, staging)
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
+    }
+
+    func cancel(jobID: String) {
+        if let cancel = jobs[jobID] { cancel() } else { cancelled.insert(jobID) }
+    }
+
+    func cancelAll() {
+        for cancel in jobs.values { cancel() }
+    }
+
+    /// Runs `work` as a job that ``cancel(jobID:)`` (or cancelling the caller) can end.
+    private func runJob<T: Sendable>(_ jobID: String, _ work: @escaping @Sendable () async throws(DownloadError) -> T) async throws(DownloadError) -> T {
+        if cancelled.remove(jobID) != nil { throw .cancelled }
+        let task = Task { () async -> Result<T, DownloadError> in
+            do throws(DownloadError) { return .success(try await work()) } catch { return .failure(error) }
+        }
+        jobs[jobID] = { task.cancel() }
+        let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        jobs[jobID] = nil
+        if cancelled.count > 100 { cancelled.removeAll() }
+        return try result.get()
+    }
+
+    // MARK: Lifecycle
+
+    /// Deletes staging left by a crash and kills tool processes a crashed service left behind.
+    nonisolated static func sweepLeftovers() {
+        try? FileManager.default.removeItem(at: stagingFolder)
+        let toolsRoot = supportFolder.appending(path: "Tools").path
+        for pid in RunningTools.pids(under: toolsRoot) { kill(-pid, SIGKILL); kill(pid, SIGKILL) }
+    }
+
+    /// On SIGTERM (the app quit, launchd stops us), end every tool process group before exiting.
+    nonisolated static func installTerminationHandler() {
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
+        source.setEventHandler {
+            let toolsRoot = supportFolder.appending(path: "Tools").path
+            for pid in RunningTools.pids(under: toolsRoot) { kill(-pid, SIGTERM) }
+            Thread.sleep(forTimeInterval: 0.5)
+            for pid in RunningTools.pids(under: toolsRoot) { kill(-pid, SIGKILL); kill(pid, SIGKILL) }
+            exit(0)
+        }
+        source.resume()
+        terminationSource = source
+    }
+
+    nonisolated(unsafe) private static var terminationSource: (any DispatchSourceSignal)?
+}
+
+/// Install progress across the two downloads.
+private final class Totals: @unchecked Sendable {
+    // Safe: only touched under `lock`.
+    private let lock = NSLock()
+    private var downloaderTotal: Int64
+    private let runtimeTotal: Int64
+    private var runtimeDone: Int64 = 0
+
+    init(downloader: Int64, runtime: Int64) {
+        downloaderTotal = downloader
+        runtimeTotal = runtime
+    }
+
+    func setDownloaderSize(_ size: Int64) {
+        guard size > 0 else { return }
+        lock.withLock { downloaderTotal = size }
+    }
+
+    func progress(runtime bytes: Int64) -> InstallProgress {
+        lock.withLock {
+            runtimeDone = bytes
+            return InstallProgress(completedBytes: bytes, totalBytes: downloaderTotal + runtimeTotal)
+        }
+    }
+
+    func progress(downloader bytes: Int64) -> InstallProgress {
+        lock.withLock { InstallProgress(completedBytes: runtimeTotal + bytes, totalBytes: downloaderTotal + runtimeTotal) }
+    }
+}

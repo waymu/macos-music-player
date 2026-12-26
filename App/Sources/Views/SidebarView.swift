@@ -16,6 +16,10 @@ struct SidebarView: View {
                     Label(item.title, systemImage: item.systemImage)
                         .tag(item)
                 }
+                if app.downloads.hasSessionDownloads {
+                    DownloadsSidebarRow(isActive: app.downloads.activeCount > 0, failures: app.downloads.failedCount)
+                        .tag(SidebarItem.downloads)
+                }
             }
             Section("Playlists") {
                 ForEach(playlists.playlists) { playlist in
@@ -165,5 +169,24 @@ private struct SidebarFooter: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+}
+
+/// "Downloads", with a small spinner while a download runs and a badge for failures. Plain values only.
+private struct DownloadsSidebarRow: View {
+    let isActive: Bool
+    let failures: Int
+
+    var body: some View {
+        Label {
+            HStack(spacing: 6) {
+                Text("Downloads")
+                if isActive { ProgressView().controlSize(.mini).accessibilityLabel("Downloading") }
+            }
+        } icon: {
+            Image(systemName: "arrow.down.circle")
+        }
+        .badge(failures)
+        .accessibilityIdentifier("sidebar.downloads")
     }
 }
