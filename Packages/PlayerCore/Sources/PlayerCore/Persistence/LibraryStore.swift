@@ -81,9 +81,11 @@ public extension AppDatabase {
     /// Applies a ``ScanResult`` in one transaction: new and changed files are merged, vanished files are
     /// kept as missing, files under excluded folders are hidden and filtered-out files are deleted.
     func apply(_ result: ScanResult, now: Date = .now) async throws {
+        let started = ContinuousClock.now
         try await writer.write { db in
             try Self.applyScan(added: result.added, updated: result.updated, removed: result.removed, excluded: result.excluded, now: now, in: db)
         }
+        Log.database.info("Saved the scan result in \(ContinuousClock.now - started, privacy: .public)")
     }
 
     internal static func applyScan(added: [ScannedFile], updated: [ScannedFile], removed: [String], excluded: [String], now: Date, in db: Database) throws {

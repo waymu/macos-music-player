@@ -13,6 +13,8 @@ struct ArtistsView: View {
     @State private var tagEdit: TagEditRequest?
     /// Searched and sorted off the main actor (`nil` until the first result).
     @State private var computedArtists: [Artist]?
+    /// The sort `computedArtists` is in (see `rebuiltWhenResorted`).
+    @State private var artistsSort: GroupSort?
 
     var body: some View {
         let artists = computedArtists ?? []
@@ -49,7 +51,10 @@ struct ArtistsView: View {
         }
         .derived(
             $computedArtists, key: DerivedListKey(search: search, sort: sort, build: library.index.buildID), search: search,
-            onUpdate: restoreSelection
+            onUpdate: { [sort] artists in
+                if artistsSort != sort { artistsSort = sort }
+                restoreSelection(artists)
+            }
         ) { [index = library.index, search, sort] in
             index.sortedArtists(index.searchArtists(SearchQuery(search)), by: sort.key, order: sort.order)
         }
@@ -103,6 +108,7 @@ struct ArtistsView: View {
         .overlay {
             if computedArtists?.isEmpty == true, !search.isEmpty { ContentUnavailableView.search(text: search) }
         }
+        .rebuiltWhenResorted(artistsSort)
         .accessibilityIdentifier("artists.list")
     }
 }
@@ -118,6 +124,8 @@ struct ArtistDetailView: View {
     @State private var scrollRequest: ScrollRequest?
     /// Sorted off the main actor (`nil` until the first result).
     @State private var computedRows: [SongTableRow]?
+    /// The sort `computedRows` is in (see `rebuiltWhenResorted`).
+    @State private var rowsSort: SongSort?
 
     var body: some View {
         let index = library.index
@@ -150,11 +158,18 @@ struct ArtistDetailView: View {
                     viewID: "artistSongs", onPlay: { app.play($0.trackIDs, startingAt: $0.start, togglesIfCurrent: $0.togglesIfCurrent) },
                     scrollRequest: scrollRequest
                 )
+                .rebuiltWhenResorted(rowsSort)
             }
         }
         .derived(
             $computedRows, key: DerivedListKey(search: "", sort: sort, build: index.buildID, subject: artist.name), search: "",
-            onUpdate: { revealIfPresent(in: $0) }
+            onUpdate: { [sort] rows in
+                if rowsSort != sort {
+                    rowsSort = sort
+                    scrollRequest = selection.first.map { ScrollRequest(rowID: $0) }
+                }
+                revealIfPresent(in: rows)
+            }
         ) { [index, artist, sort] in
             SongListQuery(trackIDs: artist.trackIDs, sort: sort).rows(in: index)
         }

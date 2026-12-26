@@ -55,6 +55,21 @@ struct MainWindow: View {
         }
         .onDrop(of: [.url], delegate: YouTubeLinkDrop { link in navigator.showDownloadSheet(prefill: link) })
         .onAppear(perform: restoreSceneState)
+        #if DEBUG
+        // Performance check without a test driver attached: `-SMPDebugCycleSections <rounds>` switches through the
+        // library sections every 3 s (pair it with -SMPHangWatchdog).
+        .task {
+            let rounds = UserDefaults.standard.integer(forKey: "SMPDebugCycleSections")
+            guard rounds > 0 else { return }
+            try? await Task.sleep(for: .seconds(15))
+            for item in Array(repeating: SidebarItem.libraryItems, count: rounds).joined() {
+                Log.ui.notice("Debug cycle: \(String(describing: item), privacy: .public)")
+                navigator.selection = item
+                try? await Task.sleep(for: .seconds(3))
+            }
+            Log.ui.notice("Debug cycle: done")
+        }
+        #endif
         .alert("Library Reset", isPresented: Binding(get: { app.databaseRecoveryNote != nil }, set: { if !$0 { app.databaseRecoveryNote = nil } })) {
             Button("OK") {}
         } message: {

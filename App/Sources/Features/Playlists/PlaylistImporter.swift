@@ -16,12 +16,20 @@ enum PlaylistImporter {
 
     @MainActor
     static func importPlaylist(at url: URL, app: AppModel) async {
-        guard let data = try? Data(contentsOf: url),
-              let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
+        let text: String
+        do {
+            let data = try Data(contentsOf: url)
+            guard let decoded = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
+                throw CocoaError(.fileReadInapplicableStringEncoding)
+            }
+            text = decoded
+        } catch {
+            Log.library.error("Couldn't read playlist \(url.lastPathComponent, privacy: .public): \(error, privacy: .public)")
             alert(String(localized: "Couldn’t Import Playlist"), String(localized: "The file couldn’t be read."))
             return
         }
         let match = M3U.match(M3U.entries(from: text), relativeTo: url.deletingLastPathComponent(), in: Array(app.library.tracksByID.values))
+        Log.library.notice("Importing playlist \(url.lastPathComponent, privacy: .public): \(match.trackIDs.count) songs found, \(match.unmatchedCount) not in the library")
         guard !match.trackIDs.isEmpty else {
             alert(String(localized: "Couldn’t Import Playlist"), String(localized: "None of its songs were found in your library."))
             return

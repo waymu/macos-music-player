@@ -10,9 +10,12 @@ public final class AppDatabase: Sendable {
 
     /// Opens (creating if needed) the database at `url` and runs pending migrations.
     public static func open(at url: URL) throws -> AppDatabase {
+        let started = ContinuousClock.now
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let pool = try DatabasePool(path: url.path, configuration: makeConfiguration())
-        return try AppDatabase(pool)
+        let database = try AppDatabase(pool)
+        Log.database.info("Opened the library database in \(ContinuousClock.now - started, privacy: .public)")
+        return database
     }
 
     /// Whether `error` (thrown by ``open(at:)``) means the file isn't a usable database: corrupt, or not a
@@ -63,7 +66,16 @@ public final class AppDatabase: Sendable {
 
     init(_ writer: any DatabaseWriter) throws {
         self.writer = writer
-        try Self.migrator.migrate(writer)
+        let migrator = Self.migrator
+        let applied = try writer.read { try migrator.appliedIdentifiers($0) }
+        let pending = migrator.migrations.filter { !applied.contains($0) }
+        try migrator.migrate(writer)
+        if !pending.isEmpty {
+            Log.database.notice("Applied migrations: \(pending.joined(separator: ", "), privacy: .public)")
+        }
+        if try writer.read(migrator.hasBeenSuperseded) {
+            Log.database.notice("The database was migrated by a newer version of the app")
+        }
     }
 
     private static func makeConfiguration() -> Configuration {

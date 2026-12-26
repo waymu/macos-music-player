@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import os
 import PlayerCore
 
 /// Composition root: owns the database, library, player and UI state, and implements app-wide actions
@@ -63,8 +64,18 @@ final class AppModel {
     @ObservationIgnored private var nowPlaying: NowPlayingService?
     @ObservationIgnored private var pendingOpenURLs: [URL] = []
     @ObservationIgnored private var started = false
+    @ObservationIgnored private let launchSignpost: OSSignpostIntervalState
 
     init(environment: LaunchEnvironment = .current) {
+        launchSignpost = Log.signposter.beginInterval("Launch", id: Log.signposter.makeSignpostID())
+        let info = Bundle.main.infoDictionary
+        Log.app.notice("""
+            Launching \(info?["CFBundleShortVersionString"] as? String ?? "?", privacy: .public) \
+            (\(info?["CFBundleVersion"] as? String ?? "?", privacy: .public)) on macOS \
+            \(ProcessInfo.processInfo.operatingSystemVersionString, privacy: .public); \
+            in-memory database: \(environment.usesInMemoryDatabase), ephemeral defaults: \(environment.usesEphemeralDefaults), \
+            library folder override: \(environment.libraryFolderOverride != nil)
+            """)
         self.environment = environment
         HangWatchdog.start(thresholdMilliseconds: environment.hangWatchdogMilliseconds)
         let defaults = environment.makeDefaults()
@@ -79,12 +90,25 @@ final class AppModel {
         sleepTimer = SleepTimer(player: player, defaults: defaults)
         downloads = DownloadsModel(environment: environment, defaults: defaults, library: library)
         artwork = .shared
+        Log.app.info("Models ready \(Self.sinceLaunch, privacy: .public)")
+    }
+
+    /// "123 ms after launch" (measured from the process start), for launch-phase log lines.
+    private static var sinceLaunch: String {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0 else { return "" }
+        let start = info.kp_proc.p_un.__p_starttime
+        let elapsed = Date.now.timeIntervalSince1970 - (Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000)
+        return "\(Int((elapsed * 1000).rounded())) ms after launch"
     }
 
     /// Loads everything and starts background work. Safe to call more than once.
     func start() async {
         guard !started else { return }
         started = true
+        Log.app.notice("Main window shown \(Self.sinceLaunch, privacy: .public)")
         textInput.start()
         playlists.start()
         downloads.start()
@@ -94,6 +118,8 @@ final class AppModel {
         downloads.sweepPartialSaves()
         await player.restore(library: library.tracksByID)
         nowPlaying = NowPlayingService(player: player, artwork: artwork)
+        Log.signposter.endInterval("Launch", launchSignpost)
+        Log.app.notice("Ready \(Self.sinceLaunch, privacy: .public): \(self.library.tracksByID.count) songs in \(self.library.folders.count) folders")
         library.startMonitoring()
         if !pendingOpenURLs.isEmpty {
             let urls = pendingOpenURLs
@@ -111,6 +137,7 @@ final class AppModel {
         // Finder's order; the songs play next, so the queue the user built is kept (it used to be replaced).
         let idsByPath = Dictionary(library.tracksByID.values.map { ($0.url.libraryPath, $0.id) }, uniquingKeysWith: { first, _ in first })
         let ids = urls.compactMap { idsByPath[$0.libraryPath] }
+        Log.app.notice("Opened \(urls.count) files from Finder; \(ids.count) are in the library")
         if ids.isEmpty {
             offerToAddFolder(of: urls)
         } else {
@@ -140,6 +167,7 @@ final class AppModel {
     func saveState() async {
         await player.saveState()
         await player.flushLoopsSave()
+        Log.app.info("Saved playback state")
     }
 
     // MARK: Song actions

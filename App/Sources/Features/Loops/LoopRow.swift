@@ -158,7 +158,7 @@ private struct LoopRowLiveLine: View {
     let fallback: String
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.25, paused: !player.isPlaying)) { _ in
+        TimelineView(.playback(every: 0.5, paused: !player.isPlaying)) { _ in
             let _ = player.seekRevision
             let phase = LoopPhase(state: player.loopState, status: player.loopStatus, loops: player.currentLoops, repeatMode: player.repeatMode)
             Text(phase?.rowLine(forRowAt: playbackIndex) ?? fallback)

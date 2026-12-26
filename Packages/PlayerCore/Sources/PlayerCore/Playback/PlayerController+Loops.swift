@@ -250,7 +250,9 @@ extension PlayerController {
         let id = loops.sections[index].id
         if fresh, activeLoopSectionID == id { output.setLoopRegion(nil) }
         loopState = .playing(id)
-        output.setLoopRegion(loopRegion(at: index, of: loops))
+        let region = loopRegion(at: index, of: loops)
+        Log.playback.info("Loop \(index + 1) of \(loops.sections.count): \(region.start, format: .fixed(precision: 2))–\(region.end, format: .fixed(precision: 2)) s, \(region.repeatCount.map(String.init) ?? "forever", privacy: .public) plays\(fresh ? "" : " (updated)", privacy: .public)")
+        output.setLoopRegion(region)
     }
 
     func scheduleLoopsSave(_ loops: TrackLoops, for trackID: Track.ID) {
@@ -260,7 +262,7 @@ extension PlayerController {
             do {
                 try await database.saveLoops(loops, for: trackID)
             } catch {
-                Log.playback.error("Failed to save loops: \(error)")
+                Log.playback.error("Failed to save loops: \(error, privacy: .public)")
             }
         }
     }

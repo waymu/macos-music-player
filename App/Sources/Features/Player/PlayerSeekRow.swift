@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Elapsed time · seek slider · total (or remaining) time (B7 centre zone, row 2).
 ///
-/// The only part of the bar driven by the playback clock: a `TimelineView` that ticks 4×/s while playing
-/// and is paused otherwise. Explicit seeks bump `seekRevision`, which refreshes it while paused.
+/// The only part of the bar driven by the playback clock: a `TimelineView` that ticks once a second while
+/// playing (the times show whole seconds; each tick re-renders the window) and is paused otherwise. Explicit seeks bump `seekRevision`, which refreshes it while paused.
 struct PlayerSeekRow: View {
     @Environment(PlayerController.self) private var player
     @AppStorage("player.showsRemainingTime") private var showsRemainingTime = false
@@ -18,7 +18,7 @@ struct PlayerSeekRow: View {
         let enabled = player.hasCurrentItem && duration > 0
         let _ = player.seekRevision
         let _ = player.currentTrack
-        TimelineView(.animation(minimumInterval: 0.25, paused: !player.isPlaying || isEditing)) { _ in
+        TimelineView(.playback(every: 1, paused: !player.isPlaying || isEditing)) { _ in
             let position = isEditing ? dragPosition : (enabled ? min(player.currentTime, duration) : 0)
             let total = showsRemainingTime && enabled
                 ? "-\(Formatting.duration(duration - position))"

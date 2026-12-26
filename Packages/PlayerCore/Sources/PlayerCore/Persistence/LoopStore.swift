@@ -11,8 +11,11 @@ public extension AppDatabase {
             let rows = try Row.fetchCursor(db, sql: "SELECT trackId, loops FROM trackLoops")
             while let row = try rows.next() {
                 let data: Data = row["loops"]
-                if let loops = try? decoder.decode(TrackLoops.self, from: data) {
-                    result[row["trackId"]] = loops
+                let trackID: Track.ID = row["trackId"]
+                do {
+                    result[trackID] = try decoder.decode(TrackLoops.self, from: data)
+                } catch {
+                    Log.database.error("Couldn't read the loops of track \(trackID): \(error, privacy: .public)")
                 }
             }
             return result

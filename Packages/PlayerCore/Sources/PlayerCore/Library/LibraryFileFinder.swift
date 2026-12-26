@@ -92,7 +92,7 @@ struct LibraryFileFinder {
             at: URL(fileURLWithPath: realPath, isDirectory: true), includingPropertiesForKeys: Self.keys,
             options: [.skipsHiddenFiles, .skipsPackageDescendants],
             errorHandler: { url, error in
-                Log.library.error("Can't list \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                Log.library.error("Can't list \(url.lastPathComponent, privacy: .public) (\(url.path, privacy: .private(mask: .hash))): \(error.localizedDescription, privacy: .public)")
                 return true
             }
         )

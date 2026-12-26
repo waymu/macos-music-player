@@ -108,7 +108,15 @@ final class DownloadsModel {
 
     /// First-use setup: downloads and verifies the components (`force`: set up again over damaged ones).
     func setUp(force: Bool = false, progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) {
-        let status = try await engine.install(channel: channel, version: defaults.string(forKey: Key.pinnedVersion), force: force, progress: progress)
+        Log.downloads.notice("Setting up the downloader components (channel \(self.channel.rawValue, privacy: .public), force \(force, privacy: .public))")
+        let status: ToolStatus
+        do throws(DownloadError) {
+            status = try await engine.install(channel: channel, version: defaults.string(forKey: Key.pinnedVersion), force: force, progress: progress)
+        } catch {
+            Log.downloads.error("Setup failed: \(error.kind.rawValue, privacy: .public) \(error.details.note ?? "", privacy: .public)")
+            throw error
+        }
+        Log.downloads.notice("Set up: yt-dlp \(status.downloaderVersion ?? "?", privacy: .public), \(status.runtimeName, privacy: .public) \(status.runtimeVersion ?? "?", privacy: .public)")
         toolStatus = status
         markChecked()
     }
@@ -178,9 +186,18 @@ final class DownloadsModel {
         guard url.scheme == "https" else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200, data.count < 20_000_000 else { return nil }
-        return data
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200, data.count < 20_000_000 else {
+                Log.downloads.info("Artwork not used (HTTP \(status, privacy: .public), \(data.count, privacy: .public) bytes)")
+                return nil
+            }
+            return data
+        } catch {
+            Log.downloads.info("Artwork download failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
     }
 
     /// A library song already downloaded from this video (its comment holds the link).
@@ -191,6 +208,7 @@ final class DownloadsModel {
     // MARK: Queue
 
     func enqueue(_ request: DownloadRequest, title: String, artist: String?, artwork: Data?, folder: SaveFolder) {
+        Log.downloads.info("Queued \(request.id, privacy: .public) (music: \(request.isMusicLink, privacy: .public), playlist item: \(request.infersItemTags, privacy: .public))")
         items.insert(DownloadItem(id: request.id, title: title, artist: artist, artwork: artwork, folderName: folder.name,
                                   folderURL: folder.url, phase: .queued, request: request), at: 0)
         remember(folder)
@@ -255,10 +273,12 @@ final class DownloadsModel {
         items[index].phase = event.phase
         switch event.phase {
         case .done(let url):
+            Log.downloads.info("Done \(event.id, privacy: .public): \(url.lastPathComponent, privacy: .private)")
             items[index].savedURL = url
             if isInLibrary(url.deletingLastPathComponent()) { library.scan(paths: [url]) }
             announce(String(localized: "Downloaded “\(items[index].title)”"))
         case .failed(let error):
+            Log.downloads.error("Failed \(event.id, privacy: .public): \(error.kind.rawValue, privacy: .public) (exit \(error.details.exitStatus.map(String.init) ?? "-", privacy: .public))")
             announce(String(localized: "Couldn’t download “\(items[index].title)”: \(error.title)"))
         default:
             break
@@ -278,7 +298,14 @@ final class DownloadsModel {
     private func resolveLastFolder() -> SaveFolder? {
         guard let bookmark = defaults.data(forKey: Key.lastFolderBookmark) else { return nil }
         var stale = false
-        guard let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale) else { return nil }
+        let url: URL
+        do {
+            url = try URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale)
+        } catch {
+            Log.downloads.error("The last download folder can't be resolved: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+        if stale { Log.downloads.notice("The last download folder's bookmark was stale; refreshed") }
         if stale, let fresh = makeBookmark(url) { defaults.set(fresh, forKey: Key.lastFolderBookmark) }
         return SaveFolder(url: url, bookmark: stale ? makeBookmark(url) ?? bookmark : bookmark)
     }
@@ -309,6 +336,11 @@ final class DownloadsModel {
     private func makeBookmark(_ url: URL) -> Data? {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        return try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+        do {
+            return try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+        } catch {
+            Log.downloads.error("Couldn't bookmark \(url.lastPathComponent, privacy: .private): \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
     }
 }

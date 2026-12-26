@@ -21,13 +21,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: String(localized: "Don’t Quit"))
             guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
         }
+        Log.app.notice("Quitting")
         Task {
             // Save playback state and stop downloads, but never let a stuck write keep the app from quitting.
-            await Deadline.run(atMost: .seconds(3)) {
+            let saved = await Deadline.run(atMost: .seconds(3)) {
                 async let save: Void = model.saveState()
                 async let stop: Void = model.downloads.cancelAllForQuit()
                 _ = await (save, stop)
             }
+            if !saved { Log.app.error("Saving playback state (or stopping downloads) took more than 3 s; quitting without waiting") }
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

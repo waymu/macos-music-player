@@ -4,27 +4,29 @@ import Foundation
 /// first (task groups can't do this: they always wait for every child, even cancelled ones).
 @MainActor
 enum Deadline {
-    static func run(atMost limit: Duration, _ work: @escaping @MainActor () async -> Void) async {
+    /// - Returns: `true` if the work finished within the limit.
+    @discardableResult
+    static func run(atMost limit: Duration, _ work: @escaping @MainActor () async -> Void) async -> Bool {
         let gate = Gate()
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             gate.continuation = continuation
             Task { @MainActor in
                 await work()
-                gate.open()
+                gate.open(finished: true)
             }
             Task { @MainActor in
                 try? await Task.sleep(for: limit)
-                gate.open()
+                gate.open(finished: false)
             }
         }
     }
 
     /// Resumes the waiting caller once.
     private final class Gate {
-        var continuation: CheckedContinuation<Void, Never>?
+        var continuation: CheckedContinuation<Bool, Never>?
 
-        func open() {
-            continuation?.resume()
+        func open(finished: Bool) {
+            continuation?.resume(returning: finished)
             continuation = nil
         }
     }

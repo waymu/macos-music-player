@@ -71,7 +71,12 @@ public final class PlayerStateStore {
 
     private func decode<T: Decodable>(_ type: T.Type, forKey key: String) -> T? {
         guard let data = defaults.data(forKey: key) else { return nil }
-        return try? decoder.decode(type, from: data)
+        do {
+            return try decoder.decode(type, from: data)
+        } catch {
+            Log.playback.error("Couldn't read the saved \(key, privacy: .public); using defaults: \(error, privacy: .public)")
+            return nil
+        }
     }
 
     private func encode(_ value: some Encodable, forKey key: String) {

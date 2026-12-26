@@ -127,6 +127,7 @@ private final class Core: @unchecked Sendable {
             FSEventStreamSetDispatchQueue(stream, queue)
             if FSEventStreamStart(stream) {
                 self.stream = stream
+                Log.library.info("Watching \(self.roots.count) library folders for changes")
             } else {
                 Log.library.error("Couldn't start the FSEvents stream")
                 FSEventStreamInvalidate(stream)
@@ -140,6 +141,7 @@ private final class Core: @unchecked Sendable {
         queue.async { [self] in
             guard !isStopped else { return }
             isStopped = true
+            if self.stream != nil { Log.library.info("Stopped watching library folders") }
             if let stream {
                 FSEventStreamStop(stream)
                 FSEventStreamInvalidate(stream)
@@ -182,6 +184,7 @@ private final class Core: @unchecked Sendable {
                 scheduleFlush(at: min(quietDeadline, latestDeadline))
                 return
             }
+            Log.library.info("Folder changes: \(self.pending.count) paths")
             continuation.yield(pending)
             pending.removeAll()
             self.firstEventAt = nil

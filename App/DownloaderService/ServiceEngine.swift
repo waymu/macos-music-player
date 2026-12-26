@@ -157,12 +157,15 @@ actor ServiceEngine {
             }
             let binary = try await Fetcher.download(binaryURL, into: folder, progress: progress)
             try ToolStore.verify(binary, sha256: expected)
+            log.notice("Installing yt-dlp \(version, privacy: .public) (\(channel.rawValue, privacy: .public))")
             try await store.install(.ytdlp, version: version, from: binary) { candidate in
                 let output = try await Self.selfTest(candidate, arguments: ["--version"])
                 guard output == version else { throw DownloadError(.setupFailed, details: .init(note: "Self-test printed “\(output)”, expected \(version)")) }
             }
         } catch {
-            throw Self.setupError(error, url: binaryURL)
+            let mapped = Self.setupError(error, url: binaryURL)
+            log.error("yt-dlp \(version, privacy: .public) not installed: \(mapped.details.note ?? mapped.kind.rawValue, privacy: .public)")
+            throw mapped
         }
     }
 
@@ -172,12 +175,15 @@ actor ServiceEngine {
         do {
             let file = try await Fetcher.download(asset.url, into: folder, progress: progress)
             try ToolStore.verify(file, sha256: asset.sha256) // pinned in the app
+            log.notice("Installing \(runtime.displayName, privacy: .public) \(runtime.version, privacy: .public)")
             try await store.install(.runtime, version: runtime.version, from: file) { candidate in
                 let output = try await Self.selfTest(candidate, arguments: ["-e", "print(6*7)"])
                 guard output == "42" else { throw DownloadError(.setupFailed, details: .init(note: "Runtime self-test printed “\(output)”")) }
             }
         } catch {
-            throw Self.setupError(error, url: asset.url)
+            let mapped = Self.setupError(error, url: asset.url)
+            log.error("Runtime not installed: \(mapped.details.note ?? mapped.kind.rawValue, privacy: .public)")
+            throw mapped
         }
     }
 
@@ -253,6 +259,7 @@ actor ServiceEngine {
     /// Runs `work` as a job that ``cancel(jobID:)`` (or cancelling the caller) can end.
     private func runJob<T: Sendable>(_ jobID: String, _ work: @escaping @Sendable () async throws(DownloadError) -> T) async throws(DownloadError) -> T {
         if cancelled.remove(jobID) != nil { throw .cancelled }
+        log.info("Job \(jobID, privacy: .public) started")
         let task = Task { () async -> Result<T, DownloadError> in
             do throws(DownloadError) { return .success(try await work()) } catch { return .failure(error) }
         }
@@ -260,6 +267,10 @@ actor ServiceEngine {
         let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
         jobs[jobID] = nil
         if cancelled.count > 100 { cancelled.removeAll() }
+        switch result {
+        case .success: log.info("Job \(jobID, privacy: .public) finished")
+        case .failure(let error): log.info("Job \(jobID, privacy: .public) ended: \(error.kind.rawValue, privacy: .public)")
+        }
         return try result.get()
     }
 

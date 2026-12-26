@@ -12,7 +12,7 @@
 # Desktop lock: with SMP_UI_LOCK set (mbp2-env.sh does), only one GUI run at a time on the machine, since
 # XCUITest runs fight for focus. The lock file is created atomically and names its owner (SMP_UI_OWNER); a
 # second run waits up to LOCK_WAIT seconds (default 1800), then exits 75. The lock is released when the
-# command finishes (not on a timeout, when the command may still be running).
+# command finishes (not on a timeout, when the command may still be running). SMP_UI_OWNER=lead has priority.
 set -euo pipefail
 
 LOG=""
@@ -37,8 +37,13 @@ SCRIPT="/tmp/smp-gui-$ID.command"
 
 LOCK="${SMP_UI_LOCK:-}"
 if [ -n "$LOCK" ]; then
+  # The lead's gate runs have priority (smp-team/DESKTOP-RULES.md): while a lead run waits it leaves LEAD-WAITING next
+  # to the lock, and other owners don't take the desktop until it's gone (one older than LOCK_WAIT counts as stale).
+  NEXT="$(dirname "$LOCK")/LEAD-WAITING"
+  if [ "${SMP_UI_OWNER:-}" = lead ]; then echo "$$" > "$NEXT"; trap 'rm -f "$NEXT"' EXIT; fi
   waited=0
-  until ( set -o noclobber; echo "${SMP_UI_OWNER:-$(whoami)} (pid $$, $(date +%H:%M:%S)): $*" > "$LOCK" ) 2>/dev/null; do
+  until { [ "${SMP_UI_OWNER:-}" = lead ] || [ ! -f "$NEXT" ] || [ -n "$(find "$NEXT" -mmin +$((LOCK_WAIT / 60)) 2>/dev/null)" ]; } \
+    && ( set -o noclobber; echo "${SMP_UI_OWNER:-$(whoami)} (pid $$, $(date +%H:%M:%S)): $*" > "$LOCK" ) 2>/dev/null; do
     if [ "$waited" -ge "$LOCK_WAIT" ]; then
       echo "gui-run: the desktop is still busy after ${LOCK_WAIT}s: $(cat "$LOCK" 2>/dev/null)" >&2
       exit 75
@@ -46,6 +51,7 @@ if [ -n "$LOCK" ]; then
     [ "$waited" -eq 0 ] && echo "gui-run: waiting for the desktop: $(cat "$LOCK" 2>/dev/null)"
     sleep 10; waited=$((waited + 10))
   done
+  [ "${SMP_UI_OWNER:-}" = lead ] && rm -f "$NEXT"
   trap '[ -n "${DONE:-}" ] && rm -f "$LOCK"' EXIT
 fi
 

@@ -26,7 +26,7 @@ public enum TagWriterError: LocalizedError, Equatable, Sendable {
         case let error as TagWriterError:
             self = error
         case let TagFormatError.unsupported(detail):
-            tagWriterLog.notice("Unsupported tag variant: \(detail, privacy: .public)")
+            Log.tags.notice("Unsupported tag variant: \(detail, privacy: .public)")
             self = .unsupportedFormat
         case let TagFormatError.corrupt(detail):
             self = .failed("The file appears to be damaged, so its tags weren’t changed. (\(detail))")
