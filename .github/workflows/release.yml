@@ -185,6 +185,7 @@ jobs:
           path: |
             ${{ env.OUTPUT_DIR }}/*.dmg
             ${{ env.OUTPUT_DIR }}/*.dmg.sha256
+            ${{ env.OUTPUT_DIR }}/*.dSYM.zip
           retention-days: 14
           if-no-files-found: error
 
@@ -202,6 +203,7 @@ jobs:
             mv "$dmg" "$renamed"; rm -f "$dmg.sha256"; dmg="$renamed"
             (cd "$OUTPUT_DIR" && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256")
           fi
+          dsym="$OUTPUT_DIR/Simple-Music-Player-$VERSION.dSYM.zip" # for symbolicating crash reports of this build
           sha256="$(cut -d' ' -f1 "$dmg.sha256")"
           notes="$RUNNER_TEMP/install-notes.md"
           prerelease_args=()
@@ -225,9 +227,9 @@ jobs:
           EOF
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             echo "Release $TAG exists; replacing its assets"
-            gh release upload "$TAG" "$dmg" "$dmg.sha256" --repo "$REPO" --clobber
+            gh release upload "$TAG" "$dmg" "$dmg.sha256" "$dsym" --repo "$REPO" --clobber
           else
-            gh release create "$TAG" "$dmg" "$dmg.sha256" --repo "$REPO" --verify-tag "${prerelease_args[@]}" \
+            gh release create "$TAG" "$dmg" "$dmg.sha256" "$dsym" --repo "$REPO" --verify-tag "${prerelease_args[@]}" \
               --title "Simple Music Player $LABEL" --notes-file "$notes" --generate-notes
           fi
           url="$(gh release view "$TAG" --repo "$REPO" --json url --jq .url)"

@@ -72,6 +72,12 @@ targets:
         Debug:
           # Debug builds may additionally read the generated demo/test library in /tmp.
           CODE_SIGN_ENTITLEMENTS: App/SimpleMusicPlayer-Debug.entitlements
+        Release:
+          # Strip the shipped binary. Xcode only strips on install/archive unless DEPLOYMENT_POSTPROCESSING is set;
+          # unstripped, the universal binary is 28.7 MB, stripped 12.6 MB. "non-global" keeps the exported symbols
+          # (PlayerCore's API), so crash reports stay partly readable; the dSYM (built before stripping) has the rest.
+          DEPLOYMENT_POSTPROCESSING: YES
+          STRIP_STYLE: non-global
 
   SimpleMusicPlayerTests:
     type: bundle.unit-test

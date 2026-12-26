@@ -19,6 +19,9 @@
 #   OUTPUT_DIR         where the app, DMG and checksum go, default build/release
 #   JOBS               xcodebuild -jobs, default 8
 #   SKIP_DMG=1         stop after verifying the app
+#
+# Outputs (OUTPUT_DIR): the app, Simple-Music-Player-<version>.dmg + .sha256, and
+# Simple-Music-Player-<version>.dSYM.zip (debug symbols for symbolicating crash reports; never inside the app).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -140,6 +143,17 @@ mkdir -p "$OUTPUT_DIR"
 APP="$OUTPUT_DIR/$APP_NAME.app"
 rm -rf "$APP"
 ditto "$BUILT_APP" "$APP"
+
+# The app binary is stripped (project.yml); keep its debug symbols next to the DMG, checked to match it.
+DSYM="$BUILT_APP.dSYM"
+DSYM_ZIP="$OUTPUT_DIR/Simple-Music-Player-$VERSION.dSYM.zip"
+[[ -d "$DSYM" ]] || die "no dSYM at $DSYM"
+app_uuids="$(dwarfdump --uuid "$APP/Contents/MacOS/$APP_NAME" | awk '{ print $2 }' | sort)"
+dsym_uuids="$(dwarfdump --uuid "$DSYM" | awk '{ print $2 }' | sort)"
+[[ -n "$app_uuids" && "$app_uuids" == "$dsym_uuids" ]] || die "the dSYM doesn't match the app binary"
+rm -f "$DSYM_ZIP"
+ditto -c -k --keepParent "$DSYM" "$DSYM_ZIP"
+echo "dSYM: $DSYM_ZIP"
 
 # MARK: Verify
 
