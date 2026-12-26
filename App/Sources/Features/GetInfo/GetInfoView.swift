@@ -112,22 +112,12 @@ struct GetInfoView: View {
         defer { isSaving = false }
         do {
             try await TagWriter().write(edit, to: track.url)
-            try await refreshLibraryEntry(for: track)
+            // Re-read the file and store its tags exactly (so cleared fields are cleared in the library too).
+            try await LibraryEntryRefresh.refresh(track, in: app)
             dismiss()
         } catch {
             saveError = error.localizedDescription
         }
-    }
-
-    /// Re-reads the edited file and stores its tags exactly (so cleared fields are cleared in the library too).
-    private func refreshLibraryEntry(for track: Track) async throws {
-        let metadata = try await MetadataReader().read(track.url)
-        let values = try track.url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .fileIdentifierKey])
-        let stamp = FileStamp(size: Int64(values.fileSize ?? 0), modifiedAt: values.contentModificationDate ?? .now)
-        let file = ScannedFile(url: track.url, stamp: stamp, metadata: metadata, fileID: values.fileIdentifier)
-        try await app.database.replaceMetadata(of: track.id, with: file)
-        await app.artwork.invalidate(track.url)
-        await app.library.reloadTracks()
     }
 }
 
