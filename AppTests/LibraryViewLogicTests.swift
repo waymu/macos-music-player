@@ -49,9 +49,12 @@ struct SongListLogicTests {
         let single = try #require(SongListLogic.playRequest(rows: rows, selected: [2]))
         #expect(single.rows.map(\.id) == [1, 2, 3])
         #expect(single.start == 1)
+        #expect(single.togglesIfCurrent) // only a single-row activation toggles (H3)
+        #expect(single.trackIDs == [1, 2, 3])
         let several = try #require(SongListLogic.playRequest(rows: rows, selected: [3, 1]))
         #expect(several.rows.map(\.id) == [1, 3]) // table order, not selection order
         #expect(several.start == 0)
+        #expect(!several.togglesIfCurrent)
         #expect(SongListLogic.playRequest(rows: rows, selected: []) == nil)
         #expect(SongListLogic.playRequest(rows: rows, selected: [99]) == nil)
     }
@@ -127,6 +130,19 @@ struct FolderContentTests {
         #expect(items.map(\.id) == [.folder("/M/Rock/Live"), .song(2), .song(1)])
         let root = FolderContent.items(in: index, path: "/M", sort: SongSort(.fileName, .reverse), search: "")
         #expect(root.map(\.id) == [.folder("/M/Rock"), .folder("/M/Jazz"), .song(5)])
+    }
+
+    @Test func aFolderWhoseOnlyChildIsASubfolderListsIt() {
+        // Regression for the Folders drill-down (level 2 looked empty): e.g. "Mira Solano" → "Desert Bloom".
+        let nested = LibraryIndex(tracks: [
+            track(10, "/M/Mira Solano/Desert Bloom/Disc 1/a.flac"), track(11, "/M/Mira Solano/Desert Bloom/Disc 2/b.flac"),
+        ], roots: [URL(fileURLWithPath: "/M")])
+        #expect(FolderContent.items(in: nested, path: "/M", sort: .folders, search: "").map(\.id) == [.folder("/M/Mira Solano")])
+        #expect(FolderContent.items(in: nested, path: "/M/Mira Solano", sort: .folders, search: "").map(\.id) == [.folder("/M/Mira Solano/Desert Bloom")])
+        #expect(FolderContent.items(in: nested, path: "/M/Mira Solano/Desert Bloom", sort: .folders, search: "").map(\.id) == [
+            .folder("/M/Mira Solano/Desert Bloom/Disc 1"), .folder("/M/Mira Solano/Desert Bloom/Disc 2"),
+        ])
+        #expect(FolderPath.routes(to: "/M/Mira Solano", in: nested) == [.folder(path: "/M"), .folder(path: "/M/Mira Solano")])
     }
 
     @Test func searchIsScopedAndFlattened() {

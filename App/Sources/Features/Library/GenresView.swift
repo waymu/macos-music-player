@@ -11,14 +11,11 @@ struct GenresView: View {
     @State private var search = SearchMemory.query(for: "genres")
     @State private var revealTrackID: Track.ID?
     @State private var tagEdit: TagEditRequest?
-
-    private var genres: [Genre] {
-        let index = library.index
-        return index.sortedGenres(index.searchGenres(SearchQuery(search)), by: sort.key, order: sort.order)
-    }
+    /// Searched and sorted off the main actor (`nil` until the first result).
+    @State private var computedGenres: [Genre]?
 
     var body: some View {
-        let genres = genres
+        let genres = computedGenres ?? []
         LibraryContent(
             emptyTitle: "No Genres", emptySymbol: "guitars",
             emptyDescription: "They appear here once your songs have genre tags.", isEmpty: library.index.genres.isEmpty
@@ -50,8 +47,11 @@ struct GenresView: View {
         .toolbar {
             ToolbarItem { SortMenu(sort: $sort) { $0 == .name ? String(localized: "Name") : String(localized: "Song Count") } }
         }
-        .onChange(of: genres.first?.name, initial: true) { _, first in
-            if selectedName.flatMap(library.index.genre(named:)) == nil { selectedName = first }
+        .derived(
+            $computedGenres, key: DerivedListKey(search: search, sort: sort, build: library.index.buildID), search: search,
+            onUpdate: restoreSelection
+        ) { [index = library.index, search, sort] in
+            index.sortedGenres(index.searchGenres(SearchQuery(search)), by: sort.key, order: sort.order)
         }
         .onChange(of: search) { _, text in SearchMemory.set(text, for: "genres") }
         .tagEditing($tagEdit) { result in
@@ -69,6 +69,13 @@ struct GenresView: View {
         }
     }
 
+    /// Keeps a valid selection; skipped while the index is still empty (launch) so the saved one survives (H6).
+    private func restoreSelection(_ genres: [Genre]) {
+        let index = library.index
+        guard !index.tracks.isEmpty, selectedName.flatMap(index.genre(named:)) == nil else { return }
+        selectedName = genres.first?.name
+    }
+
     private func list(_ genres: [Genre]) -> some View {
         List(selection: $selectedName) {
             ForEach(genres) { genre in
@@ -79,6 +86,7 @@ struct GenresView: View {
                 }
                 .padding(.vertical, 2)
                 .accessibilityElement(children: .combine)
+                .draggable(TrackDragPayload(trackIDs: genre.trackIDs))
             }
         }
         .contextMenu(forSelectionType: String.self) { names in
@@ -87,7 +95,7 @@ struct GenresView: View {
             }
         }
         .overlay {
-            if genres.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) }
+            if computedGenres?.isEmpty == true, !search.isEmpty { ContentUnavailableView.search(text: search) }
         }
         .accessibilityIdentifier("genres.list")
     }
@@ -102,30 +110,40 @@ struct GenreDetailView: View {
     @AppStorage("genre.songs.sort") private var sort = SongSort.genreSongs
     @State private var selection: Set<SongTableRow.ID> = []
     @State private var scrollRequest: ScrollRequest?
+    /// Sorted off the main actor (`nil` until the first result).
+    @State private var computedRows: [SongTableRow]?
 
     var body: some View {
-        let rows = SongListQuery(trackIDs: genre.trackIDs, sort: sort).rows(in: library.index)
-        let trackIDs = rows.map(\.track.id)
+        let rows = computedRows ?? []
+        let trackIDs = rows.isEmpty ? genre.trackIDs : rows.map(\.track.id)
         VStack(alignment: .leading, spacing: 0) {
             DetailHeader(
                 title: genre.name, subtitleLine: Formatting.songsSummary(count: genre.trackCount, duration: genre.duration),
-                isEmpty: rows.isEmpty, play: { app.play(trackIDs, startingAt: 0) }, shuffle: { app.shuffle(trackIDs) }
+                isEmpty: genre.trackIDs.isEmpty, play: { app.play(trackIDs, startingAt: 0) }, shuffle: { app.shuffle(trackIDs) }
             )
-            if rows.isEmpty {
+            if computedRows?.isEmpty == true {
                 ContentUnavailableView("No Songs", systemImage: "music.note")
             } else {
                 SongTable(
                     rows: rows, selection: $selection, sort: $sort, viewID: "genreSongs",
-                    onPlay: { rows, start in app.play(rows.map(\.track.id), startingAt: start) },
+                    onPlay: { app.play($0.trackIDs, startingAt: $0.start, togglesIfCurrent: $0.togglesIfCurrent) },
                     scrollRequest: scrollRequest
                 )
             }
         }
-        .onChange(of: revealTrackID, initial: true) { _, id in
-            guard let id, rows.contains(where: { $0.id == id }) else { return }
-            selection = [id]
-            scrollRequest = ScrollRequest(rowID: id)
-            revealTrackID = nil
+        .derived(
+            $computedRows, key: DerivedListKey(search: "", sort: sort, build: library.index.buildID, subject: genre.name), search: "",
+            onUpdate: { revealIfPresent(in: $0) }
+        ) { [index = library.index, genre, sort] in
+            SongListQuery(trackIDs: genre.trackIDs, sort: sort).rows(in: index)
         }
+        .onChange(of: revealTrackID, initial: true) { _, _ in revealIfPresent(in: computedRows ?? []) }
+    }
+
+    private func revealIfPresent(in rows: [SongTableRow]) {
+        guard let id = revealTrackID, rows.contains(where: { $0.id == id }) else { return }
+        selection = [id]
+        scrollRequest = ScrollRequest(rowID: id)
+        revealTrackID = nil
     }
 }

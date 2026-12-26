@@ -44,6 +44,15 @@ private struct DerivedValue<Key: Hashable & Sendable, Value: Sendable>: ViewModi
     }
 }
 
+/// A `.derived` key for library lists: recompute when the search, sort or index changes.
+nonisolated struct DerivedListKey<Sort: Hashable & Sendable>: Hashable, Sendable {
+    var search: String
+    var sort: Sort
+    var build: UUID
+    /// Identifies the list's subject (an artist or genre name), if any.
+    var subject = ""
+}
+
 // MARK: Session state
 
 /// Search text per view, kept for the session (UI spec B3: "each view keeps its own query").

@@ -80,14 +80,27 @@ struct FolderMenu: View {
         }
     }
 
-    /// Excludes immediately; undoable ("Undo Exclude Folder").
+    /// Excludes immediately; undoable and redoable ("Undo/Redo Exclude Folder"). Exclusion is a soft flag,
+    /// so undo restores the same tracks with their playlists.
     private func exclude() {
         let library = library
         Task { await library.exclude(url) }
-        undoManager?.registerUndo(withTarget: library) { [url] library in
+        Self.registerUndoOfExclude(url, library: library, undoManager: undoManager)
+    }
+
+    private static func registerUndoOfExclude(_ url: URL, library: LibraryModel, undoManager: UndoManager?) {
+        guard let undoManager else { return }
+        let name = String(localized: "Exclude Folder")
+        undoManager.registerUndo(withTarget: library) { library in
             Task { @MainActor in await library.include(url) }
+            // Registered while undoing, so this becomes the redo.
+            undoManager.registerUndo(withTarget: library) { library in
+                Task { @MainActor in await library.exclude(url) }
+                registerUndoOfExclude(url, library: library, undoManager: undoManager)
+            }
+            undoManager.setActionName(name)
         }
-        undoManager?.setActionName(String(localized: "Exclude Folder"))
+        undoManager.setActionName(name)
     }
 }
 

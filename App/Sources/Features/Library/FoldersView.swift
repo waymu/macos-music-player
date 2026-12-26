@@ -24,7 +24,7 @@ struct FoldersView: View {
                 FolderTable(
                     items: results ?? [], selection: $tableSelection, sort: $sort,
                     onOpen: { navigator.path = FolderPath.routes(to: $0.path, in: library.index) },
-                    onPlay: { ids, start in app.play(ids, startingAt: start, from: .folders) }
+                    onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .folders, togglesIfCurrent: $0.togglesIfCurrent) }
                 )
             }
         }
@@ -108,15 +108,32 @@ private struct RootFolderRow: View {
 /// A folder inside the library (pushed via `Route.folder`): sub-folders first, then songs.
 struct FolderView: View {
     let path: String
+
+    var body: some View {
+        // Fresh state per folder: a navigation stack may reuse a destination's state when its path is replaced.
+        FolderContentView(path: path).id(path)
+    }
+}
+
+private struct FolderContentView: View {
+    let path: String
     @Environment(AppModel.self) private var app
     @Environment(LibraryModel.self) private var library
     @Environment(Navigator.self) private var navigator
     @AppStorage("folders.sort") private var sort = SongSort.folders
-    @State private var search = SearchMemory.query(for: "folder")
+    @State private var search: String
     @State private var items: [FolderItem]?
     @State private var selection: Set<FolderItem.ID> = []
     @State private var scrollRequest: FolderItem.ID?
     @State private var pendingReveal: Track.ID?
+
+    init(path: String) {
+        self.path = path
+        _search = State(initialValue: SearchMemory.query(for: Self.searchKey(path)))
+    }
+
+    /// Each folder keeps its own search for the session (M6).
+    private static func searchKey(_ path: String) -> String { "folder:\(path)" }
 
     var body: some View {
         let index = library.index
@@ -141,7 +158,7 @@ struct FolderView: View {
                 .derived($items, key: ItemsKey(path: path, search: search, sort: sort, build: index.buildID), search: search, onUpdate: { _ in revealIfNeeded() }) {
                     [index, path, sort, search] in FolderContent.items(in: index, path: path, sort: sort, search: search)
                 }
-                .onChange(of: search) { _, text in SearchMemory.set(text, for: "folder") }
+                .onChange(of: search) { _, text in SearchMemory.set(text, for: Self.searchKey(path)) }
                 .onChange(of: navigator.revealRequest, initial: true) { _, _ in revealIfNeeded() }
         } else {
             ContentUnavailableView("Folder Not Found", systemImage: "folder", description: Text("It’s no longer in your library."))
@@ -163,9 +180,12 @@ struct FolderView: View {
             ContentUnavailableView.search(text: search)
         } else {
             FolderTable(
-                items: items ?? [], selection: $selection, sort: $sort, scrollRequest: scrollRequest,
+                // Until the off-main result arrives, show the unsearched contents right away (a folder's direct
+                // contents are cheap): the table is never empty while it waits.
+                items: items ?? (search.isEmpty ? FolderContent.items(in: library.index, path: path, sort: sort, search: "") : []),
+                selection: $selection, sort: $sort, scrollRequest: scrollRequest,
                 onOpen: { navigator.path = FolderPath.routes(to: $0.path, in: library.index) },
-                onPlay: { ids, start in app.play(ids, startingAt: start, from: .folders) }
+                onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .folders, togglesIfCurrent: $0.togglesIfCurrent) }
             )
         }
     }

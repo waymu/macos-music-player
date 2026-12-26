@@ -57,7 +57,7 @@ struct PlaylistDetailView: View {
                     columns: .playlist,
                     viewID: "playlist",
                     menuContext: .playlist,
-                    onPlay: { rows, start in app.play(rows.map(\.track.id), startingAt: start, from: .playlist(playlistID)) },
+                    onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .playlist(playlistID), togglesIfCurrent: $0.togglesIfCurrent) },
                     onDelete: { remove($0) },
                     onMove: searchText.isEmpty ? { move($0, $1) } : nil,
                     onInsert: searchText.isEmpty ? { ids, index in insert(ids, at: index) } : nil

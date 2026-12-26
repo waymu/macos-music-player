@@ -44,14 +44,16 @@ public struct ScanResult: Sendable, Equatable {
     /// ``URL/libraryPath``s of known files that no longer exist (deleted, moved or renamed). Android keeps
     /// these as *missing*, so a file that comes back (or is found at a new path) keeps its playlists.
     public var removed: [String] = []
-    /// ``URL/libraryPath``s of known files that still exist but no longer belong to the library: inside an
-    /// ignored folder, outside every root, hidden, empty, no longer a supported type, or now shorter than the
-    /// minimum duration. Android deletes these from the library.
+    /// ``URL/libraryPath``s of known files excluded by an explicit choice: inside an ignored folder, hidden,
+    /// no longer a supported type, or — read reliably — now shorter than the minimum duration.
+    /// Never inferred from transient states (empty, unreadable, still changing) or from being outside the roots.
     public var excluded: [String] = []
-    /// Audio-looking files that couldn't be opened (corrupt/unsupported). They are not in `added`/`updated`;
-    /// known ones keep their existing library entry.
+    /// Files that couldn't be read reliably: corrupt/unsupported, or — for known files — read with an unknown
+    /// duration or changed while being read. Not in `added`/`updated`; known ones keep their library entry
+    /// (and are retried when they change again).
     public var unreadable: [URL] = []
-    /// Known files left as they are (present and unchanged).
+    /// Known files left as they are: present and unchanged, temporarily not audio (e.g. empty while being
+    /// rewritten), in a folder that couldn't be listed, or outside every root (removing a root is explicit).
     public var unchangedCount = 0
     /// Roots that don't exist or aren't reachable right now (e.g. an unmounted drive). Their known files
     /// are left untouched rather than reported as removed.

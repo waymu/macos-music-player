@@ -74,7 +74,7 @@ struct FolderTable: View {
     @Binding var sort: SongSort
     var scrollRequest: FolderItem.ID?
     let onOpen: (FolderNode) -> Void
-    let onPlay: ([Track.ID], Int) -> Void
+    let onPlay: (SongTablePlayRequest) -> Void
 
     // Read at the table level and passed into cells and menus (docs/TEAM.md).
     @Environment(AppModel.self) private var app
@@ -169,7 +169,7 @@ struct FolderTable: View {
         if let request = SongListLogic.playRequest(rows: songs, selected: Set(ids.compactMap { id in
             if case .song(let trackID) = id { trackID } else { nil }
         })) {
-            onPlay(request.rows.map(\.track.id), request.start)
+            onPlay(request)
         }
     }
 

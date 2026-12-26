@@ -84,13 +84,14 @@ public struct LibraryScanner: Sendable {
                 result.unreadable.append(job.url)
                 continue
             }
-            let isNew = index < new.count
-            if tags.duration > 0, tags.duration < request.minimumDuration {
-                if !isNew { result.excluded.append(job.url.libraryPath) }
-                continue
-            }
             let file = ScannedFile(url: job.url, stamp: job.stamp, metadata: tags, fileID: job.fileID)
-            if isNew { result.added.append(file) } else { result.updated.append(file) }
+            switch Self.classify(file, isNew: index < new.count, minimumDuration: request.minimumDuration) {
+            case .add: result.added.append(file)
+            case .update: result.updated.append(file)
+            case .exclude: result.excluded.append(job.url.libraryPath)
+            case .skip: continue
+            case .transient: result.unreadable.append(job.url)
+            }
         }
         result.added.sort { $0.url.path < $1.url.path }
         result.updated.sort { $0.url.path < $1.url.path }
@@ -129,20 +130,44 @@ public struct LibraryScanner: Sendable {
         return kept
     }
 
-    private enum Disposition { case removed, excluded, keep }
+    enum Disposition: Equatable { case removed, excluded, keep }
 
-    /// What to do with a known file the walk didn't find.
-    private static func disposition(ofMissing path: String, availableRoots: [String], finder: LibraryFileFinder) -> Disposition {
-        guard let root = availableRoots.first(where: { path.isWithin(libraryPath: $0) }) else { return .excluded }
+    /// What to do with a known file the walk didn't find. Only explicit choices exclude a file (an ignored
+    /// folder, a hidden path, an extension no longer allowed); anything that may be transient keeps it.
+    static func disposition(ofMissing path: String, availableRoots: [String], finder: LibraryFileFinder) -> Disposition {
+        // Outside every root: never inferred from a scan (a bookmark may have resolved elsewhere, a root may
+        // be about to be re-added). Removing a root is explicit (`removeLibraryFolder`).
+        guard let root = availableRoots.first(where: { path.isWithin(libraryPath: $0) }) else { return .keep }
         if finder.isIgnored(path) || LibraryFileFinder.isHidden(path, below: root) { return .excluded }
-        switch finder.qualifies(URL(fileURLWithPath: path)) {
-        case nil: return .removed // gone (or unreachable: treated as missing, never deleted)
-        case false?: return .excluded // still there, but now filtered: type, empty, not a regular file
-        case true?:
+        switch finder.presence(of: URL(fileURLWithPath: path)) {
+        case .missing: return .removed // gone (or unreachable): kept as missing, never deleted
+        case .unsupportedType: return .excluded
+        case .notAudioYet: return .keep // empty or replaced right now, e.g. while another app rewrites it
+        case .qualifies:
             // Still a valid file, but the walk couldn't list its folder (e.g. a permission error): keep it.
             Log.library.error("Known file wasn't listed by the scan: \(path, privacy: .public)")
             return .keep
         }
+    }
+
+    enum Classification: Equatable { case add, update, exclude, skip, transient }
+
+    /// What to do with a file whose tags were read. New files shorter than the minimum are skipped (Android).
+    /// A known file is only excluded for being short when that reading is trustworthy: a known duration and a
+    /// stamp that didn't change while reading. An unknown duration or a file still changing is transient
+    /// (reported unreadable, its entry kept) — e.g. a file being rewritten by a tag editor or still copying.
+    static func classify(
+        _ file: ScannedFile, isNew: Bool, minimumDuration: TimeInterval,
+        currentStamp: (URL) -> FileStamp? = { FileStamp(contentsOf: $0) }
+    ) -> Classification {
+        let duration = file.metadata.duration
+        if isNew {
+            return duration > 0 && duration < minimumDuration ? .skip : .add
+        }
+        guard duration > 0, currentStamp(file.url).map({ $0.isEquivalent(to: file.stamp) }) == true else {
+            return .transient
+        }
+        return duration < minimumDuration ? .exclude : .update
     }
 
     /// Reads tags for `urls`, at most ``maxConcurrentReads`` at a time. `nil` entries couldn't be read.

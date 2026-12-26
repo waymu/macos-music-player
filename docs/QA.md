@@ -78,7 +78,7 @@ End-to-end check of every feature before a release. Each step has an expected re
 
 ## Playlists
 
-26. **Create and add.** ⌘N, name it "Road Trip"; drag 3 songs onto it in the sidebar; right-click a song › Add to Playlist › Road Trip. Then turn on Settings › General › "Warn before adding duplicate songs" (off by default) and add one of those songs again.
+26. **Create and add.** ⌘N, name it "Road Trip"; drag 3 songs onto it in the sidebar; right-click a song › Add to Playlist › Road Trip. Then add one of those songs again (Settings › General › "Warn before adding duplicate songs" is on by default).
     *Expected:* the playlist shows 4 songs; the second add shows the duplicates alert ("Add Anyway" / "Skip Duplicates" / "Cancel").
 27. **Edit.** In "Road Trip", drag to reorder, press ⌫ on a song, then ⌘Z.
     *Expected:* order persists; removal undoes.
@@ -101,13 +101,13 @@ End-to-end check of every feature before a release. Each step has an expected re
 
 ## Sleep timer
 
-33. **Timer.** While playing, choose Controls › Sleep Timer › 15 Minutes. Click the "⏲ 15:00" chip › "Change…", set 0 hr 1 min, Start.
+33. **Timer.** While playing, choose Controls › Sleep Timer › 15 Minutes. Click the "⏲ 15:00" chip › "Change…" (or Controls › Custom Sleep Timer…), set 0 hr 1 min, Start.
     *Expected:* the chip shows "Playback stops in", "Turn Off" and "Change…"; after the change it counts down from 1:00, only while playing (pause freezes it); at zero playback pauses and the chip disappears; the menu then shows "Off" checked.
 
 ## Settings and missing files
 
 34. **Settings.** ⌘, › General: turn "Show artwork in song lists" off; Library: raise "minimum song duration" above 30 s.
-    *Expected:* thumbnails disappear from tables and the queue; after the rescan, songs shorter than the minimum are no longer listed.
+    *Expected:* thumbnails disappear from tables and the queue; songs shorter than the minimum disappear right away (nothing is deleted); lowering it again brings them back.
 35. **Missing files.** Move "Polar Drift.mp3" out of the library folder in Finder.
     *Expected:* after a few seconds the sidebar status row shows 1 missing file; "Review…" opens Missing Files listing it. Move the file back: it reappears with its playlists intact. (Repeat and choose "Remove from Library…" to delete it from the library after confirming.)
 36. **Headphones.** With "Pause when headphones are disconnected" on, play through headphones, then unplug them / disconnect Bluetooth.

@@ -42,7 +42,7 @@ struct AlbumDetailView: View {
                     rows: rows, selection: $selection,
                     columns: album.hasMultipleArtists ? [.number, .status, .title, .artist, .time] : [.number, .status, .title, .time],
                     viewID: "album", sectionsByDisc: true,
-                    onPlay: { rows, start in app.play(rows.map(\.track.id), startingAt: start, from: .albums) },
+                    onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .albums, togglesIfCurrent: $0.togglesIfCurrent) },
                     scrollRequest: scrollRequest
                 )
             }

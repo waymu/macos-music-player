@@ -26,11 +26,22 @@ struct LibraryFileFinder {
         path.dropFirst(root.count).split(separator: "/").contains { $0.hasPrefix(".") }
     }
 
-    /// Whether the item at `url` would be collected (a non-empty regular file with a supported extension);
-    /// `nil` if nothing is there.
-    func qualifies(_ url: URL) -> Bool? {
-        guard let values = try? url.resourceValues(forKeys: Self.keySet) else { return nil }
-        return Self.found(url, values: values, extensions: extensions) != nil
+    /// What's at a path the walk didn't report.
+    enum Presence: Equatable {
+        /// Nothing there (or unreachable).
+        case missing
+        /// A file the walk should have collected (its folder couldn't be listed).
+        case qualifies
+        /// Its extension isn't a supported type (an explicit settings change).
+        case unsupportedType
+        /// Empty, a folder or a link right now: usually transient (being rewritten or copied).
+        case notAudioYet
+    }
+
+    func presence(of url: URL) -> Presence {
+        guard let values = try? url.resourceValues(forKeys: Self.keySet) else { return .missing }
+        guard extensions.contains(url.pathExtension.lowercased()) else { return .unsupportedType }
+        return Self.found(url, values: values, extensions: extensions) == nil ? .notAudioYet : .qualifies
     }
 
     /// Adds the audio files at `url` (a folder, scanned recursively, or a single file) to `files`, keyed by

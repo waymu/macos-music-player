@@ -9,9 +9,10 @@ import SwiftUI
 /// of the bar re-renders only when the song or a mode changes (B20).
 struct PlayerBar: View {
     @Environment(SleepTimer.self) private var sleepTimer
-    @State private var isSleepTimerSheetPresented = false
+    @Environment(Navigator.self) private var navigator
 
     var body: some View {
+        @Bindable var navigator = navigator
         HStack(spacing: 12) {
             NowPlayingInfo()
                 .frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
@@ -20,7 +21,7 @@ struct PlayerBar: View {
                 PlayerSeekRow()
             }
             .frame(minWidth: 340, maxWidth: 560)
-            PlayerAccessories { isSleepTimerSheetPresented = true }
+            PlayerAccessories { navigator.isSleepTimerSheetPresented = true }
                 .frame(minWidth: 180, maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 12)
@@ -29,7 +30,8 @@ struct PlayerBar: View {
         .overlay(alignment: .top) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.bar")
-        .sheet(isPresented: $isSleepTimerSheetPresented) { SleepTimerSheet().environment(sleepTimer) }
+        // One presentation path for the chip's "Change…" and Controls › Custom Sleep Timer….
+        .sheet(isPresented: $navigator.isSleepTimerSheetPresented) { SleepTimerSheet().environment(sleepTimer) }
     }
 }
 

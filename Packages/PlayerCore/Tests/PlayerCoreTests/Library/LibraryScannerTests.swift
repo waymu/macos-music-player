@@ -186,7 +186,7 @@ struct LibraryScannerTests {
         #expect(result.unchangedCount == 1)
     }
 
-    @Test func filesNoLongerInTheLibraryAreExcludedNotRemoved() async throws {
+    @Test func onlyExplicitChoicesExcludeKnownFiles() async throws {
         let folder = try TemporaryFolder()
         defer { folder.remove() }
         let jam = try folder.copyFixture("Unsorted/untitled jam.mp3", to: "jam.mp3")
@@ -196,19 +196,34 @@ struct LibraryScannerTests {
         let stale = FileStamp(size: 1, modifiedAt: .distantPast)
         var known = [jam.libraryPath: stale, wav.libraryPath: try #require(FileStamp(contentsOf: wav)), gone: stale, elsewhere: stale]
 
-        // jam.mp3 (27 s) changed and is now too short; memo.wav is no longer a supported type;
-        // song.mp3 is outside every root; deleted.mp3 is gone.
+        // jam.mp3 (27 s) changed and reads reliably as too short; memo.wav is no longer a supported type;
+        // deleted.mp3 is gone; song.mp3 is outside every root and must be left alone (C1).
         var request = ScanRequest(roots: [folder.url], knownFiles: known, minimumDuration: 28, extensions: ["mp3"])
         let result = try await scanner.scan(request)
-        #expect(Set(result.excluded) == [jam.libraryPath, wav.libraryPath, elsewhere])
+        #expect(Set(result.excluded) == [jam.libraryPath, wav.libraryPath])
         #expect(result.removed == [gone])
         #expect(result.updated.isEmpty)
+        #expect(result.unchangedCount == 1) // the file outside the roots
 
         known[elsewhere] = nil
         request = ScanRequest(roots: [folder.url], knownFiles: known, minimumDuration: 1)
         let again = try await scanner.scan(request)
         #expect(again.updated.map(\.url.lastPathComponent) == ["jam.mp3"]) // the stamp differed
         #expect(again.unchangedCount == 1)
+    }
+
+    @Test func knownFilesInTransientStatesAreKept() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let emptied = try folder.write("", to: "being rewritten.mp3")
+        let renamedToFolder = folder.url.appending(path: "now a folder.mp3")
+        try FileManager.default.createDirectory(at: renamedToFolder, withIntermediateDirectories: true)
+        let stamp = FileStamp(size: 1_000, modifiedAt: .distantPast)
+        let request = ScanRequest(roots: [folder.url], knownFiles: [emptied.libraryPath: stamp, renamedToFolder.libraryPath: stamp])
+        let result = try await scanner.scan(request)
+        #expect(result.excluded.isEmpty) // H1: never excluded for being empty right now
+        #expect(result.removed.isEmpty)
+        #expect(result.unchangedCount == 2)
     }
 
     @Test func rootBehindSymlinkReportsPathsUnderTheGivenRoot() async throws {
@@ -273,4 +288,47 @@ private final class Events: Sendable {
     private let events = Mutex<[ScanProgress]>([])
     func append(_ event: ScanProgress) { events.withLock { $0.append(event) } }
     var all: [ScanProgress] { events.withLock { $0 } }
+}
+
+@Suite("LibraryScanner classification")
+struct LibraryScannerClassificationTests {
+    private func file(duration: TimeInterval, stamp: FileStamp = FileStamp(size: 10, modifiedAt: Date(timeIntervalSince1970: 100))) -> ScannedFile {
+        ScannedFile(url: URL(fileURLWithPath: "/M/a.mp3"), stamp: stamp, metadata: TrackMetadata(duration: duration))
+    }
+
+    @Test func newFiles() {
+        #expect(LibraryScanner.classify(file(duration: 5), isNew: true, minimumDuration: 10) == .skip)
+        #expect(LibraryScanner.classify(file(duration: 0), isNew: true, minimumDuration: 10) == .add) // unknown is kept (Android)
+        #expect(LibraryScanner.classify(file(duration: 30), isNew: true, minimumDuration: 10) == .add)
+    }
+
+    @Test func knownFilesNeedAReliableReading() {
+        let read = file(duration: 5)
+        let stable: (URL) -> FileStamp? = { _ in read.stamp }
+        let changing: (URL) -> FileStamp? = { _ in FileStamp(size: 11, modifiedAt: Date(timeIntervalSince1970: 101)) }
+        #expect(LibraryScanner.classify(read, isNew: false, minimumDuration: 10, currentStamp: stable) == .exclude)
+        #expect(LibraryScanner.classify(read, isNew: false, minimumDuration: 10, currentStamp: changing) == .transient)
+        #expect(LibraryScanner.classify(read, isNew: false, minimumDuration: 10, currentStamp: { _ in nil }) == .transient)
+        #expect(LibraryScanner.classify(file(duration: 0), isNew: false, minimumDuration: 10, currentStamp: stable) == .transient)
+        #expect(LibraryScanner.classify(file(duration: 30), isNew: false, minimumDuration: 10, currentStamp: stable) == .update)
+        #expect(LibraryScanner.classify(file(duration: 30), isNew: false, minimumDuration: 10, currentStamp: changing) == .transient)
+    }
+
+    @Test func dispositionOfKnownFilesTheWalkDidNotFind() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let root = folder.url.libraryPath
+        let finder = LibraryFileFinder(ignoredPaths: [folder.url.appending(path: "Ignored").libraryPath], extensions: ["mp3"])
+        let empty = try folder.write("", to: "empty.mp3")
+        let text = try folder.write("x", to: "notes.txt")
+        func disposition(_ path: String) -> LibraryScanner.Disposition {
+            LibraryScanner.disposition(ofMissing: path, availableRoots: [root], finder: finder)
+        }
+        #expect(disposition("/Elsewhere/a.mp3") == .keep) // C1
+        #expect(disposition(empty.libraryPath) == .keep) // H1
+        #expect(disposition(text.libraryPath) == .excluded)
+        #expect(disposition(root + "/Ignored/a.mp3") == .excluded)
+        #expect(disposition(root + "/.hidden/a.mp3") == .excluded)
+        #expect(disposition(root + "/deleted.mp3") == .removed)
+    }
 }

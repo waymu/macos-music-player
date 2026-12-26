@@ -26,7 +26,7 @@ struct SongsView: View {
                 } else {
                     SongTable(
                         rows: rows, selection: $selection, sort: $sort, viewID: "songs",
-                        onPlay: { rows, start in app.play(rows.map(\.track.id), startingAt: start, from: .songs) },
+                        onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .songs, togglesIfCurrent: $0.togglesIfCurrent) },
                         scrollRequest: scrollRequest
                     )
                 }

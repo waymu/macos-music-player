@@ -28,6 +28,17 @@ nonisolated struct SongTableRow: Identifiable, Hashable, Sendable {
     var sortFileName: String { track.fileName }
 }
 
+/// What a song table asks to play: pass it to `AppModel.play(_:startingAt:from:togglesIfCurrent:)`.
+nonisolated struct SongTablePlayRequest: Sendable, Equatable {
+    let rows: [SongTableRow]
+    let start: Int
+    /// `true` only for a single-row activation (double-click/Return on one row): toggles play/pause when that
+    /// row is already the current song. Menu and header Play never toggle.
+    let togglesIfCurrent: Bool
+
+    var trackIDs: [Track.ID] { rows.map(\.track.id) }
+}
+
 /// A sort key plus direction, storable in `@AppStorage` as e.g. `"title.forward"`.
 nonisolated struct ListSort<Key: RawRepresentable & Hashable & Sendable>: Hashable, Sendable, RawRepresentable where Key.RawValue == String {
     var key: Key
@@ -81,15 +92,16 @@ nonisolated struct SongListQuery: Hashable, Sendable {
 
 /// Pure rules shared by song tables.
 nonisolated enum SongListLogic {
-    /// What double-click / Return plays (UI spec B4.1): one row plays the whole visible list from that row;
-    /// several selected rows play just the selection, in table order.
-    static func playRequest(rows: [SongTableRow], selected: Set<SongTableRow.ID>) -> (rows: [SongTableRow], start: Int)? {
+    /// What double-click / Return plays (UI spec B4.1): one row plays the whole visible list from that row
+    /// (and toggles play/pause if it's already the current song); several selected rows play just the
+    /// selection, in table order, without toggling.
+    static func playRequest(rows: [SongTableRow], selected: Set<SongTableRow.ID>) -> SongTablePlayRequest? {
         guard !selected.isEmpty else { return nil }
         if selected.count == 1, let index = rows.firstIndex(where: { selected.contains($0.id) }) {
-            return (rows, index)
+            return SongTablePlayRequest(rows: rows, start: index, togglesIfCurrent: true)
         }
         let chosen = rows.filter { selected.contains($0.id) }
-        return chosen.isEmpty ? nil : (chosen, 0)
+        return chosen.isEmpty ? nil : SongTablePlayRequest(rows: chosen, start: 0, togglesIfCurrent: false)
     }
 
     /// Whether songs dropped onto a table are that table's own drag coming back (a reorder): every dropped

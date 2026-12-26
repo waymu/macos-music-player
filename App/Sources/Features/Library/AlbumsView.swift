@@ -8,19 +8,16 @@ struct AlbumsView: View {
     @State private var search = SearchMemory.query(for: "albums")
     @State private var width: CGFloat = 800
     @State private var tagEdit: TagEditRequest?
-
-    private var albums: [Album] {
-        let index = library.index
-        return index.sortedAlbums(index.searchAlbums(SearchQuery(search)), by: sort.key, order: sort.order)
-    }
+    /// Searched and sorted off the main actor (`nil` until the first result). The grid width stays out of it.
+    @State private var computedAlbums: [Album]?
 
     var body: some View {
-        let albums = albums
+        let albums = computedAlbums ?? []
         LibraryContent(
             emptyTitle: "No Albums", emptySymbol: "square.stack",
             emptyDescription: "They appear here once your songs have album tags.", isEmpty: library.index.albums.isEmpty
         ) {
-            if albums.isEmpty, !search.isEmpty {
+            if computedAlbums?.isEmpty == true, !search.isEmpty {
                 ContentUnavailableView.search(text: search)
             } else {
                 grid(albums)
@@ -42,6 +39,10 @@ struct AlbumsView: View {
         }
         .onChange(of: search) { _, text in SearchMemory.set(text, for: "albums") }
         .tagEditing($tagEdit)
+        .derived($computedAlbums, key: DerivedListKey(search: search, sort: sort, build: library.index.buildID), search: search) {
+            [index = library.index, search, sort] in
+            index.sortedAlbums(index.searchAlbums(SearchQuery(search)), by: sort.key, order: sort.order)
+        }
     }
 
     private func grid(_ albums: [Album]) -> some View {
@@ -107,6 +108,7 @@ struct AlbumTile: View {
             }
         }
         .onHover { isHovered = $0 }
+        .draggable(TrackDragPayload(trackIDs: album.trackIDs))
         .contextMenu { AlbumMenu(album: album).menuEnvironment(app, tagEdit: requestTagEdit) }
         .accessibilityIdentifier("album.tile")
         .accessibilityLabel(album.name)

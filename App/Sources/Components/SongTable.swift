@@ -32,8 +32,8 @@ struct SongTable: View {
     /// Group rows into "Disc N" sections when they span several discs.
     var sectionsByDisc: Bool
     var menuContext: SongMenuContext
-    /// Called with the rows to play and the index to start at.
-    var onPlay: ([SongTableRow], Int) -> Void
+    /// Double-click/Return: what to play. Pass `togglesIfCurrent` on to `AppModel.play`.
+    var onPlay: (SongTablePlayRequest) -> Void
     /// ⌫ and "Remove from Playlist/Queue".
     var onDelete: ((Set<SongTableRow.ID>) -> Void)?
     /// Reordering by dragging rows within the table.
@@ -62,7 +62,7 @@ struct SongTable: View {
     init(
         rows: [SongTableRow], selection: Binding<Set<SongTableRow.ID>>, sort: Binding<SongSort>? = nil,
         columns: SongColumns = .library, viewID: String, sectionsByDisc: Bool = false,
-        menuContext: SongMenuContext = .library, onPlay: @escaping ([SongTableRow], Int) -> Void,
+        menuContext: SongMenuContext = .library, onPlay: @escaping (SongTablePlayRequest) -> Void,
         onDelete: ((Set<SongTableRow.ID>) -> Void)? = nil, onMove: ((IndexSet, Int) -> Void)? = nil,
         onInsert: (([Track.ID], Int) -> Void)? = nil, scrollRequest: ScrollRequest? = nil
     ) {
@@ -79,6 +79,21 @@ struct SongTable: View {
         self.scrollRequest = scrollRequest
         _storedColumns = AppStorage(wrappedValue: Data(), "songTable.columns.\(viewID)")
         accessibilityID = "\(viewID).table"
+    }
+
+    /// Compatibility: `onPlay(rows, start)` without the toggle flag (never toggles). Prefer the request form.
+    init(
+        rows: [SongTableRow], selection: Binding<Set<SongTableRow.ID>>, sort: Binding<SongSort>? = nil,
+        columns: SongColumns = .library, viewID: String, sectionsByDisc: Bool = false,
+        menuContext: SongMenuContext = .library, onPlay: @escaping ([SongTableRow], Int) -> Void,
+        onDelete: ((Set<SongTableRow.ID>) -> Void)? = nil, onMove: ((IndexSet, Int) -> Void)? = nil,
+        onInsert: (([Track.ID], Int) -> Void)? = nil, scrollRequest: ScrollRequest? = nil
+    ) {
+        self.init(
+            rows: rows, selection: selection, sort: sort, columns: columns, viewID: viewID, sectionsByDisc: sectionsByDisc,
+            menuContext: menuContext, onPlay: { request in onPlay(request.rows, request.start) },
+            onDelete: onDelete, onMove: onMove, onInsert: onInsert, scrollRequest: scrollRequest
+        )
     }
 
     var body: some View {
@@ -177,7 +192,7 @@ struct SongTable: View {
                     .menuEnvironment(app, trash: TrashAction { trashRequest = $0 }, tagEdit: requestTagEdit)
             }
         } primaryAction: { ids in
-            if let request = SongListLogic.playRequest(rows: rows, selected: ids) { onPlay(request.rows, request.start) }
+            if let request = SongListLogic.playRequest(rows: rows, selected: ids) { onPlay(request) }
         }
         .onDeleteCommand(perform: onDelete.map { remove in { remove(selection) } })
         .onKeyPress(.delete, phases: .down) { press in
