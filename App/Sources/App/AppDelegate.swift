@@ -59,9 +59,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: player.isPlaying ? String(localized: "Pause") : String(localized: "Play"), action: #selector(togglePlayPause), keyEquivalent: "")
         menu.addItem(withTitle: String(localized: "Next"), action: #selector(next), keyEquivalent: "")
         menu.addItem(withTitle: String(localized: "Previous"), action: #selector(previous), keyEquivalent: "")
+        if player.hasCurrentItem {
+            menu.addItem(.separator())
+            let stop = menu.addItem(withTitle: String(localized: "Stop After Current Song"), action: #selector(toggleStopAfterCurrentSong), keyEquivalent: "")
+            stop.state = player.stopsAfterCurrentSong ? .on : .off
+        }
         return menu
     }
 
+    @objc private func toggleStopAfterCurrentSong() { model?.player.stopsAfterCurrentSong.toggle() }
     @objc private func togglePlayPause() { model?.player.togglePlayPause() }
     @objc private func next() { model?.player.next() }
     @objc private func previous() { model?.player.previous() }

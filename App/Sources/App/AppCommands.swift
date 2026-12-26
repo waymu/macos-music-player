@@ -102,6 +102,8 @@ struct AppCommands: Commands {
                 Text("One").tag(RepeatMode.one)
                 Text("Stop After Each Song").tag(RepeatMode.stopAfterCurrent)
             }
+            Toggle("Stop After Current Song", isOn: Binding(get: { player.stopsAfterCurrentSong }, set: { player.stopsAfterCurrentSong = $0 }))
+                .disabled(!player.hasCurrentItem)
             Picker("Playback Speed", selection: Binding(get: { player.rate }, set: { player.setRate($0) })) {
                 ForEach(Self.speeds, id: \.self) { rate in
                     Text(rate == 1 ? String(localized: "Normal") : rate.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(rate)
@@ -138,27 +140,34 @@ extension AppCommands {
     }
 }
 
-/// Controls › Sleep Timer (docs/research/android-ui.md B10). The countdown only runs while playing.
+/// Controls › Sleep Timer (docs/research/android-ui.md B10, docs/design/sleep-timer.md). The countdown only
+/// runs while playing; "Finish Current Song" lets the last song end instead of pausing mid-song.
 private struct SleepTimerCommands: View {
     let timer: SleepTimer
     let navigator: Navigator
     static let presets: [TimeInterval] = [15 * 60, 30 * 60, 45 * 60, 60 * 60, 120 * 60]
 
     var body: some View {
-        Picker("Sleep Timer", selection: Binding<TimeInterval>(
-            get: { timer.isRunning ? timer.duration : 0 },
-            set: { duration in duration == 0 ? timer.stop() : timer.start(duration: duration) }
-        )) {
-            Text("Off").tag(TimeInterval(0))
+        Menu("Sleep Timer") {
+            Picker("Sleep Timer", selection: Binding<TimeInterval>(
+                get: { timer.isRunning ? timer.duration : 0 },
+                set: { duration in duration == 0 ? timer.stop() : timer.start(duration: duration) }
+            )) {
+                Text("Off").tag(TimeInterval(0))
+                Divider()
+                ForEach(Self.presets, id: \.self) { duration in
+                    Text(Duration.seconds(duration).formatted(.units(allowed: [.hours, .minutes], width: .wide))).tag(duration)
+                }
+                if timer.isRunning, !Self.presets.contains(timer.duration) {
+                    Text(Duration.seconds(timer.duration).formatted(.units(allowed: [.hours, .minutes], width: .wide))).tag(timer.duration)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Button("Custom…") { navigator.isSleepTimerSheetPresented = true }
             Divider()
-            ForEach(Self.presets, id: \.self) { duration in
-                Text(Duration.seconds(duration).formatted(.units(allowed: [.hours, .minutes], width: .wide))).tag(duration)
-            }
-            if timer.isRunning, !Self.presets.contains(timer.duration) {
-                Text(Duration.seconds(timer.duration).formatted(.units(allowed: [.hours, .minutes], width: .wide))).tag(timer.duration)
-            }
+            Toggle("Finish Current Song", isOn: Binding(get: { timer.finishesCurrentSong }, set: { timer.finishesCurrentSong = $0 }))
         }
-        Button("Custom Sleep Timer…") { navigator.isSleepTimerSheetPresented = true }
     }
 }
 

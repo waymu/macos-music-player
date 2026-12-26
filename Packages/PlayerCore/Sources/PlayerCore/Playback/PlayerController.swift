@@ -46,6 +46,13 @@ public final class PlayerController {
     /// Pause when sound switches to the built-in speakers (headphones unplugged / Bluetooth gone).
     public var pausesWhenHeadphonesDisconnect = true
 
+    /// One-shot "Stop After Current Song": when the current song ends, move to the next one and pause there.
+    /// Clears itself when it fires; not persisted. Also set by the sleep timer's "Finish Current Song"
+    /// (docs/design/sleep-timer.md).
+    public var stopsAfterCurrentSong = false {
+        didSet { if stopsAfterCurrentSong != oldValue { updateNextItem() } }
+    }
+
     public var isShuffled: Bool { queue.isShuffled }
     public var currentItem: QueueItem? { queue.currentItem }
     public var hasCurrentItem: Bool { queue.currentItemID != nil }
@@ -473,6 +480,7 @@ public final class PlayerController {
         if !keepCurrentTrack {
             currentTrack = nil
             currentLoops = nil
+            if stopsAfterCurrentSong { stopsAfterCurrentSong = false }
         }
         setPaused()
         persistPlayerState()
@@ -486,11 +494,13 @@ public final class PlayerController {
     /// Tells the output which item follows the current one, honoring the repeat mode.
     func updateNextItem() {
         guard loadedItemID != nil else { return }
-        let next: QueueItem? = switch repeatMode {
-        case .one: queue.currentItem
-        case .stopAfterCurrent: nil
-        case .off: queue.itemAfterCurrent().flatMap { $0.wrapped ? nil : $0.item }
-        case .all: queue.itemAfterCurrent()?.item
+        let next: QueueItem? = if stopsAfterCurrentSong { nil } else {
+            switch repeatMode {
+            case .one: queue.currentItem
+            case .stopAfterCurrent: nil
+            case .off: queue.itemAfterCurrent().flatMap { $0.wrapped ? nil : $0.item }
+            case .all: queue.itemAfterCurrent()?.item
+            }
         }
         let url = next.flatMap { item -> URL? in
             // Tracks with active loops must start through `prepareCurrent` so their first section applies.
@@ -581,6 +591,16 @@ extension PlayerController: AudioOutputDelegate {
     func finishCurrentItem() {
         if let finished = queue.currentItemID { resumePositions.save(0, for: finished) }
         loopState = .inactive
+        if stopsAfterCurrentSong {
+            // Stop, ready to continue with the following song (with Repeat One: this song again).
+            if repeatMode == .off || repeatMode == .all, let next = queue.itemAfterCurrent() {
+                queue.select(next.item.id)
+                resumePositions.save(0, for: next.item.id)
+            }
+            prepareCurrent(autoplay: false, startAt: 0)
+            stopsAfterCurrentSong = false // after loading, so the new item's gapless successor gets planned
+            return
+        }
         switch repeatMode {
         case .stopAfterCurrent:
             prepareCurrent(autoplay: false, startAt: 0)

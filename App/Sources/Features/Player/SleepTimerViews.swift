@@ -1,7 +1,9 @@
 import PlayerCore
 import SwiftUI
 
-/// Player-bar chip shown while a sleep timer runs: "⏲ 12:34"; opens a popover (B10).
+/// Player-bar chip shown while playback is set to stop (B10, docs/design/sleep-timer.md): "⏲ 12:34" while a
+/// sleep timer counts down, "⏹ 2:13" (time left in the song) when playback stops after the current song —
+/// from Controls › Stop After Current Song or a timer with "Finish Current Song". Opens a popover.
 ///
 /// "Change…" asks the host to present ``SleepTimerSheet`` once the popover has closed: the chip itself
 /// disappears when the timer fires, so it can't host the sheet, and presenting a sheet while a popover
@@ -9,19 +11,23 @@ import SwiftUI
 struct SleepTimerChip: View {
     let requestChange: () -> Void
     @Environment(SleepTimer.self) private var sleepTimer
+    @Environment(PlayerController.self) private var player
     @State private var isPopoverPresented = false
     @State private var changeRequested = false
 
     var body: some View {
-        if let remaining = sleepTimer.remaining {
+        if sleepTimer.isRunning || player.stopsAfterCurrentSong {
             Button { isPopoverPresented.toggle() } label: {
-                Label(Formatting.duration(remaining.rounded(.up)), systemImage: "timer")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(Color.accentColor)
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    // Same width either way: the bar's minimum width budget counts on it (PlayerBar).
+                    Label(StopTime.text(sleepTimer, player), systemImage: sleepTimer.isRunning ? "timer" : "stop.circle")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(Color.accentColor)
+                }
             }
-            .help("Sleep Timer")
-            .accessibilityLabel("Sleep Timer")
-            .accessibilityValue(Formatting.duration(remaining.rounded(.up)))
+            .help(sleepTimer.isRunning ? "Sleep Timer" : "Playback stops after this song")
+            .accessibilityLabel(sleepTimer.isRunning ? "Sleep Timer" : "Stop After Current Song")
+            .accessibilityValue(StopTime.text(sleepTimer, player))
             .accessibilityIdentifier("player.sleepTimer")
             .popover(isPresented: $isPopoverPresented, arrowEdge: .top) {
                 SleepTimerPopover {
@@ -29,6 +35,7 @@ struct SleepTimerChip: View {
                     isPopoverPresented = false
                 }
                 .environment(sleepTimer)
+                .environment(player)
                 .onDisappear {
                     guard changeRequested else { return }
                     changeRequested = false
@@ -39,19 +46,46 @@ struct SleepTimerChip: View {
     }
 }
 
+/// Time until playback stops, as shown on the chip and in its popover.
+private enum StopTime {
+    @MainActor
+    static func text(_ timer: SleepTimer, _ player: PlayerController) -> String {
+        if let remaining = timer.remaining { return Formatting.duration(remaining.rounded(.up)) }
+        // Stopping after this song. Loops make the song's end unpredictable: no time then.
+        guard player.currentLoops?.isActive != true, player.duration > 0 else { return "–:––" }
+        let left = max(0, player.duration - player.currentTime) / Double(max(player.rate, 0.25))
+        return Formatting.duration(left.rounded(.up))
+    }
+}
+
 private struct SleepTimerPopover: View {
     @Environment(SleepTimer.self) private var sleepTimer
+    @Environment(PlayerController.self) private var player
     let change: () -> Void
 
     var body: some View {
         VStack(spacing: 8) {
-            Text("Playback stops in")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Text(Formatting.duration((sleepTimer.remaining ?? 0).rounded(.up)))
-                .font(.title.monospacedDigit())
+            if sleepTimer.isRunning {
+                Text("Playback stops in")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text(Formatting.duration((sleepTimer.remaining ?? 0).rounded(.up)))
+                    .font(.title.monospacedDigit())
+                if sleepTimer.finishesCurrentSong {
+                    Text("Lets the last song finish")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Playback stops after this song")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
             HStack {
-                Button("Turn Off") { sleepTimer.stop() }
+                Button("Turn Off") {
+                    sleepTimer.stop()
+                    player.stopsAfterCurrentSong = false
+                }
                 Button("Change…", action: change)
             }
         }
@@ -75,6 +109,8 @@ struct SleepTimerSheet: View {
                 field(value: $hours, range: 0...23, unit: "hr")
                 field(value: $minutes, range: 0...59, unit: "min")
             }
+            Toggle("Finish the current song", isOn: Binding(get: { sleepTimer.finishesCurrentSong }, set: { sleepTimer.finishesCurrentSong = $0 }))
+                .help("When the time is up, let the song that’s playing end instead of pausing in the middle of it.")
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
