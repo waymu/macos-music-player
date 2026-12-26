@@ -34,6 +34,33 @@ struct PlaylistImportTests {
     }
 }
 
+@Suite("Settings")
+struct SettingsTests {
+    /// The minimum-duration text field accepts any number; a huge one must not hide the whole library.
+    @Test func minimumSongDurationIsClamped() throws {
+        let suite = "SimpleMusicPlayer.SettingsTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.minimumSongDuration = 9999
+        #expect(settings.minimumSongDuration == 120)
+        #expect(defaults.integer(forKey: "settings.minimumSongDuration") == 120)
+        settings.minimumSongDuration = -5
+        #expect(settings.minimumSongDuration == 0)
+        settings.minimumSongDuration = 121
+        #expect(settings.minimumSongDuration == 120)
+        settings.minimumSongDuration = Int.max
+        #expect(settings.minimumSongDuration == 120)
+        settings.minimumSongDuration = Int.min
+        #expect(settings.minimumSongDuration == 0)
+        settings.minimumSongDuration = 30
+        #expect(AppSettings(defaults: defaults).minimumSongDuration == 30)
+        // An out-of-range value already stored (e.g. by an older build) is clamped when read.
+        defaults.set(9999, forKey: "settings.minimumSongDuration")
+        #expect(AppSettings(defaults: defaults).minimumSongDuration == 120)
+    }
+}
+
 @Suite("Get Info edits")
 struct TagDraftTests {
     let track = Track(

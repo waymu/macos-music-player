@@ -16,8 +16,23 @@ final class AppSettings {
     var addsSongsToPlaylistStart: Bool { didSet { defaults.set(addsSongsToPlaylistStart, forKey: Key.playlistStart) } }
     var warnsAboutDuplicates: Bool { didSet { defaults.set(warnsAboutDuplicates, forKey: Key.duplicates) } }
     // Library
-    /// Songs shorter than this many seconds are left out of the library (0–120).
-    var minimumSongDuration: Int { didSet { defaults.set(minimumSongDuration, forKey: Key.minimumDuration) } }
+    /// Songs shorter than this many seconds are left out of the library, clamped to ``minimumSongDurationRange``
+    /// (the Settings text field accepts any number; 9999 would hide the whole library).
+    var minimumSongDuration: Int {
+        get { storedMinimumSongDuration }
+        set {
+            // A computed property over a stored one: no didSet that reassigns (under @Observable that re-enters
+            // the setter and recurses).
+            storedMinimumSongDuration = Self.clampedMinimumSongDuration(newValue)
+            defaults.set(storedMinimumSongDuration, forKey: Key.minimumDuration)
+        }
+    }
+    private var storedMinimumSongDuration: Int
+    static let minimumSongDurationRange = 0...120
+
+    private static func clampedMinimumSongDuration(_ seconds: Int) -> Int {
+        min(max(seconds, minimumSongDurationRange.lowerBound), minimumSongDurationRange.upperBound)
+    }
 
     private enum Key {
         static let showsArtwork = "settings.showsArtworkInLists"
@@ -43,6 +58,6 @@ final class AppSettings {
         pausesWhenHeadphonesDisconnect = defaults.bool(forKey: Key.pauseOnDisconnect)
         addsSongsToPlaylistStart = defaults.bool(forKey: Key.playlistStart)
         warnsAboutDuplicates = defaults.bool(forKey: Key.duplicates)
-        minimumSongDuration = min(max(defaults.integer(forKey: Key.minimumDuration), 0), 120)
+        storedMinimumSongDuration = Self.clampedMinimumSongDuration(defaults.integer(forKey: Key.minimumDuration))
     }
 }
