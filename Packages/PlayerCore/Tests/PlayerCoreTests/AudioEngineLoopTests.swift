@@ -368,7 +368,7 @@ final class AudioEngineLoopTests {
     /// The lower bound is strict (never early). The upper bound allows for the device and for a busy
     /// machine: when other tests keep the main actor busy, completion hops arrive late (seen on a
     /// 12-core Mac running the suite in parallel: ~3 s instead of ~1 s).
-    @Test(.enabled(if: TestAudio.hasOutputDevice), .timeLimit(.minutes(1)))
+    @Test(.enabled(if: TestAudio.realTimeTestsEnabled), .timeLimit(.minutes(1)))
     func realTimeLoopFinishesOnTime() async throws {
         let engine = AudioEngine()
         let spy = AudioOutputDelegateSpy()

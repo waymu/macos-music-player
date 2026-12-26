@@ -8,7 +8,9 @@ import Testing
 struct OutputDeviceMonitorTests {
     private final class Counter { var count = 0 }
 
-    @Test func reportsRouteChangesAndWatchesTheDefaultDevice() {
+    /// Reads the real default output device, so it's off where real-time tests are (CI, no device).
+    @Test(.enabled(if: TestAudio.realTimeTestsEnabled))
+    func reportsRouteChangesAndWatchesTheDefaultDevice() {
         let counter = Counter()
         let monitor = OutputDeviceMonitor { counter.count += 1 }
         if let device = AudioDevices.defaultOutputDevice() {

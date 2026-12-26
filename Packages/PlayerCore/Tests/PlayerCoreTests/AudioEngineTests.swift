@@ -523,7 +523,7 @@ final class AudioEngineTests {
 
     /// A configuration-change notification while the engine runs (late or duplicate) must not leave
     /// it silent or stuck: playback continues from the same position.
-    @Test(.enabled(if: TestAudio.hasOutputDevice), .timeLimit(.minutes(1)))
+    @Test(.enabled(if: TestAudio.realTimeTestsEnabled), .timeLimit(.minutes(1)))
     func realTimeConfigurationChangeWhilePlaying() async throws {
         let engine = AudioEngine()
         let spy = AudioOutputDelegateSpy()
@@ -544,7 +544,7 @@ final class AudioEngineTests {
 
     /// Short real-time check of the device path (`.dataPlayedBack` completions, the preload timer,
     /// pausing audio I/O). Muted.
-    @Test(.enabled(if: TestAudio.hasOutputDevice), .timeLimit(.minutes(1)))
+    @Test(.enabled(if: TestAudio.realTimeTestsEnabled), .timeLimit(.minutes(1)))
     func realTimeGaplessTransitionAndPause() async throws {
         let engine = AudioEngine()
         let spy = AudioOutputDelegateSpy()

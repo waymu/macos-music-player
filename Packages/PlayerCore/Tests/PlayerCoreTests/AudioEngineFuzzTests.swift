@@ -173,7 +173,7 @@ final class AudioEngineFuzzTests {
 
     /// Rapid operations on the real output (muted), including simulated device changes. 5 s by default
     /// to keep everyday runs fast; `SMP_SOAK_SECONDS=20 swift test --filter realTimeSoak` for a longer soak.
-    @Test(.enabled(if: TestAudio.hasOutputDevice), .timeLimit(.minutes(1)))
+    @Test(.enabled(if: TestAudio.realTimeTestsEnabled), .timeLimit(.minutes(1)))
     func realTimeSoak() async throws {
         let engine = AudioEngine()
         engine.volume = 0

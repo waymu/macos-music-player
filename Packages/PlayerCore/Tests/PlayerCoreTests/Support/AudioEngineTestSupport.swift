@@ -124,6 +124,18 @@ enum TestAudio {
         0.05 + 0.9 * Float(frame) / Float(frames)
     }
 
+    /// Real-time tests play through the default output device, so they only run where there is one, and never in
+    /// CI (`SMP_CI=1`): hosted runners have no audio hardware. The offline-rendering engine tests always run.
+    static var realTimeTestsEnabled: Bool {
+        !isCI && hasOutputDevice
+    }
+
+    /// `SMP_CI` is set to anything but `0` (scripts/ci-test.sh sets it). Checked first, so CI never touches the device.
+    static var isCI: Bool {
+        guard let value = ProcessInfo.processInfo.environment["SMP_CI"] else { return false }
+        return !value.isEmpty && value != "0"
+    }
+
     static var hasOutputDevice: Bool {
         let engine = AVAudioEngine()
         let format = withExtendedLifetime(engine) { engine.outputNode.outputFormat(forBus: 0) }
