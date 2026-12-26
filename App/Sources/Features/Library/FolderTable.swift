@@ -86,7 +86,7 @@ struct FolderTable: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            table.onChange(of: scrollRequest) { _, id in if let id { proxy.scrollTo(id, anchor: .center) } }
+            table.onChange(of: scrollRequest, initial: true) { _, id in if let id { proxy.scrollTo(id, anchor: .center) } }
         }
     }
 

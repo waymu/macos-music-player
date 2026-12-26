@@ -1,3 +1,4 @@
+import CoreServices
 import Foundation
 import Synchronization
 import Testing
@@ -330,5 +331,112 @@ struct LibraryScannerClassificationTests {
         #expect(disposition(root + "/Ignored/a.mp3") == .excluded)
         #expect(disposition(root + "/.hidden/a.mp3") == .excluded)
         #expect(disposition(root + "/deleted.mp3") == .removed)
+    }
+}
+
+@Suite("Scan scoping")
+struct ScanScopingTests {
+    @Test func pathSetCoversMembersAndDescendantsOnly() {
+        let set = PathSet(["/Music/Rock", "/Music/Jazz/Live"])
+        #expect(set.covers("/Music/Rock"))
+        #expect(set.covers("/Music/Rock/Album/01.mp3"))
+        #expect(set.covers("/Music/Jazz/Live/x.flac"))
+        #expect(!set.covers("/Music/Rockabilly/a.mp3")) // component-wise
+        #expect(!set.covers("/Music/Jazz/Studio/a.mp3"))
+        #expect(!set.covers("/Music"))
+        #expect(PathSet(["/"]).covers("/anything/at/all"))
+        #expect(!PathSet([]).covers("/a"))
+    }
+
+    @Test func isWithinComparesWholeComponents() {
+        #expect("/Music/Rock/a.mp3".isWithin(libraryPath: "/Music/Rock"))
+        #expect("/Music/Rock".isWithin(libraryPath: "/Music/Rock"))
+        #expect(!"/Music/Rockabilly".isWithin(libraryPath: "/Music/Rock"))
+        #expect("/Music/Été/a.mp3".isWithin(libraryPath: "/Music/Été"))
+        #expect("/x".isWithin(libraryPath: "/"))
+    }
+
+    @Test func scopedScanOfManyPathsIsLinear() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let root = folder.url
+        // 5,000 watcher paths (mostly deleted files) and 20,000 known files: quadratic scoping took minutes.
+        let paths = (0..<5_000).map { root.appending(path: "Artist \($0 % 50)/Album \($0 % 500)/\($0).mp3") }
+        var known: [String: FileStamp] = [:]
+        for n in 0..<20_000 {
+            known[root.appending(path: "Artist \(n % 50)/Album \(n % 500)/\(n).mp3").libraryPath] = FileStamp(size: 1, modifiedAt: .distantPast)
+        }
+        let clock = ContinuousClock()
+        var result = ScanResult()
+        let elapsed = try await clock.measure {
+            result = try await LibraryScanner().scan(ScanRequest(roots: [root], knownFiles: known, paths: paths))
+        }
+        #expect(result.removed.count == 5_000) // exactly the scoped ones; the other 15,000 are out of scope
+        #expect(elapsed < .seconds(5), "scoped scan took \(elapsed)")
+    }
+
+    @Test(.enabled(if: Fixtures.isAvailable))
+    func filesInsidePackagesAreSkippedByScopedScansToo() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        try folder.copyFixture("Unsorted/untitled jam.mp3", to: "visible.mp3")
+        let packaged = try folder.copyFixture("Unsorted/untitled jam.mp3", to: "Tool.app/Contents/Resources/inside.mp3")
+        let full = try await LibraryScanner().scan(ScanRequest(roots: [folder.url]))
+        #expect(full.added.map(\.url.lastPathComponent) == ["visible.mp3"])
+        let scoped = try await LibraryScanner().scan(ScanRequest(
+            roots: [folder.url], paths: [packaged, folder.url.appending(path: "Tool.app")]
+        ))
+        #expect(scoped.added.isEmpty)
+    }
+}
+
+@Suite("Scanner read timeout and watcher events")
+struct ScannerTimeoutAndWatcherEventTests {
+    @Test func slowReadsTimeOutAndAreReportedUnreadable() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let slow = try folder.write(String(repeating: "x", count: 100), to: "stuck.mp3")
+        try folder.write(String(repeating: "x", count: 100), to: "fine.mp3")
+        let scanner = LibraryScanner(readTimeout: .milliseconds(200)) { url in
+            if url.lastPathComponent == "stuck.mp3" {
+                // Simulates a hung volume that ignores cancellation.
+                while true { try? await Task.sleep(for: .seconds(60)) }
+            }
+            return TrackMetadata(title: "Fine", duration: 30)
+        }
+        let clock = ContinuousClock()
+        var result = ScanResult()
+        let elapsed = try await clock.measure { result = try await scanner.scan(ScanRequest(roots: [folder.url])) }
+        #expect(result.added.map(\.url.lastPathComponent) == ["fine.mp3"])
+        #expect(result.unreadable.map(\.libraryPath) == [slow.libraryPath])
+        #expect(elapsed < .seconds(5))
+    }
+
+    @Test func readsReturnTheirResult() async {
+        let metadata = await LibraryScanner.read(URL(fileURLWithPath: "/a.mp3"), with: { _ in TrackMetadata(title: "A") }, timeout: .seconds(5))
+        #expect(metadata?.title == "A")
+        let failed = await LibraryScanner.read(URL(fileURLWithPath: "/a.mp3"), with: { _ in throw CancellationError() }, timeout: .seconds(5))
+        #expect(failed == nil)
+    }
+
+    @Test func watcherEventMapping() {
+        let roots = [WatchedRoot(url: URL(fileURLWithPath: "/Music"), realPath: "/private/Music"),
+                     WatchedRoot(url: URL(fileURLWithPath: "/Volumes/Drive/Songs"), realPath: "/Volumes/Drive/Songs")]
+        let file = FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsFile)
+        func urls(_ path: String, _ flags: FSEventStreamEventFlags) -> [String] {
+            FolderWatcher.changedURLs(path: path, flags: flags, roots: roots, extensions: ["mp3"]).map(\.path)
+        }
+        #expect(urls("/private/Music/A/x.mp3", file) == ["/Music/A/x.mp3"])
+        #expect(urls("/private/Music/A/x.txt", file).isEmpty)
+        #expect(urls("/private/Music/.hidden/x.mp3", file).isEmpty)
+        #expect(urls("/Elsewhere/x.mp3", file).isEmpty)
+        // FSEvents lost events: rescan the subtree, or every root when the path is above them.
+        let mustScan = FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs)
+        #expect(urls("/private/Music/A", mustScan) == ["/Music/A"])
+        #expect(Set(urls("/", mustScan | FSEventStreamEventFlags(kFSEventStreamEventFlagUserDropped))) == ["/Music", "/Volumes/Drive/Songs"])
+        // A volume (un)mounted above a root: rescan that root only.
+        #expect(urls("/Volumes/Drive", FSEventStreamEventFlags(kFSEventStreamEventFlagUnmount)) == ["/Volumes/Drive/Songs"])
+        #expect(urls("/Volumes/Other", FSEventStreamEventFlags(kFSEventStreamEventFlagMount)).isEmpty)
+        #expect(urls("/private/Music", FSEventStreamEventFlags(kFSEventStreamEventFlagRootChanged)) == ["/Music"])
     }
 }

@@ -30,7 +30,9 @@ private struct DerivedValue<Key: Hashable & Sendable, Value: Sendable>: ViewModi
                 try? await Task.sleep(for: .milliseconds(150))
                 guard !Task.isCancelled else { return }
             }
-            let result = await Task.detached(priority: .userInitiated, operation: compute).value
+            // Cancel a superseded computation too (it checks for cancellation between phases).
+            let work = Task.detached(priority: .userInitiated, operation: compute)
+            let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled else { return }
             value = result
             lastSearch = search
@@ -76,11 +78,20 @@ enum LibraryNavigation {
 @MainActor
 enum RevealTracker {
     private static var handled: Set<UUID> = []
+    /// When each request was first seen. Requests expire, so a view appearing much later (e.g. switching back
+    /// to a section) doesn't act on an old one.
+    private static var firstSeen: [UUID: ContinuousClock.Instant] = [:]
+    static var lifetime: Duration = .seconds(5)
 
-    /// The requested track, if the request hasn't been handled yet; marks it handled.
+    /// The requested track, if the request is recent and hasn't been handled yet; marks it handled.
     static func claim(_ request: Navigator.RevealRequest?, if canShow: (Track.ID) -> Bool) -> Track.ID? {
-        guard let request, !handled.contains(request.token), canShow(request.trackID) else { return nil }
+        guard let request, !handled.contains(request.token) else { return nil }
+        let now = ContinuousClock.now
+        let seen = firstSeen[request.token] ?? now
+        firstSeen[request.token] = seen
+        guard now - seen < lifetime, canShow(request.trackID) else { return nil }
         handled.insert(request.token)
+        firstSeen[request.token] = nil
         return request.trackID
     }
 }

@@ -42,7 +42,7 @@ struct ArtworkView: View {
             RoundedRectangle(cornerRadius: cornerRadius)
                 .strokeBorder(.separator, lineWidth: 0.5)
         }
-        .task(id: LoadKey(trackID: track?.id, url: track?.url, pixels: Int(size * displayScale))) {
+        .task(id: LoadKey(trackID: track?.id, stamp: track?.stamp, hasArtwork: track?.metadata.hasArtwork ?? false, pixels: Int(size * displayScale))) {
             await load()
         }
         .accessibilityHidden(true)
@@ -50,7 +50,8 @@ struct ArtworkView: View {
 
     private struct LoadKey: Hashable {
         let trackID: Track.ID?
-        let url: URL?
+        let stamp: FileStamp?
+        let hasArtwork: Bool
         let pixels: Int
     }
 
@@ -59,7 +60,8 @@ struct ArtworkView: View {
             image = nil
             return
         }
-        let loaded = await provider.image(for: track.url, maxPixelSize: Int(size * displayScale))
+        // The track-based lookup keys by file stamp, so edited artwork is picked up.
+        let loaded = await provider.image(for: track, maxPixelSize: Int(size * displayScale))
         guard !Task.isCancelled else { return }
         image = loaded
     }

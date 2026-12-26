@@ -39,7 +39,27 @@ public actor ArtworkProvider {
     private let reader = MetadataReader()
     private let disk: ArtworkDiskCache?
     private let memory = NSCache<NSString, CacheEntry>()
-    private var inFlight: [String: Task<CGImage?, Never>] = [:]
+    private var inFlight: [String: Load] = [:]
+    /// Bumped by ``invalidate(_:)``: part of the memory key, so older entries and in-flight results are dropped.
+    private var generations: [String: Int] = [:]
+    private var activeLoads = 0
+    private var slotWaiters: [CheckedContinuation<Void, Never>] = []
+    private var hasScheduledTrim = false
+    /// Most loads that ran at once (for tests).
+    private(set) var peakConcurrentLoads = 0
+    var inFlightCount: Int { inFlight.count }
+
+    /// At most this many thumbnails are decoded at once; fast scrolling queues the rest (H9).
+    public static let maxConcurrentLoads = 4
+    /// The disk cache is trimmed to this size once per launch.
+    public static let diskCacheLimit = 256 << 20
+
+    private struct Load {
+        let task: Task<CGImage?, Never>
+        /// Callers awaiting it; when the last one is cancelled (its view went away), the load is cancelled.
+        var waiters: Int
+        let generation: Int
+    }
 
     public init(configuration: Configuration = Configuration()) {
         self.configuration = configuration
@@ -47,24 +67,94 @@ public actor ArtworkProvider {
         memory.totalCostLimit = configuration.memoryCostLimit
     }
 
+    /// A track's artwork (see ``image(for:stamp:maxPixelSize:)``), keyed by its file stamp, so an edited
+    /// file never shows a stale cached image. `nil` without embedded artwork (unless folder images are on).
+    public func image(for track: Track, maxPixelSize: Int) async -> CGImage? {
+        guard track.metadata.hasArtwork || configuration.usesFolderImages else { return nil }
+        return await image(for: track.url, stamp: track.stamp, maxPixelSize: maxPixelSize)
+    }
+
     /// The track's artwork, downsampled so its longer side is at most ``sizeBucket(for:)`` of `maxPixelSize`
     /// (never upscaled). Pass the view size in pixels (points × display scale). `nil` if there is no artwork.
-    public func image(for trackURL: URL, maxPixelSize: Int) async -> CGImage? {
+    ///
+    /// Concurrent requests for the same image share one load; at most ``maxConcurrentLoads`` run at once.
+    /// If every caller waiting for a load is cancelled (e.g. its row scrolled away), the load is cancelled.
+    /// - Parameter stamp: The file's stamp, if known: part of the cache key (M1).
+    public func image(for trackURL: URL, stamp: FileStamp? = nil, maxPixelSize: Int) async -> CGImage? {
         let size = Self.sizeBucket(for: maxPixelSize)
         let path = trackURL.libraryPath
-        let key = Self.memoryKey(path: path, size: size)
+        let generation = generations[path, default: 0]
+        let key = Self.memoryKey(path: path, size: size, stamp: stamp, generation: generation)
         if let entry = memory.object(forKey: key as NSString) { return entry.image }
-        if let task = inFlight[key] { return await task.value }
+        scheduleDiskTrimOnce()
 
-        let task = Task { [reader, disk, configuration] in
-            await Self.loadImage(trackURL, path: path, size: size, reader: reader, disk: disk,
-                                 usesFolderImages: configuration.usesFolderImages)
+        let load: Load
+        if var existing = inFlight[key] {
+            existing.waiters += 1
+            inFlight[key] = existing
+            load = existing
+        } else {
+            let task = Task { [reader, disk, configuration] () -> CGImage? in
+                await acquireSlot()
+                let image = Task.isCancelled ? nil : await Self.loadImage(
+                    trackURL, path: path, size: size, reader: reader, disk: disk, usesFolderImages: configuration.usesFolderImages
+                )
+                releaseSlot()
+                return image
+            }
+            load = Load(task: task, waiters: 1, generation: generation)
+            inFlight[key] = load
         }
-        inFlight[key] = task
-        let image = await task.value
-        inFlight[key] = nil
-        memory.setObject(CacheEntry(image), forKey: key as NSString, cost: image.map { $0.bytesPerRow * $0.height } ?? 1)
+        let image = await withTaskCancellationHandler {
+            await load.task.value
+        } onCancel: {
+            Task { await self.abandon(key, task: load.task) }
+        }
+        if inFlight[key]?.task == load.task { inFlight[key] = nil }
+        guard !Task.isCancelled else { return nil }
+        // Don't cache what an invalidate (or a cancellation) made stale while it loaded.
+        if !load.task.isCancelled, generations[path, default: 0] == load.generation {
+            memory.setObject(CacheEntry(image), forKey: key as NSString, cost: image.map { $0.bytesPerRow * $0.height } ?? 1)
+        }
         return image
+    }
+
+    private func abandon(_ key: String, task: Task<CGImage?, Never>) {
+        guard var load = inFlight[key], load.task == task else { return }
+        load.waiters -= 1
+        if load.waiters <= 0 {
+            task.cancel()
+            inFlight[key] = nil
+        } else {
+            inFlight[key] = load
+        }
+    }
+
+    private func acquireSlot() async {
+        if activeLoads < Self.maxConcurrentLoads {
+            activeLoads += 1
+        } else {
+            await withCheckedContinuation { slotWaiters.append($0) } // the releasing load hands its slot over
+        }
+        peakConcurrentLoads = max(peakConcurrentLoads, activeLoads)
+    }
+
+    private func releaseSlot() {
+        if slotWaiters.isEmpty {
+            activeLoads -= 1
+        } else {
+            slotWaiters.removeFirst().resume()
+        }
+    }
+
+    /// Trims the disk cache once per launch, in the background, shortly after artwork is first needed (M2).
+    private func scheduleDiskTrimOnce() {
+        guard !hasScheduledTrim, let disk else { return }
+        hasScheduledTrim = true
+        Task.detached(priority: .background) {
+            try? await Task.sleep(for: .seconds(30))
+            disk.trim(toBytes: Self.diskCacheLimit)
+        }
     }
 
     /// The full-size artwork bytes (JPEG/PNG) for Now Playing or the tag editor; not cached.
@@ -74,13 +164,10 @@ public actor ArtworkProvider {
         return try? Data(contentsOf: url)
     }
 
-    /// Forgets cached images of a track, e.g. after its artwork was edited in the app.
-    /// (Disk entries are keyed by the file's stamp, so a changed file misses them anyway.)
+    /// Forgets cached images of a track, e.g. after its artwork was edited in the app, including loads still
+    /// in flight. (Disk entries are keyed by the file's stamp, so a changed file misses them anyway.)
     public func invalidate(_ trackURL: URL) {
-        let path = trackURL.libraryPath
-        for size in Self.sizeBuckets {
-            memory.removeObject(forKey: Self.memoryKey(path: path, size: size) as NSString)
-        }
+        generations[trackURL.libraryPath, default: 0] += 1
     }
 
     /// Clears the memory and disk caches.
@@ -134,8 +221,9 @@ public actor ArtworkProvider {
         return candidates.min { $0.rank < $1.rank }.map { folder.appending(path: $0.name) }
     }
 
-    private static func memoryKey(path: String, size: Int) -> String {
-        "\(size)|\(path)"
+    private static func memoryKey(path: String, size: Int, stamp: FileStamp?, generation: Int) -> String {
+        let stampKey = stamp.map { "\($0.size)-\(Int64(($0.modifiedAt.timeIntervalSince1970 * 1000).rounded()))" } ?? "-"
+        return "\(size)|\(generation)|\(stampKey)|\(path)"
     }
 }
 

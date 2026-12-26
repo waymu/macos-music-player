@@ -67,6 +67,7 @@ struct FoldersView: View {
                 let path = folder.url.libraryPath
                 RootFolderRow(folder: folder, trackCount: library.index.trackCount(inFolder: folder.url))
                     .tag(path)
+                    .draggable(TrackDragPayload(trackIDs: library.index.allTrackIDs(inFolder: path)))
             }
         }
         .contextMenu(forSelectionType: String.self) { paths in

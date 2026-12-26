@@ -10,11 +10,40 @@ public enum AudioFileTypes {
 
 extension String {
     /// Whether this ``URL/libraryPath`` equals `folder` or lies inside it (component-wise, so
-    /// `/Music/Rockabilly` is not inside `/Music/Rock`).
+    /// `/Music/Rockabilly` is not inside `/Music/Rock`). Compares UTF-8 bytes: library paths are NFC.
     func isWithin(libraryPath folder: String) -> Bool {
-        guard hasPrefix(folder) else { return false }
-        if count == folder.count || folder == "/" { return true }
-        return self[index(startIndex, offsetBy: folder.count)] == "/"
+        let path = utf8
+        let prefix = folder.utf8
+        guard path.starts(with: prefix) else { return false }
+        if path.count == prefix.count || folder == "/" { return true }
+        return path[path.index(path.startIndex, offsetBy: prefix.count)] == UInt8(ascii: "/")
+    }
+}
+
+/// Library paths that answer "is this path one of them, or inside one?" by walking up the path's parents:
+/// O(depth) per query instead of O(count), for scans scoped to thousands of watcher paths.
+struct PathSet {
+    private var paths: Set<String>
+
+    init(_ paths: some Sequence<String>) {
+        self.paths = Set(paths)
+    }
+
+    var isEmpty: Bool { paths.isEmpty }
+
+    mutating func insert(_ path: String) {
+        paths.insert(path)
+    }
+
+    /// `path` equals a member or lies inside one (component-wise).
+    func covers(_ path: String) -> Bool {
+        var current = Substring(path)
+        while true {
+            if paths.contains(String(current)) { return true }
+            guard let slash = current.lastIndex(of: "/") else { return false }
+            if slash == current.startIndex { return paths.contains("/") }
+            current = current[..<slash]
+        }
     }
 }
 

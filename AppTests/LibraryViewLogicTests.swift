@@ -265,3 +265,21 @@ struct BatchTagEditTests {
         #expect(failed.message.hasSuffix("and 2 more"))
     }
 }
+
+@Suite("Reveal requests", .serialized)
+struct RevealTrackerTests {
+    @Test func aRequestIsHandledOnceAndExpires() {
+        let navigator = Navigator()
+        navigator.reveal(7)
+        let request = navigator.revealRequest
+        #expect(RevealTracker.claim(request, if: { _ in false }) == nil) // can't show it here: still pending
+        #expect(RevealTracker.claim(request, if: { _ in true }) == 7)
+        #expect(RevealTracker.claim(request, if: { _ in true }) == nil) // handled once
+
+        let saved = RevealTracker.lifetime
+        defer { RevealTracker.lifetime = saved }
+        RevealTracker.lifetime = .zero
+        navigator.reveal(8)
+        #expect(RevealTracker.claim(navigator.revealRequest, if: { _ in true }) == nil) // expired
+    }
+}

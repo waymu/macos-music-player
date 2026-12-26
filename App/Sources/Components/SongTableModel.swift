@@ -79,14 +79,18 @@ nonisolated struct SongListQuery: Hashable, Sendable {
     /// Match the file name instead of the title (the "show file names" setting).
     var matchesFileNames = false
 
+    /// Returns early (empty) once the calling task is cancelled, e.g. when a newer search supersedes it.
     func trackIDs(in index: LibraryIndex) -> [Track.ID] {
         var ids = trackIDs ?? index.tracks.map(\.id)
         if let sort { ids = index.sortedTrackIDs(ids, by: sort.key, order: sort.order) }
+        guard !Task.isCancelled else { return [] }
         return index.searchTracks(SearchQuery(search), in: ids, matchingFileNames: matchesFileNames)
     }
 
     func rows(in index: LibraryIndex) -> [SongTableRow] {
-        trackIDs(in: index).compactMap { index.track($0).map { SongTableRow(track: $0) } }
+        let ids = trackIDs(in: index)
+        guard !Task.isCancelled else { return [] }
+        return ids.compactMap { index.track($0).map { SongTableRow(track: $0) } }
     }
 }
 

@@ -81,25 +81,10 @@ struct SongTable: View {
         accessibilityID = "\(viewID).table"
     }
 
-    /// Compatibility: `onPlay(rows, start)` without the toggle flag (never toggles). Prefer the request form.
-    init(
-        rows: [SongTableRow], selection: Binding<Set<SongTableRow.ID>>, sort: Binding<SongSort>? = nil,
-        columns: SongColumns = .library, viewID: String, sectionsByDisc: Bool = false,
-        menuContext: SongMenuContext = .library, onPlay: @escaping ([SongTableRow], Int) -> Void,
-        onDelete: ((Set<SongTableRow.ID>) -> Void)? = nil, onMove: ((IndexSet, Int) -> Void)? = nil,
-        onInsert: (([Track.ID], Int) -> Void)? = nil, scrollRequest: ScrollRequest? = nil
-    ) {
-        self.init(
-            rows: rows, selection: selection, sort: sort, columns: columns, viewID: viewID, sectionsByDisc: sectionsByDisc,
-            menuContext: menuContext, onPlay: { request in onPlay(request.rows, request.start) },
-            onDelete: onDelete, onMove: onMove, onInsert: onInsert, scrollRequest: scrollRequest
-        )
-    }
-
     var body: some View {
         ScrollViewReader { proxy in
             table
-                .onChange(of: scrollRequest) { _, request in
+                .onChange(of: scrollRequest, initial: true) { _, request in
                     if let request { proxy.scrollTo(request.rowID, anchor: .center) }
                 }
         }
@@ -194,7 +179,8 @@ struct SongTable: View {
         } primaryAction: { ids in
             if let request = SongListLogic.playRequest(rows: rows, selected: ids) { onPlay(request) }
         }
-        .onDeleteCommand(perform: onDelete.map { remove in { remove(selection) } })
+        // Only rows that are visible: a search may hide part of the selection.
+        .onDeleteCommand(perform: onDelete.map { remove in { remove(selection.intersection(rows.map(\.id))) } })
         .onKeyPress(.delete, phases: .down) { press in
             guard press.modifiers.contains(.command), !selection.isEmpty else { return .ignored }
             trashRequest = trackIDs(for: selection)
@@ -229,8 +215,11 @@ struct SongTable: View {
     /// file and in-app drops get every song once). Evaluated when the drag starts; remembers the dragged rows
     /// so a drop back onto this table is a move.
     private func dragPayload(for row: SongTableRow) -> TrackDragPayload {
-        let dragged = selection.contains(row.id) ? rows.filter { selection.contains($0.id) } : [row]
-        drag.begin(rowIDs: Set(dragged.map(\.id)), trackIDs: dragged.map(\.track.id))
+        // A multi-row drag asks every dragged row for its payload at once: work out the dragged set once.
+        if !drag.isSameDrag(containing: row.id, selection: selection) {
+            let dragged = selection.contains(row.id) ? rows.filter { selection.contains($0.id) } : [row]
+            drag.begin(rowIDs: Set(dragged.map(\.id)), trackIDs: dragged.map(\.track.id), selection: selection)
+        }
         return TrackDragPayload(trackIDs: [row.track.id], fileURL: row.track.url)
     }
 
@@ -299,12 +288,19 @@ private struct ArtistCell: View {
 private final class DragSession {
     private(set) var rowIDs: Set<SongTableRow.ID> = []
     private(set) var trackIDs: [Track.ID] = []
+    private var selection: Set<SongTableRow.ID> = []
     private var startedAt = Date.distantPast
 
-    func begin(rowIDs: Set<SongTableRow.ID>, trackIDs: [Track.ID]) {
+    func begin(rowIDs: Set<SongTableRow.ID>, trackIDs: [Track.ID], selection: Set<SongTableRow.ID>) {
         self.rowIDs = rowIDs
         self.trackIDs = trackIDs
+        self.selection = selection
         startedAt = .now
+    }
+
+    /// The payload requests of one drag arrive together; a later drag starts a new session.
+    func isSameDrag(containing rowID: SongTableRow.ID, selection: Set<SongTableRow.ID>) -> Bool {
+        rowIDs.contains(rowID) && self.selection == selection && Date.now.timeIntervalSince(startedAt) < 1
     }
 
     /// A drag from this table that started recently (a stale one may have been dropped elsewhere).

@@ -26,6 +26,22 @@ struct LibraryFileFinder {
         path.dropFirst(root.count).split(separator: "/").contains { $0.hasPrefix(".") }
     }
 
+    /// Whether a folder between `root` and `path` is a package (an app, a `.band`, …), whose contents full
+    /// walks skip. `cache` memoizes folders across calls of one scan.
+    static func isInsidePackage(_ path: String, below root: String, cache: inout [String: Bool]) -> Bool {
+        var folder = FolderTreeBuilder.parent(of: path)
+        while folder.utf8.count > root.utf8.count, folder.isWithin(libraryPath: root) {
+            let isPackage = cache[folder] ?? {
+                let value = (try? URL(fileURLWithPath: folder).resourceValues(forKeys: [.isPackageKey]))?.isPackage == true
+                cache[folder] = value
+                return value
+            }()
+            if isPackage { return true }
+            folder = FolderTreeBuilder.parent(of: folder)
+        }
+        return false
+    }
+
     /// What's at a path the walk didn't report.
     enum Presence: Equatable {
         /// Nothing there (or unreachable).
@@ -49,8 +65,9 @@ struct LibraryFileFinder {
     /// Checks for cancellation periodically.
     /// - Parameter isRoot: Follow `url` if it is a symbolic link to a folder (library roots only).
     func collect(_ url: URL, isRoot: Bool, into files: inout [String: Found], onFound: (Int) -> Void) throws {
-        guard let values = try? url.resourceValues(forKeys: Self.keySet.union([.isSymbolicLinkKey, .isHiddenKey])),
-              values.isHidden != true, !isIgnored(url.libraryPath)
+        guard let values = try? url.resourceValues(forKeys: Self.keySet.union([.isSymbolicLinkKey, .isHiddenKey, .isPackageKey])),
+              values.isHidden != true, !isIgnored(url.libraryPath),
+              isRoot || values.isPackage != true // like full walks, never descend into a package (H8)
         else { return }
         if values.isRegularFile == true {
             if let found = Self.found(url, values: values, extensions: extensions) {

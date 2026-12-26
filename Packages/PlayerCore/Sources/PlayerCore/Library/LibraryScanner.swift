@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Finds audio files under the library folders and diffs them against the known library.
 ///
@@ -8,13 +9,22 @@ import Foundation
 /// the minimum duration are skipped (unknown durations are kept), ignored folders exclude their whole
 /// subtree, empty files are skipped, and untagged files are kept with `nil` tags (the UI shows the file name).
 public struct LibraryScanner: Sendable {
-    public var reader: MetadataReader
     /// Maximum number of files whose tags are read at the same time.
     public var maxConcurrentReads: Int
+    /// A read taking longer (a hung network volume, a damaged file) is abandoned and the file reported
+    /// unreadable, so it can't stall a scan (Android: 6 s).
+    public var readTimeout: Duration
+    /// Reads one file's tags (injectable for tests).
+    let readFile: @Sendable (URL) async throws -> TrackMetadata
 
-    public init(reader: MetadataReader = MetadataReader(), maxConcurrentReads: Int = 6) {
-        self.reader = reader
+    public init(reader: MetadataReader = MetadataReader(), maxConcurrentReads: Int = 6, readTimeout: Duration = .seconds(6)) {
+        self.init(maxConcurrentReads: maxConcurrentReads, readTimeout: readTimeout) { try await reader.read($0) }
+    }
+
+    init(maxConcurrentReads: Int = 6, readTimeout: Duration = .seconds(6), readFile: @escaping @Sendable (URL) async throws -> TrackMetadata) {
         self.maxConcurrentReads = max(1, maxConcurrentReads)
+        self.readTimeout = readTimeout
+        self.readFile = readFile
     }
 
     /// Scans the request's folders and returns what changed.
@@ -52,10 +62,10 @@ public struct LibraryScanner: Sendable {
         try Task.checkCancellation()
 
         // 3. Diff against the known files in scope.
-        let scopePaths = request.paths == nil ? nil : scopes.map(\.libraryPath)
+        let scopePaths = request.paths == nil ? nil : PathSet(scopes.map(\.libraryPath))
         var changed: [LibraryFileFinder.Found] = []
         for (path, stamp) in request.knownFiles {
-            if let scopePaths, !scopePaths.contains(where: { path.isWithin(libraryPath: $0) }) { continue }
+            if let scopePaths, !scopePaths.covers(path) { continue }
             if let found = disk[path] {
                 if found.stamp.isEquivalent(to: stamp) { result.unchangedCount += 1 } else { changed.append(found) }
                 continue
@@ -109,23 +119,30 @@ public struct LibraryScanner: Sendable {
 
     // MARK: Steps
 
-    /// Folders/files to walk: every available root, or the requested paths that lie inside one
-    /// (not ignored, not hidden). Nested entries are dropped so nothing is walked twice.
-    private static func scopes(for request: ScanRequest, availableRoots: [String], finder: LibraryFileFinder) -> [URL] {
-        let candidates: [URL]
+    /// Folders/files to walk: every available root, or the requested paths that lie inside one (not ignored,
+    /// not hidden, not inside a package — like full walks). Nested entries are dropped so nothing is walked
+    /// twice. Linear in the number of paths (H7).
+    static func scopes(for request: ScanRequest, availableRoots: [String], finder: LibraryFileFinder) -> [URL] {
+        var candidates: [(url: URL, path: String)]
         if let paths = request.paths {
-            candidates = paths.filter { url in
+            var packageCache: [String: Bool] = [:]
+            candidates = paths.compactMap { url in
                 let path = url.libraryPath
-                guard let root = availableRoots.first(where: { path.isWithin(libraryPath: $0) }) else { return false }
-                return !finder.isIgnored(path) && !LibraryFileFinder.isHidden(path, below: root)
+                guard let root = availableRoots.first(where: { path.isWithin(libraryPath: $0) }),
+                      !finder.isIgnored(path), !LibraryFileFinder.isHidden(path, below: root),
+                      !LibraryFileFinder.isInsidePackage(path, below: root, cache: &packageCache)
+                else { return nil }
+                return (url, path)
             }
         } else {
-            candidates = request.roots.filter { availableRoots.contains($0.libraryPath) }
+            candidates = request.roots.map { ($0, $0.libraryPath) }.filter { availableRoots.contains($0.1) }
         }
+        candidates.sort { $0.path.utf8.count < $1.path.utf8.count }
         var kept: [URL] = []
-        for url in candidates.sorted(by: { $0.libraryPath.count < $1.libraryPath.count })
-        where !kept.contains(where: { url.libraryPath.isWithin(libraryPath: $0.libraryPath) }) {
-            kept.append(url)
+        var keptPaths = PathSet([])
+        for candidate in candidates where !keptPaths.covers(candidate.path) {
+            kept.append(candidate.url)
+            keptPaths.insert(candidate.path)
         }
         return kept
     }
@@ -138,7 +155,11 @@ public struct LibraryScanner: Sendable {
         // Outside every root: never inferred from a scan (a bookmark may have resolved elsewhere, a root may
         // be about to be re-added). Removing a root is explicit (`removeLibraryFolder`).
         guard let root = availableRoots.first(where: { path.isWithin(libraryPath: $0) }) else { return .keep }
-        if finder.isIgnored(path) || LibraryFileFinder.isHidden(path, below: root) { return .excluded }
+        var packageCache: [String: Bool] = [:]
+        if finder.isIgnored(path) || LibraryFileFinder.isHidden(path, below: root)
+            || LibraryFileFinder.isInsidePackage(path, below: root, cache: &packageCache) {
+            return .excluded
+        }
         switch finder.presence(of: URL(fileURLWithPath: path)) {
         case .missing: return .removed // gone (or unreachable): kept as missing, never deleted
         case .unsupportedType: return .excluded
@@ -177,15 +198,10 @@ public struct LibraryScanner: Sendable {
             var next = 0
             func enqueue() {
                 guard next < urls.count else { return }
-                let (index, url, reader) = (next, urls[next], reader)
+                let (index, url, readFile, timeout) = (next, urls[next], readFile, readTimeout)
                 next += 1
                 group.addTask {
-                    do {
-                        return (index, try await reader.read(url))
-                    } catch {
-                        Log.library.error("\(error.localizedDescription, privacy: .public)")
-                        return (index, nil)
-                    }
+                    (index, await Self.read(url, with: readFile, timeout: timeout))
                 }
             }
             for _ in 0..<maxConcurrentReads { enqueue() }
@@ -197,6 +213,88 @@ public struct LibraryScanner: Sendable {
             }
         }
         return results
+    }
+}
+
+extension LibraryScanner {
+    /// Reads `url`, giving up after `timeout` (the abandoned read is cancelled and left to finish on its own,
+    /// so a read that ignores cancellation can't hold up the scan). `nil` if it failed or timed out.
+    static func read(
+        _ url: URL, with readFile: @escaping @Sendable (URL) async throws -> TrackMetadata, timeout: Duration
+    ) async -> TrackMetadata? {
+        let gate = ReadGate()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<TrackMetadata?, Never>) in
+                gate.start(continuation, work: Task {
+                    do {
+                        gate.finish(try await readFile(url))
+                    } catch {
+                        Log.library.error("\(error.localizedDescription, privacy: .public)")
+                        gate.finish(nil)
+                    }
+                })
+                gate.setTimer(Task {
+                    do { try await Task.sleep(for: timeout) } catch { return } // cancelled: the read finished
+                    if gate.finish(nil) {
+                        Log.library.error("Reading \(url.lastPathComponent, privacy: .public) timed out")
+                        gate.cancelWork()
+                    }
+                })
+            }
+        } onCancel: {
+            gate.finish(nil)
+            gate.cancelWork()
+        }
+    }
+}
+
+/// Resumes a read's continuation exactly once: with the result, or `nil` on timeout or cancellation.
+private final class ReadGate: Sendable {
+    private struct State {
+        var continuation: CheckedContinuation<TrackMetadata?, Never>?
+        var work: Task<Void, Never>?
+        var timer: Task<Void, Never>?
+        var result: TrackMetadata??
+    }
+    private let state = Mutex(State())
+
+    func start(_ continuation: CheckedContinuation<TrackMetadata?, Never>, work: Task<Void, Never>) {
+        // Cancellation can win before the continuation exists: resume right away then.
+        let early: TrackMetadata?? = state.withLock { state in
+            state.work = work
+            if let result = state.result { return result }
+            state.continuation = continuation
+            return nil
+        }
+        if let early { continuation.resume(returning: early) }
+    }
+
+    /// The timeout timer; cancelled as soon as there's an outcome, so finished reads leave no sleeping tasks.
+    func setTimer(_ timer: Task<Void, Never>) {
+        let isFinished = state.withLock { state in
+            state.timer = timer
+            return state.result != nil
+        }
+        if isFinished { timer.cancel() }
+    }
+
+    /// - Returns: `true` if this call delivered the outcome.
+    @discardableResult
+    func finish(_ value: TrackMetadata?) -> Bool {
+        let delivered: (continuation: CheckedContinuation<TrackMetadata?, Never>?, timer: Task<Void, Never>?)? = state.withLock { state in
+            guard state.result == nil else { return nil }
+            state.result = .some(value)
+            defer { state.continuation = nil }
+            return (state.continuation, state.timer)
+        }
+        guard let delivered else { return false }
+        delivered.timer?.cancel()
+        delivered.continuation?.resume(returning: value)
+        return true
+    }
+
+    func cancelWork() {
+        state.withLock { $0.work }?.cancel()
     }
 }
 

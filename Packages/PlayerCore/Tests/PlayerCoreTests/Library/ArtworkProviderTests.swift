@@ -121,4 +121,47 @@ struct ArtworkProviderTests {
         #expect(ArtworkProvider.sizeBucket(for: 600) == 768)
         #expect(ArtworkProvider.sizeBucket(for: 10_000) == 2048)
     }
+
+    @Test func loadsAreCappedAndCancelledWhenNobodyWaits() async throws {
+        let (provider, cache) = try makeProvider()
+        defer { cache.remove() }
+        let files = try FileManager.default.subpathsOfDirectory(atPath: Fixtures.root.path)
+            .filter { ["mp3", "m4a", "flac"].contains(($0 as NSString).pathExtension) }
+            .map(Fixtures.url)
+        await withTaskGroup(of: Void.self) { group in
+            for url in files { group.addTask { _ = await provider.image(for: url, maxPixelSize: 200) } }
+        }
+        #expect(await provider.peakConcurrentLoads <= ArtworkProvider.maxConcurrentLoads)
+        #expect(await provider.inFlightCount == 0)
+
+        // A request whose caller goes away is cancelled and leaves nothing behind.
+        let request = Task { await provider.image(for: Fixtures.flacMultiGenre, maxPixelSize: 1_000) }
+        request.cancel()
+        #expect(await request.value == nil)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await provider.inFlightCount == 0)
+    }
+
+    @Test func stampsAndInvalidationKeyTheMemoryCache() async throws {
+        let (provider, cache) = try makeProvider()
+        defer { cache.remove() }
+        let url = Fixtures.mp3WithSyncedLyrics
+        let old = FileStamp(size: 1, modifiedAt: .distantPast)
+        let new = FileStamp(size: 2, modifiedAt: .now)
+        let first = try #require(await provider.image(for: url, stamp: old, maxPixelSize: 64))
+        #expect(await provider.image(for: url, stamp: old, maxPixelSize: 64) === first)
+        #expect(await provider.image(for: url, stamp: new, maxPixelSize: 64) !== first) // edited file: new entry
+        await provider.invalidate(url)
+        #expect(await provider.image(for: url, stamp: old, maxPixelSize: 64) !== first)
+    }
+
+    @Test func trackConvenienceSkipsTracksWithoutArtwork() async throws {
+        let (provider, cache) = try makeProvider()
+        defer { cache.remove() }
+        let track = Track(
+            id: 1, url: Fixtures.mp3WithSyncedLyrics, metadata: TrackMetadata(duration: 1, hasArtwork: false),
+            stamp: FileStamp(size: 1, modifiedAt: .distantPast), dateAdded: .distantPast, dateModified: .distantPast
+        )
+        #expect(await provider.image(for: track, maxPixelSize: 64) == nil)
+    }
 }

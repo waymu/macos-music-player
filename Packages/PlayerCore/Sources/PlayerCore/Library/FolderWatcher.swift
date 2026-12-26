@@ -28,7 +28,7 @@ public final class FolderWatcher: Sendable {
         let (stream, continuation) = AsyncStream.makeStream(of: Set<URL>.self)
         changes = stream
         core = Core(
-            roots: urls.map { Root(url: $0) }, debounce: debounce, maxDelay: maxDelay,
+            roots: urls.map { WatchedRoot(url: $0) }, debounce: debounce, maxDelay: maxDelay,
             extensions: extensions, continuation: continuation
         )
         continuation.onTermination = { [core] _ in core.stop() }
@@ -46,13 +46,18 @@ public final class FolderWatcher: Sendable {
 }
 
 /// A watched folder: the URL as given plus its real path, which is what FSEvents reports.
-private struct Root: Sendable {
+struct WatchedRoot: Sendable {
     var url: URL
     var realPath: String
 
     init(url: URL) {
         self.url = url
         realPath = url.realPath ?? url.path
+    }
+
+    init(url: URL, realPath: String) {
+        self.url = url
+        self.realPath = realPath
     }
 
     /// Maps a real path reported by FSEvents back under ``url``, or `nil` if it isn't inside this root.
@@ -70,7 +75,7 @@ private struct Root: Sendable {
 /// `flushScheduled`, `isStopped`) is only touched on the private serial `queue`, which is also the queue
 /// FSEvents delivers callbacks on. The `let` properties are immutable and Sendable.
 private final class Core: @unchecked Sendable {
-    let roots: [Root]
+    let roots: [WatchedRoot]
     let debounce: DispatchTimeInterval
     let maxDelay: DispatchTimeInterval
     let extensions: Set<String>?
@@ -84,7 +89,7 @@ private final class Core: @unchecked Sendable {
     private var flushScheduled = false
     private var isStopped = false
 
-    init(roots: [Root], debounce: Duration, maxDelay: Duration, extensions: Set<String>?,
+    init(roots: [WatchedRoot], debounce: Duration, maxDelay: Duration, extensions: Set<String>?,
          continuation: AsyncStream<Set<URL>>.Continuation) {
         self.roots = roots
         self.debounce = .nanoseconds(Int(debounce / .nanoseconds(1)))
@@ -157,10 +162,7 @@ private final class Core: @unchecked Sendable {
     private func handle(paths: [String], flags: [FSEventStreamEventFlags]) {
         guard !isStopped else { return }
         for (path, flag) in zip(paths, flags) {
-            guard let url = roots.lazy.compactMap({ $0.url(forRealPath: path) }).first else { continue }
-            let isFile = flag & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsFile) != 0
-            if isFile, let extensions, !extensions.contains(url.pathExtension.lowercased()) { continue }
-            pending.insert(url)
+            pending.formUnion(FolderWatcher.changedURLs(path: path, flags: flag, roots: roots, extensions: extensions))
         }
         guard !pending.isEmpty else { return }
         lastEventAt = .now()
@@ -184,5 +186,28 @@ private final class Core: @unchecked Sendable {
             pending.removeAll()
             self.firstEventAt = nil
         }
+    }
+}
+
+extension FolderWatcher {
+    /// What one FSEvents event means for the library: the changed file or folder under its root, or — when
+    /// FSEvents dropped events, a root moved, or a volume was (un)mounted — whole roots to rescan (M3).
+    static func changedURLs(path: String, flags: FSEventStreamEventFlags, roots: [WatchedRoot], extensions: Set<String>?) -> [URL] {
+        func has(_ flag: Int) -> Bool { flags & FSEventStreamEventFlags(flag) != 0 }
+        let dropped = has(kFSEventStreamEventFlagUserDropped) || has(kFSEventStreamEventFlagKernelDropped)
+        let rescan = dropped || has(kFSEventStreamEventFlagMustScanSubDirs) || has(kFSEventStreamEventFlagRootChanged)
+            || has(kFSEventStreamEventFlagMount) || has(kFSEventStreamEventFlagUnmount)
+        if rescan {
+            // Inside a root: rescan that subtree. Otherwise (e.g. "/" after dropped events, or a mount point
+            // above the roots): rescan the roots it contains, or all of them when events were lost.
+            let inside = roots.compactMap { $0.url(forRealPath: path) }
+            if !inside.isEmpty { return inside }
+            return roots.filter { dropped || $0.realPath.isWithin(libraryPath: path) }.map(\.url)
+        }
+        guard let url = roots.lazy.compactMap({ $0.url(forRealPath: path) }).first else { return [] }
+        if has(kFSEventStreamEventFlagItemIsFile), let extensions, !extensions.contains(url.pathExtension.lowercased()) {
+            return []
+        }
+        return [url]
     }
 }
