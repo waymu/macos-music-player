@@ -51,7 +51,9 @@ final class Navigator {
     /// Download from YouTube… (menu, toolbar, ⌘V or a dropped link), optionally with a link to fill in.
     var downloadSheetRequest: DownloadSheetRequest?
 
+    /// Opens the download sheet, unless it's already open (a second request would replace it and lose its state).
     func showDownloadSheet(prefill: String? = nil) {
+        guard downloadSheetRequest == nil else { return }
         downloadSheetRequest = DownloadSheetRequest(prefill: prefill)
     }
 

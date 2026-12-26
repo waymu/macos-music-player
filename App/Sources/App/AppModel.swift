@@ -93,6 +93,7 @@ final class AppModel {
         library.onTracksChanged = { [weak self] tracks in self?.player.setLibrary(tracks) }
         observeSettings()
         await library.prepare()
+        downloads.sweepPartialSaves()
         await player.restore(library: library.tracksByID)
         nowPlaying = NowPlayingService(player: player, artwork: artwork)
         library.startMonitoring()

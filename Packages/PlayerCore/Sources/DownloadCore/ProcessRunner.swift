@@ -105,8 +105,12 @@ private final class SpawnedProcess: Sendable {
         self.configuration = configuration
         self.onLine = onLine
         var outPipe: [Int32] = [-1, -1], errPipe: [Int32] = [-1, -1]
-        guard pipe(&outPipe) == 0, pipe(&errPipe) == 0 else {
-            throw ProcessRunner.LaunchError(code: errno, message: String(cString: strerror(errno)))
+        guard pipe(&outPipe) == 0 else { throw ProcessRunner.LaunchError(code: errno, message: String(cString: strerror(errno))) }
+        guard pipe(&errPipe) == 0 else {
+            let code = errno
+            close(outPipe[0])
+            close(outPipe[1])
+            throw ProcessRunner.LaunchError(code: code, message: String(cString: strerror(code)))
         }
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)

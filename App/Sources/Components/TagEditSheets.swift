@@ -73,6 +73,8 @@ struct EditAlbumInfoSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var albumArtist: String
+    @State private var year = ""
+    @State private var originalYear = ""
     @State private var editor = BatchTagEditor()
     @State private var summary: BatchSummary?
 
@@ -85,7 +87,7 @@ struct EditAlbumInfoSheet: View {
 
     private var canSave: Bool {
         !BatchTagEdit.trimmed(name).isEmpty
-            && (BatchTagEdit.trimmed(name) != album.name || BatchTagEdit.trimmed(albumArtist) != (album.artist ?? ""))
+            && (BatchTagEdit.trimmed(name) != album.name || BatchTagEdit.trimmed(albumArtist) != (album.artist ?? "") || year != originalYear)
     }
 
     var body: some View {
@@ -97,6 +99,7 @@ struct EditAlbumInfoSheet: View {
                 let suggestions = Self.artistSuggestions(for: albumArtist, in: app.library.index)
                 TextField("Album Artist", text: $albumArtist)
                     .textInputSuggestions(suggestions, id: \.self) { Text($0).textInputCompletion($0) }
+                TextField("Year", text: Binding(get: { year }, set: { year = String($0.filter(\.isNumber).prefix(4)) }))
             }
             .disabled(editor.isRunning)
             BatchEditFooter(editor: editor, actionTitle: "Save", canSubmit: canSave, cancel: { dismiss() }, submit: save)
@@ -105,6 +108,10 @@ struct EditAlbumInfoSheet: View {
         .frame(width: 380)
         .interactiveDismissDisabled(editor.isRunning)
         .batchSummaryAlert($summary) { dismiss() }
+        .onAppear {
+            originalYear = BatchTagEdit.commonYear(app.library.index.tracks(album.trackIDs))
+            year = originalYear
+        }
     }
 
     /// Library artists matching the typed text (up to 8).
@@ -116,7 +123,8 @@ struct EditAlbumInfoSheet: View {
 
     private func save() {
         let index = app.library.index
-        let changes = BatchTagEdit.albumChanges(tracks: index.tracks(album.trackIDs), originalArtist: album.artist, name: name, albumArtist: albumArtist)
+        let changes = BatchTagEdit.albumChanges(tracks: index.tracks(album.trackIDs), originalArtist: album.artist, name: name,
+                                                albumArtist: albumArtist, year: year == originalYear ? nil : year)
         let newArtist = BatchTagEdit.trimmed(albumArtist)
         let newID = Album.ID(artist: newArtist.isEmpty ? album.artist : newArtist, name: BatchTagEdit.trimmed(name))
         Task {

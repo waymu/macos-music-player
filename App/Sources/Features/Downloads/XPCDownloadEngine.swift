@@ -18,9 +18,14 @@ nonisolated final class XPCDownloadEngine: DownloadEngine, @unchecked Sendable {
         return (try? JSONDecoder().decode(ToolStatus.self, from: data)) ?? .notInstalled
     }
 
-    func install(channel: UpdateChannel, version: String?, progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) -> ToolStatus {
-        try await withProgress(DownloaderJob.install, progress) { () async throws(DownloadError) -> ToolStatus in
-            try await self.reply(ToolStatus.self) { service, reply in service.install(channel: channel.rawValue, version: version, reply: reply) }
+    func install(channel: UpdateChannel, version: String?, force: Bool, progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) -> ToolStatus {
+        let jobID = "install-\(UUID().uuidString)"
+        return try await cancellable(jobID) { () async throws(DownloadError) -> ToolStatus in
+            try await self.withProgress(jobID, progress) { () async throws(DownloadError) -> ToolStatus in
+                try await self.reply(ToolStatus.self) { service, reply in
+                    service.install(jobID: jobID, channel: channel.rawValue, version: version, force: force, reply: reply)
+                }
+            }
         }
     }
 

@@ -32,6 +32,8 @@ public enum YTDLPErrorClassifier {
         (.downloaderOutdated, [
             "unable to extract", "nsig extraction failed", "signature extraction failed", "challenge solving failed",
             "signature solving failed", "failed to decrypt", "unable to decode n",
+            // An old yt-dlp that doesn't know an option the app passes (e.g. --js-runtimes before 2025.11).
+            "no such option",
         ]),
         (.unavailable, [
             "video unavailable", "this video has been removed", "account associated with this video has been terminated",
@@ -77,6 +79,7 @@ public enum YTDLPErrorClassifier {
     public static func headline(_ stderr: String) -> String? {
         guard var line = errorLines(stderr).last else { return nil }
         line = line.replacingOccurrences(of: "ERROR:", with: "").trimmingCharacters(in: .whitespaces)
+        if let usage = line.range(of: ": error: ") { line = String(line[usage.upperBound...]) }
         if line.hasPrefix("["), let close = line.firstIndex(of: "]") { line = String(line[line.index(after: close)...]).trimmingCharacters(in: .whitespaces) }
         if let colon = line.firstIndex(of: ":"), line.distance(from: line.startIndex, to: colon) <= 20,
            !line[..<colon].contains(" ") {
@@ -91,8 +94,9 @@ public enum YTDLPErrorClassifier {
         return line.prefix(1).uppercased() + line.dropFirst()
     }
 
+    /// `ERROR: …` lines, and command-line usage errors (`yt-dlp_macos: error: no such option: …`).
     static func errorLines(_ stderr: String) -> [String] {
-        stderr.split(whereSeparator: \.isNewline).map(String.init).filter { $0.hasPrefix("ERROR:") }
+        stderr.split(whereSeparator: \.isNewline).map(String.init).filter { $0.hasPrefix("ERROR:") || $0.contains(": error: ") }
     }
 
     private static func match(_ text: String) -> DownloadError.Kind? {

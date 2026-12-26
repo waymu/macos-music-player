@@ -5,7 +5,8 @@ import Foundation
 /// (`-SMPFakeDownloader <scenario>`). Cancelling the calling task cancels the job.
 public protocol DownloadEngine: Sendable {
     func status() async -> ToolStatus
-    func install(channel: UpdateChannel, version: String?, progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) -> ToolStatus
+    /// Installs the components (`force` reinstalls them). Cancelling the calling task stops it.
+    func install(channel: UpdateChannel, version: String?, force: Bool, progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) -> ToolStatus
     func checkForUpdate(channel: UpdateChannel, install: Bool) async throws(DownloadError) -> UpdateCheck
     func removeTools() async throws(DownloadError) -> ToolStatus
     /// `yt-dlp -J` output for a video or (flat) playlist.

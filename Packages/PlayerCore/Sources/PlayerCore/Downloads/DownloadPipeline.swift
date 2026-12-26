@@ -29,7 +29,8 @@ public struct DownloadPipeline: Sendable {
         } catch {
             throw DownloadError(.diskFull, details: .init(url: request.url, note: error.localizedDescription))
         }
-        let jobID = request.id.uuidString
+        // A fresh id per attempt: a cancel that arrives late for one attempt can never hit a retry.
+        let jobID = UUID().uuidString
 
         phase(.preparing)
         var infoJSON = request.infoJSON
@@ -48,7 +49,11 @@ public struct DownloadPipeline: Sendable {
         if request.infersItemTags {
             tags.title = tags.title ?? inferred.title
             tags.artist = tags.artist ?? inferred.artist
+            tags.album = tags.album ?? inferred.album
+            tags.albumArtist = tags.albumArtist ?? inferred.albumArtist
             tags.year = tags.year ?? inferred.year
+            tags.trackNumber = tags.trackNumber ?? inferred.trackNumber
+            tags.discNumber = tags.discNumber ?? inferred.discNumber
             tags.genres = tags.genres.isEmpty ? inferred.genres : tags.genres
         }
         tags.comment = tags.comment ?? inferred.comment
@@ -166,6 +171,19 @@ public struct DownloadPipeline: Sendable {
         if nsError.domain == NSCocoaErrorDomain, [NSFileWriteNoPermissionError, NSFileReadNoPermissionError, NSFileWriteVolumeReadOnlyError].contains(nsError.code) { return true }
         if nsError.domain == NSPOSIXErrorDomain, [Int(EACCES), Int(EPERM), Int(EROFS)].contains(nsError.code) { return true }
         return (nsError.userInfo[NSUnderlyingErrorKey] as? NSError).map(isPermission) ?? false
+    }
+
+    /// Removes hidden partial saves (`.<UUID>.smp-download`, see ``save``) older than an hour from `folders` (top level).
+    public static func sweepPartialSaves(in folders: [URL]) {
+        for folder in folders {
+            guard let entries = try? FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: [.contentModificationDateKey], options: []
+            ) else { continue }
+            for entry in entries where entry.lastPathComponent.hasPrefix(".") && entry.pathExtension == "smp-download" {
+                let modified = (try? entry.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                if Date.now.timeIntervalSince(modified) > 3600 { try? FileManager.default.removeItem(at: entry) }
+            }
+        }
     }
 
     /// Removes staging folders left by a crash or force quit (called at launch).

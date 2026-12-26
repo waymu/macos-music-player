@@ -70,14 +70,14 @@ struct TagFields: View {
     var showsTrackNumbers = true
 
     var body: some View {
-        TextField("Title", text: $draft.title, prompt: Text(placeholderTitle))
-        TextField("Artist", text: $draft.artist)
-        TextField("Album", text: $draft.album)
-        TextField("Album Artist", text: $draft.albumArtist)
-        TextField("Genre", text: $draft.genres, prompt: Text("Rock, Indie"))
+        TextField("Title", text: $draft.title, prompt: Text(placeholderTitle)).accessibilityIdentifier("tag.title")
+        TextField("Artist", text: $draft.artist).accessibilityIdentifier("tag.artist")
+        TextField("Album", text: $draft.album).accessibilityIdentifier("tag.album")
+        TextField("Album Artist", text: $draft.albumArtist).accessibilityIdentifier("tag.albumArtist")
+        TextField("Genre", text: $draft.genres, prompt: Text("Rock, Indie")).accessibilityIdentifier("tag.genre")
         LabeledContent("Year") {
             HStack {
-                TextField("Year", text: digits($draft.year)).labelsHidden().frame(width: 56)
+                TextField("Year", text: digits($draft.year)).labelsHidden().frame(width: 56).accessibilityIdentifier("tag.year")
                 if showsTrackNumbers {
                     Text("Track").foregroundStyle(.secondary)
                     TextField("Track", text: digits($draft.trackNumber)).labelsHidden().frame(width: 56)

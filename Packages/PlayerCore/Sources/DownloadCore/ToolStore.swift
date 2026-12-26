@@ -128,12 +128,17 @@ public struct ToolStore: Sendable {
         try Data(version.utf8).write(to: folder(tool).appending(path: name), options: .atomic)
     }
 
-    /// Removes versions other than current and previous, and leftovers of interrupted installs.
+    /// Removes versions other than current and previous, and leftovers of interrupted installs (in-progress folders
+    /// younger than an hour are left alone, in case another install is still using them).
     private func prune(_ tool: DownloaderTool) {
         let keep = Set([currentVersion(tool), previousVersion(tool)].compactMap(\.self) + ["current", "previous"])
         let entries = (try? FileManager.default.contentsOfDirectory(atPath: folder(tool).path)) ?? []
         for name in entries where !keep.contains(name) {
-            try? FileManager.default.removeItem(at: folder(tool).appending(path: name))
+            let url = folder(tool).appending(path: name)
+            if name.hasPrefix(".partial-"),
+               let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+               Date.now.timeIntervalSince(modified) < 3600 { continue }
+            try? FileManager.default.removeItem(at: url)
         }
     }
 }

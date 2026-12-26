@@ -202,6 +202,19 @@ struct BatchTagEditTests {
         #expect(BatchTagEdit.albumChanges(tracks: untagged, originalArtist: "C", name: "Solo 2", albumArtist: "C").first?.edit == TagEdit(album: "Solo 2"))
     }
 
+    @Test func albumEditSetsOrClearsTheYear() {
+        var first = song(1, artist: "A", album: "Old", albumArtist: "VA")
+        first.metadata.year = 1999
+        let tracks = [first, song(2, artist: "B", album: "Old", albumArtist: "VA")]
+        #expect(BatchTagEdit.commonYear(tracks) == "")
+        #expect(BatchTagEdit.commonYear([first]) == "1999")
+        let set = BatchTagEdit.albumChanges(tracks: tracks, originalArtist: "VA", name: "Old", albumArtist: "VA", year: "2001")
+        #expect(set.allSatisfy { $0.edit == TagEdit(year: 2001) } && set.count == 2)
+        // Only songs whose year differs are written; empty text removes the year.
+        #expect(BatchTagEdit.albumChanges(tracks: tracks, originalArtist: "VA", name: "Old", albumArtist: "VA", year: "1999").map(\.track.id) == [2])
+        #expect(BatchTagEdit.albumChanges(tracks: tracks, originalArtist: "VA", name: "Old", albumArtist: "VA", year: "").map(\.track.id) == [1])
+    }
+
     @Test func artistRenameReplacesExactMatchesOnly() {
         let tracks = [
             song(1, artist: "Aurora", album: "X"),

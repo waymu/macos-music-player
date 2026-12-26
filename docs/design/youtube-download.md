@@ -261,12 +261,73 @@ output (`Tests/DownloadCoreTests/Fixtures/info`, stream URLs removed).
 
 ## 5. Tests
 
-_Filled in as suites land; see §8 of the brief for the required list._
+All offline except the live suite. Counts as of 2026-12-27 01:20 on mbp2.
+
+| Suite | Where | What | Result |
+|---|---|---|---|
+| DownloadCore (77) | `Packages/PlayerCore/Tests/DownloadCoreTests` | links (si=, shorts, youtu.be, music, list/mix params, rejects), info decoding (tolerant), metadata inference from saved real `-J` fixtures (YT Music topic track, official video, VEVO, non-music, flat album, missing fields), title cleaning (48 cases), file names + collisions, classifier on 28 real or yt-dlp-sourced stderr samples (≥1 per case), progress parsing (NA, estimates, garbage), SHA2-256SUMS, version compare, atomic install / self-test failure / rollback / prune, artwork crop (letterbox, size cap, dark art), ProcessRunner + a fake yt-dlp (no orphans after cancel, SIGTERM→SIGKILL, stall, timeout, 200k-line stderr, non-UTF-8, launch failure) | 77/77 |
+| PlayerCore (406) | `Tests/PlayerCoreTests` incl. `Downloads/`, `Editing/TagWriterYearTests` | pipeline end to end with the fake engine, never overwrite, missing folder, queue order and cancel, remux + TagWriter on a DASH-like fragmented m4a (AVAssetWriter fMP4 segments), Year round-trips for mp3 (v2.3/v2.4), m4a, flac | 406/406 (+ `AudioEngineLoopTests.playAfterFinishingRestartsTheRegion` flaked once in a parallel run, pre-existing) |
+| App unit (40) | `AppTests` | the sheet's flow with the fake engine (invalid link, Set Up then review, info errors, playlist checklist, download queues and cancels), Year in TagDraft and Edit Album Info, progress text | 40/40 |
+| UI (5) | `AppUITests/DownloadTests` | ⇧⌘D → review (prefilled, editable) → Download → Downloads row done → Get Info edit persists; error callout with Show Details + Copy Details; playlist checklist; first-use Set Up; Save To remembered across relaunch (`-SMPScratchState`) | 5/5 |
+| Live (6) | `AppTests/LiveDownloadTests` (`SMP_LIVE=1`) | real XPC service, setup, network; see §6 | 6/6 |
 
 ## 6. Live run on mbp2
 
-_Pending._
+2026-12-27 01:21–01:27 JST, Debug build, hosted in the sandboxed app (`TEST_RUNNER_SMP_LIVE=1 xcodebuild … -only-testing:
+SimpleMusicPlayerTests/LiveDownloadTests`), real downloader service, real network (no bot checks seen). Report:
+`~/Library/Containers/dev.simplemusicplayer.mac/Data/tmp/SMPLive/live-report.txt`.
+
+| Case | Result |
+|---|---|
+| First-use setup | ✓ 9.1 s; yt-dlp nightly 2026.12.22.232701 + QuickJS-NG 0.19.0, 40.2 MB on disk |
+| YT Music song (`music.youtube.com/watch?v=raBobo3GZYA&si=…`) | ✓ "Rick Astley - Whenever You Need Somebody.m4a": title, artist, album, year 1988, 1200×1200 album art, comment = music.youtube.com link; ffprobe: AAC, `ftyp/moov/mdat` (not fragmented) |
+| Official video (Never Gonna Give You Up) | ✓ title "Never Gonna Give You Up" (noise removed), artist Rick Astley, no album/year (none in the data), artwork |
+| Topic-channel upload (`lYBUbBu4W08`) | ✓ album "Whenever You Need Somebody", year 1987; saved as "… (2).m4a" next to the previous one (no overwrite) |
+| `youtu.be/…?si=` link (Smells Like Teen Spirit) | ✓ tracking parameter dropped, title/artist split, artwork |
+| "Me at the zoo" (non-music) | ✓ title kept, artist = channel ("jawed"), 19 s |
+| Album (`music.youtube.com/browse/MPREb_dcYZhAh5urI`, first 3 of 10) | ✓ album + album artist, track numbers 1–3, per-song titles inferred |
+| Removed / nonexistent video | ✓ "Video Unavailable" |
+| Invalid link | ✓ rejected client-side |
+| Destination folder deleted | ✓ "Folder Unavailable" |
+| Cancel mid-download | ✓ "Cancelled" (not an error), no file saved |
+| Forced old downloader (2025.10.22) → Update | ✓ "The Downloader Needs an Update" (`no such option: --no-js-runtimes`), Update installed 2026.12.22.232701, info works again |
+| Afterwards | `pgrep -fl 'yt-dlp\|qjs\|SimpleMusicPlayerDownloader'`: nothing; app and service staging empty; no hidden partial files; 0 new crash reports (`scripts/crash-summary.py --since 2026-12-27-011200 --count`) |
+| Each song | ~11 s "Getting info" (incl. the ~3.5 s QuickJS solve), ~19 s total |
+| Network off | Not run: toggling the network on a shared Mac would disrupt the other sessions. Covered by real DNS/proxy failure samples in the classifier tests. |
 
 ## 7. Size
 
 _Pending: app and DMG before/after (target: < 2 MB growth in the base app)._
+
+## 8. Merge plan and v1.1.0
+
+**Merge (after v1.0.0 is published, by the lead or on request):**
+
+1. `git fetch && git merge origin/main` on `feature/youtube-download` (merge, never rebase), full local suite green
+   (core, app, UI incl. `DownloadTests`, `SMP_LIVE=1` live suite on mbp2).
+2. On `main`: `git merge --no-ff feature/youtube-download`, push over ssh. The branch touches `.github/workflows`
+   (`live-smoke.yml`, plus `ci-test.sh`'s new `live` step and `DownloadTests` in the UI job), so don't merge it as a PR
+   through gh (no `workflow` scope).
+3. CI green 3× on the merged `main` (same bar as v1.0.0); the UI job now also runs `DownloadTests` (offline fake engine).
+4. Release: `MARKETING_VERSION` comes from the tag, so tag `v1.1.0` (optionally `v1.1.0-rc.1` first) and let
+   release.yml build, sign and publish. Then download the DMG, verify the checksum and signature, install it, and
+   download one song end to end (first-use setup included).
+
+**Release notes (draft):**
+
+> **Simple Music Player 1.1.0**
+>
+> - **Download from YouTube and YouTube Music.** File › Download from YouTube… (⇧⌘D), the toolbar's Download
+>   button, ⌘V of a link, or drop a link on the window. Review and edit the title, artist, album, year, genre and
+>   artwork before saving; songs are saved as AAC (.m4a) in the best quality YouTube offers, without re-encoding,
+>   and appear in your library right away. Playlists and albums download as a batch, with track numbers. Errors
+>   explain what happened and what you can do, with details you can copy.
+> - The first download offers to set up two free components, yt-dlp and QuickJS (about 40 MB, downloaded once from
+>   their official GitHub pages and checked before use). The app itself grows by less than 2 MB. yt-dlp keeps
+>   itself up to date; Settings › Downloads has the details and can remove the components.
+> - Get Info and Edit Album Info can now edit the year.
+> - Please download only content you have the right to download, for personal use. Copy-protected (DRM) videos
+>   aren't supported.
+> - Install or update as before: the app isn't notarized, so the first launch needs **System Settings › Privacy &
+>   Security › Open Anyway** (see the README).
+

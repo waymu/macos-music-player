@@ -22,17 +22,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Task {
             // Save playback state and stop downloads, but never let a stuck write keep the app from quitting.
-            await withTaskGroup(of: Bool.self) { group in
-                group.addTask { await model.saveState(); return true }
-                group.addTask { await model.downloads.cancelAllForQuit(); return true }
-                group.addTask { try? await Task.sleep(for: .seconds(3)); return false }
-                var finished = 0
-                for await done in group {
-                    guard done else { break }
-                    finished += 1
-                    if finished == 2 { break }
-                }
-                group.cancelAll()
+            await Deadline.run(atMost: .seconds(3)) {
+                async let save: Void = model.saveState()
+                async let stop: Void = model.downloads.cancelAllForQuit()
+                _ = await (save, stop)
             }
             sender.reply(toApplicationShouldTerminate: true)
         }

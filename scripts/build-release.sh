@@ -167,6 +167,25 @@ else
   grep -Eq 'flags=0x[0-9a-f]*\(.*runtime' <<<"$details" || die "hardened runtime is not enabled"
 fi
 
+# The YouTube downloader service (docs/design/youtube-download.md §2): embedded, same signature, not sandboxed (it
+# must run the tools it downloads), hardened, and no debugging or temporary-exception entitlements.
+XPC="$APP/Contents/XPCServices/SimpleMusicPlayerDownloader.xpc"
+[[ -d "$XPC" ]] || die "the downloader XPC service is missing"
+codesign --verify --strict --verbose=2 "$XPC"
+xpc_details="$(codesign -dvvv "$XPC" 2>&1)"
+xpc_entitlements="$(codesign -d --entitlements - --xml "$XPC" 2>/dev/null | plutil -convert xml1 -o - - 2>/dev/null || true)"
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$XPC/Contents/Info.plist")" == "dev.simplemusicplayer.mac.downloader" ]] \
+  || die "unexpected downloader bundle identifier"
+if grep -qE 'app-sandbox|get-task-allow|temporary-exception' <<<"$xpc_entitlements"; then
+  die "the downloader service has unexpected entitlements: $xpc_entitlements"
+fi
+if (( ! ADHOC )); then
+  grep -Eq 'flags=0x[0-9a-f]*\(.*runtime' <<<"$xpc_details" || die "hardened runtime is not enabled on the downloader service"
+  [[ "$(grep '^Authority=' <<<"$xpc_details" | head -1)" == "$(grep '^Authority=' <<<"$details" | head -1)" ]] \
+    || die "the downloader service isn't signed with the app's certificate"
+fi
+echo "Sizes: app $(du -sk "$APP" | cut -f1) KB, downloader service $(du -sk "$XPC" | cut -f1) KB"
+
 if [[ "${SKIP_DMG:-0}" == 1 ]]; then
   log "Done: $APP (SKIP_DMG=1)"
   exit 0

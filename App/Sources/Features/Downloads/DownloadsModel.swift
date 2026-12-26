@@ -25,6 +25,7 @@ struct DownloadItem: Identifiable {
     var artist: String?
     var artwork: Data?
     var folderName: String
+    var folderURL: URL
     var phase: DownloadPhase
     var request: DownloadRequest
     var savedURL: URL?
@@ -41,8 +42,8 @@ final class DownloadsModel {
     private(set) var isUpdating = false
     /// The result of the last Check Now / Update Downloader, for Settings.
     private(set) var updateMessage: String?
-    /// Bumped when the remembered folder changes, so views reading ``lastFolder`` refresh.
-    private(set) var folderRevision = 0
+    /// The folder last downloaded to, if it can still be reached (resolved at start and on change).
+    private(set) var lastFolder: SaveFolder?
     var channel: UpdateChannel { didSet { defaults.set(channel.rawValue, forKey: Key.channel) } }
     var updatesAutomatically: Bool { didSet { defaults.set(updatesAutomatically, forKey: Key.autoUpdate) } }
 
@@ -71,7 +72,8 @@ final class DownloadsModel {
         self.defaults = defaults
         self.library = library
         if let name = environment.fakeDownloader {
-            engine = FakeDownloadEngine(scenario: FakeDownloadEngine.Scenario(rawValue: name) ?? .success)
+            // 12 s songs: longer than the default "ignore songs shorter than" filter (10 s), so they show in the library.
+            engine = FakeDownloadEngine(scenario: FakeDownloadEngine.Scenario(rawValue: name) ?? .success, duration: 12)
             isFake = true
         } else {
             engine = XPCDownloadEngine()
@@ -86,6 +88,7 @@ final class DownloadsModel {
     /// Cleans up after a crash and starts following the queue. Doesn't touch the downloader service.
     func start() {
         guard eventsTask == nil else { return }
+        lastFolder = resolveLastFolder()
         let root = Self.stagingRoot
         Task.detached(priority: .utility) { DownloadPipeline.sweepStaging(root) }
         let queue = self.queue
@@ -100,9 +103,9 @@ final class DownloadsModel {
         toolStatus = await engine.status()
     }
 
-    /// First-use setup: downloads and verifies the components.
-    func setUp(progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) {
-        let status = try await engine.install(channel: channel, version: defaults.string(forKey: Key.pinnedVersion), progress: progress)
+    /// First-use setup: downloads and verifies the components (`force`: set up again over damaged ones).
+    func setUp(force: Bool = false, progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) {
+        let status = try await engine.install(channel: channel, version: defaults.string(forKey: Key.pinnedVersion), force: force, progress: progress)
         toolStatus = status
         markChecked()
     }
@@ -186,7 +189,7 @@ final class DownloadsModel {
 
     func enqueue(_ request: DownloadRequest, title: String, artist: String?, artwork: Data?, folder: SaveFolder) {
         items.insert(DownloadItem(id: request.id, title: title, artist: artist, artwork: artwork, folderName: folder.name,
-                                  phase: .queued, request: request), at: 0)
+                                  folderURL: folder.url, phase: .queued, request: request), at: 0)
         remember(folder)
         featureUsed()
         let queue = self.queue
@@ -225,11 +228,21 @@ final class DownloadsModel {
     func cancelAllForQuit() async {
         let queue = self.queue
         await queue.cancelAll()
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await queue.waitUntilIdle() }
-            group.addTask { try? await Task.sleep(for: .seconds(1.5)) }
-            await group.next()
-            group.cancelAll()
+        await Deadline.run(atMost: .seconds(1.5)) { await queue.waitUntilIdle() }
+    }
+
+    /// Removes hidden partial saves (`.<id>.smp-download`) a crash during saving left in the library folders or the
+    /// last download folder. Call once the library folders are known.
+    func sweepPartialSaves() {
+        let folders = libraryFolders.map(\.url)
+        let last = lastFolder
+        Task.detached(priority: .utility) {
+            DownloadPipeline.sweepPartialSaves(in: folders)
+            if let last {
+                let accessing = last.url.startAccessingSecurityScopedResource()
+                DownloadPipeline.sweepPartialSaves(in: [last.url])
+                if accessing { last.url.stopAccessingSecurityScopedResource() }
+            }
         }
     }
 
@@ -259,9 +272,7 @@ final class DownloadsModel {
         library.folders.map { SaveFolder(url: $0.url, bookmark: $0.folder.bookmark) }
     }
 
-    /// The folder last downloaded to, if it can still be reached.
-    var lastFolder: SaveFolder? {
-        _ = folderRevision
+    private func resolveLastFolder() -> SaveFolder? {
         guard let bookmark = defaults.data(forKey: Key.lastFolderBookmark) else { return nil }
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale) else { return nil }
@@ -284,7 +295,7 @@ final class DownloadsModel {
     func remember(_ folder: SaveFolder) {
         if let bookmark = makeBookmark(folder.url) ?? folder.bookmark {
             defaults.set(bookmark, forKey: Key.lastFolderBookmark)
-            folderRevision += 1
+            lastFolder = SaveFolder(url: folder.url, bookmark: bookmark)
         }
     }
 

@@ -19,6 +19,9 @@ features, redesigned for the Mac with SwiftUI.
   export M3U.
 - **Get Info**: edit tags and artwork in the file itself (MP3, FLAC, M4A). Changes are written to a
   copy, checked, and then swapped in.
+- **Download from YouTube**: paste a YouTube or YouTube Music link (or a playlist or album) and save the
+  songs as AAC `.m4a` with title, artist, album, year and artwork filled in as far as YouTube's data
+  allows. See [YouTube downloads](#youtube-downloads).
 - **Mac integration**: menu commands and shortcuts, Now Playing, media keys and AirPods controls, a
   Dock menu, and a sleep timer that only counts while music plays.
 
@@ -49,6 +52,29 @@ shasum -a 256 Simple-Music-Player-<version>.dmg
 Updates install the same way. Every release is signed with the same certificate (SHA-1
 `CD8EE0C8C50C5ACD2D68AC014229FFC5D944F48B`), so macOS treats each new version as the same app and keeps your
 library, settings and folder permissions.
+
+## YouTube downloads
+
+File › **Download from YouTube…** (⇧⌘D), the toolbar's Download button, ⌘V of a link, or dropping a link on
+the window. You review the tags, pick a folder (the last one is remembered), and the song is saved without
+re-encoding: it's the AAC stream YouTube serves, rewritten into a standard `.m4a`.
+
+- **Components on first use.** Downloads use [yt-dlp](https://github.com/yt-dlp/yt-dlp) and
+  [QuickJS-NG](https://github.com/quickjs-ng/quickjs). They aren't part of the app. The first time you
+  download, the app offers to fetch them (about 40 MB) from their official GitHub releases and checks them:
+  yt-dlp against its release's `SHA2-256SUMS`, QuickJS against a checksum built into the app. They live in
+  `~/Library/Application Support/dev.simplemusicplayer.mac.downloader`. Settings › Downloads removes them.
+- **Updates.** YouTube changes often, so yt-dlp updates itself (nightly builds by default, as yt-dlp recommends),
+  at most once a day and only when you use downloads. Settings › Downloads has Check Now and a Stable channel.
+- **Sandbox.** The app stays sandboxed. A small helper inside the app
+  (`Contents/XPCServices/SimpleMusicPlayerDownloader.xpc`) runs the components, because a sandboxed app
+  can't run programs it downloads (see `docs/design/youtube-download.md`).
+- **Please note.** Download only content you have the right to download, for personal use. Copy-protected (DRM)
+  videos, private videos and videos that need a sign-in aren't supported.
+
+Acknowledgements: yt-dlp (The Unlicense; its macOS build bundles GPLv3+ components), yt-dlp-ejs (The Unlicense,
+<https://github.com/yt-dlp/ejs>), QuickJS-NG (MIT). All are compatible with this app's GPL-3.0 license; none of
+them is redistributed with the app.
 
 ## Requirements
 

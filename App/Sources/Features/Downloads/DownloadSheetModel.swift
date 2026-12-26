@@ -42,11 +42,20 @@ final class DownloadSheetModel {
 
     let downloads: DownloadsModel
     @ObservationIgnored private var work: Task<Void, Never>?
+    /// Background work that belongs to the review step (artwork, the playlist lookup); cancelled when it changes.
+    @ObservationIgnored private var artworkTask: Task<Void, Never>?
+    @ObservationIgnored private var playlistLookup: Task<Void, Never>?
 
+    /// Cheap: SwiftUI may create it more than once while presenting; ``prepare()`` does the work once shown.
     init(downloads: DownloadsModel, prefill: String?) {
         self.downloads = downloads
         linkText = prefill ?? ""
-        folder = downloads.defaultFolder
+    }
+
+    /// Called when the sheet appears: preselects the folder and lets an update check run if one is due.
+    func prepare() {
+        if folder == nil { folder = downloads.defaultFolder }
+        downloads.featureUsed()
     }
 
     var parsedLink: YouTubeLink? { YouTubeLink(linkText) }
@@ -107,20 +116,22 @@ final class DownloadSheetModel {
         }
     }
 
-    func setUp() {
+    /// Set Up (first use), or Set Up Again over damaged components with `force`.
+    func setUp(force: Bool = false) {
         error = nil
         step = .installing(nil)
         work?.cancel()
         work = Task {
             do throws(DownloadError) {
-                try await downloads.setUp { progress in
+                try await downloads.setUp(force: force) { progress in
                     Task { @MainActor in self.showInstallProgress(progress) }
                 }
+                guard !Task.isCancelled else { return }
                 guard let link else { step = .link; return }
                 await fetch(link)
             } catch {
-                if error.isCancellation { step = .setup; return }
-                self.error = error
+                guard !Task.isCancelled else { return }
+                if !error.isCancellation { self.error = error }
                 step = .setup
             }
         }
@@ -140,6 +151,8 @@ final class DownloadSheetModel {
     func cancelWork() {
         work?.cancel()
         work = nil
+        artworkTask?.cancel()
+        playlistLookup?.cancel()
         switch step {
         case .installing: step = .setup
         case .fetching: step = .link
@@ -168,8 +181,9 @@ final class DownloadSheetModel {
                 if link.playlistID != nil { lookUpContainingPlaylist(link) }
             }
         } catch {
-            guard !error.isCancellation, !Task.isCancelled else { return }
-            self.error = error
+            guard !Task.isCancelled else { return } // the sheet moved on (Cancel resets the step)
+            // A cancel from the service's side (components removed meanwhile) isn't shown as an error.
+            if !error.isCancellation { self.error = error }
             step = .link
         }
     }
@@ -195,6 +209,8 @@ final class DownloadSheetModel {
     }
 
     private func showPlaylist(_ summary: PlaylistSummary) {
+        playlistLookup?.cancel()
+        containingPlaylist = nil
         playlist = summary
         selectedItems = Set(summary.items.map(\.id))
         var draft = TagDraft()
@@ -206,11 +222,15 @@ final class DownloadSheetModel {
         loadArtwork(summary.artworkURLs)
     }
 
+    /// Loads artwork for the current step; a load for an earlier step never lands (it's cancelled and checked).
     private func loadArtwork(_ urls: [URL]) {
+        artworkTask?.cancel()
+        isLoadingArtwork = !urls.isEmpty
         guard !urls.isEmpty else { return }
-        isLoadingArtwork = true
-        Task {
+        let step = self.step
+        artworkTask = Task {
             let data = await downloads.artwork(for: urls)
+            guard !Task.isCancelled, self.step == step else { return }
             isLoadingArtwork = false
             if artwork == nil { artwork = data }
         }
@@ -218,8 +238,10 @@ final class DownloadSheetModel {
 
     private func lookUpContainingPlaylist(_ link: YouTubeLink) {
         guard let url = link.playlistURL?.absoluteString else { return }
-        Task {
-            guard let data = try? await downloads.fetchInfo(url: url, playlist: true), let info = try? VideoInfo.decode(data) else { return }
+        playlistLookup?.cancel()
+        playlistLookup = Task {
+            guard let data = try? await downloads.fetchInfo(url: url, playlist: true), !Task.isCancelled,
+                  let info = try? VideoInfo.decode(data) else { return }
             let summary = PlaylistSummary(info)
             if summary.items.count > 1, step == .review { containingPlaylist = summary }
         }

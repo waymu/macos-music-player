@@ -99,6 +99,16 @@ struct ToolStoreTests {
         #expect(store.store.size() == 0)
     }
 
+    @Test func pruneLeavesAnotherInstallsFreshWorkFolderAlone() async throws {
+        let store = try TemporaryStore()
+        defer { store.remove() }
+        try await store.install("1.0")
+        let inProgress = store.store.folder(.ytdlp).appending(path: ".partial-other")
+        try FileManager.default.createDirectory(at: inProgress, withIntermediateDirectories: true)
+        try await store.install("2.0")
+        #expect(FileManager.default.fileExists(atPath: inProgress.path))
+    }
+
     @Test func reinstallingTheSameVersionReplacesIt() async throws {
         let store = try TemporaryStore()
         defer { store.remove() }

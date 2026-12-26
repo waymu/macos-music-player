@@ -189,14 +189,17 @@ public struct PlaylistSummary: Sendable, Equatable {
         if let prefix, let title {
             album = TextNormalizer.normalize(String(title.dropFirst(prefix.count)))
         } else {
-            album = title
+            // A playlist's name isn't an album name; each song keeps the album YouTube reports for it.
+            album = isAlbum ? title : nil
         }
         let channels = (info.entries ?? []).compactMap { MetadataInference.cleanedChannel($0.channel ?? $0.uploader) }
         let common = channels.first.flatMap { first in channels.allSatisfy { $0 == first } ? first : nil }
         albumArtist = isAlbum ? (common ?? MetadataInference.cleanedChannel(info.channel ?? info.uploader)) : nil
         artworkURLs = MetadataInference.artworkCandidates(VideoInfo.playlistArtwork(info))
+        // A video can appear twice in a user playlist: list (and download) it once, at its first position.
+        var seen = Set<String>()
         items = (info.entries ?? []).enumerated().compactMap { offset, entry in
-            guard let id = entry.id, YouTubeLink.isVideoID(id) else { return nil }
+            guard let id = entry.id, YouTubeLink.isVideoID(id), seen.insert(id).inserted else { return nil }
             return Item(id: id, title: TextNormalizer.normalize(entry.title), duration: entry.duration, position: offset + 1)
         }
     }

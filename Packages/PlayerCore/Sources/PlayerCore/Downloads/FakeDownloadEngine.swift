@@ -43,7 +43,7 @@ public final class FakeDownloadEngine: DownloadEngine, @unchecked Sendable {
                           runtimeVersion: "0.19.0", sizeBytes: 39_300_000)
     }
 
-    public func install(channel: UpdateChannel, version: String?, progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) -> ToolStatus {
+    public func install(channel: UpdateChannel, version: String?, force: Bool, progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) -> ToolStatus {
         for step in 1...10 {
             try await pause(0.08)
             progress(InstallProgress(completedBytes: Int64(step) * 3_930_000, totalBytes: 39_300_000))

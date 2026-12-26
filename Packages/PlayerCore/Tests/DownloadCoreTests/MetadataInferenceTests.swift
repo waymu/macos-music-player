@@ -112,6 +112,29 @@ struct MetadataInferenceTests {
         #expect(summary.artworkURLs.count >= 1) // the largest square playlist thumbnail
     }
 
+    @Test func plainPlaylistsDontPrefillAnAlbumAndListDuplicatesOnce() {
+        var info = VideoInfo()
+        info.type = "playlist"
+        info.id = "PLabcdefghijklmnop"
+        info.title = "My Road Trip Mix"
+        var first = VideoInfo(); first.id = "aaaaaaaaaa1"; first.title = "One"
+        var second = VideoInfo(); second.id = "aaaaaaaaaa2"; second.title = "Two"
+        info.entries = [first, second, first]
+        let summary = PlaylistSummary(info)
+        #expect(!summary.isAlbum)
+        #expect(summary.album == nil) // a playlist's name isn't an album name
+        #expect(summary.albumArtist == nil)
+        #expect(summary.items.map(\.id) == ["aaaaaaaaaa1", "aaaaaaaaaa2"])
+        #expect(summary.items.map(\.position) == [1, 2])
+    }
+
+    @Test func staleRuntimeNeedsSetUp() {
+        let current = ToolStatus(downloaderVersion: "2026.12.22", runtimeName: "QuickJS-NG", runtimeVersion: "0.19.0", sizeBytes: 1)
+        #expect(current.isInstalled)
+        let stale = ToolStatus(downloaderVersion: "2026.12.22", runtimeName: "QuickJS-NG", runtimeVersion: "0.18.0", sizeBytes: 1, runtimeIsOutdated: true)
+        #expect(!stale.isInstalled)
+    }
+
     @Test func structuredArtistWinsOverTitle() {
         var info = VideoInfo()
         info.id = "abcdefghijk"

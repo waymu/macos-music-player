@@ -21,25 +21,40 @@ actor ServiceEngine {
     let store = ToolStore(root: supportFolder.appending(path: "Tools", directoryHint: .isDirectory))
     private var jobs: [String: @Sendable () -> Void] = [:]
     private var cancelled: Set<String> = []
+    /// The last queued tool operation (install, update, removal): they run one at a time, never interleaved.
+    private var toolOperations: Task<Void, Never>?
 
     // MARK: Tools
 
     func status() -> ToolStatus {
-        ToolStatus(
+        let runtimeVersion = store.executable(.runtime) == nil ? nil : store.currentVersion(.runtime)
+        return ToolStatus(
             downloaderVersion: store.executable(.ytdlp) == nil ? nil : store.currentVersion(.ytdlp),
             runtimeName: PinnedRuntime.current.displayName,
-            runtimeVersion: store.executable(.runtime) == nil ? nil : store.currentVersion(.runtime),
-            sizeBytes: store.size()
+            runtimeVersion: runtimeVersion,
+            sizeBytes: store.size(),
+            runtimeIsOutdated: runtimeVersion.map { $0 != PinnedRuntime.current.version } ?? false
         )
     }
 
-    /// Installs yt-dlp (`version`, or the latest on `channel`) and the pinned runtime if it's missing or outdated.
-    func install(channel: UpdateChannel, version: String?, progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) -> ToolStatus {
+    /// Installs yt-dlp (`version`, or the latest on `channel`) and the pinned runtime if missing, outdated or `force`d.
+    /// Registered as job `jobID`, so it can be cancelled.
+    func install(jobID: String, channel: UpdateChannel, version: String?, force: Bool,
+                 progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) -> ToolStatus {
+        try await runJob(jobID) { () async throws(DownloadError) -> ToolStatus in
+            try await self.serializedToolOperation { () async throws(DownloadError) -> ToolStatus in
+                try await self.performInstall(channel: channel, version: version, force: force, progress: progress)
+            }
+        }
+    }
+
+    private func performInstall(channel: UpdateChannel, version: String?, force: Bool,
+                                progress: @escaping @Sendable (InstallProgress) -> Void) async throws(DownloadError) -> ToolStatus {
         let runtime = PinnedRuntime.current
         guard let runtimeAsset = runtime.assetForThisMac else { throw DownloadError(.setupFailed, details: .init(note: "No runtime for this Mac’s architecture")) }
-        let needsRuntime = store.currentVersion(.runtime) != runtime.version || store.executable(.runtime) == nil
+        let needsRuntime = force || store.currentVersion(.runtime) != runtime.version || store.executable(.runtime) == nil
         let target = try await resolveVersion(channel: channel, requested: version)
-        let needsDownloader = store.currentVersion(.ytdlp) != target || store.executable(.ytdlp) == nil
+        let needsDownloader = force || store.currentVersion(.ytdlp) != target || store.executable(.ytdlp) == nil
         let downloaderSize: Int64 = 38_000_000 // refined from Content-Length once the download starts
         let total = Totals(downloader: needsDownloader ? downloaderSize : 0, runtime: needsRuntime ? runtimeAsset.size : 0)
         if needsRuntime {
@@ -57,9 +72,21 @@ actor ServiceEngine {
     }
 
     func checkForUpdate(channel: UpdateChannel, install: Bool) async throws(DownloadError) -> UpdateCheck {
+        try await serializedToolOperation { () async throws(DownloadError) -> UpdateCheck in
+            try await self.performUpdateCheck(channel: channel, install: install)
+        }
+    }
+
+    private func performUpdateCheck(channel: UpdateChannel, install: Bool) async throws(DownloadError) -> UpdateCheck {
         let latest = try await resolveVersion(channel: channel, requested: nil)
         var check = UpdateCheck(latestVersion: latest, installedVersion: store.currentVersion(.ytdlp), didInstall: false)
-        if install, check.isUpdateAvailable, store.executable(.runtime) != nil {
+        guard install, store.executable(.ytdlp) != nil else { return check }
+        // A newer app pins a newer runtime: bring it along with the update.
+        if let asset = PinnedRuntime.current.assetForThisMac, store.currentVersion(.runtime) != PinnedRuntime.current.version || store.executable(.runtime) == nil {
+            try await installRuntime(PinnedRuntime.current, asset: asset) { _, _ in }
+            check.didInstall = true
+        }
+        if check.isUpdateAvailable {
             try await installDownloader(channel: channel, version: latest) { _, _ in }
             check.didInstall = true
             check.installedVersion = store.currentVersion(.ytdlp)
@@ -67,8 +94,14 @@ actor ServiceEngine {
         return check
     }
 
-    func removeTools() throws(DownloadError) -> ToolStatus {
+    func removeTools() async throws(DownloadError) -> ToolStatus {
         cancelAll()
+        return try await serializedToolOperation { () async throws(DownloadError) -> ToolStatus in
+            try await self.performRemoval()
+        }
+    }
+
+    private func performRemoval() throws(DownloadError) -> ToolStatus {
         do {
             try store.removeAll()
             try? FileManager.default.removeItem(at: Self.supportFolder.appending(path: "Cache"))
@@ -76,6 +109,19 @@ actor ServiceEngine {
             throw DownloadError(.unknown, title: String(localized: "Couldn’t Remove the Downloader Components"), details: .init(note: error.localizedDescription))
         }
         return status()
+    }
+
+    /// Runs tool operations one after another (an install never interleaves with an update or a removal).
+    private func serializedToolOperation<T: Sendable>(_ operation: @escaping @Sendable () async throws(DownloadError) -> T) async throws(DownloadError) -> T {
+        let previous = toolOperations
+        let task = Task { () async -> Result<T, DownloadError> in
+            await previous?.value
+            if Task.isCancelled { return .failure(.cancelled) }
+            do throws(DownloadError) { return .success(try await operation()) } catch { return .failure(error) }
+        }
+        toolOperations = Task { _ = await task.value }
+        let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        return try result.get()
     }
 
     private func resolveVersion(channel: UpdateChannel, requested: String?) async throws(DownloadError) -> String {
@@ -148,6 +194,7 @@ actor ServiceEngine {
 
     private static func setupError(_ error: any Error, url: URL) -> DownloadError {
         if let error = error as? DownloadError { return error }
+        if error is CancellationError || (error as? URLError)?.code == .cancelled { return .cancelled }
         if case let ToolStore.StoreError.checksumMismatch(expected, actual) = error {
             return DownloadError(.setupFailed, detail: String(localized: "The downloaded file didn’t match its published checksum, so it wasn’t installed."),
                                  details: .init(url: url.absoluteString, note: "SHA-256 expected \(expected), got \(actual)"))

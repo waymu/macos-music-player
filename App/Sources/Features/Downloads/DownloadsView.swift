@@ -20,7 +20,9 @@ struct DownloadsView: View {
                     ForEach(downloads.items) { item in
                         // Rows get plain values and closures, never environment objects (TEAM.md stability rule 1).
                         DownloadRow(item: item, perform: { action in Self.perform(action, on: item, app: app) })
-                            .contextMenu { Self.menu(for: item) { Self.perform($0, on: item, app: app) } }
+                            .contextMenu {
+                                Self.menu(for: item, inLibrary: Self.track(for: item, in: app) != nil) { Self.perform($0, on: item, app: app) }
+                            }
                     }
                 }
                 .listStyle(.inset)
@@ -38,14 +40,15 @@ struct DownloadsView: View {
     }
 
     @ViewBuilder
-    private static func menu(for item: DownloadItem, perform: @escaping (DownloadRow.Action) -> Void) -> some View {
+    private static func menu(for item: DownloadItem, inLibrary: Bool, perform: @escaping (DownloadRow.Action) -> Void) -> some View {
         if !item.phase.isFinished { Button("Cancel") { perform(.cancel) } }
         if case .failed = item.phase { Button("Try Again") { perform(.retry) } }
         if case .cancelled = item.phase { Button("Try Again") { perform(.retry) } }
         if item.savedURL != nil {
-            Button("Show in Library") { perform(.showInLibrary) }
+            // Songs saved outside the library (or shorter than the minimum duration) aren't in it.
+            Button("Show in Library") { perform(.showInLibrary) }.disabled(!inLibrary)
             Button("Show in Finder") { perform(.showInFinder) }
-            Button("Get Info") { perform(.getInfo) }
+            Button("Get Info") { perform(.getInfo) }.disabled(!inLibrary).accessibilityIdentifier("downloads.menu.getInfo")
         }
     }
 
@@ -69,7 +72,7 @@ struct DownloadsView: View {
             case .updateDownloader: downloads.updateAndRetry(item.id)
             case .openOnYouTube: if let url = URL(string: item.request.url) { NSWorkspace.shared.open(url) }
             case .showInFinder:
-                if case .url(let folder) = item.request.destination { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
+                NSWorkspace.shared.activateFileViewerSelecting([item.folderURL])
             case .chooseFolder, .reinstallComponents:
                 app.navigator.downloadSheetRequest = DownloadSheetRequest(prefill: item.request.url)
             }

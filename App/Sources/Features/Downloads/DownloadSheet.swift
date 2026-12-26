@@ -21,7 +21,7 @@ struct DownloadSheet: View {
         }
         .padding(20)
         .frame(width: model.step == .review || model.step == .playlist ? 600 : 480)
-        .onAppear { model.downloads.featureUsed() }
+        .onAppear { model.prepare() }
         .onDisappear { model.cancelWork() }
         .confirmationDialog(
             String(localized: "Download \(model.selectedItems.count) songs?"),
@@ -89,7 +89,7 @@ struct DownloadSheet: View {
                 await model.downloads.update(install: true)
                 model.continueFromLink()
             }
-        case .reinstallComponents: model.step = .setup
+        case .reinstallComponents: model.setUp(force: true)
         case .chooseFolder, .showInFinder: break
         }
     }
@@ -144,7 +144,9 @@ private struct SetupStep: View {
                 .accessibilityIdentifier("download.setup.progress")
             }
             if let error = model.error {
-                ErrorCallout(error: error)
+                ErrorCallout(error: error) { recovery in
+                    if recovery == .retry { model.setUp() }
+                }
             }
         }
     }
@@ -196,8 +198,8 @@ private struct PlaylistStep: View {
             HStack(alignment: .top, spacing: 16) {
                 ArtworkPicker(artwork: $model.artwork, isLoading: model.isLoadingArtwork)
                 Form {
-                    TextField("Album", text: $model.draft.album)
-                    TextField("Album Artist", text: $model.draft.albumArtist)
+                    TextField("Album", text: $model.draft.album).accessibilityIdentifier("tag.album")
+                    TextField("Album Artist", text: $model.draft.albumArtist).accessibilityIdentifier("tag.albumArtist")
                     TextField("Genre", text: $model.draft.genres, prompt: Text("Rock, Indie"))
                     LabeledContent("Year") {
                         HStack {

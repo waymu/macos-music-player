@@ -16,12 +16,13 @@ final class DownloaderService: NSObject, DownloaderServiceProtocol, Sendable {
         Task { reply((try? JSONEncoder().encode(await engine.status())) ?? Data()) }
     }
 
-    func install(channel: String, version: String?, reply: @escaping @Sendable (Data) -> Void) {
+    func install(jobID: String, channel: String, version: String?, force: Bool, reply: @escaping @Sendable (Data) -> Void) {
         let client = self.client
         Task {
             do throws(DownloadError) {
-                let status = try await engine.install(channel: UpdateChannel(rawValue: channel) ?? .nightly, version: version) { progress in
-                    client.send(DownloaderJob.install, progress)
+                let status = try await engine.install(jobID: jobID, channel: UpdateChannel(rawValue: channel) ?? .nightly,
+                                                      version: version, force: force) { progress in
+                    client.send(jobID, progress)
                 }
                 reply(EngineReply(value: status).encoded())
             } catch {
