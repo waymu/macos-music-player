@@ -2,11 +2,13 @@ import PlayerCore
 import SwiftUI
 
 /// The play queue in the inspector (docs/research/android-ui.md B8.1): active order, current item
-/// highlighted and followed, double-click to play, reorder, drop songs in, remove with undo.
+/// highlighted and followed, double-click to play, reorder, drop songs in, remove with undo. The stack button
+/// switches to the list of all queues (docs/design/queues.md).
 struct QueueView: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
+    @Environment(Navigator.self) private var navigator
     @Environment(\.undoManager) private var undoManager
     @State private var selection: Set<QueueItem.ID> = []
     /// When the user last scrolled the list; auto-follow waits 3 s after that.
@@ -20,7 +22,9 @@ struct QueueView: View {
         VStack(spacing: 0) {
             header(items)
             Divider()
-            if items.isEmpty {
+            if navigator.showsQueueList {
+                QueueListView(activeDuration: totalDuration)
+            } else if items.isEmpty {
                 ContentUnavailableView(
                     "Queue Is Empty", systemImage: "list.bullet",
                     description: Text("Double-click a song, or use Play Next or Add to Queue.")
@@ -38,30 +42,55 @@ struct QueueView: View {
     // MARK: Header
 
     private func header(_ items: [QueueItem]) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        let showsList = navigator.showsQueueList
+        return HStack(spacing: 8) {
+            Button { navigator.showsQueueList.toggle() } label: {
+                Image(systemName: "square.stack")
+                    .foregroundStyle(showsList ? Color.accentColor : .secondary)
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.borderless)
+            .help(showsList ? "Show the Playing Queue" : "Show All Queues")
+            .accessibilityLabel("All Queues")
+            .accessibilityValue(showsList ? "Shown" : "Hidden")
+            .accessibilityIdentifier("queue.showAll")
             VStack(alignment: .leading, spacing: 2) {
-                Text("Play Queue")
+                Text(showsList ? String(localized: "Queues") : player.activeQueue?.name ?? QueueSummary.firstQueueName)
                     .font(.headline)
-                Text(Formatting.songsSummary(count: items.count, duration: totalDuration))
+                    .lineLimit(1)
+                    .accessibilityIdentifier("queue.name")
+                Text(showsList ? Formatting.queueCount(player.queues.count) : Formatting.songsSummary(count: items.count, duration: totalDuration))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
             Spacer()
-            Menu {
-                Button("Save as Playlist…", systemImage: "text.badge.plus") {
-                    let trackIDs = items.map(\.trackID)
-                    Task { await app.newPlaylist(with: trackIDs) }
+            if showsList {
+                Button { Task { await player.newQueue() } } label: { Image(systemName: "plus") }
+                    .buttonStyle(.borderless)
+                    .help("New Queue")
+                    .accessibilityLabel("New Queue")
+            } else {
+                Menu {
+                    Button("Save as Playlist…", systemImage: "text.badge.plus") {
+                        let trackIDs = items.map(\.trackID)
+                        Task { await app.newPlaylist(with: trackIDs) }
+                    }
+                    .disabled(items.isEmpty)
+                    Button("Rename Queue…", systemImage: "pencil") { navigator.queueToRename = player.activeQueue }
+                    Button("Show in Library", systemImage: "arrow.forward.circle") { app.showInLibrary(player.activeQueue) }
+                        .disabled(QueueSource.destination(forKey: player.activeQueue?.source) == nil)
+                    Divider()
+                    Button("Clear Queue", systemImage: "xmark.bin") { remove(Set(items.map(\.id)), actionName: "Clear Queue") }
+                        .disabled(items.isEmpty)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
                 }
-                Button("Clear Queue", systemImage: "xmark.bin") { remove(Set(items.map(\.id)), actionName: "Clear Queue") }
-            } label: {
-                Image(systemName: "ellipsis.circle")
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("Queue Actions")
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .disabled(items.isEmpty)
-            .accessibilityLabel("Queue Actions")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

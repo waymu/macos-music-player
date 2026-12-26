@@ -17,6 +17,7 @@ struct PlaylistDetailView: View {
     @State private var isConfirmingDelete = false
 
     private var playlist: Playlist? { playlists.playlist(playlistID) }
+    private var queueSource: QueueSource { .playlist(playlistID, name: playlist?.name ?? "") }
 
     /// Rebuilds the visible rows; runs only when entries, the search or the library change.
     private func rebuildRows() {
@@ -32,8 +33,8 @@ struct PlaylistDetailView: View {
             if let playlist {
                 PlaylistHeader(
                     playlist: playlist,
-                    onPlay: { app.play(entries.map(\.trackID), from: .playlist(playlistID)) },
-                    onShuffle: { app.shuffle(entries.map(\.trackID), from: .playlist(playlistID)) },
+                    onPlay: { app.play(entries.map(\.trackID), in: queueSource) },
+                    onShuffle: { app.shuffle(entries.map(\.trackID), in: queueSource) },
                     onSort: sort,
                     onDelete: { isConfirmingDelete = true }
                 )
@@ -58,7 +59,7 @@ struct PlaylistDetailView: View {
                     columns: .playlist,
                     viewID: "playlist",
                     menuContext: .playlist,
-                    onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .playlist(playlistID), togglesIfCurrent: $0.togglesIfCurrent) },
+                    onPlay: { app.play($0, in: queueSource) },
                     onDelete: { remove($0) },
                     onMove: searchText.isEmpty ? { move($0, $1) } : nil,
                     onInsert: searchText.isEmpty ? { ids, index in insert(ids, at: index) } : nil

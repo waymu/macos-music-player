@@ -69,7 +69,7 @@ struct SongContextMenu: View {
 
     private var playButton: some View {
         Button("Play", systemImage: "play") {
-            if let onPlay { onPlay() } else { app.play(trackIDs, startingAt: 0) }
+            if let onPlay { onPlay() } else { app.play(trackIDs, startingAt: 0, in: .chosenSongs(trackIDs.compactMap(app.track))) }
         }
     }
 }

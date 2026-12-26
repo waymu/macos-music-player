@@ -24,7 +24,7 @@ struct FoldersView: View {
                 FolderTable(
                     items: results ?? [], selection: $tableSelection, sort: $sort,
                     onOpen: { navigator.path = FolderPath.routes(to: $0.path, in: library.index) },
-                    onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .folders, togglesIfCurrent: $0.togglesIfCurrent) }
+                    onPlay: { app.play($0, in: .folderSearch(search)) }
                 )
             }
         }
@@ -33,7 +33,7 @@ struct FoldersView: View {
         .searchable(text: $search, placement: .toolbar, prompt: "Search Folders")
         .toolbar {
             ToolbarItem {
-                Button("Shuffle", systemImage: "shuffle") { app.shuffle(library.index.tracks.map(\.id), from: .folders) }
+                Button("Shuffle", systemImage: "shuffle") { app.shuffle(library.index.tracks.map(\.id), in: .songs) }
                     .help("Shuffle All")
                     .disabled(library.index.tracks.isEmpty)
             }
@@ -145,7 +145,7 @@ private struct FolderContentView: View {
                 .searchable(text: $search, placement: .toolbar, prompt: Text("Search in “\(node.name)”"))
                 .toolbar {
                     ToolbarItem {
-                        Button("Shuffle", systemImage: "shuffle") { app.shuffle(index.allTrackIDs(inFolder: path), from: .folders) }
+                        Button("Shuffle", systemImage: "shuffle") { app.shuffle(index.allTrackIDs(inFolder: path), in: .folder(path: path)) }
                             .help("Shuffle Folder")
                             .disabled(node.recursiveTrackCount == 0)
                     }
@@ -186,7 +186,7 @@ private struct FolderContentView: View {
                 items: items ?? (search.isEmpty ? FolderContent.items(in: library.index, path: path, sort: sort, search: "") : []),
                 selection: $selection, sort: $sort, scrollRequest: scrollRequest,
                 onOpen: { navigator.path = FolderPath.routes(to: $0.path, in: library.index) },
-                onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .folders, togglesIfCurrent: $0.togglesIfCurrent) }
+                onPlay: { app.play($0, in: .folder(path: path)) }
             )
         }
     }

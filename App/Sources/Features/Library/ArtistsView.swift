@@ -127,7 +127,7 @@ struct ArtistDetailView: View {
         VStack(alignment: .leading, spacing: 0) {
             DetailHeader(
                 title: artist.name, subtitleLine: Formatting.artistSummary(artist), isEmpty: playable.isEmpty,
-                play: { app.play(playable, startingAt: 0) }, shuffle: { app.shuffle(playable) }
+                play: { app.play(playable, startingAt: 0, in: .artist(artist.name)) }, shuffle: { app.shuffle(playable, in: .artist(artist.name)) }
             )
             if !albums.isEmpty {
                 sectionTitle("Albums")
@@ -147,7 +147,7 @@ struct ArtistDetailView: View {
             } else {
                 SongTable(
                     rows: rows, selection: $selection, sort: $sort, columns: [.status, .title, .album, .time, .dateAdded, .size, .fileName],
-                    viewID: "artistSongs", onPlay: { app.play($0.trackIDs, startingAt: $0.start, togglesIfCurrent: $0.togglesIfCurrent) },
+                    viewID: "artistSongs", onPlay: { app.play($0, in: .artist(artist.name)) },
                     scrollRequest: scrollRequest
                 )
             }

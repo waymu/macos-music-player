@@ -10,6 +10,7 @@ import SwiftUI
 struct PlayerBar: View {
     @Environment(SleepTimer.self) private var sleepTimer
     @Environment(Navigator.self) private var navigator
+    @Environment(PlayerController.self) private var player
 
     var body: some View {
         @Bindable var navigator = navigator
@@ -32,6 +33,8 @@ struct PlayerBar: View {
         .accessibilityIdentifier("player.bar")
         // One presentation path for the chip's "Change…" and Controls › Custom Sleep Timer….
         .sheet(isPresented: $navigator.isSleepTimerSheetPresented) { SleepTimerSheet().environment(sleepTimer) }
+        // Rename Queue… / Delete Queue… from the Queue inspector or Controls › Queues (always on screen here).
+        .queueManagementDialogs(player: player, navigator: navigator)
     }
 }
 

@@ -51,10 +51,12 @@ struct SongListLogicTests {
         #expect(single.start == 1)
         #expect(single.togglesIfCurrent) // only a single-row activation toggles (H3)
         #expect(single.trackIDs == [1, 2, 3])
+        #expect(!single.isSelection, "plays in the list's queue")
         let several = try #require(SongListLogic.playRequest(rows: rows, selected: [3, 1]))
         #expect(several.rows.map(\.id) == [1, 3]) // table order, not selection order
         #expect(several.start == 0)
         #expect(!several.togglesIfCurrent)
+        #expect(several.isSelection, "a selection gets a queue of its own")
         #expect(SongListLogic.playRequest(rows: rows, selected: []) == nil)
         #expect(SongListLogic.playRequest(rows: rows, selected: [99]) == nil)
     }

@@ -53,4 +53,23 @@ struct ParityRegressionTests {
         )
         #expect(moved == [5, 1, 2, 3, 4], "dragging the third row to the top moves entry 5, hidden ones stay")
     }
+
+    /// Queue sources: replaying a list finds its queue by key, and the key leads back to the list
+    /// (docs/design/queues.md).
+    @Test func queueSourceKeysRoundTripToTheirLists() throws {
+        let album = QueueSource.album(Album.ID(artist: "Mira Solano", name: "Desert Bloom"))
+        #expect(album.name == "Desert Bloom")
+        #expect(QueueSource.album(Album.ID(artist: "Mira Solano", name: "Desert Bloom")) == album, "stable keys")
+        let destination = try #require(QueueSource.destination(forKey: album.key))
+        #expect(destination.item == .albums)
+        #expect(destination.path == [.album(artist: "Mira Solano", name: "Desert Bloom")])
+        #expect(QueueSource.destination(forKey: QueueSource.album(Album.ID(artist: nil, name: "X")).key)?.path == [.album(artist: nil, name: "X")])
+        #expect(QueueSource.destination(forKey: QueueSource.folder(path: "/m/Jazz").key)?.path == [.folder(path: "/m/Jazz")])
+        #expect(QueueSource.folder(path: "/m/Jazz").name == "Jazz")
+        #expect(QueueSource.destination(forKey: QueueSource.playlist(7, name: "Mix").key)?.item == .playlist(7))
+        #expect(QueueSource.destination(forKey: QueueSource.songs.key)?.item == .songs)
+        #expect(QueueSource.search(" Rain ").key == QueueSource.search("rain").key, "case and spaces don't make a new queue")
+        #expect(QueueSource.selection(of: album, count: 3).key == nil, "selections always get a new queue")
+        #expect(QueueSource.destination(forKey: nil)?.item == nil)
+    }
 }

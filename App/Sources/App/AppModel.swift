@@ -58,9 +58,6 @@ final class AppModel {
         }
     }
 
-    /// Where the current queue was started from, for "Go to Current Song".
-    private(set) var queueSource: SidebarItem?
-
     @ObservationIgnored private var nowPlaying: NowPlayingService?
     @ObservationIgnored private var pendingOpenURLs: [URL] = []
     @ObservationIgnored private var started = false
@@ -144,22 +141,41 @@ final class AppModel {
 
     func track(_ id: Track.ID) -> Track? { library.tracksByID[id] }
 
-    /// Plays `trackIDs` as the new queue, starting at `index`.
-    /// - Parameter togglesIfCurrent: Pass `true` only for activating a single row (double-click/Return):
-    ///   if that row's song is already current, play/pause toggles instead (Android behavior). Play
-    ///   buttons and menu items always start the new queue.
-    func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil, from source: SidebarItem? = nil, togglesIfCurrent: Bool = false) {
-        if togglesIfCurrent, let index, trackIDs.indices.contains(index), player.currentTrack?.id == trackIDs[index], player.hasCurrentItem {
+    /// Plays a list in its queue (docs/design/queues.md): the list's queue is created the first time and
+    /// reused after that.
+    /// - Parameter togglesIfCurrent: Pass `true` only for activating a single row (double-click/Return): if
+    ///   that row's song is the current song of the list's queue, play/pause toggles instead (Android
+    ///   behavior). Play buttons and menu items always play.
+    func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil, in source: QueueSource, togglesIfCurrent: Bool = false) {
+        if togglesIfCurrent, let index, trackIDs.indices.contains(index), player.hasCurrentItem,
+           player.currentTrack?.id == trackIDs[index], player.activeQueue?.source == source.key {
             player.togglePlayPause()
             return
         }
-        player.play(trackIDs, startingAt: index)
-        queueSource = source ?? navigator.selection
+        Task { await player.play(trackIDs, startingAt: index, in: source) }
     }
 
-    func shuffle(_ trackIDs: [Track.ID], from source: SidebarItem? = nil) {
-        player.shuffleAndPlay(trackIDs)
-        queueSource = source ?? navigator.selection
+    /// A song table's double-click / Return: the list from that row, or only the selected rows, which get a
+    /// queue of their own.
+    func play(_ request: SongTablePlayRequest, in source: QueueSource) {
+        let queue = request.isSelection ? QueueSource.selection(of: source, count: request.rows.count) : source
+        play(request.trackIDs, startingAt: request.start, in: queue, togglesIfCurrent: request.togglesIfCurrent)
+    }
+
+    func shuffle(_ trackIDs: [Track.ID], in source: QueueSource) {
+        Task { await player.play(trackIDs, in: source, shuffled: true) }
+    }
+
+    /// Save as Playlist… for any queue: its songs in play order.
+    func saveQueueAsPlaylist(_ id: QueueSummary.ID) async {
+        let trackIDs: [Track.ID]
+        if id == player.activeQueueID {
+            trackIDs = player.queue.activeItems.map(\.trackID)
+        } else {
+            guard let snapshot = try? await database.loadQueueSnapshot(id) else { return }
+            trackIDs = (snapshot.state.isShuffled ? snapshot.queue.shuffledItems : snapshot.queue.items).map(\.trackID)
+        }
+        await newPlaylist(with: trackIDs)
     }
 
     func playNext(_ trackIDs: [Track.ID]) { player.playNext(trackIDs) }
@@ -248,16 +264,17 @@ final class AppModel {
     /// Selects the view the queue was started from and reveals the current song (⌘L).
     func goToCurrentSong() {
         guard let current = player.currentTrack else { return }
-        if let source = queueSource, isAvailable(source) {
-            navigator.selection = source
-        } else {
-            navigator.selection = .songs
-        }
+        if !showInLibrary(player.activeQueue) { navigator.show(.songs) }
         navigator.reveal(current.id)
     }
 
-    private func isAvailable(_ item: SidebarItem) -> Bool {
-        if case .playlist(let id) = item { return playlists.playlist(id) != nil }
+    /// Shows the list a queue was started from (album, folder, playlist, …). Returns `false` when it has none
+    /// or the list is gone.
+    @discardableResult
+    func showInLibrary(_ queue: QueueSummary?) -> Bool {
+        guard let destination = QueueSource.destination(forKey: queue?.source) else { return false }
+        if case .playlist(let id) = destination.item, playlists.playlist(id) == nil { return false }
+        navigator.show(destination.item, path: destination.path)
         return true
     }
 

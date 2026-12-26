@@ -2,14 +2,15 @@ import PlayerCore
 import SwiftUI
 
 /// Play · Shuffle · Play Next · Add to Queue · Add to Playlist ▸, shared by the container menus (UI spec B6).
-/// `tracks` is resolved only when an item is chosen.
+/// `tracks` is resolved only when an item is chosen. Play and Shuffle play in `source`'s queue.
 struct ContainerPlayItems: View {
+    let source: QueueSource
     let tracks: () -> [Track.ID]
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Button("Play", systemImage: "play") { app.play(tracks(), startingAt: 0) }
-        Button("Shuffle", systemImage: "shuffle") { app.shuffle(tracks()) }
+        Button("Play", systemImage: "play") { app.play(tracks(), startingAt: 0, in: source) }
+        Button("Shuffle", systemImage: "shuffle") { app.shuffle(tracks(), in: source) }
         Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext(tracks()) }
         Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { app.addToQueue(tracks()) }
         AddToPlaylistMenu(resolve: tracks)
@@ -21,7 +22,7 @@ struct AlbumMenu: View {
     @Environment(\.requestTagEdit) private var requestTagEdit
 
     var body: some View {
-        ContainerPlayItems { album.trackIDs }
+        ContainerPlayItems(source: .album(album.id)) { album.trackIDs }
         Divider()
         Button("Edit Album Info…", systemImage: "pencil") { requestTagEdit(.album(album.id)) }
             .disabled(!requestTagEdit.isAvailable)
@@ -34,7 +35,7 @@ struct ArtistMenu: View {
     @Environment(\.requestTagEdit) private var requestTagEdit
 
     var body: some View {
-        ContainerPlayItems { [index = library.index] in index.playableTrackIDs(for: artist) }
+        ContainerPlayItems(source: .artist(artist.name)) { [index = library.index] in index.playableTrackIDs(for: artist) }
         Divider()
         Button("Rename Artist…", systemImage: "pencil") { requestTagEdit(.artist(artist.name)) }
             .disabled(!requestTagEdit.isAvailable)
@@ -46,7 +47,7 @@ struct GenreMenu: View {
     @Environment(\.requestTagEdit) private var requestTagEdit
 
     var body: some View {
-        ContainerPlayItems { genre.trackIDs }
+        ContainerPlayItems(source: .genre(genre.name)) { genre.trackIDs }
         Divider()
         Button("Rename Genre…", systemImage: "pencil") { requestTagEdit(.genre(genre.name)) }
             .disabled(!requestTagEdit.isAvailable)
@@ -65,7 +66,7 @@ struct FolderMenu: View {
     @Environment(LibraryModel.self) private var library
 
     var body: some View {
-        ContainerPlayItems { [index = library.index] in index.allTrackIDs(inFolder: path) }
+        ContainerPlayItems(source: .folder(path: path)) { [index = library.index] in index.allTrackIDs(inFolder: path) }
         Divider()
         Button("Show in Finder", systemImage: "arrow.right.circle") {
             NSWorkspace.shared.activateFileViewerSelecting([url])

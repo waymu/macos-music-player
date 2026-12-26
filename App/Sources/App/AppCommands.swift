@@ -113,6 +113,7 @@ struct AppCommands: Commands {
                 }
             }
             SleepTimerCommands(timer: model.sleepTimer, navigator: navigator)
+            QueueCommands(player: player, navigator: navigator)
             Divider()
             LoopCommands(player: player, navigator: navigator)
             Divider()
@@ -167,6 +168,18 @@ private struct SleepTimerCommands: View {
             Button("Custom…") { navigator.isSleepTimerSheetPresented = true }
             Divider()
             Toggle("Finish Current Song", isOn: Binding(get: { timer.finishesCurrentSong }, set: { timer.finishesCurrentSong = $0 }))
+        }
+    }
+}
+
+/// Controls › Queues (docs/design/queues.md).
+private struct QueueCommands: View {
+    let player: PlayerController
+    let navigator: Navigator
+
+    var body: some View {
+        Menu("Queues") {
+            QueueMenuItems(player: player, navigator: navigator)
         }
     }
 }
