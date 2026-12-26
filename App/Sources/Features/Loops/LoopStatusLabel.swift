@@ -32,7 +32,10 @@ struct LoopStatusLabel: View {
 
     /// "Artist — Album · Click to show Loops".
     private var helpText: String {
-        let subtitle = PlayerBar.subtitle(artist: player.currentTrack?.artist, album: player.currentTrack?.album)
+        let subtitle = [Formatting.artistName(player.currentTrack?.artist), player.currentTrack?.album]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: " — ")
         return String(localized: "\(subtitle) · Click to show Loops", comment: "Help tag of the loop status in the player bar")
     }
 

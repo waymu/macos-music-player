@@ -50,5 +50,6 @@ extension View {
             .environment(model.navigator)
             .environment(model.sleepTimer)
             .environment(\.artworkProvider, model.artwork)
+            .defaultAppStorage(model.defaults)
     }
 }

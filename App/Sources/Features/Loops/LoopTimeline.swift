@@ -20,9 +20,9 @@ struct LoopTimeline: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var drag: TimelineDrag?
-    @State private var hover = TimelineHover()
-    @State private var hoverTarget: TimelineTarget = .empty
+    @State private var drag: LoopTimelineDrag?
+    @State private var hover = LoopTimelineHover()
+    @State private var hoverTarget: LoopTimelineTarget = .empty
     @State private var lastClick: (id: LoopSection.ID, date: Date)?
 
     static let trackHeight: CGFloat = 32
@@ -37,7 +37,7 @@ struct LoopTimeline: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let map = TimelineMap(width: geometry.size.width, duration: duration, inset: Self.inset)
+            let map = LoopTimelineMap(width: geometry.size.width, duration: duration, inset: Self.inset)
             VStack(spacing: 3) {
                 track(map)
                 captions(map)
@@ -53,7 +53,7 @@ struct LoopTimeline: View {
 
     // MARK: Track
 
-    private func track(_ map: TimelineMap) -> some View {
+    private func track(_ map: LoopTimelineMap) -> some View {
         let activeID = player.activeLoopSectionID
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 6)
@@ -86,7 +86,7 @@ struct LoopTimeline: View {
         .opacity(isInteractive ? 1 : 0.5)
     }
 
-    private func band(_ section: LoopSection, range: TimeRange, activeID: LoopSection.ID?, map: TimelineMap) -> some View {
+    private func band(_ section: LoopSection, range: LoopTimeRange, activeID: LoopSection.ID?, map: LoopTimelineMap) -> some View {
         let x0 = map.x(range.start)
         let kind: LoopsStyle.Band = loops?.isEnabled != true ? .off : (section.id == activeID ? .active : .other)
         let isSelected = section.id == selection
@@ -102,7 +102,7 @@ struct LoopTimeline: View {
             .transition(.opacity)
     }
 
-    private func handles(for range: TimeRange, map: TimelineMap) -> some View {
+    private func handles(for range: LoopTimeRange, map: LoopTimelineMap) -> some View {
         ZStack(alignment: .topLeading) {
             handle.offset(x: map.x(range.start) - 3, y: (Self.trackHeight - Self.bandHeight) / 2)
             handle.offset(x: map.x(range.end) - 3, y: (Self.trackHeight - Self.bandHeight) / 2)
@@ -118,7 +118,7 @@ struct LoopTimeline: View {
 
     // MARK: Captions
 
-    private func captions(_ map: TimelineMap) -> some View {
+    private func captions(_ map: LoopTimelineMap) -> some View {
         ZStack(alignment: .topLeading) {
             HStack {
                 Text(verbatim: LoopText.time(0))
@@ -149,9 +149,9 @@ struct LoopTimeline: View {
         playable.filter { $0.id != selection } + playable.filter { $0.id == selection }
     }
 
-    private func displayedRange(of section: LoopSection) -> TimeRange {
+    private func displayedRange(of section: LoopSection) -> LoopTimeRange {
         if let drag, drag.moved, drag.target.loopID == section.id, !drag.target.createsLoop, let range = drag.range { return range }
-        return TimeRange(start: section.start, end: section.end)
+        return LoopTimeRange(start: section.start, end: section.end)
     }
 
     private var accessibilityValue: String {
@@ -165,7 +165,7 @@ struct LoopTimeline: View {
 
     /// What is under `x`: the selected loop's handles win, then its body, then the latest-starting band
     /// (16 pt minimum hit width), else empty space.
-    private func hitTest(_ x: CGFloat, map: TimelineMap) -> TimelineTarget {
+    private func hitTest(_ x: CGFloat, map: LoopTimelineMap) -> LoopTimelineTarget {
         if let selected = selectedSection {
             let startX = map.x(selected.start), endX = map.x(selected.end)
             let toStart = abs(x - startX), toEnd = abs(x - endX)
@@ -192,7 +192,7 @@ struct LoopTimeline: View {
         }
     }
 
-    private func hoverChanged(_ phase: HoverPhase, map: TimelineMap) {
+    private func hoverChanged(_ phase: HoverPhase, map: LoopTimelineMap) {
         switch phase {
         case .active(let location):
             hover.x = location.x
@@ -206,10 +206,10 @@ struct LoopTimeline: View {
 
     // MARK: Gestures
 
-    private func dragGesture(_ map: TimelineMap) -> some Gesture {
+    private func dragGesture(_ map: LoopTimelineMap) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                var current = drag ?? TimelineDrag(target: hitTest(value.startLocation.x, map: map), startX: value.startLocation.x)
+                var current = drag ?? LoopTimelineDrag(target: hitTest(value.startLocation.x, map: map), startX: value.startLocation.x)
                 if !current.moved, abs(value.translation.width) > Self.dragThreshold { current.moved = true }
                 if current.moved {
                     current.currentX = value.location.x
@@ -228,30 +228,30 @@ struct LoopTimeline: View {
             }
     }
 
-    private func draftRange(for target: TimelineTarget, startX: CGFloat, x: CGFloat, map: TimelineMap) -> TimeRange? {
+    private func draftRange(for target: LoopTimelineTarget, startX: CGFloat, x: CGFloat, map: LoopTimelineMap) -> LoopTimeRange? {
         let minimum = LoopSection.minimumLength
         switch target {
         case .empty, .band:
             let a = LoopText.snapped(map.time(startX)), b = LoopText.snapped(map.time(x))
-            return TimeRange(start: max(0, min(a, b)), end: min(duration, max(a, b)))
+            return LoopTimeRange(start: max(0, min(a, b)), end: min(duration, max(a, b)))
         case .body(let id):
             guard let section = playable.first(where: { $0.id == id }) else { return nil }
             let length = section.end - section.start
             let moved = LoopText.snapped(section.start + map.seconds(forDistance: x - startX))
             let start = min(max(0, moved), max(0, duration - length))
-            return TimeRange(start: start, end: start + length)
+            return LoopTimeRange(start: start, end: start + length)
         case .startHandle(let id):
             guard let section = playable.first(where: { $0.id == id }) else { return nil }
             let start = min(max(0, LoopText.snapped(map.time(x))), max(0, section.end - minimum))
-            return TimeRange(start: start, end: section.end)
+            return LoopTimeRange(start: start, end: section.end)
         case .endHandle(let id):
             guard let section = playable.first(where: { $0.id == id }) else { return nil }
             let end = max(min(duration, LoopText.snapped(map.time(x))), section.start + minimum)
-            return TimeRange(start: section.start, end: end)
+            return LoopTimeRange(start: section.start, end: end)
         }
     }
 
-    private func commit(_ target: TimelineTarget, range: TimeRange) {
+    private func commit(_ target: LoopTimelineTarget, range: LoopTimeRange) {
         let actions = self.target.actions
         let trackID = self.target.trackID
         switch target {
@@ -266,7 +266,7 @@ struct LoopTimeline: View {
         }
     }
 
-    private func click(_ target: TimelineTarget, x: CGFloat, map: TimelineMap) {
+    private func click(_ target: LoopTimelineTarget, x: CGFloat, map: LoopTimelineMap) {
         guard let id = target.loopID else {
             player.seek(to: map.time(x))
             return
@@ -281,144 +281,10 @@ struct LoopTimeline: View {
     }
 }
 
-// MARK: - Supporting types
-
-struct TimeRange: Equatable {
-    var start: TimeInterval
-    var end: TimeInterval
-}
-
-/// Maps song time to x positions on the timeline, and back.
-struct TimelineMap {
-    let width: CGFloat
-    let duration: TimeInterval
-    let inset: CGFloat
-
-    private var usableWidth: CGFloat { max(1, width - 2 * inset) }
-
-    func x(_ time: TimeInterval) -> CGFloat {
-        guard duration > 0 else { return inset }
-        return inset + CGFloat(min(max(time / duration, 0), 1)) * usableWidth
-    }
-
-    func time(_ x: CGFloat) -> TimeInterval {
-        guard duration > 0 else { return 0 }
-        return min(max(Double((x - inset) / usableWidth), 0), 1) * duration
-    }
-
-    func seconds(forDistance distance: CGFloat) -> TimeInterval {
-        Double(distance / usableWidth) * duration
-    }
-}
-
-/// What a press on the timeline started on.
-enum TimelineTarget: Equatable {
-    case empty
-    case band(LoopSection.ID)
-    case body(LoopSection.ID)
-    case startHandle(LoopSection.ID)
-    case endHandle(LoopSection.ID)
-
-    var loopID: LoopSection.ID? {
-        switch self {
-        case .empty: nil
-        case .band(let id), .body(let id), .startHandle(let id), .endHandle(let id): id
-        }
-    }
-
-    /// Dragging from empty space or an unselected band draws a new loop.
-    var createsLoop: Bool {
-        switch self {
-        case .empty, .band: true
-        case .body, .startHandle, .endHandle: false
-        }
-    }
-}
-
-private struct TimelineDrag {
-    let target: TimelineTarget
+private struct LoopTimelineDrag {
+    let target: LoopTimelineTarget
     let startX: CGFloat
     var moved = false
     var currentX: CGFloat?
-    var range: TimeRange?
-}
-
-/// The pointer position over the timeline; only the hover label observes it.
-@MainActor
-@Observable
-private final class TimelineHover {
-    var x: CGFloat?
-}
-
-private struct LoopTimelineHoverLabel: View {
-    let hover: TimelineHover
-    let map: TimelineMap
-
-    var body: some View {
-        if let x = hover.x {
-            LoopTimelineFloatingLabel(text: LoopText.preciseTime(map.time(x)), x: x, width: map.width)
-        }
-    }
-}
-
-/// A small label under the track, centred on `x` and kept inside the timeline.
-private struct LoopTimelineFloatingLabel: View {
-    let text: String
-    let x: CGFloat
-    let width: CGFloat
-
-    var body: some View {
-        let estimatedWidth = CGFloat(text.count) * 6.5 + 8
-        let center = min(max(x, estimatedWidth / 2), max(estimatedWidth / 2, width - estimatedWidth / 2))
-        Text(verbatim: text)
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 4)
-            .background(.background, in: RoundedRectangle(cornerRadius: 3))
-            .fixedSize()
-            .position(x: center, y: 7)
-    }
-}
-
-/// The playhead and the growing "pending" band of a marked start; the timeline's only clock reader.
-private struct LoopTimelineLiveLayer: View {
-    let map: TimelineMap
-    let height: CGFloat
-    @Environment(PlayerController.self) private var player
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 0.2, paused: !player.isPlaying)) { _ in
-            let _ = player.seekRevision
-            let now = player.currentTime
-            ZStack(alignment: .topLeading) {
-                if case .marking(let start) = player.loopState {
-                    let (a, b) = (min(start, now), max(start, now))
-                    LoopPendingBand(cornerRadius: 4)
-                        .frame(width: max(3, map.x(b) - map.x(a)), height: LoopTimeline.bandHeight)
-                        .offset(x: map.x(a), y: (height - LoopTimeline.bandHeight) / 2)
-                }
-                Rectangle()
-                    .fill(Color.accentColor)
-                    .frame(width: 2, height: height)
-                    .offset(x: map.x(now) - 1)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-/// The dashed band from a marked start to the playhead (spec §4.1 "Pending band").
-struct LoopPendingBand: View {
-    let cornerRadius: CGFloat
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius)
-            .fill(LoopsStyle.fill(.pending, colorScheme: colorScheme, contrast: contrast))
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-            )
-    }
+    var range: LoopTimeRange?
 }

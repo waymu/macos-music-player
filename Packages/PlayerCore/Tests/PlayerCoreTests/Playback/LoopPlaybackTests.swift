@@ -339,4 +339,49 @@ struct LoopPlaybackTests {
         try await h.db.deleteTracks([h.ids[0]])
         #expect(try await h.db.fetchAllLoops().isEmpty)
     }
+
+    @Test func markLoopEndRejectsTooShortLoops() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids)
+        h.fake.currentTime = 20
+        h.player.markLoopStart()
+        h.fake.currentTime = 20.1
+        #expect(h.player.markLoopEnd() == nil)
+        #expect(h.player.loopState == .marking(start: 19.8), "marking continues")
+    }
+
+    @Test func addLoopFromTo() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids)
+        let id = try #require(h.player.addLoop(from: 50, to: 30))
+        let loop = try #require(h.player.currentLoops?.sections.first { $0.id == id })
+        #expect((loop.start, loop.end) == (30, 50))
+        #expect(h.player.activeLoopSectionID == id)
+        #expect(h.player.addLoop(from: 10, to: 10.2) == nil)
+    }
+
+    @Test func undoRestoresDoNotLearnDefaults() async throws {
+        let h = try await PlayerHarness.make()
+        var loops = twoSections()
+        h.player.setLoops(loops, for: h.ids[0])
+        var edited = verse
+        edited.repeatCount = 9
+        loops.upsert(edited, duration: 180)
+        h.player.setLoops(loops, for: h.ids[0], learnsDefaults: false)
+        #expect(h.state.loopDefaults.repeatCount == 3)
+    }
+}
+
+@Suite("TrackLoops edits")
+struct TrackLoopsEditTests {
+    @Test func renamingKeepsAPastTheEndRange() {
+        let section = LoopSection(start: 190, end: 200)
+        var loops = TrackLoops()
+        loops.upsert(section, duration: 300) // file was longer when the loop was made
+        var renamed = loops.sections[0]
+        renamed.name = "Outro"
+        loops.upsert(renamed, duration: 180) // file is now shorter
+        #expect(loops.sections[0].start == 190)
+        #expect(loops.sections[0].name == "Outro")
+    }
 }

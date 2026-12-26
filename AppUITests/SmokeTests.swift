@@ -2,26 +2,24 @@ import XCTest
 
 /// End-to-end smoke tests against the generated fixture library (`scripts/make-fixtures.sh`).
 /// Each test launches a fresh app with an in-memory database and throwaway settings.
+@MainActor
 final class SmokeTests: XCTestCase {
     private var app: XCUIApplication!
 
-    // XCTest runs synchronous setUp/tearDown on the main thread.
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         continueAfterFailure = false
-        MainActor.assumeIsolated {
-            app = XCUIApplication()
-            app.launchArguments = [
-                "-SMPInMemoryDatabase", "YES",
-                "-SMPEphemeralDefaults", "YES",
-                "-SMPLibraryFolder", "/private/tmp/SimpleMusicPlayerFixtures",
-                "-ApplePersistenceIgnoreState", "YES",
-            ]
-            app.launch()
-        }
+        app = XCUIApplication()
+        app.launchArguments = [
+            "-SMPInMemoryDatabase", "YES",
+            "-SMPEphemeralDefaults", "YES",
+            "-SMPLibraryFolder", "/private/tmp/SimpleMusicPlayerFixtures",
+            "-ApplePersistenceIgnoreState", "YES",
+        ]
+        app.launch()
     }
 
-    override func tearDownWithError() throws {
-        MainActor.assumeIsolated { app.terminate() }
+    override func tearDown() async throws {
+        app.terminate()
     }
 
     // MARK: Helpers

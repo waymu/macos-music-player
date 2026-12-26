@@ -27,6 +27,7 @@ struct LoopsList: View {
                         section: section,
                         index: offset,
                         name: LoopText.name(of: section, position: offset + 1),
+                        defaultName: LoopText.defaultName(position: offset + 1),
                         playbackIndex: playbackIndex[section.id] ?? offset,
                         isSelected: selection == section.id,
                         isActive: activeID == section.id,

@@ -77,15 +77,8 @@ struct LoopActions {
     func createLoop(from start: TimeInterval, to end: TimeInterval) -> LoopSection.ID? {
         guard let trackID, end - start >= LoopSection.minimumLength else { return nil }
         let before = player.loops(for: trackID)
-        // `addLoop` applies the remembered plays/pause defaults; then move it to the drawn range.
-        guard let id = player.addLoop(length: end - start), var loops = player.loops(for: trackID),
-              let index = loops.index(of: id) else { return nil }
-        var section = loops.sections[index]
-        section.start = start
-        section.end = end
-        loops.upsert(section, duration: player.duration)
-        player.setLoops(loops, for: trackID)
-        player.playLoopSection(id)
+        // Applies the remembered plays/pause defaults, turns Loops on and plays the new loop.
+        guard let id = player.addLoop(from: start, to: end) else { return nil }
         didCreate(id, in: trackID, before: before)
         return id
     }

@@ -39,8 +39,10 @@ public extension PlayerController {
     /// Editing the active loop keeps playing it without a jump when the playhead is still inside.
     /// Turning loops on follows the "turn on" rules (inside a loop: keep playing; before or between
     /// loops: jump to the next; after the last: jump to the first).
-    func setLoops(_ loops: TrackLoops, for trackID: Track.ID) {
-        learnLoopDefaults(from: loopsByTrack[trackID], to: loops)
+    /// - Parameter learnsDefaults: Pass `false` for programmatic changes such as undo, so restored values
+    ///   don't become the defaults for new loops.
+    func setLoops(_ loops: TrackLoops, for trackID: Track.ID, learnsDefaults: Bool = true) {
+        if learnsDefaults { learnLoopDefaults(from: loopsByTrack[trackID], to: loops) }
         loopsByTrack[trackID] = loops.sections.isEmpty && !loops.isEnabled ? nil : loops
         scheduleLoopsSave(loops, for: trackID)
         if trackID == currentTrack?.id {
@@ -128,10 +130,12 @@ public extension PlayerController {
     }
 
     /// Completes the loop being marked at the current position, turns loops on and plays it.
-    /// - Returns: The new loop's id, or `nil` when no start was marked.
+    /// - Returns: The new loop's id, or `nil` when no start was marked or the loop would be shorter than
+    ///   ``LoopSection/minimumLength`` (marking continues so the user can try again).
     @discardableResult
     func markLoopEnd() -> LoopSection.ID? {
-        guard case .marking(let start) = loopState else { return nil }
+        guard case .marking(let start) = loopState,
+              abs(output.currentTime - start) >= LoopSection.minimumLength else { return nil }
         let section = LoopSection(start: start, end: output.currentTime, repeatCount: loopDefaults.repeatCount, pauseBetweenRepeats: loopDefaults.pauseBetweenRepeats)
         return insertLoopAndPlay(section)
     }
@@ -150,6 +154,14 @@ public extension PlayerController {
         var start = output.currentTime
         if total > 0, start + length > total { start = max(0, total - length) }
         let section = LoopSection(start: start, end: start + length, repeatCount: loopDefaults.repeatCount, pauseBetweenRepeats: loopDefaults.pauseBetweenRepeats)
+        return insertLoopAndPlay(section)
+    }
+
+    /// Adds a loop from `start` to `end` (e.g. drawn on a timeline), turns loops on and plays it.
+    @discardableResult
+    func addLoop(from start: TimeInterval, to end: TimeInterval) -> LoopSection.ID? {
+        guard loadedItemID != nil, abs(end - start) >= LoopSection.minimumLength else { return nil }
+        let section = LoopSection(start: start, end: end, repeatCount: loopDefaults.repeatCount, pauseBetweenRepeats: loopDefaults.pauseBetweenRepeats)
         return insertLoopAndPlay(section)
     }
 

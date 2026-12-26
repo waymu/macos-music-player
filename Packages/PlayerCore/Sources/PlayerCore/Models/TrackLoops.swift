@@ -7,7 +7,7 @@ public struct LoopSection: Identifiable, Hashable, Codable, Sendable {
     public static let pauseRange: ClosedRange<TimeInterval> = 0...60
 
     public var id: UUID
-    /// Optional user label; UIs fall back to "Section N".
+    /// Optional user label; `nil` means unnamed (the UI shows "Loop N").
     public var name: String?
     /// Start ("A") in seconds.
     public var start: TimeInterval
@@ -104,9 +104,17 @@ public struct TrackLoops: Hashable, Codable, Sendable {
     }
 
     /// Adds or replaces a section (matched by id), normalizing it for `duration`.
+    ///
+    /// When an existing section keeps its start and end (e.g. only renamed), its range is left as is, so a
+    /// loop beyond the end of a file that got shorter isn't silently moved.
     public mutating func upsert(_ section: LoopSection, duration: TimeInterval) {
-        let normalized = section.normalized(duration: duration)
+        var normalized = section.normalized(duration: duration)
         if let index = index(of: section.id) {
+            let existing = sections[index]
+            if existing.start == section.start, existing.end == section.end {
+                normalized.start = existing.start
+                normalized.end = existing.end
+            }
             sections[index] = normalized
         } else {
             sections.append(normalized)

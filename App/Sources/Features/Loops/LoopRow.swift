@@ -11,6 +11,8 @@ struct LoopRow: View {
     let index: Int
     /// "Chorus" or "Loop N".
     let name: String
+    /// "Loop N", the name field's placeholder.
+    let defaultName: String
     /// Index in time order (what playback uses), for the live status line.
     let playbackIndex: Int
     let isSelected: Bool
@@ -77,7 +79,7 @@ struct LoopRow: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if isSelected {
-                    LoopNameField(section: section, placeholder: name, target: target, focus: focus)
+                    LoopNameField(section: section, placeholder: defaultName, target: target, focus: focus)
                 } else {
                     Text(name)
                         .fontWeight(isActive ? .semibold : .regular)

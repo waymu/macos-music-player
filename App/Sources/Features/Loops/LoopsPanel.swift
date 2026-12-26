@@ -45,11 +45,25 @@ private struct LoopsTrackPanel: View {
     private var target: LoopEditTarget { LoopEditTarget(trackID: track.id, duration: duration, actions: actions) }
 
     var body: some View {
+        content
+            .onExitCommand(perform: escape)
+            .onChange(of: selection) { _, newSelection in selectionChanged(to: newSelection) }
+            .onChange(of: session.createdLoop) { _, _ in selectCreatedLoop() }
+            .onAppear(perform: selectCreatedLoop)
+            .alert(LoopText.deleteAllTitle(songTitle: track.displayTitle), isPresented: $isConfirmingDeleteAll) {
+                Button("Delete All", role: .destructive, action: deleteAll)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(LoopText.deleteAllMessage(count: sections.count))
+            }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
-            LoopTimeline(loops: loops, duration: duration, selection: $selection, isInteractive: canCreate, target: target)
+            timeline
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
             actionRow
@@ -59,33 +73,24 @@ private struct LoopsTrackPanel: View {
                 .padding(.horizontal, 12)
             Divider()
                 .padding(.top, 12)
-            if sections.isEmpty {
-                LoopsEmptyState(isTooShort: isTooShort)
-            } else {
-                LoopsList(sections: displayedSections, selection: $selection, target: target, focus: $focus) {
-                    isConfirmingDeleteAll = true
-                }
-                Divider()
-                footer
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-            }
+            listArea
         }
-        .onExitCommand(perform: escape)
-        .onChange(of: selection) { _, newSelection in
-            let update = { frozenOrder = newSelection == nil ? nil : sections.map(\.id) }
-            if reduceMotion { update() } else { withAnimation(update) }
-        }
-        .onChange(of: session.createdLoop) { _, _ in selectCreatedLoop() }
-        .onAppear(perform: selectCreatedLoop)
-        .alert(LoopText.deleteAllTitle(songTitle: track.displayTitle), isPresented: $isConfirmingDeleteAll) {
-            Button("Delete All", role: .destructive) {
-                selection = nil
-                actions.deleteAll()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(LoopText.deleteAllMessage(count: sections.count))
+    }
+
+    private var timeline: some View {
+        LoopTimeline(loops: loops, duration: duration, selection: $selection, isInteractive: canCreate, target: target)
+    }
+
+    @ViewBuilder
+    private var listArea: some View {
+        if sections.isEmpty {
+            LoopsEmptyState(isTooShort: isTooShort)
+        } else {
+            LoopsList(sections: displayedSections, selection: $selection, target: target, focus: $focus, confirmDeleteAll: confirmDeleteAll)
+            Divider()
+            footer
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
         }
     }
 
@@ -213,6 +218,25 @@ private struct LoopsTrackPanel: View {
         return frozenOrder.compactMap { byID[$0] } + sections.filter { !known.contains($0.id) }
     }
 
+    /// Freezes the list order while an editor is open and re-sorts (animated) when it closes or changes.
+    private func selectionChanged(to newSelection: LoopSection.ID?) {
+        let order: [LoopSection.ID]? = newSelection == nil ? nil : sections.map(\.id)
+        if reduceMotion {
+            frozenOrder = order
+        } else {
+            withAnimation { frozenOrder = order }
+        }
+    }
+
+    private func confirmDeleteAll() {
+        isConfirmingDeleteAll = true
+    }
+
+    private func deleteAll() {
+        selection = nil
+        actions.deleteAll()
+    }
+
     /// Esc cancels a marked start, otherwise closes the open editor (spec §2).
     private func escape() {
         if actions.markedStart != nil {
@@ -227,68 +251,5 @@ private struct LoopsTrackPanel: View {
         guard let created = session.createdLoop, created.trackID == track.id else { return }
         session.createdLoop = nil
         if sections.contains(where: { $0.id == created.loopID }) { selection = created.loopID }
-    }
-}
-
-/// "Started at 0:42.3 — click Set End when the part ends. ⊗", or the red "too short" message (spec §3).
-private struct LoopMarkHint: View {
-    let actions: LoopActions
-
-    var body: some View {
-        if let start = actions.markedStart {
-            let tooShort = LoopsSession.shared.showsTooShortHint
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(tooShort ? LoopText.tooShortHint : LoopText.markingHint(start: start))
-                    .foregroundStyle(tooShort ? Color.red : Color.secondary)
-                    .monospacedDigit()
-                Spacer(minLength: 0)
-                Button { actions.cancelMarking() } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.borderless)
-                .help("Cancel")
-                .accessibilityLabel("Cancel new loop")
-                .accessibilityIdentifier("loops.cancelMark")
-            }
-            .font(.subheadline)
-            .padding(.top, 6)
-        }
-    }
-}
-
-/// The list area when the song has no loops (spec §5.4).
-private struct LoopsEmptyState: View {
-    let isTooShort: Bool
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 10) {
-                if isTooShort {
-                    Text("This song is too short for loops.")
-                } else {
-                    Image(systemName: LoopsStyle.symbol)
-                        .font(.system(size: 36))
-                        .foregroundStyle(.secondary)
-                    Text("Loop any part of this song")
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    Text("Hear a tricky part again and again, like a chorus, a guitar solo, or a sentence in a language lesson.")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("1. Play the song.")
-                        Text("2. Click **Set Start** when the part begins.")
-                        Text("3. Click **Set End** when it ends.")
-                    }
-                    Text("Your loop starts playing right away. Want the chorus 3 times with a short break? Change it in the list.")
-                }
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 240)
-            .padding(.vertical, 16)
-            .frame(maxWidth: .infinity)
-        }
     }
 }

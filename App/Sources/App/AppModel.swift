@@ -19,6 +19,8 @@ final class AppModel {
     @ObservationIgnored let artwork: ArtworkProvider
     /// How the app was launched (tests and demos use throwaway state).
     @ObservationIgnored let environment: LaunchEnvironment
+    /// The defaults store for settings and UI state (a throwaway suite in test/demo runs).
+    @ObservationIgnored let defaults: UserDefaults
 
     /// Where the current queue was started from, for "Go to Current Song".
     private(set) var queueSource: SidebarItem?
@@ -29,6 +31,7 @@ final class AppModel {
     init(environment: LaunchEnvironment = .current) {
         self.environment = environment
         let defaults = environment.makeDefaults()
+        self.defaults = defaults
         let database: AppDatabase
         do {
             database = environment.usesInMemoryDatabase ? try .inMemory() : try .open(at: AppDatabase.defaultURL())

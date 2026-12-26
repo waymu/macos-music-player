@@ -130,7 +130,7 @@ final class LoopUndoCoordinator {
         let current = player.loops(for: trackID)
         // An absent snapshot means "no loops"; keep the pause so it isn't learned as a new default.
         let restored = snapshot ?? TrackLoops(isEnabled: false, pauseBetweenSections: current?.pauseBetweenSections ?? 0)
-        player.setLoops(restored, for: trackID)
+        player.setLoops(restored, for: trackID, learnsDefaults: false)
         registerRestore(current, trackID: trackID, action: action, undoManager: undoManager, player: player)
     }
 

@@ -52,6 +52,25 @@ Contracts shared across owners (`Playback/AudioOutput.swift`, `Models/TrackMetad
 - No new third-party dependencies (GRDB is the only one) without lead approval.
 - Errors: typed or `LocalizedError` with user-presentable messages where they surface in UI.
 
+## Stability rules (learned from crashes — follow them)
+
+1. **No `@Environment(SomeObservable.self)` inside `Table`/`List` row or cell content.** SwiftUI can render
+   cells without environment objects → `EnvironmentValues` assertion crash. Read the object once in the
+   parent view and pass it (or plain values) into rows.
+2. **No `HSplitView` inside the `NavigationSplitView` detail column**, and never feed measured geometry
+   (`onGeometryChange`/`GeometryReader`) back into a split child's size or minimum size — it causes an
+   infinite update-constraints loop (`SplitViewChildController … didUpdateMinSize`). Sum of column minimums
+   must stay below the window minimum (900 pt).
+3. **The app target is MainActor by default.** Any closure handed to a framework that calls back on its own
+   queue (MediaPlayer, AVFoundation completion handlers, CoreAudio listeners, NSItemProvider, KVO off-main)
+   must be explicitly `@Sendable`/`nonisolated` and hop to the main actor (`Task { @MainActor in … }`).
+   Extract plain Sendable values before hopping.
+4. **Defensive inputs**: controller/model entry points ignore ids that are no longer in the library
+   (views can be stale during rescans); never trust indices computed before an `await`.
+5. **Don't depend on another feature's private helpers**; use `Formatting`/shared components.
+6. Test/demo runs (`-SMPEphemeralDefaults YES`) must not read or write shared scene/user state; add
+   `-ApplePersistenceIgnoreState YES` when launching for checks.
+
 ## Testing
 
 - PlayerCore: Swift Testing (`import Testing`, `@Test`, `#expect`). Run from `Packages/PlayerCore`.
