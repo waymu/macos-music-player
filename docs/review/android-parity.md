@@ -68,7 +68,7 @@ playlists, editor, settings and media). Design notes: `docs/design/sleep-timer.m
 | ID | Area | Android behaviour (upstream refs) | macOS status | Gap / issue (our refs) | Proposed macOS design | Pri | Eff |
 |---|---|---|---|---|---|---|---|
 | Q-1 | Model | One persistent queue; two orders (`position`, `shuffledPosition`); current item by id; max 30,000; duplicates allowed (`DA/database/entities/play_queue/PlayQueueEntity.kt`, `D/interactors/player/LibraryPlayerInteractor.kt`) | done | `PC/Playback/PlayQueue.swift` | — | — | — |
-| Q-2 | **Multiple queues** | **None upstream** (single table, DB v20) | **branch** (new) | User ask | Named queues; switcher in the Queue header and Controls › Queues; ⌥ Play in New Queue; migration v3 (`docs/design/queues.md`) | ask | L |
+| Q-2 | **Multiple queues** | **None in the public source** (single table, DB v20). The full Play app "keeps recent queues by source" (§3.14 FA-1). | **branch** (new) | User ask, with the user's rules (`parity-queues-requirements.md`) | Playing from a list plays in that list's queue (created the first time, reused after); a Queues list in the Queue inspector (play, rename, Save as Playlist, Show in Library); delete and merge, both undoable; migration v3 (`docs/design/queues.md` › Decisions) | ask | L |
 | Q-3 | Play now | Replace the queue with the visible list, start at the tapped row; shuffle leaves the tapped item at a random index (quirk) (§4.2) | better | Shuffle moves the started item to the front (`PlayQueue.replace`) | — | — | — |
 | Q-4 | Play next | Insert after the current item in **both** orders; on an empty queue the first item becomes current, prepared but not played (§4.3) | done | `PlayQueue.insertNext`, `PlayerController.queueDidChange` | — | — | — |
 | Q-5 | Add to queue | Append to both orders (§4.3) | done | `PlayQueue.append` | — | — | — |
@@ -165,7 +165,7 @@ playlists, editor, settings and media). Design notes: `docs/design/sleep-timer.m
 | L-31 | Song menu | Play, Next, Queue, Playlist, Edit tags, Show in folders, Send, Delete (`RES/menu/composition_actions_menu.xml`) | done except Share | `SongContextMenu.swift` plus Show in Finder | Share… | P2 | S |
 | L-32 | Folder / root / album / artist / genre menus | §3.6 | done (by design: no in-app rename/move/delete of folders) | `ContainerMenus.swift` | Share… | P2 | S |
 | L-33 | ⌘I / ⇧⌘R shortcuts | — | **P0, branch** | P0-3 | Focused selection | P0 | S |
-| L-34 | Play in New Queue | — | **branch** (new) | Q-2 | ⌥ alternate on every Play menu item | ask | S |
+| L-34 | Play from a list | Replaces the single queue | **branch** (new) | Q-2 | Every Play / double-click / Shuffle passes its list as the queue source (album, artist, genre, folder, playlist, Songs, search results); selections get a queue of their own | ask | M |
 
 ### 3.5 Folders and file operations (F)
 
@@ -320,6 +320,38 @@ playlists, editor, settings and media). Design notes: `docs/design/sleep-timer.m
 | M-8 | **Open With: library file** | Plays in a separate session; the library queue is **never touched** (`ExternalPlayerInteractor.kt`) | **wrong, P0** | Replaces the whole queue with no undo; several files play in dictionary order (`AppModel.open`, against the `AppDelegate.swift:69` doc) | Insert after the current song and play it (Finder's order), as documented; the queue survives | P0 | S |
 | M-9 | Open With: non-library file | Plays any file (title falls back to the file name) | missing | Only offers to add the folder | A transient "From Finder" session that doesn't touch the queue | P1 | M |
 
+### 3.14 Full Play app (com.github.anrimian.musicplayer): delta vs. the public source (FA)
+
+The user's parity target is the full Play app (last updated 2026-12-18), not the lite build the repo produces.
+
+**Every upstream ref was checked: none holds the newer code.**
+- Branches: master, develop and release.
+- 41 tags; the newest is v1.0.3 (2026-09-05).
+- PR heads: 107, 140, 204 and 283.
+- The newest code anywhere is `20811003` (2026-10-15).
+
+So the rows below come from the Play listing and its What's New. They're marked **verify** until they've been
+observed on the Android emulator. The AVD is ready; it waits for the user's one-time Play sign-in (NEEDS USER in
+parity-status.md).
+
+| ID | Area | Full app (listing / What's New) | macOS status | Gap / issue | Proposed macOS design | Pri | Eff |
+|---|---|---|---|---|---|---|---|
+| FA-1 | Multiple play queues | "Keeps recent queues by source (folders, albums, playlists, etc.) so you can switch back anytime" | **branch** (Q-2) | Verify: the cap on recent queues and the switcher UX. The user's rules take precedence; anything more specific from the app is adopted. | `docs/design/queues.md` | ask | — |
+| FA-2 | Sleep timer: finish the current track | "Sleep timer with an option to finish the current track" | **branch** (ST-6) | Verify the exact UX (where the option sits; whether it's remembered) | `docs/design/sleep-timer.md` | ask | — |
+| FA-3 | **Favorites playlist** | "Favorites playlist for quick access to your liked tracks" | missing | Verify: how a song is liked (player, menus), where Favorites shows, and whether it can be deleted or renamed | A built-in **Favorites** playlist pinned at the top of the sidebar's Playlists. A ♥ toggle in the player bar and in song menus ("Add to Favorites" / "Remove from Favorites"), a keyboard shortcut, and Now Playing's `likeCommand`. Stored as a flagged playlist (no new system). | P1 | M |
+| FA-4 | "Now playing" screen | "Optional 'Now playing' screen with a large album cover (off by default)" | missing | Verify the layout and the controls on it | View › **Now Playing**: a big-artwork mode of the main window's content area (or a resizable mini-player window), off by default | P2 | M |
+| FA-5 | Rename artist / album / genre across tracks | listed | done | Rename Artist / Rename Genre / Edit Album Info. Merging onto an existing name: branch (T-12). | — | — | — |
+| FA-6 | Track details in lists | "Option to configure track details in lists (album, comment, and genres). Settings › Display" (2026-12) | partial | Song tables have Album, but no **Genre** or **Comment** columns | Add Genre and Comment columns (hidden by default) to the table's column customization, the Mac way to "configure details in lists". The queue rows could optionally show the album too. | P2 | S |
+| FA-7 | **Opus tag editing** | "Tag editor: added .opus format support" (2026-12) | missing | `.opus`/`.ogg` play, but Get Info is read-only for them: the TagWriter covers MP3, FLAC and M4A | An Ogg Vorbis-comment writer for Opus (`OpusTags`) and Vorbis files: repaginate the header pages, recompute CRCs, renumber the following pages. Uses the same write-copy → verify → swap safety as the other writers. | P1 | L |
+| FA-8 | Tag editor performance | "Significantly improved tag editor performance" | N/A | Our writers stream the copy; batch edits show progress | — | — | — |
+| FA-9 | Equalizer: built-in or the system one | listed | by design | macOS has no system EQ to hand off to (EQ-1) | — | — | — |
+| FA-10 | Lyrics screen with time marks | "Lyrics on a separate screen, view and edit, time marks are supported" | done / verify | Lyrics inspector, plus Get Info › Lyrics (plain or LRC). Verify whether the app has a time-stamping editor. | If it does: "Insert Time Mark" (⌘T) at the playhead in the Lyrics editor | P2 | S |
+| FA-11 | Home-screen widgets | listed | by design | macOS's system Now Playing (Control Center, menu bar) already shows our song through MPNowPlayingInfoCenter | Optional WidgetKit widget later | — | — |
+| FA-12 | Android Auto | listed | N/A | — | — | — | — |
+| FA-13 | Cloud sync (Dropbox, Google Drive) | Optional two-way library sync | **dropped (user, for now)** | User decision 2026-12-26 23:05 | — | — | — |
+| FA-14 | Color themes; customizable menus (Android 10+) | listed | by design | Confirmed dropped (SE-23, PL-6) | — | — | — |
+| FA-15 | Everything else on screen | — | verify | An emulator walkthrough of every screen, menu and setting adds rows here | — | — | — |
+
 ## 4. Fix plan: themes, design notes and commits
 
 The fixes are grouped into themes, so the result feels like one product rather than a string of patches. Each
@@ -336,8 +368,8 @@ commit is small, builds on its own, and passes core and app unit tests. New UI b
 |---|---|---|---|---|
 | **A. Stopping playback** | `docs/design/sleep-timer.md` | A1: Repeat mode 3 relabelled "Stop After Each Song" | Q-8 | [parity] P0 |
 | | | A2: Stop After Current Song (one-shot) and Sleep Timer › Finish Current Song; chip, Dock item, tests | ST-6, ST-7, SE-27 | feature (ask) |
-| **B. Multiple queues** | `docs/design/queues.md` | B1: migration v3, queue store, `PlayerController` switching, tests from the v1/v2 schemas | Q-2 | feature (ask) |
-| | | B2: Queue header switcher, Controls › Queues, ⌥ Play in New Queue, rename/delete dialogs, UI tests | Q-2, L-34 | feature (ask) |
+| **B. Multiple queues** | `docs/design/queues.md` | B1: migration v3, queue store, play-from-list queues, switching, delete/merge with undo, tests from the v1/v2 schemas | Q-2 | feature (ask) |
+| | | B2: Queues list in the Queue inspector, Controls › Queues, queue sources at every Play, Show in Library, UI tests | Q-2, L-34 | feature (ask) |
 | **C. Existing features that misbehave** | (this doc §2) | C1: Undo Exclude Folder / Include shows the songs right away | F-6 | [parity] P0 |
 | | | C2: ⌘I / ⇧⌘R act on the focused selection | L-33 | [parity] P0 |
 | | | C3: Sort Playlist By keeps entries of hidden songs | PL-11 | [parity] P0 |
@@ -368,6 +400,14 @@ The rest of the P2 rows are listed and costed in §3. They stay open unless the 
 - **Explicit asks:** 2. Both are implemented on this branch.
 
 ## 6. Decisions for the user / lead
+
+**Recorded user decisions** (2026-12-26, `~/Developer/smp-team/user-decisions.md`):
+- all P0 fixes go into v1.0.0;
+- the explicit asks and the 8 P1 items go into v1.1.0;
+- the dropped list is confirmed;
+- cloud sync is out of scope for now.
+
+The questions below were the original ones; their answers are recorded above.
 
 1. **Which P0 fixes go into v1.0.0?** Recommendation: all six [parity] P0 commits (C1–C5, A1). Each one is a few
    lines, and A1 is a label only.

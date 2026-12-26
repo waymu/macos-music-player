@@ -1,7 +1,7 @@
 # Manual QA script
 
 End-to-end check of every feature before a release. Each step has an expected result; anything else is a bug
-(note the step number). Takes about 30–40 minutes.
+(note the step number). Takes about 40–50 minutes.
 
 ## Setup
 
@@ -36,8 +36,8 @@ End-to-end check of every feature before a release. Each step has an expected re
    *Expected:* audio jumps on release (not while dragging); ±10 s skips; the label toggles to "-m:ss" remaining and stays that way after relaunching.
 10. **Gapless.** Play "Mirage", seek to ~3 s before its end, and listen into "Sandglass".
     *Expected:* no gap or click between the tracks; the bar switches to "Sandglass" as it starts.
-11. **Repeat / shuffle.** Click Repeat three times; right-click it and choose "Stop After Current Song"; toggle Shuffle.
-    *Expected:* Off → All (accent) → One (`repeat.1`) → Off; Stop After Current Song shows `arrow.right.to.line` and stops at the end of the song; Shuffle turns accent and the queue reorders.
+11. **Repeat / shuffle.** Click Repeat three times; right-click it and choose "Stop After Each Song"; toggle Shuffle.
+    *Expected:* Off → All (accent) → One (`repeat.1`) → Off; Stop After Each Song shows `arrow.right.to.line` and stops at the end of every song, staying on it; Shuffle turns accent and the queue reorders.
 12. **Speed.** Click "1.00×", drag to 1.50×, press −/+ (hold to repeat), then Reset.
     *Expected:* tempo changes with pitch preserved; the button shows "1.50×" in accent; Reset returns to 1.00× (secondary). Pause and resume at 1.50×: playback continues and moves on to the next song at the end.
 13. **Volume.** Drag the volume slider, press ↑/↓, click the speaker icon twice.
@@ -101,7 +101,7 @@ End-to-end check of every feature before a release. Each step has an expected re
 
 ## Sleep timer
 
-33. **Timer.** While playing, choose Controls › Sleep Timer › 15 Minutes. Click the "⏲ 15:00" chip › "Change…" (or Controls › Custom Sleep Timer…), set 0 hr 1 min, Start.
+33. **Timer.** While playing, choose Controls › Sleep Timer › 15 Minutes. Click the "⏲ 15:00" chip › "Change…" (or Controls › Sleep Timer › Custom…), set 0 hr 1 min, Start.
     *Expected:* the chip shows "Playback stops in", "Turn Off" and "Change…"; after the change it counts down from 1:00, only while playing (pause freezes it); at zero playback pauses and the chip disappears; the menu then shows "Off" checked.
 
 ## Settings and missing files
@@ -110,8 +110,8 @@ End-to-end check of every feature before a release. Each step has an expected re
     *Expected:* thumbnails disappear from tables and the queue; songs shorter than the minimum disappear right away (nothing is deleted); lowering it again brings them back.
 35. **Missing files.** Move "Polar Drift.mp3" out of the library folder in Finder.
     *Expected:* after a few seconds the sidebar status row shows 1 missing file; "Review…" opens Missing Files listing it. Move the file back: it reappears with its playlists intact. (Repeat and choose "Remove from Library…" to delete it from the library after confirming.)
-36. **Headphones.** With "Pause when headphones are disconnected" on, play through headphones, then unplug them / disconnect Bluetooth.
-    *Expected:* playback pauses; with the setting off it continues on the speakers.
+36. **Headphones.** With "Pause when headphones are disconnected" on, play through headphones, then unplug them / disconnect Bluetooth. Repeat with AirPods while a display or USB speaker is connected.
+    *Expected:* playback pauses in both cases (whatever device takes over); with the setting off it continues. Switching from speakers to headphones keeps playing.
 
 ## Media keys and Now Playing
 
@@ -119,6 +119,33 @@ End-to-end check of every feature before a release. Each step has an expected re
     *Expected:* title, artist, album, artwork and a progressing elapsed time; scrubbing there seeks the app.
 38. **Media keys.** Press the keyboard's play/pause, next and previous keys (or AirPods/headset buttons).
     *Expected:* they control the app even when it isn't frontmost; after a seek or speed change Now Playing's time stays in sync.
+
+## Parity additions (docs/review/android-parity.md)
+
+39. **Stop After Current Song.** While a song plays, choose Controls › Stop After Current Song (also in the Dock menu).
+    *Expected:* the player-bar chip shows "⏹ m:ss" (time left in the song); at the end playback stops on the *next* song at 0:00 and the chip disappears; Play continues from there. "Turn Off" in the chip's popover cancels it.
+40. **Finish Current Song.** Controls › Sleep Timer › check "Finish Current Song" (also a checkbox in Custom…), start a 1-minute timer.
+    *Expected:* at zero the current song keeps playing (the chip switches to "⏹ m:ss") and playback stops when it ends. With a loop set to repeat forever, the timer pauses at zero instead.
+41. **⌘I on the selection.** Play "Morning Light", click "Polar Drift" in Songs, press ⌘I; then ⇧⌘R.
+    *Expected:* Get Info opens for Polar Drift (not the playing song); Finder reveals Polar Drift.
+42. **Exclude and undo.** Folders › right-click a folder › Exclude from Library, then ⌘Z.
+    *Expected:* its songs disappear, then come back right away (no relaunch), with their playlists and loops.
+43. **Sort with hidden songs.** Put songs from two folders in a playlist, exclude one folder, Sort Playlist By › Title, then include the folder again (Settings › Library › Excluded Folders "−").
+    *Expected:* the hidden songs are still in the playlist afterwards (after the sorted ones).
+44. **Artwork formats.** Get Info › Artwork: paste a screenshot (TIFF) or drop a HEIC/GIF, OK.
+    *Expected:* saves; the cover shows everywhere; large pictures are stored at most 1400 px.
+45. **Open With.** With a queue playing, open two library songs from Finder (Open With › Simple Music Player).
+    *Expected:* they're inserted after the current song in Finder's order and the first plays; the rest of the queue is kept.
+46. **Rename the file.** Get Info › File: change the name (the extension stays), OK. Try a name that already exists, and one with "/".
+    *Expected:* the file is renamed in Finder; the song keeps its playlists and loops; the clashes show an alert. (Needs a writable library, not the read-only fixtures.)
+47. **Autocomplete and merge.** Get Info › Details: type "Mi" in Artist; then Rename Artist… "Night Owls" to "Glass Harbor".
+    *Expected:* library names are suggested; the rename sheet says "Songs will be combined with “Glass Harbor”." and the button reads Merge; afterwards one artist remains.
+48. **Queues: play from lists.** Double-click "Morning Light" in Songs; open the album "Desert Bloom" and press Play; click the stack button in the Queue inspector.
+    *Expected:* two queues, "Desert Bloom" (speaker glyph) and "Songs", each with its song count and length. Double-click "Songs": it resumes where it was. Playing "Desert Bloom" again from its page switches back to that queue instead of making a new one.
+49. **Queues: delete, merge, undo.** In the queue list, select a queue and press ⌫, then ⌘Z; select two queues (⌘-click) › Merge Queues; drag one queue onto another.
+    *Expected:* deleting the playing queue stops playback and selects the most recent queue; undo restores it exactly; a merge keeps the first-selected queue (its name, current song and position) and appends the other songs without duplicates; every edit undoes.
+50. **Playlist backup.** (Non-ephemeral run.) Quit, move `Library.sqlite` out of `~/Library/Containers/dev.simplemusicplayer.mac/Data/Library/Application Support/dev.simplemusicplayer.mac/`, relaunch and wait for the scan.
+    *Expected:* every playlist comes back from the `Playlists` folder next to the database, with its songs.
 
 ## Stability spot checks (any step)
 
