@@ -52,3 +52,18 @@ struct ArtworkImage: Sendable, Equatable {
         self.bitsPerPixel = depth * (components + alpha)
     }
 }
+
+/// Prepares pasted, dropped or chosen pictures for embedding as cover art.
+public enum ArtworkNormalizer {
+    /// The longest side of embedded cover art; larger pictures are scaled down (Android uses about 1000 px).
+    public static let maxPixelSize = 1400
+
+    /// JPEG or PNG data within ``maxPixelSize`` is kept as is. Any other image ImageIO can read (HEIC, TIFF,
+    /// GIF, WebP, …), or a larger one, is scaled down and re-encoded as JPEG (PNG when it has transparency),
+    /// since the tag writers accept only JPEG and PNG. `nil` when the data isn't an image.
+    public static func normalized(_ data: Data) -> Data? {
+        if let image = ArtworkImage(data), max(image.width, image.height) <= maxPixelSize { return data }
+        guard let image = ImageDownsampler.thumbnail(from: data, maxPixelSize: maxPixelSize) else { return nil }
+        return ImageDownsampler.encode(image)
+    }
+}
