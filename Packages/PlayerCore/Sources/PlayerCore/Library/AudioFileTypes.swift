@@ -11,7 +11,7 @@ public enum AudioFileTypes {
 extension String {
     /// Whether this ``URL/libraryPath`` equals `folder` or lies inside it (component-wise, so
     /// `/Music/Rockabilly` is not inside `/Music/Rock`). Compares UTF-8 bytes: library paths are NFC.
-    func isWithin(libraryPath folder: String) -> Bool {
+    public func isWithin(libraryPath folder: String) -> Bool {
         let path = utf8
         let prefix = folder.utf8
         guard path.starts(with: prefix) else { return false }

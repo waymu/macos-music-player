@@ -7,4 +7,5 @@ public enum Log {
     public static let library = Logger(subsystem: subsystem, category: "library")
     public static let database = Logger(subsystem: subsystem, category: "database")
     public static let ui = Logger(subsystem: subsystem, category: "ui")
+    public static let downloads = Logger(subsystem: subsystem, category: "downloads")
 }
