@@ -45,10 +45,10 @@ public final class AppDatabase: Sendable {
 
 extension AppDatabase {
     static var migrator: DatabaseMigrator {
+        // Never `eraseDatabaseOnSchemaChange`, not even in Debug: every build shares the user's library
+        // database (same container), so a build with a different set of migrations would wipe it.
+        // Migrations are append-only; never edit one that has shipped.
         var migrator = DatabaseMigrator()
-        #if DEBUG
-        migrator.eraseDatabaseOnSchemaChange = true
-        #endif
 
         migrator.registerMigration("v1") { db in
             try db.create(table: "track") { t in
