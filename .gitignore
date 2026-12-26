@@ -1,0 +1,17 @@
+# Xcode / SwiftPM
+*.xcodeproj/
+!*.xcodeproj/project.xcworkspace/xcshareddata/
+DerivedData/
+build/
+.build/
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+Packages/*/.build/
+
+# Generated
+App/Info.plist
+Fixtures/generated/
+
+# macOS
+.DS_Store
