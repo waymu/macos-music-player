@@ -67,7 +67,7 @@ public actor DownloadQueue {
                 final = .done(url) // saved, even if a cancel arrived at the very end
             } catch {
                 final = error.isCancellation || Task.isCancelled ? .cancelled : .failed(error)
-                if !error.isCancellation { Log.downloads.error("Download failed (\(error.kind.rawValue, privacy: .public)): \(error.details.stderrTail.suffix(300), privacy: .public)") }
+                if !error.isCancellation { Log.downloads.error("Download failed (\(error.kind.rawValue, privacy: .public)): \(error.details.stderrTail.suffix(300), privacy: .private)") }
             }
             continuation.yield(Event(id: request.id, phase: final))
             await self?.finished(request.id)

@@ -28,7 +28,8 @@ struct AppCommands: Commands {
                 .keyboardShortcut("o", modifiers: [.command, .shift])
             Button("Download from YouTube…") {
                 // Not over another sheet (Get Info, Missing Files): it would pop up after that one closes.
-                guard NSApp.keyWindow?.attachedSheet == nil else { NSSound.beep(); return }
+                let main = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(WindowID.main) == true }
+                guard main?.attachedSheet == nil else { NSSound.beep(); return }
                 navigator.showDownloadSheet()
             }
                 .keyboardShortcut("d", modifiers: [.command, .shift])

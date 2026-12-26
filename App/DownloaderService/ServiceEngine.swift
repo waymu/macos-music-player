@@ -73,8 +73,10 @@ actor ServiceEngine {
     }
 
     func checkForUpdate(channel: UpdateChannel, install: Bool) async throws(DownloadError) -> UpdateCheck {
-        try await serializedToolOperation { () async throws(DownloadError) -> UpdateCheck in
-            try await self.performUpdateCheck(channel: channel, install: install)
+        try await runJob("update-\(UUID().uuidString)") { () async throws(DownloadError) -> UpdateCheck in
+            try await self.serializedToolOperation { () async throws(DownloadError) -> UpdateCheck in
+                try await self.performUpdateCheck(channel: channel, install: install)
+            }
         }
     }
 

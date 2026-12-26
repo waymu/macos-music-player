@@ -83,9 +83,8 @@ final class DownloadSheetModel {
         return parts.joined(separator: " · ")
     }
 
-    var existingTrack: Track? {
-        link?.videoID.flatMap(downloads.existingTrack(videoID:))
-    }
+    /// A library song already downloaded from this video; looked up once when the review step opens (not per redraw).
+    private(set) var existingTrack: Track?
 
     var isFolderInLibrary: Bool {
         folder.map { downloads.isInLibrary($0.url) } ?? true
@@ -117,8 +116,13 @@ final class DownloadSheetModel {
         }
     }
 
+    /// Set Up Again was asked for and hasn't succeeded yet: retries keep forcing the reinstall.
+    @ObservationIgnored private var forcesReinstall = false
+
     /// Set Up (first use), or Set Up Again over damaged components with `force`.
     func setUp(force: Bool = false) {
+        if force { forcesReinstall = true }
+        let force = forcesReinstall
         error = nil
         step = .installing(nil)
         work?.cancel()
@@ -127,6 +131,7 @@ final class DownloadSheetModel {
                 try await downloads.setUp(force: force) { progress in
                     Task { @MainActor in self.showInstallProgress(progress) }
                 }
+                forcesReinstall = false
                 guard !Task.isCancelled else { return }
                 guard let link else { step = .link; return }
                 await fetch(link)
@@ -205,6 +210,7 @@ final class DownloadSheetModel {
         draft.discNumber = tags.discNumber.map(String.init) ?? ""
         draft.comment = tags.comment ?? ""
         self.draft = draft
+        existingTrack = link?.videoID.flatMap(downloads.existingTrack(videoID:))
         step = .review
         loadArtwork(tags.artworkURLs)
     }

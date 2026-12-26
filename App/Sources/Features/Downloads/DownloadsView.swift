@@ -21,7 +21,9 @@ struct DownloadsView: View {
                         // Rows get plain values and closures, never environment objects (TEAM.md stability rule 1).
                         DownloadRow(item: item, perform: { action in Self.perform(action, on: item, app: app) })
                             .contextMenu {
-                                Self.menu(for: item, inLibrary: Self.track(for: item, in: app) != nil) { Self.perform($0, on: item, app: app) }
+                                // A folder check (cheap), not a library lookup: this runs whenever a row is drawn.
+                                let inLibrary = item.savedURL.map { downloads.isInLibrary($0.deletingLastPathComponent()) } ?? false
+                                Self.menu(for: item, inLibrary: inLibrary) { Self.perform($0, on: item, app: app) }
                             }
                     }
                 }

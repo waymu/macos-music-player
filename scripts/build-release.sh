@@ -151,9 +151,19 @@ DSYM_ZIP="$OUTPUT_DIR/Simple-Music-Player-$VERSION.dSYM.zip"
 app_uuids="$(dwarfdump --uuid "$APP/Contents/MacOS/$APP_NAME" | awk '{ print $2 }' | sort)"
 dsym_uuids="$(dwarfdump --uuid "$DSYM" | awk '{ print $2 }' | sort)"
 [[ -n "$app_uuids" && "$app_uuids" == "$dsym_uuids" ]] || die "the dSYM doesn't match the app binary"
+# The downloader service is fully stripped too; its dSYM goes into the same zip.
+XPC_DSYM="$DERIVED/Build/Products/Release/SimpleMusicPlayerDownloader.xpc.dSYM"
+[[ -d "$XPC_DSYM" ]] || die "no dSYM at $XPC_DSYM"
+xpc_uuids="$(dwarfdump --uuid "$APP/Contents/XPCServices/SimpleMusicPlayerDownloader.xpc/Contents/MacOS/SimpleMusicPlayerDownloader" | awk '{ print $2 }' | sort)"
+xpc_dsym_uuids="$(dwarfdump --uuid "$XPC_DSYM" | awk '{ print $2 }' | sort)"
+[[ -n "$xpc_uuids" && "$xpc_uuids" == "$xpc_dsym_uuids" ]] || die "the downloader service's dSYM doesn't match its binary"
 rm -f "$DSYM_ZIP"
-ditto -c -k --keepParent "$DSYM" "$DSYM_ZIP"
-echo "dSYM: $DSYM_ZIP"
+DSYM_STAGE="$(mktemp -d)"
+ditto "$DSYM" "$DSYM_STAGE/$(basename "$DSYM")"
+ditto "$XPC_DSYM" "$DSYM_STAGE/$(basename "$XPC_DSYM")"
+ditto -c -k "$DSYM_STAGE" "$DSYM_ZIP" # both dSYMs at the zip root, as the app one was before
+rm -rf "$DSYM_STAGE"
+echo "dSYM: $DSYM_ZIP (app + downloader service)"
 
 # MARK: Verify
 
