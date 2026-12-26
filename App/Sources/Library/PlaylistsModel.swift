@@ -7,9 +7,12 @@ import PlayerCore
 @Observable
 final class PlaylistsModel {
     private(set) var playlists: [Playlist] = []
+    /// Songs in the Favorites playlist (parity FA-3).
+    private(set) var favoriteTrackIDs: Set<Track.ID> = []
 
     @ObservationIgnored private let database: AppDatabase
     @ObservationIgnored private var observation: Task<Void, Never>?
+    @ObservationIgnored private var favoritesObservation: Task<Void, Never>?
 
     init(database: AppDatabase) {
         self.database = database
@@ -24,6 +27,27 @@ final class PlaylistsModel {
                 }
             } catch {
                 Log.database.error("Playlist observation failed: \(error)")
+            }
+        }
+        favoritesObservation = Task { [weak self, database] in
+            do {
+                for try await favorites in database.observeFavoriteTrackIDs() {
+                    if self?.favoriteTrackIDs != favorites { self?.favoriteTrackIDs = favorites }
+                }
+            } catch {
+                Log.database.error("Favorites observation failed: \(error)")
+            }
+        }
+    }
+
+    /// Adds songs to Favorites, or removes them (creating the Favorites playlist the first time).
+    func setFavorite(_ trackIDs: [Track.ID], _ isFavorite: Bool) {
+        let database = database
+        Task {
+            do {
+                try await database.setFavorite(trackIDs, isFavorite)
+            } catch {
+                Log.database.error("Couldn't change favorites: \(error)")
             }
         }
     }

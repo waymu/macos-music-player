@@ -105,7 +105,7 @@ private struct PlaylistSidebarRow: View {
                 Text(playlist.name)
             }
         } icon: {
-            Image(systemName: "music.note.list")
+            Image(systemName: playlist.isFavorites ? "heart" : "music.note.list")
         }
         .alert(isPresented: Binding(get: { renameError != nil }, set: { if !$0 { renameError = nil } }), error: renameError) {
             Button("OK") { isFocused = true }

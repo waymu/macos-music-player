@@ -35,15 +35,18 @@ struct SongContextMenu: View {
             Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext(trackIDs) }
             Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { app.addToQueue(trackIDs) }
             AddToPlaylistMenu(trackIDs: trackIDs)
+            FavoriteButton(trackIDs: trackIDs)
             Divider()
         case .queue:
             playButton
             Divider()
             AddToPlaylistMenu(trackIDs: trackIDs)
+            FavoriteButton(trackIDs: trackIDs)
         case .currentSong:
             Button("Go to Current Song", systemImage: "arrow.forward.circle") { app.goToCurrentSong() }
                 .keyboardShortcut("l")
             AddToPlaylistMenu(trackIDs: trackIDs)
+            FavoriteButton(trackIDs: trackIDs)
         }
         Button("Get Info", systemImage: "info.circle") { if let id = trackIDs.first { app.getInfo(id) } }
             .keyboardShortcut("i")
@@ -71,6 +74,20 @@ struct SongContextMenu: View {
         Button("Play", systemImage: "play") {
             if let onPlay { onPlay() } else { app.play(trackIDs, startingAt: 0, in: .chosenSongs(trackIDs.compactMap(app.track))) }
         }
+    }
+}
+
+/// "Add to Favorites" / "Remove from Favorites" (all the songs are favorites already) (parity FA-3).
+struct FavoriteButton: View {
+    let trackIDs: [Track.ID]
+    @Environment(PlaylistsModel.self) private var playlists
+
+    var body: some View {
+        let allFavorite = !trackIDs.isEmpty && trackIDs.allSatisfy(playlists.favoriteTrackIDs.contains)
+        Button(allFavorite ? "Remove from Favorites" : "Add to Favorites", systemImage: allFavorite ? "heart.slash" : "heart") {
+            playlists.setFavorite(trackIDs, !allFavorite)
+        }
+        .disabled(trackIDs.isEmpty)
     }
 }
 

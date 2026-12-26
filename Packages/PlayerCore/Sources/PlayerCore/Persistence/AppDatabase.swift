@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 
-/// The app's SQLite database: library tracks, playlists, play queue and library folders.
+/// The app's SQLite database: library tracks, playlists, play queues and library folders.
 ///
 /// Thread-safe; all access goes through GRDB's `DatabaseWriter` (a `DatabasePool` on disk,
 /// a `DatabaseQueue` in memory for tests and UI-test runs).
@@ -163,6 +163,14 @@ extension AppDatabase {
                 t.column("shuffledPosition", .integer).notNull()
                 t.primaryKey(["queueId", "id"])
             }
+        }
+
+        migrator.registerMigration("v4: favorites") { db in
+            // The Favorites playlist (parity FA-3) is an ordinary playlist with this flag; at most one has it.
+            try db.alter(table: "playlist") { t in
+                t.add(column: "isFavorites", .boolean).notNull().defaults(to: false)
+            }
+            try db.execute(sql: "CREATE UNIQUE INDEX playlist_favorites ON playlist(isFavorites) WHERE isFavorites")
         }
 
         return migrator

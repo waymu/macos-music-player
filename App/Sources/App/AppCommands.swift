@@ -104,6 +104,11 @@ struct AppCommands: Commands {
             }
             Toggle("Stop After Current Song", isOn: Binding(get: { player.stopsAfterCurrentSong }, set: { player.stopsAfterCurrentSong = $0 }))
                 .disabled(!player.hasCurrentItem)
+            Toggle("Favorite", isOn: Binding(
+                get: { player.currentTrack.map { model.playlists.favoriteTrackIDs.contains($0.id) } ?? false },
+                set: { isFavorite in if let id = player.currentTrack?.id { model.playlists.setFavorite([id], isFavorite) } }
+            ))
+            .disabled(player.currentTrack == nil || player.transientTrack != nil)
             Picker("Playback Speed", selection: Binding(get: { player.rate }, set: { player.setRate($0) })) {
                 ForEach(Self.speeds, id: \.self) { rate in
                     Text(rate == 1 ? String(localized: "Normal") : rate.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(rate)

@@ -42,6 +42,7 @@ struct PlayerBar: View {
 private struct NowPlayingInfo: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppModel.self) private var app
+    @Environment(PlaylistsModel.self) private var playlists
     @State private var trashRequest: [Track.ID]?
 
     var body: some View {
@@ -56,17 +57,32 @@ private struct NowPlayingInfo: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 if let track {
-                    Button { app.goToCurrentSong() } label: {
-                        Text(track.displayTitle)
-                            .font(.headline)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                    HStack(spacing: 4) {
+                        Button { app.goToCurrentSong() } label: {
+                            Text(track.displayTitle)
+                                .font(.headline)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        .buttonStyle(.plain)
+                        .help(Formatting.subtitle(track.displayTitle, Formatting.artistName(track.artist)))
+                        .accessibilityLabel(track.displayTitle)
+                        .accessibilityHint("Go to Current Song")
+                        .accessibilityIdentifier("player.title")
+                        if player.transientTrack == nil {
+                            let isFavorite = playlists.favoriteTrackIDs.contains(track.id)
+                            Button { playlists.setFavorite([track.id], !isFavorite) } label: {
+                                Image(systemName: isFavorite ? "heart.fill" : "heart")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(isFavorite ? Color.accentColor : .secondary)
+                            }
+                            .buttonStyle(.borderless)
+                            .help(isFavorite ? "Remove from Favorites" : "Add to Favorites")
+                            .accessibilityLabel("Favorite")
+                            .accessibilityValue(isFavorite ? "On" : "Off")
+                            .accessibilityIdentifier("player.favorite")
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .help(Formatting.subtitle(track.displayTitle, Formatting.artistName(track.artist)))
-                    .accessibilityLabel(track.displayTitle)
-                    .accessibilityHint("Go to Current Song")
-                    .accessibilityIdentifier("player.title")
                     subtitle(for: track)
                 } else {
                     Text("Not Playing")
