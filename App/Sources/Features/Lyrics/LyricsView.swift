@@ -244,7 +244,7 @@ private struct LyricsClock: View {
 
     var body: some View {
         let _ = player.seekRevision
-        TimelineView(.animation(minimumInterval: 0.2, paused: !player.isPlaying)) { _ in
+        TimelineView(.playback(every: 0.25, paused: !player.isPlaying)) { _ in
             let current = lyrics.focus(at: player.currentTime, duration: player.duration)
             Color.clear
                 .onChange(of: current, initial: true) { _, new in focus = new }

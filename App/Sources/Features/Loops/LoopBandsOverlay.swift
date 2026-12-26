@@ -84,7 +84,7 @@ private struct SeekBarPendingBand: View {
 
     var body: some View {
         let fill = LoopsStyle.fill(.pending, colorScheme: colorScheme, contrast: contrast)
-        TimelineView(.animation(minimumInterval: 0.2, paused: !player.isPlaying)) { _ in
+        TimelineView(.playback(every: 0.5, paused: !player.isPlaying)) { _ in
             let _ = player.seekRevision
             let now = player.currentTime
             let (start, duration, knobRadius) = (start, duration, knobRadius)

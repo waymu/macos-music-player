@@ -50,7 +50,7 @@ private struct LoopStatusText: View {
 
     var body: some View {
         if case .playing = player.loopState {
-            TimelineView(.animation(minimumInterval: 0.25, paused: !player.isPlaying)) { _ in
+            TimelineView(.playback(every: 0.5, paused: !player.isPlaying)) { _ in
                 let _ = player.seekRevision
                 text
             }

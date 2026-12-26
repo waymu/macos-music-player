@@ -99,7 +99,7 @@ struct LoopTimelineLiveLayer: View {
     @Environment(PlayerController.self) private var player
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.2, paused: !player.isPlaying)) { _ in
+        TimelineView(.playback(every: 0.5, paused: !player.isPlaying)) { _ in
             let _ = player.seekRevision
             let now = player.currentTime
             ZStack(alignment: .topLeading) {

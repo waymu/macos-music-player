@@ -229,7 +229,7 @@ private struct FlagButtonAccessibility: ViewModifier {
 
     func body(content: Content) -> some View {
         if voiceOver {
-            TimelineView(.animation(minimumInterval: 1, paused: !player.isPlaying)) { _ in
+            TimelineView(.playback(every: 1, paused: !player.isPlaying)) { _ in
                 content.accessibilityLabel(label(LoopText.preciseTime(player.currentTime)))
             }
         } else {
