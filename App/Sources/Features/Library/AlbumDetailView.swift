@@ -10,6 +10,7 @@ struct AlbumDetailView: View {
     @Environment(Navigator.self) private var navigator
     @State private var selection: Set<SongTableRow.ID> = []
     @State private var scrollRequest: ScrollRequest?
+    @State private var tagEdit: TagEditRequest?
 
     var body: some View {
         let index = library.index
@@ -18,6 +19,7 @@ struct AlbumDetailView: View {
             VStack(spacing: 0) {
                 DetailHeader(
                     title: album.name, subtitle: Formatting.artistName(album.artist),
+                    subtitleAction: album.artist.flatMap(index.artist(named:)).map { artist in { showArtist(artist.name) } },
                     subtitleLine: Formatting.songsSummary(count: album.trackCount, duration: album.duration),
                     play: { app.play(album.trackIDs, startingAt: 0) }, shuffle: { app.shuffle(album.trackIDs) }
                 ) {
@@ -29,9 +31,9 @@ struct AlbumDetailView: View {
                         Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { app.addToQueue(album.trackIDs) }
                         AddToPlaylistMenu(trackIDs: album.trackIDs)
                         Divider()
-                        Button("Edit Album Info…", systemImage: "pencil") {}
-                            .disabled(true) // P1
+                        Button("Edit Album Info…", systemImage: "pencil") { tagEdit = .album(album.id) }
                     }
+                    .menuEnvironment(app)
                     .labelStyle(.iconOnly)
                     .menuIndicator(.hidden)
                     .fixedSize()
@@ -46,6 +48,11 @@ struct AlbumDetailView: View {
             }
             .navigationTitle(album.name)
             .navigationSubtitle(Formatting.artistName(album.artist))
+            .tagEditing($tagEdit) { result in
+                // Follow the album if it was renamed while shown.
+                guard case .album(let id) = result, navigator.path.last == .album(artist: artist, name: name) else { return }
+                navigator.path[navigator.path.count - 1] = .album(artist: id.artist, name: id.name)
+            }
             .onChange(of: navigator.revealRequest, initial: true) { _, request in
                 guard let id = RevealTracker.claim(request, if: { album.trackIDs.contains($0) }) else { return }
                 selection = [id]
@@ -54,5 +61,11 @@ struct AlbumDetailView: View {
         } else {
             ContentUnavailableView("Album Not Found", systemImage: "square.stack", description: Text("It’s no longer in your library."))
         }
+    }
+
+    /// The album artist link (B4.4): shows the artist in the Artists section.
+    private func showArtist(_ name: String) {
+        LibraryNavigation.pendingArtist = name
+        navigator.show(.artists)
     }
 }

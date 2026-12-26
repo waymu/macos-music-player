@@ -76,9 +76,12 @@ struct FolderTable: View {
     let onOpen: (FolderNode) -> Void
     let onPlay: ([Track.ID], Int) -> Void
 
+    // Read at the table level and passed into cells and menus (docs/TEAM.md).
+    @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
     @Environment(PlayerController.self) private var player
     @Environment(LibraryModel.self) private var library
+    @Environment(\.undoManager) private var undoManager
     @State private var trashRequest: [Track.ID]?
 
     var body: some View {
@@ -123,10 +126,14 @@ struct FolderTable: View {
             .alignment(.trailing)
         } rows: {
             ForEach(items) { item in
-                TableRow(item).draggable(TrackDragPayload(trackIDs: trackIDs(for: selection.contains(item.id) ? selection : [item.id])))
+                TableRow(item).draggable(dragPayload(for: item))
             }
         }
-        .contextMenu(forSelectionType: FolderItem.ID.self) { ids in menu(for: ids) } primaryAction: { ids in open(ids) }
+        .contextMenu(forSelectionType: FolderItem.ID.self) { ids in
+            menu(for: ids).menuEnvironment(app, trash: TrashAction { trashRequest = $0 })
+        } primaryAction: { ids in
+            open(ids)
+        }
         .onKeyPress(.delete, phases: .down) { press in
             let songs = songIDs(in: selection)
             guard press.modifiers.contains(.command), !songs.isEmpty else { return .ignored }
@@ -145,7 +152,7 @@ struct FolderTable: View {
         if folders.isEmpty, !ids.isEmpty {
             SongContextMenu(trackIDs: songIDs(in: ids), context: .folders)
         } else if folders.count == 1, ids.count == 1, let folder = folders.first {
-            FolderMenu(path: folder.path, url: folder.url)
+            FolderMenu(path: folder.path, url: folder.url, undoManager: undoManager)
         } else if !ids.isEmpty {
             ContainerPlayItems { trackIDs(for: ids) }
         }
@@ -163,6 +170,15 @@ struct FolderTable: View {
             if case .song(let trackID) = id { trackID } else { nil }
         })) {
             onPlay(request.rows.map(\.track.id), request.start)
+        }
+    }
+
+    /// A song drags itself and its file; a folder drags its songs (resolved when the drag starts). A multi-row
+    /// drag carries one payload per selected row.
+    private func dragPayload(for item: FolderItem) -> TrackDragPayload {
+        switch item {
+        case .song(let row): TrackDragPayload(trackIDs: [row.track.id], fileURL: row.track.url)
+        case .folder(let node): TrackDragPayload(trackIDs: library.index.allTrackIDs(inFolder: node.path))
         }
     }
 

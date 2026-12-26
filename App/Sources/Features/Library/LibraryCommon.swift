@@ -55,6 +55,13 @@ enum SearchMemory {
     static func set(_ query: String, for view: String) { queries[view] = query }
 }
 
+/// Cross-section navigation that the destination applies when it appears.
+@MainActor
+enum LibraryNavigation {
+    /// The artist to select when the Artists section next appears (album artist link).
+    static var pendingArtist: String?
+}
+
 /// Makes sure each reveal request (Go to Current Song, Show in Folders) is handled once, by the first
 /// visible list that can show the song.
 @MainActor
@@ -97,6 +104,8 @@ struct SortMenu<Key: Hashable & RawRepresentable & Sendable & CaseIterable>: Vie
 struct DetailHeader<Leading: View, Extra: View>: View {
     let title: String
     var subtitle: String?
+    /// Makes the subtitle a link (album artist → artist).
+    var subtitleAction: (() -> Void)?
     var subtitleLine: String
     let play: () -> Void
     let shuffle: () -> Void
@@ -109,7 +118,19 @@ struct DetailHeader<Leading: View, Extra: View>: View {
             leading
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).font(.title.bold()).lineLimit(2).textSelection(.enabled)
-                if let subtitle { Text(subtitle).font(.title3).foregroundStyle(.secondary).lineLimit(1) }
+                if let subtitle {
+                    if let subtitleAction {
+                        Button(action: subtitleAction) {
+                            Text(subtitle).font(.title3).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .buttonStyle(.plain)
+                        .pointerStyle(.link)
+                        .help("Show Artist")
+                        .accessibilityIdentifier("detail.artistLink")
+                    } else {
+                        Text(subtitle).font(.title3).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
                 Text(subtitleLine).font(.callout).foregroundStyle(.secondary)
                 HStack(spacing: 8) {
                     Button("Play", systemImage: "play.fill", action: play)
@@ -132,7 +153,10 @@ struct DetailHeader<Leading: View, Extra: View>: View {
 
 extension DetailHeader where Leading == EmptyView, Extra == EmptyView {
     init(title: String, subtitleLine: String, isEmpty: Bool, play: @escaping () -> Void, shuffle: @escaping () -> Void) {
-        self.init(title: title, subtitleLine: subtitleLine, play: play, shuffle: shuffle, isEmpty: isEmpty, leading: { EmptyView() }, extra: { EmptyView() })
+        self.init(
+            title: title, subtitleLine: subtitleLine, play: play, shuffle: shuffle, isEmpty: isEmpty,
+            leading: { EmptyView() }, extra: { EmptyView() }
+        )
     }
 }
 

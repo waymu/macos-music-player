@@ -92,10 +92,16 @@ nonisolated enum SongListLogic {
         return chosen.isEmpty ? nil : (chosen, 0)
     }
 
-    /// Tracks dragged from `row`: the whole selection (in table order) if the row is part of it.
-    static func draggedTrackIDs(row: SongTableRow, rows: [SongTableRow], selection: Set<SongTableRow.ID>) -> [Track.ID] {
-        guard selection.contains(row.id), selection.count > 1 else { return [row.track.id] }
-        return rows.filter { selection.contains($0.id) }.map(\.track.id)
+    /// Whether songs dropped onto a table are that table's own drag coming back (a reorder): every dropped
+    /// song is one of the dragged rows' songs, counting repeats. Accepts one or all of the dragged rows.
+    static func isMove(dropped: [Track.ID], dragged: [Track.ID]) -> Bool {
+        guard !dropped.isEmpty, !dragged.isEmpty else { return false }
+        var remaining = Dictionary(dragged.map { ($0, 1) }, uniquingKeysWith: +)
+        for id in dropped {
+            guard let count = remaining[id], count > 0 else { return false }
+            remaining[id] = count - 1
+        }
+        return true
     }
 
     /// Consecutive rows grouped by disc number, for multi-disc albums.

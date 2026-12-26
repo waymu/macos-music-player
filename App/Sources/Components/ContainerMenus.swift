@@ -18,35 +18,38 @@ struct ContainerPlayItems: View {
 
 struct AlbumMenu: View {
     let album: Album
+    @Environment(\.requestTagEdit) private var requestTagEdit
 
     var body: some View {
         ContainerPlayItems { album.trackIDs }
         Divider()
-        Button("Edit Album Info…", systemImage: "pencil") {}
-            .disabled(true) // P1
+        Button("Edit Album Info…", systemImage: "pencil") { requestTagEdit(.album(album.id)) }
+            .disabled(!requestTagEdit.isAvailable)
     }
 }
 
 struct ArtistMenu: View {
     let artist: Artist
     @Environment(LibraryModel.self) private var library
+    @Environment(\.requestTagEdit) private var requestTagEdit
 
     var body: some View {
         ContainerPlayItems { [index = library.index] in index.playableTrackIDs(for: artist) }
         Divider()
-        Button("Rename Artist…", systemImage: "pencil") {}
-            .disabled(true) // P1
+        Button("Rename Artist…", systemImage: "pencil") { requestTagEdit(.artist(artist.name)) }
+            .disabled(!requestTagEdit.isAvailable)
     }
 }
 
 struct GenreMenu: View {
     let genre: Genre
+    @Environment(\.requestTagEdit) private var requestTagEdit
 
     var body: some View {
         ContainerPlayItems { genre.trackIDs }
         Divider()
-        Button("Rename Genre…", systemImage: "pencil") {}
-            .disabled(true) // P1
+        Button("Rename Genre…", systemImage: "pencil") { requestTagEdit(.genre(genre.name)) }
+            .disabled(!requestTagEdit.isAvailable)
     }
 }
 
@@ -54,11 +57,12 @@ struct GenreMenu: View {
 struct FolderMenu: View {
     let path: String
     let url: URL
+    /// Registers "Undo Exclude Folder". Pass it from the host view: menus may not get `\.undoManager`.
+    let undoManager: UndoManager?
     /// For a library root: "Remove from Library…" (the caller confirms).
     var onRemoveRoot: (() -> Void)?
 
     @Environment(LibraryModel.self) private var library
-    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         ContainerPlayItems { [index = library.index] in index.allTrackIDs(inFolder: path) }

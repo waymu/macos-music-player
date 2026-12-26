@@ -56,13 +56,26 @@ struct SongListLogicTests {
         #expect(SongListLogic.playRequest(rows: rows, selected: [99]) == nil)
     }
 
-    @Test func draggingASelectedRowDragsTheSelection() {
-        let rows = index.tracks.map { SongTableRow(track: $0) }
-        #expect(SongListLogic.draggedTrackIDs(row: rows[2], rows: rows, selection: [3, 1]) == [1, 3])
-        #expect(SongListLogic.draggedTrackIDs(row: rows[1], rows: rows, selection: [3, 1]) == [2])
-        // Playlist rows: the row id is the entry id, the payload carries track ids.
-        let entry = SongTableRow(id: 500, track: index.tracks[0], number: 1)
-        #expect(SongListLogic.draggedTrackIDs(row: entry, rows: [entry], selection: []) == [1])
+    @Test func dropsOfTheTablesOwnDragAreMoves() {
+        // Drops may carry every dragged row's song, or just one of them.
+        #expect(SongListLogic.isMove(dropped: [1, 3], dragged: [1, 3]))
+        #expect(SongListLogic.isMove(dropped: [3], dragged: [1, 3]))
+        #expect(SongListLogic.isMove(dropped: [2, 2], dragged: [2, 5, 2])) // repeats count (playlists)
+        #expect(!SongListLogic.isMove(dropped: [2, 2], dragged: [2, 5]))
+        #expect(!SongListLogic.isMove(dropped: [4], dragged: [1, 3])) // from elsewhere: an insert
+        #expect(!SongListLogic.isMove(dropped: [], dragged: [1]))
+        #expect(!SongListLogic.isMove(dropped: [1], dragged: []))
+    }
+
+    @Test func dragPayloadRoundTripsAndKeepsTheFile() throws {
+        let payload = TrackDragPayload(trackIDs: [7], fileURL: URL(fileURLWithPath: "/Music/a.mp3"))
+        let decoded = try JSONDecoder().decode(TrackDragPayload.self, from: JSONEncoder().encode(payload))
+        #expect(decoded.trackIDs == [7])
+        #expect(decoded.fileURL?.path == "/Music/a.mp3")
+        // Payloads written before `fileURL` existed still decode.
+        let legacy = try JSONDecoder().decode(TrackDragPayload.self, from: Data(#"{"trackIDs":[1,2]}"#.utf8))
+        #expect(legacy.trackIDs == [1, 2])
+        #expect(legacy.fileURL == nil)
     }
 
     @Test func discSectionsGroupConsecutiveDiscs() {
@@ -131,5 +144,98 @@ struct FolderContentTests {
         let home = try #require(getpwuid(getuid())?.pointee.pw_dir.map { String(cString: $0) })
         #expect(FolderPath.displayPath(URL(fileURLWithPath: home + "/Music")) == "~/Music")
         #expect(FolderPath.displayPath(URL(fileURLWithPath: "/Volumes/Drive/Music")) == "/Volumes/Drive/Music")
+    }
+}
+
+@Suite("Batch tag edits")
+struct BatchTagEditTests {
+    private func song(
+        _ id: Track.ID, artist: String? = nil, album: String? = nil, albumArtist: String? = nil, genres: [String] = []
+    ) -> Track {
+        Track(
+            id: id, url: URL(fileURLWithPath: "/M/\(id).mp3"),
+            metadata: TrackMetadata(title: "Song \(id)", artist: artist, album: album, albumArtist: albumArtist, genres: genres, duration: 60),
+            stamp: FileStamp(size: 1, modifiedAt: .distantPast), dateAdded: .distantPast, dateModified: .distantPast
+        )
+    }
+
+    @Test func albumEditWritesOnlyChangedFields() {
+        let tracks = [song(1, artist: "A", album: "Old", albumArtist: "VA"), song(2, artist: "B", album: "Old", albumArtist: "VA")]
+        let renamed = BatchTagEdit.albumChanges(tracks: tracks, originalArtist: "VA", name: " New ", albumArtist: "VA")
+        #expect(renamed.map(\.track.id) == [1, 2])
+        #expect(renamed.allSatisfy { $0.edit == TagEdit(album: "New") })
+
+        let newArtist = BatchTagEdit.albumChanges(tracks: tracks, originalArtist: "VA", name: "Old", albumArtist: "Various")
+        #expect(newArtist.allSatisfy { $0.edit == TagEdit(albumArtist: "Various") })
+
+        // Clearing the album artist removes the tag; the album falls back to each track's artist.
+        let cleared = BatchTagEdit.albumChanges(tracks: tracks, originalArtist: "VA", name: "Old", albumArtist: "")
+        #expect(cleared.allSatisfy { $0.edit == TagEdit(albumArtist: .some(nil)) })
+
+        #expect(BatchTagEdit.albumChanges(tracks: tracks, originalArtist: "VA", name: "Old", albumArtist: "VA").isEmpty)
+        // An album artist that only came from the track artist isn't written unless it was changed.
+        let untagged = [song(3, artist: "C", album: "Solo")]
+        #expect(BatchTagEdit.albumChanges(tracks: untagged, originalArtist: "C", name: "Solo 2", albumArtist: "C").first?.edit == TagEdit(album: "Solo 2"))
+    }
+
+    @Test func artistRenameReplacesExactMatchesOnly() {
+        let tracks = [
+            song(1, artist: "Aurora", album: "X"),
+            song(2, artist: "Guest", album: "X", albumArtist: "Aurora"),
+            song(3, artist: "Aurora Fields"),
+        ]
+        let changes = BatchTagEdit.artistChanges(tracks: tracks, from: "Aurora", to: "Aurora Borealis")
+        #expect(changes.map(\.track.id) == [1, 2])
+        #expect(changes[0].edit == TagEdit(artist: "Aurora Borealis"))
+        #expect(changes[1].edit == TagEdit(albumArtist: "Aurora Borealis"))
+        #expect(BatchTagEdit.artistChanges(tracks: tracks, from: "Aurora", to: "Aurora").isEmpty)
+        #expect(BatchTagEdit.artistChanges(tracks: tracks, from: "Aurora", to: "  ").isEmpty)
+    }
+
+    @Test func artistRenameCoversTheirAlbums() throws {
+        let index = LibraryIndex(tracks: [
+            song(1, artist: "Sunset Club", album: "Summer Mix", albumArtist: "Various Artists"),
+            song(2, artist: "Neon Coast", album: "Summer Mix", albumArtist: "Various Artists"),
+            song(3, artist: "Neon Coast", album: "Night Drive"),
+        ], roots: [])
+        let various = try #require(index.artist(named: "Various Artists"))
+        #expect(BatchTagEdit.artistTracks(various, in: index).map(\.id) == [1, 2]) // album-only artist
+        let neon = try #require(index.artist(named: "Neon Coast"))
+        #expect(Set(BatchTagEdit.artistTracks(neon, in: index).map(\.id)) == [2, 3])
+    }
+
+    @Test func genreRenameReplacesWholeTokens() {
+        let tracks = [song(1, genres: ["Punk Rock", "Rock"]), song(2, genres: ["Jazz"])]
+        let changes = BatchTagEdit.genreChanges(tracks: tracks, from: "Rock", to: "Rock & Roll")
+        #expect(changes.map(\.track.id) == [1])
+        #expect(changes.first?.edit.genres == ["Punk Rock", "Rock & Roll"]) // not the "Rock" inside "Punk Rock"
+    }
+
+    @Test func nameValidation() {
+        let names = ["Aurora", "Mira", "Zoë"]
+        #expect(BatchTagEdit.nameError(.artist, original: "Aurora", proposed: "mira", existing: names) == "An artist with this name already exists.")
+        #expect(BatchTagEdit.nameError(.artist, original: "Aurora", proposed: "AURORA", existing: names) == nil) // case-only rename
+        #expect(BatchTagEdit.nameError(.artist, original: "Aurora", proposed: "Nova", existing: names) == nil)
+        #expect(BatchTagEdit.nameError(.genre, original: "Jazz", proposed: "Jazz, Latin", existing: []) != nil)
+        #expect(BatchTagEdit.nameError(.genre, original: "Jazz", proposed: "Pop", existing: ["Pop"]) == "A genre with this name already exists.")
+        #expect(!BatchTagEdit.canRename(original: "Aurora", proposed: " Aurora "))
+        #expect(!BatchTagEdit.canRename(original: "Aurora", proposed: ""))
+        #expect(BatchTagEdit.canRename(original: "Aurora", proposed: "aurora"))
+    }
+
+    @Test(.enabled(if: Locale.current.language.languageCode == .english))
+    func summaryListsSkippedAndFailedSongs() throws {
+        #expect(BatchTagEdit.summary(of: .init(updated: 3)) == nil)
+        var outcome = BatchTagEdit.Outcome(updated: 2, skipped: ["memo"])
+        let skippedOnly = try #require(BatchTagEdit.summary(of: outcome))
+        #expect(skippedOnly.title == "Some Songs Weren’t Changed")
+        #expect(skippedOnly.message.contains("2 songs updated."))
+        #expect(skippedOnly.message.contains("1 song skipped"))
+        outcome.failures = (1...7).map { .init(title: "Song \($0)", reason: "Denied.") }
+        let failed = try #require(BatchTagEdit.summary(of: outcome))
+        #expect(failed.title == "Some Songs Couldn’t Be Updated")
+        #expect(failed.message.contains("“Song 1”: Denied."))
+        #expect(!failed.message.contains("Song 6"))
+        #expect(failed.message.hasSuffix("and 2 more"))
     }
 }

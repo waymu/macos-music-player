@@ -3,12 +3,14 @@ import SwiftUI
 
 /// Artists master–detail (UI spec B4.3).
 struct ArtistsView: View {
+    @Environment(AppModel.self) private var app
     @Environment(LibraryModel.self) private var library
     @Environment(Navigator.self) private var navigator
     @AppStorage("artists.sort") private var sort = GroupSort(LibraryDefaults.artistSort.key, LibraryDefaults.artistSort.order)
     @SceneStorage("artists.selection") private var selectedName: String?
     @State private var search = SearchMemory.query(for: "artists")
     @State private var revealTrackID: Track.ID?
+    @State private var tagEdit: TagEditRequest?
 
     private var artists: [Artist] {
         let index = library.index
@@ -21,8 +23,11 @@ struct ArtistsView: View {
             emptyTitle: "No Artists", emptySymbol: "music.mic",
             emptyDescription: "They appear here once your songs have artist tags.", isEmpty: library.index.artists.isEmpty
         ) {
-            // A fixed-width list: HSplitView (or any minimum width) inside the detail column makes
-            // NavigationSplitView loop on min-size updates and AppKit throws.
+            // List + detail side by side. The HStack's minimum width (240 pt list + the detail's own
+            // minimum) must not become the split-view column minimum: with the sidebar and inspector it
+            // exceeds the window width at narrow sizes, the split view can't satisfy its constraints and
+            // re-lays out until AppKit throws. Hence `minWidth: 0` below (and no HSplitView, which loops
+            // on its own inside NavigationSplitView).
             HStack(spacing: 0) {
                 list(artists)
                     .frame(width: 240)
@@ -37,6 +42,7 @@ struct ArtistsView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("Artists")
         .navigationSubtitle(Formatting.artistCount(library.index.artists.count))
@@ -47,7 +53,17 @@ struct ArtistsView: View {
         .onChange(of: artists.first?.name, initial: true) { _, first in
             if selectedName.flatMap(library.index.artist(named:)) == nil { selectedName = first }
         }
+        .onAppear {
+            // Album artist link from an album's header.
+            guard let name = LibraryNavigation.pendingArtist else { return }
+            LibraryNavigation.pendingArtist = nil
+            if !artists.contains(where: { $0.name == name }) { search = "" }
+            selectedName = name
+        }
         .onChange(of: search) { _, text in SearchMemory.set(text, for: "artists") }
+        .tagEditing($tagEdit) { result in
+            if case .artist(let name) = result { selectedName = name }
+        }
         .onChange(of: navigator.revealRequest, initial: true) { _, request in
             let index = library.index
             guard let id = RevealTracker.claim(request, if: { index.track($0)?.artist.flatMap(index.artist(named:)) != nil }),
@@ -70,7 +86,9 @@ struct ArtistsView: View {
             }
         }
         .contextMenu(forSelectionType: String.self) { names in
-            if let artist = names.first.flatMap(library.index.artist(named:)) { ArtistMenu(artist: artist) }
+            if let artist = names.first.flatMap(library.index.artist(named:)) {
+                ArtistMenu(artist: artist).menuEnvironment(app, tagEdit: TagEditAction(perform: { tagEdit = $0 }, isAvailable: true))
+            }
         }
         .overlay {
             if artists.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) }

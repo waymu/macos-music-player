@@ -7,6 +7,7 @@ struct AlbumsView: View {
     @AppStorage("albums.sort") private var sort = AlbumSort(LibraryDefaults.albumSort.key, LibraryDefaults.albumSort.order)
     @State private var search = SearchMemory.query(for: "albums")
     @State private var width: CGFloat = 800
+    @State private var tagEdit: TagEditRequest?
 
     private var albums: [Album] {
         let index = library.index
@@ -40,6 +41,7 @@ struct AlbumsView: View {
             }
         }
         .onChange(of: search) { _, text in SearchMemory.set(text, for: "albums") }
+        .tagEditing($tagEdit)
     }
 
     private func grid(_ albums: [Album]) -> some View {
@@ -72,6 +74,7 @@ struct AlbumTile: View {
     var detail: Detail = .artist
     @Environment(AppModel.self) private var app
     @Environment(LibraryModel.self) private var library
+    @Environment(\.requestTagEdit) private var requestTagEdit
     @State private var isHovered = false
 
     var body: some View {
@@ -104,7 +107,7 @@ struct AlbumTile: View {
             }
         }
         .onHover { isHovered = $0 }
-        .contextMenu { AlbumMenu(album: album) }
+        .contextMenu { AlbumMenu(album: album).menuEnvironment(app, tagEdit: requestTagEdit) }
         .accessibilityIdentifier("album.tile")
         .accessibilityLabel(album.name)
     }

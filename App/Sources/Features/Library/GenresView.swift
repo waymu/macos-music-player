@@ -3,12 +3,14 @@ import SwiftUI
 
 /// Genres master–detail (UI spec B4.5).
 struct GenresView: View {
+    @Environment(AppModel.self) private var app
     @Environment(LibraryModel.self) private var library
     @Environment(Navigator.self) private var navigator
     @AppStorage("genres.sort") private var sort = GroupSort(LibraryDefaults.genreSort.key, LibraryDefaults.genreSort.order)
     @SceneStorage("genres.selection") private var selectedName: String?
     @State private var search = SearchMemory.query(for: "genres")
     @State private var revealTrackID: Track.ID?
+    @State private var tagEdit: TagEditRequest?
 
     private var genres: [Genre] {
         let index = library.index
@@ -21,8 +23,11 @@ struct GenresView: View {
             emptyTitle: "No Genres", emptySymbol: "guitars",
             emptyDescription: "They appear here once your songs have genre tags.", isEmpty: library.index.genres.isEmpty
         ) {
-            // A fixed-width list: HSplitView (or any minimum width) inside the detail column makes
-            // NavigationSplitView loop on min-size updates and AppKit throws.
+            // List + detail side by side. The HStack's minimum width (240 pt list + the detail's own
+            // minimum) must not become the split-view column minimum: with the sidebar and inspector it
+            // exceeds the window width at narrow sizes, the split view can't satisfy its constraints and
+            // re-lays out until AppKit throws. Hence `minWidth: 0` below (and no HSplitView, which loops
+            // on its own inside NavigationSplitView).
             HStack(spacing: 0) {
                 list(genres)
                     .frame(width: 240)
@@ -37,6 +42,7 @@ struct GenresView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("Genres")
         .navigationSubtitle(Formatting.genreCount(library.index.genres.count))
@@ -48,6 +54,9 @@ struct GenresView: View {
             if selectedName.flatMap(library.index.genre(named:)) == nil { selectedName = first }
         }
         .onChange(of: search) { _, text in SearchMemory.set(text, for: "genres") }
+        .tagEditing($tagEdit) { result in
+            if case .genre(let name) = result { selectedName = name }
+        }
         .onChange(of: navigator.revealRequest, initial: true) { _, request in
             let index = library.index
             guard let id = RevealTracker.claim(request, if: { index.track($0)?.metadata.genres.isEmpty == false }),
@@ -73,7 +82,9 @@ struct GenresView: View {
             }
         }
         .contextMenu(forSelectionType: String.self) { names in
-            if let genre = names.first.flatMap(library.index.genre(named:)) { GenreMenu(genre: genre) }
+            if let genre = names.first.flatMap(library.index.genre(named:)) {
+                GenreMenu(genre: genre).menuEnvironment(app, tagEdit: TagEditAction(perform: { tagEdit = $0 }, isAvailable: true))
+            }
         }
         .overlay {
             if genres.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) }

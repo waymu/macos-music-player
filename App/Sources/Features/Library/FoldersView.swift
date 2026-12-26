@@ -6,6 +6,7 @@ struct FoldersView: View {
     @Environment(AppModel.self) private var app
     @Environment(LibraryModel.self) private var library
     @Environment(Navigator.self) private var navigator
+    @Environment(\.undoManager) private var undoManager
     @AppStorage("folders.sort") private var sort = SongSort.folders
     @State private var search = SearchMemory.query(for: "folders")
     @State private var selection: String?
@@ -70,7 +71,8 @@ struct FoldersView: View {
         }
         .contextMenu(forSelectionType: String.self) { paths in
             if let path = paths.first, let folder = library.folders.first(where: { $0.url.libraryPath == path }) {
-                FolderMenu(path: path, url: folder.url) { folderToRemove = folder }
+                FolderMenu(path: path, url: folder.url, undoManager: undoManager) { folderToRemove = folder }
+                    .menuEnvironment(app)
             }
         } primaryAction: { paths in
             if let path = paths.first { navigator.path = [.folder(path: path)] }

@@ -43,12 +43,18 @@ struct SongTable: View {
     /// Scrolls the given row into view when it changes.
     var scrollRequest: ScrollRequest?
 
+    // Read here, at the table level, and passed into cells and menus: content built for table rows can be
+    // rendered where environment objects aren't available (docs/TEAM.md).
+    @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
     @Environment(PlayerController.self) private var player
-    @State private var customization: TableColumnCustomization<SongTableRow>
+    @Environment(\.requestTagEdit) private var requestTagEdit
+    /// The column layout, in the app's defaults store (`.defaultAppStorage`).
+    @AppStorage private var storedColumns: Data
+    @State private var customization = TableColumnCustomization<SongTableRow>()
+    @State private var hasLoadedColumns = false
     @State private var drag = DragSession()
     @State private var trashRequest: [Track.ID]?
-    private let customizationKey: String
     private let accessibilityID: String
 
     /// - Parameter viewID: Identifies the view for saving the column layout, e.g. `"songs"`; the table's
@@ -71,11 +77,8 @@ struct SongTable: View {
         self.onMove = onMove
         self.onInsert = onInsert
         self.scrollRequest = scrollRequest
-        customizationKey = "songTable.columns.\(viewID)"
+        _storedColumns = AppStorage(wrappedValue: Data(), "songTable.columns.\(viewID)")
         accessibilityID = "\(viewID).table"
-        let stored = UserDefaults.standard.data(forKey: customizationKey)
-            .flatMap { try? JSONDecoder().decode(TableColumnCustomization<SongTableRow>.self, from: $0) }
-        _customization = State(initialValue: stored ?? TableColumnCustomization())
     }
 
     var body: some View {
@@ -171,6 +174,7 @@ struct SongTable: View {
         .contextMenu(forSelectionType: SongTableRow.ID.self) { ids in
             if !ids.isEmpty {
                 SongContextMenu(trackIDs: trackIDs(for: ids), context: menuContext, onRemove: onDelete.map { remove in { remove(ids) } })
+                    .menuEnvironment(app, trash: TrashAction { trashRequest = $0 }, tagEdit: requestTagEdit)
             }
         } primaryAction: { ids in
             if let request = SongListLogic.playRequest(rows: rows, selected: ids) { onPlay(request.rows, request.start) }
@@ -183,8 +187,9 @@ struct SongTable: View {
         }
         .trashConfirmation($trashRequest)
         .accessibilityIdentifier(accessibilityID)
+        .onAppear(perform: loadColumns)
         .onChange(of: customization) { _, value in
-            UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: customizationKey)
+            if hasLoadedColumns, let data = try? JSONEncoder().encode(value) { storedColumns = data }
         }
     }
 
@@ -197,18 +202,27 @@ struct SongTable: View {
         rows.filter { ids.contains($0.id) }.map(\.track.id)
     }
 
-    /// Evaluated when a drag starts: the selection if the row is part of it. Remembers the rows so a drop
-    /// back onto this table is a move.
+    private func loadColumns() {
+        guard !hasLoadedColumns else { return }
+        if let stored = try? JSONDecoder().decode(TableColumnCustomization<SongTableRow>.self, from: storedColumns) {
+            customization = stored
+        }
+        hasLoadedColumns = true
+    }
+
+    /// Each row drags its own song and file (a multi-row drag carries one item per row, so Finder gets every
+    /// file and in-app drops get every song once). Evaluated when the drag starts; remembers the dragged rows
+    /// so a drop back onto this table is a move.
     private func dragPayload(for row: SongTableRow) -> TrackDragPayload {
-        let trackIDs = SongListLogic.draggedTrackIDs(row: row, rows: rows, selection: selection)
-        drag.begin(rowIDs: selection.contains(row.id) ? selection : [row.id], trackIDs: trackIDs)
-        return TrackDragPayload(trackIDs: trackIDs)
+        let dragged = selection.contains(row.id) ? rows.filter { selection.contains($0.id) } : [row]
+        drag.begin(rowIDs: Set(dragged.map(\.id)), trackIDs: dragged.map(\.track.id))
+        return TrackDragPayload(trackIDs: [row.track.id], fileURL: row.track.url)
     }
 
     private func drop(_ payloads: [TrackDragPayload], at offset: Int) {
         let trackIDs = payloads.flatMap(\.trackIDs)
         defer { drag.end() }
-        if let onMove, drag.isDragging(trackIDs) {
+        if let onMove, drag.isRecent, SongListLogic.isMove(dropped: trackIDs, dragged: drag.trackIDs) {
             onMove(IndexSet(rows.indices.filter { drag.rowIDs.contains(rows[$0].id) }), offset)
         } else if !trackIDs.isEmpty {
             onInsert?(trackIDs, offset)
@@ -269,7 +283,7 @@ private struct ArtistCell: View {
 @MainActor
 private final class DragSession {
     private(set) var rowIDs: Set<SongTableRow.ID> = []
-    private var trackIDs: [Track.ID] = []
+    private(set) var trackIDs: [Track.ID] = []
     private var startedAt = Date.distantPast
 
     func begin(rowIDs: Set<SongTableRow.ID>, trackIDs: [Track.ID]) {
@@ -278,9 +292,8 @@ private final class DragSession {
         startedAt = .now
     }
 
-    func isDragging(_ trackIDs: [Track.ID]) -> Bool {
-        !rowIDs.isEmpty && trackIDs == self.trackIDs && Date.now.timeIntervalSince(startedAt) < 120
-    }
+    /// A drag from this table that started recently (a stale one may have been dropped elsewhere).
+    var isRecent: Bool { !rowIDs.isEmpty && Date.now.timeIntervalSince(startedAt) < 120 }
 
     func end() {
         rowIDs = []
