@@ -73,7 +73,9 @@ public final class PlayerController {
     @ObservationIgnored let output: any AudioOutput
     @ObservationIgnored let database: AppDatabase
     @ObservationIgnored let state: PlayerStateStore
-    @ObservationIgnored private let isOutputBuiltInSpeaker: @MainActor () -> Bool
+    @ObservationIgnored private let currentOutputRoute: @MainActor () -> OutputRoute
+    /// The route before the latest device change, to tell "headphones went away" from other changes.
+    @ObservationIgnored private var lastOutputRoute: OutputRoute
     @ObservationIgnored var tracks: [Track.ID: Track] = [:]
     @ObservationIgnored var resumePositions = ResumePositions()
     /// The queue item currently loaded into the output.
@@ -91,12 +93,13 @@ public final class PlayerController {
         output: any AudioOutput,
         database: AppDatabase,
         state: PlayerStateStore,
-        isOutputBuiltInSpeaker: @escaping @MainActor () -> Bool = AudioDevices.isOutputBuiltInSpeaker
+        outputRoute: @escaping @MainActor () -> OutputRoute = AudioDevices.currentRoute
     ) {
         self.output = output
         self.database = database
         self.state = state
-        self.isOutputBuiltInSpeaker = isOutputBuiltInSpeaker
+        self.currentOutputRoute = outputRoute
+        self.lastOutputRoute = outputRoute()
         output.delegate = self
     }
 
@@ -602,8 +605,12 @@ extension PlayerController: AudioOutputDelegate {
         prepareCurrent(autoplay: isPlaying, startAt: 0)
     }
 
+    /// Pauses when personal listening ends — headphones unplugged, AirPods or Bluetooth gone — whatever takes
+    /// over (speakers, a display, USB). Other route changes, like a sample-rate change, keep playing.
     public func audioOutputDeviceDidChange() {
-        if isPlaying, pausesWhenHeadphonesDisconnect, isOutputBuiltInSpeaker() {
+        let route = currentOutputRoute()
+        defer { lastOutputRoute = route }
+        if isPlaying, pausesWhenHeadphonesDisconnect, lastOutputRoute.isPersonal, route != lastOutputRoute {
             pause()
         }
     }

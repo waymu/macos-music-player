@@ -19,7 +19,7 @@ struct PlayerHarness {
         trackCount: Int = 5,
         defaults: UserDefaults? = nil,
         db existing: AppDatabase? = nil,
-        isBuiltIn: @escaping @MainActor () -> Bool = { false }
+        route: @escaping @MainActor () -> OutputRoute = { .unknown }
     ) async throws -> PlayerHarness {
         let db = try existing ?? AppDatabase.inMemory()
         if existing == nil {
@@ -29,7 +29,7 @@ struct PlayerHarness {
         let tracks = try await db.fetchAllTracks().sorted { $0.id < $1.id }
         let state = PlayerStateStore(defaults: defaults ?? UserDefaults(suiteName: "PlayerHarness-\(UUID().uuidString)")!)
         let fake = FakeAudioOutput()
-        let player = PlayerController(output: fake, database: db, state: state, isOutputBuiltInSpeaker: isBuiltIn)
+        let player = PlayerController(output: fake, database: db, state: state, outputRoute: route)
         await player.restore(library: Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) }))
         return PlayerHarness(db: db, fake: fake, state: state, player: player, tracks: tracks)
     }
@@ -301,16 +301,49 @@ struct PlayerControllerTests {
         #expect(h.player.rate == 1.23)
     }
 
-    @Test func pausesWhenHeadphonesAreUnplugged() async throws {
-        let h = try await PlayerHarness.make(isBuiltIn: { true })
+    /// A switchable route for device-change tests.
+    final class Routes {
+        var current: OutputRoute
+        init(_ current: OutputRoute) { self.current = current }
+    }
+
+    nonisolated static let airPods = OutputRoute(deviceID: 7, isPersonal: true)
+    nonisolated static let speakers = OutputRoute(deviceID: 1, isPersonal: false)
+    nonisolated static let display = OutputRoute(deviceID: 9, isPersonal: false)
+
+    @Test(arguments: [PlayerControllerTests.speakers, PlayerControllerTests.display])
+    func pausesWhenHeadphonesGoAwayWhateverTakesOver(_ fallback: OutputRoute) async throws {
+        let routes = Routes(Self.airPods)
+        let h = try await PlayerHarness.make(route: { routes.current })
         h.player.play(h.ids)
+        routes.current = fallback
         h.fake.changeDevice()
         #expect(!h.player.isPlaying)
     }
 
     @Test func keepsPlayingWhenSwitchingToHeadphones() async throws {
-        let h = try await PlayerHarness.make(isBuiltIn: { false })
+        let routes = Routes(Self.speakers)
+        let h = try await PlayerHarness.make(route: { routes.current })
         h.player.play(h.ids)
+        routes.current = Self.airPods
+        h.fake.changeDevice()
+        #expect(h.player.isPlaying)
+    }
+
+    @Test func keepsPlayingOnOtherChangesWhileOnSpeakers() async throws {
+        let routes = Routes(Self.speakers)
+        let h = try await PlayerHarness.make(route: { routes.current })
+        h.player.play(h.ids)
+        h.fake.changeDevice() // e.g. a sample-rate change: same device
+        #expect(h.player.isPlaying, "used to pause: the old rule was 'output is the built-in speaker'")
+    }
+
+    @Test func respectsTheSetting() async throws {
+        let routes = Routes(Self.airPods)
+        let h = try await PlayerHarness.make(route: { routes.current })
+        h.player.pausesWhenHeadphonesDisconnect = false
+        h.player.play(h.ids)
+        routes.current = Self.speakers
         h.fake.changeDevice()
         #expect(h.player.isPlaying)
     }

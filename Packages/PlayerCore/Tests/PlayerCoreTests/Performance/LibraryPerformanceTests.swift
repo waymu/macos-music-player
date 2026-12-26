@@ -110,7 +110,7 @@ struct LibraryPerformanceTests {
         let loaded = try await Self.measure("loadQueue 30k") { try await db.loadQueue() }
         #expect(loaded.items.count == PlayQueue.maxItems)
 
-        let player = PlayerController(output: FakeAudioOutput(), database: db, state: PlayerStateStore(defaults: defaults), isOutputBuiltInSpeaker: { false })
+        let player = PlayerController(output: FakeAudioOutput(), database: db, state: PlayerStateStore(defaults: defaults), outputRoute: { .unknown })
         await Self.measure("PlayerController.restore (30k queue)") { await player.restore(library: library) }
         await Self.measure("PlayerController.play 30k") { player.play(queueTracks, startingAt: 100) }
         await Self.measure("setLibrary 50k, nothing gone (30k queue)") { player.setLibrary(library) }
