@@ -223,6 +223,9 @@ struct LibraryIndexTests {
         #expect(index.sortedTrackIDs(all, by: .size) == [1, 3, 2])
         #expect(index.sortedTrackIDs(all, by: .fileName) == [2, 3, 1])
         #expect(index.sortedTrackIDs([1, 99], by: .title) == [1])
+        // Permanent reorders keep unknown (hidden) ids, after the sorted ones (Sort Playlist By, parity PL-11).
+        #expect(index.sortedTrackIDsKeepingUnknown([98, 1, 99, 3, 98], by: .title) == [3, 1, 98, 99, 98])
+        #expect(LibraryIndex(tracks: [], roots: []).sortedTrackIDsKeepingUnknown([5, 4], by: .title) == [5, 4], "an empty index changes nothing")
     }
 
     @Test func groupSortingBreaksTiesByName() {
