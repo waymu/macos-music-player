@@ -27,11 +27,63 @@ public protocol AudioOutput: AnyObject {
 
     /// Linear volume, 0...1.
     var volume: Float { get set }
-    /// Playback speed, 0.5...2.0 (pitch is preserved).
+    /// Playback speed, 0.25...2.0 (pitch is preserved).
     var rate: Float { get set }
     /// Left/right balance, -1 (left) ... 1 (right).
     var balance: Float { get set }
     func apply(_ equalizer: EqualizerSettings)
+
+    // MARK: A-B repeat
+
+    /// Restricts playback of the current item to `region`, repeating it as configured (A-B repeat).
+    ///
+    /// - Repeats and pauses are scheduled sample-accurately (pauses are rendered as silence), so a
+    ///   pause of 0 loops seamlessly and pausing/resuming playback mid-gap works naturally.
+    /// - If the current position is inside the new region, playback continues from there (so editing
+    ///   the active section doesn't jump); otherwise it moves to `region.start`.
+    /// - After the last repeat and `region.pauseAfter`, ``AudioOutputDelegate/audioOutputDidFinishLoopRegion()``
+    ///   is called and the output stays paused at `region.end` until told what to do next.
+    /// - While a region is set, gapless "next" scheduling is suspended and ``seek(to:)`` targets are
+    ///   clamped into the region (continuing the current repeat).
+    /// - `nil` returns to normal playback from the current position. ``load(_:at:)`` and ``stop()`` clear it.
+    func setLoopRegion(_ region: LoopRegion?)
+    /// Progress through the active loop region, or `nil` when none is set. Not observable; poll it.
+    var loopStatus: LoopStatus? { get }
+}
+
+/// A section of the current item that is played repeatedly (A-B repeat).
+public struct LoopRegion: Equatable, Sendable {
+    /// Start ("A") in seconds.
+    public var start: TimeInterval
+    /// End ("B") in seconds; greater than `start`.
+    public var end: TimeInterval
+    /// How many times the section plays in total; `nil` loops until changed.
+    public var repeatCount: Int?
+    /// Silence between consecutive repeats, in seconds.
+    public var pauseBetweenRepeats: TimeInterval
+    /// Silence after the last repeat, before the region is reported finished, in seconds.
+    public var pauseAfter: TimeInterval
+
+    public init(start: TimeInterval, end: TimeInterval, repeatCount: Int?, pauseBetweenRepeats: TimeInterval = 0, pauseAfter: TimeInterval = 0) {
+        self.start = start
+        self.end = end
+        self.repeatCount = repeatCount
+        self.pauseBetweenRepeats = pauseBetweenRepeats
+        self.pauseAfter = pauseAfter
+    }
+}
+
+/// Progress through the active loop region.
+public struct LoopStatus: Equatable, Sendable {
+    /// 1-based number of the repeat that is playing (or that just finished, during a pause).
+    public var repeatNumber: Int
+    /// Seconds of silence left when currently in a pause between repeats or after the last one.
+    public var pauseRemaining: TimeInterval?
+
+    public init(repeatNumber: Int, pauseRemaining: TimeInterval?) {
+        self.repeatNumber = repeatNumber
+        self.pauseRemaining = pauseRemaining
+    }
 }
 
 @MainActor
@@ -44,4 +96,6 @@ public protocol AudioOutputDelegate: AnyObject {
     func audioOutputDidFail(_ error: any Error)
     /// The output device configuration changed (e.g. headphones unplugged).
     func audioOutputDeviceDidChange()
+    /// The active loop region played all its repeats (and its trailing pause).
+    func audioOutputDidFinishLoopRegion()
 }

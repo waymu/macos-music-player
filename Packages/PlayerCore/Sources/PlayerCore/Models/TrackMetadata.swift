@@ -59,10 +59,13 @@ public struct ScannedFile: Sendable, Hashable {
     public var url: URL
     public var stamp: FileStamp
     public var metadata: TrackMetadata
+    /// File-system identity (`URLResourceValues.fileIdentifier`), used to recognize moved/renamed files.
+    public var fileID: UInt64?
 
-    public init(url: URL, stamp: FileStamp, metadata: TrackMetadata) {
+    public init(url: URL, stamp: FileStamp, metadata: TrackMetadata, fileID: UInt64? = nil) {
         self.url = url
         self.stamp = stamp
         self.metadata = metadata
+        self.fileID = fileID
     }
 }

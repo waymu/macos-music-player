@@ -1,0 +1,153 @@
+import Foundation
+import Testing
+@testable import PlayerCore
+
+@Suite("Library persistence")
+struct LibraryStoreTests {
+    let db = try! AppDatabase.inMemory()
+
+    static func file(_ path: String, title: String? = nil, artist: String? = "Artist", size: Int64 = 100, modified: TimeInterval = 1_000, lyrics: String? = nil, trackNumber: Int? = nil, fileID: UInt64? = nil) -> ScannedFile {
+        ScannedFile(
+            url: URL(fileURLWithPath: path),
+            stamp: FileStamp(size: size, modifiedAt: Date(timeIntervalSince1970: modified)),
+            metadata: TrackMetadata(title: title, artist: artist, genres: ["Jazz", "Latin"], trackNumber: trackNumber, lyrics: lyrics, duration: 180),
+            fileID: fileID
+        )
+    }
+
+    @Test func insertAndFetchRoundTrip() async throws {
+        try await db.applyScan(added: [Self.file("/m/a.mp3", title: "A", lyrics: "la la")], updated: [], removed: [])
+        let tracks = try await db.fetchAllTracks()
+        #expect(tracks.count == 1)
+        let track = try #require(tracks.first)
+        #expect(track.displayTitle == "A")
+        #expect(track.metadata.genres == ["Jazz", "Latin"])
+        #expect(track.metadata.lyrics == nil, "lyrics are not loaded with the track list")
+        #expect(try await db.lyrics(for: track.id) == "la la")
+        #expect(track.stamp.size == 100)
+    }
+
+    @Test func updatePreservesIdentityAndDateAdded() async throws {
+        try await db.applyScan(added: [Self.file("/m/a.mp3", title: "Old")], updated: [], removed: [], now: Date(timeIntervalSince1970: 5))
+        let before = try #require(try await db.fetchAllTracks().first)
+        try await db.applyScan(added: [], updated: [Self.file("/m/a.mp3", title: "New", size: 200, modified: 2_000)], removed: [], now: Date(timeIntervalSince1970: 99))
+        let after = try #require(try await db.fetchAllTracks().first)
+        #expect(after.id == before.id)
+        #expect(after.displayTitle == "New")
+        #expect(after.dateAdded == Date(timeIntervalSince1970: 5))
+        #expect(after.stamp == FileStamp(size: 200, modifiedAt: Date(timeIntervalSince1970: 2_000)))
+    }
+
+    @Test func removedFilesAreKeptAsMissingThenPurgedAfter90Days() async throws {
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        try await db.applyScan(added: [Self.file("/m/a.mp3"), Self.file("/m/b.mp3")], updated: [], removed: [], now: t0)
+        try await db.applyScan(added: [], updated: [], removed: ["/m/a.mp3"], now: t0)
+        let missing = try #require(try await db.fetchAllTracks().first { $0.url.path == "/m/a.mp3" })
+        #expect(missing.missingSince == t0)
+        #expect(try await db.fetchFileStamps().keys.sorted() == ["/m/b.mp3"], "missing files are not 'known' to the scanner")
+
+        // A later scan within 90 days keeps it; after 90 days it is purged.
+        try await db.applyScan(added: [], updated: [], removed: [], now: t0.addingTimeInterval(89 * 86_400))
+        #expect(try await db.trackCount() == 2)
+        try await db.applyScan(added: [], updated: [], removed: [], now: t0.addingTimeInterval(91 * 86_400))
+        #expect(try await db.fetchAllTracks().map(\.url.path) == ["/m/b.mp3"])
+    }
+
+    @Test func reappearingFileRestoresSameTrack() async throws {
+        try await db.applyScan(added: [Self.file("/m/a.mp3")], updated: [], removed: [])
+        let original = try #require(try await db.fetchAllTracks().first)
+        let playlist = try await db.createPlaylist(named: "P", trackIDs: [original.id])
+        try await db.applyScan(added: [], updated: [], removed: ["/m/a.mp3"])
+        try await db.applyScan(added: [Self.file("/m/a.mp3")], updated: [], removed: [])
+        let restored = try #require(try await db.fetchAllTracks().first)
+        #expect(restored.id == original.id)
+        #expect(!restored.isMissing)
+        #expect(try await db.fetchEntries(of: playlist).map(\.trackID) == [original.id])
+    }
+
+    @Test func movedFileIsRecognizedByFileID() async throws {
+        try await db.applyScan(added: [Self.file("/m/old/a.mp3", fileID: 77)], updated: [], removed: [])
+        let original = try #require(try await db.fetchAllTracks().first)
+        // The scanner sees the old path vanish and a new path appear in the same pass.
+        try await db.applyScan(added: [Self.file("/m/new/a.mp3", fileID: 77)], updated: [], removed: ["/m/old/a.mp3"])
+        let moved = try #require(try await db.fetchAllTracks().first)
+        #expect(try await db.trackCount() == 1)
+        #expect(moved.id == original.id)
+        #expect(moved.url.path == "/m/new/a.mp3")
+        #expect(!moved.isMissing)
+    }
+
+    @Test func rescanOnlyOverwritesTextTagsWithNonEmptyValues() async throws {
+        try await db.applyScan(added: [Self.file("/m/a.mp3", title: "Kept", artist: "Old", lyrics: "words", trackNumber: 3)], updated: [], removed: [])
+        try await db.applyScan(added: [], updated: [Self.file("/m/a.mp3", title: nil, artist: "New", modified: 2_000, trackNumber: nil)], removed: [])
+        let track = try #require(try await db.fetchAllTracks().first)
+        #expect(track.displayTitle == "Kept", "cleared title keeps the library value")
+        #expect(track.artist == "New")
+        #expect(track.metadata.trackNumber == nil, "track numbers always follow the file")
+        #expect(try await db.lyrics(for: track.id) == "words")
+    }
+
+    @Test func fileStampsAreKeyedByPath() async throws {
+        try await db.applyScan(added: [Self.file("/m/a.mp3", size: 7, modified: 42)], updated: [], removed: [])
+        let stamps = try await db.fetchFileStamps()
+        #expect(stamps["/m/a.mp3"] == FileStamp(size: 7, modifiedAt: Date(timeIntervalSince1970: 42)))
+    }
+
+    @Test func pathsAreNormalizedToPrecomposedUnicode() async throws {
+        let decomposed = "/m/E\u{301}te\u{301}.mp3"   // "Été" in NFD
+        try await db.applyScan(added: [Self.file(decomposed)], updated: [], removed: [])
+        let stamps = try await db.fetchFileStamps()
+        #expect(stamps.keys.first?.unicodeScalars.count == "/m/Été.mp3".unicodeScalars.count)
+        try await db.applyScan(added: [], updated: [], removed: ["/m/Été.mp3"])
+        #expect(try await db.fetchAllTracks().first?.isMissing == true, "NFC removal path matches the stored NFD-input path")
+    }
+
+    @Test func titleFallsBackToFileName() async throws {
+        try await db.applyScan(added: [Self.file("/m/untitled jam.mp3")], updated: [], removed: [])
+        let track = try #require(try await db.fetchAllTracks().first)
+        #expect(track.displayTitle == "untitled jam")
+        #expect(track.formatName == "MP3")
+    }
+}
+
+@Suite("Library folders")
+struct FolderStoreTests {
+    let db = try! AppDatabase.inMemory()
+
+    @Test func addIsIdempotent() async throws {
+        try await db.addLibraryFolder(URL(fileURLWithPath: "/Music"), bookmark: nil)
+        try await db.addLibraryFolder(URL(fileURLWithPath: "/Music/"), bookmark: Data([1]))
+        let folders = try await db.fetchLibraryFolders()
+        #expect(folders.count == 1)
+        #expect(folders.first?.bookmark == Data([1]))
+    }
+
+    @Test func removingFolderRemovesOnlyItsTracks() async throws {
+        let folder = try await db.addLibraryFolder(URL(fileURLWithPath: "/Music/Rock"), bookmark: nil)
+        try await db.applyScan(added: [
+            LibraryStoreTests.file("/Music/Rock/a.mp3"),
+            LibraryStoreTests.file("/Music/Rock/Sub/b.mp3"),
+            LibraryStoreTests.file("/Music/Rockabilly/c.mp3"), // shares a name prefix, must survive
+            LibraryStoreTests.file("/Music/rock/d.mp3"),       // different case, must survive
+        ], updated: [], removed: [])
+        try await db.removeLibraryFolder(folder.id)
+        let paths = Set(try await db.fetchAllTracks().map(\.url.path))
+        #expect(paths == ["/Music/Rockabilly/c.mp3", "/Music/rock/d.mp3"])
+        #expect(try await db.fetchLibraryFolders().isEmpty)
+    }
+
+    @Test func ignoringFolderRemovesItsTracksIncludingUnicodePaths() async throws {
+        try await db.applyScan(added: [
+            LibraryStoreTests.file("/Music/Études/1.flac"),
+            LibraryStoreTests.file("/Music/Jazz_100%/2.flac"),
+            LibraryStoreTests.file("/Music/Other/3.flac"),
+        ], updated: [], removed: [])
+        try await db.ignoreFolder(URL(fileURLWithPath: "/Music/Études"))
+        try await db.ignoreFolder(URL(fileURLWithPath: "/Music/Jazz_100%"))
+        #expect(try await db.fetchAllTracks().map(\.url.path) == ["/Music/Other/3.flac"])
+        let ignored = try await db.fetchIgnoredFolders().map(\.libraryPath)
+        #expect(ignored == ["/Music/Jazz_100%", "/Music/Études"])
+        try await db.unignoreFolder(URL(fileURLWithPath: "/Music/Études"))
+        #expect(try await db.fetchIgnoredFolders().count == 1)
+    }
+}

@@ -1,0 +1,298 @@
+import Foundation
+import Testing
+@testable import PlayerCore
+
+/// Builds a controller over an in-memory database with `count` tracks (/m/1.mp3 … /m/N.mp3).
+@MainActor
+struct PlayerHarness {
+    let db: AppDatabase
+    let fake: FakeAudioOutput
+    let state: PlayerStateStore
+    let player: PlayerController
+    let tracks: [Track]
+
+    var ids: [Track.ID] { tracks.map(\.id) }
+    var library: [Track.ID: Track] { Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) }) }
+    func url(_ index: Int) -> URL { tracks[index].url }
+
+    static func make(
+        trackCount: Int = 5,
+        defaults: UserDefaults? = nil,
+        db existing: AppDatabase? = nil,
+        isBuiltIn: @escaping @MainActor () -> Bool = { false }
+    ) async throws -> PlayerHarness {
+        let db = try existing ?? AppDatabase.inMemory()
+        if existing == nil {
+            let files = (1...trackCount).map { LibraryStoreTests.file("/m/\($0).mp3") }
+            try await db.applyScan(added: files, updated: [], removed: [])
+        }
+        let tracks = try await db.fetchAllTracks().sorted { $0.id < $1.id }
+        let state = PlayerStateStore(defaults: defaults ?? UserDefaults(suiteName: "PlayerHarness-\(UUID().uuidString)")!)
+        let fake = FakeAudioOutput()
+        let player = PlayerController(output: fake, database: db, state: state, isOutputBuiltInSpeaker: isBuiltIn)
+        await player.restore(library: Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) }))
+        return PlayerHarness(db: db, fake: fake, state: state, player: player, tracks: tracks)
+    }
+}
+
+@MainActor
+@Suite("PlayerController")
+struct PlayerControllerTests {
+
+    // MARK: Starting playback
+
+    @Test func playStartsAtTappedItemAndPreparesGaplessNext() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 1)
+        #expect(h.player.currentTrack?.id == h.ids[1])
+        #expect(h.player.isPlaying)
+        #expect(h.fake.loadedURL == h.url(1))
+        #expect(h.fake.nextURL == h.url(2))
+        #expect(h.player.queueGeneration == 1)
+    }
+
+    @Test func launchRestoresQueuePausedAtSavedPosition() async throws {
+        let defaults = UserDefaults(suiteName: "restore-\(UUID().uuidString)")!
+        let h = try await PlayerHarness.make(defaults: defaults)
+        h.player.play(h.ids, startingAt: 2)
+        h.fake.currentTime = 42
+        h.player.pause()
+        await h.player.saveState()
+
+        let restored = try await PlayerHarness.make(defaults: defaults, db: h.db)
+        #expect(restored.player.queue.items.map(\.trackID) == h.ids)
+        #expect(restored.player.currentTrack?.id == h.ids[2])
+        #expect(!restored.player.isPlaying, "never auto-plays on launch")
+        #expect(restored.fake.currentTime == 42)
+    }
+
+    @Test func togglePlayPause() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids)
+        h.player.togglePlayPause()
+        #expect(!h.player.isPlaying)
+        #expect(!h.fake.isPlaying)
+        h.player.togglePlayPause()
+        #expect(h.player.isPlaying)
+    }
+
+    // MARK: Next / previous
+
+    @Test func nextWrapsAndKeepsPausedState() async throws {
+        let h = try await PlayerHarness.make(trackCount: 3)
+        h.player.play(h.ids, startingAt: 2)
+        h.player.pause()
+        h.player.next()
+        #expect(h.player.currentTrack?.id == h.ids[0])
+        #expect(!h.player.isPlaying)
+    }
+
+    @Test func previousRestartsAfterFifteenSeconds() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 2)
+        h.fake.currentTime = 20
+        h.player.previous()
+        #expect(h.player.currentTrack?.id == h.ids[2])
+        #expect(h.fake.currentTime == 0)
+    }
+
+    @Test func previousGoesBackSkippingUnplayable() async throws {
+        let h = try await PlayerHarness.make()
+        h.fake.failingURLs = [h.url(1)]
+        h.player.play(h.ids, startingAt: 1) // fails → skips to index 2
+        #expect(h.player.currentTrack?.id == h.ids[2])
+        #expect(h.player.unplayableTrackIDs == [h.ids[1]])
+        h.fake.currentTime = 3
+        h.player.previous()
+        #expect(h.player.currentTrack?.id == h.ids[0])
+    }
+
+    @Test func previousAtFirstWrapsToLast() async throws {
+        let h = try await PlayerHarness.make(trackCount: 3)
+        h.player.play(h.ids)
+        h.player.previous()
+        #expect(h.player.currentTrack?.id == h.ids[2])
+    }
+
+    // MARK: End of track & repeat modes
+
+    @Test func gaplessAdvanceUpdatesCurrentAndSchedulesFollowing() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids)
+        h.fake.finishItem()
+        #expect(h.player.currentTrack?.id == h.ids[1])
+        #expect(h.fake.nextURL == h.url(2))
+        #expect(h.fake.loadCount == 1, "gapless transition must not reload")
+    }
+
+    @Test func repeatOffStopsAtFirstItemAfterLast() async throws {
+        let h = try await PlayerHarness.make(trackCount: 2)
+        h.player.play(h.ids, startingAt: 1)
+        #expect(h.fake.nextURL == nil, "no gapless wrap with repeat off")
+        h.fake.finishItem()
+        #expect(h.player.currentTrack?.id == h.ids[0])
+        #expect(!h.player.isPlaying)
+        #expect(h.fake.currentTime == 0)
+    }
+
+    @Test func repeatAllWrapsAndKeepsPlaying() async throws {
+        let h = try await PlayerHarness.make(trackCount: 2)
+        h.player.setRepeatMode(.all)
+        h.player.play(h.ids, startingAt: 1)
+        #expect(h.fake.nextURL == h.url(0))
+        h.fake.finishItem()
+        #expect(h.player.currentTrack?.id == h.ids[0])
+        #expect(h.player.isPlaying)
+    }
+
+    @Test func repeatOneLoopsTheTrackGaplessly() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.setRepeatMode(.one)
+        h.player.play(h.ids, startingAt: 1)
+        #expect(h.fake.nextURL == h.url(1))
+        h.fake.finishItem()
+        #expect(h.player.currentTrack?.id == h.ids[1])
+        #expect(h.player.isPlaying)
+    }
+
+    @Test func stopAfterCurrentPausesAtStartOfSameTrack() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.setRepeatMode(.stopAfterCurrent)
+        h.player.play(h.ids, startingAt: 1)
+        #expect(h.fake.nextURL == nil)
+        h.fake.currentTime = 170
+        h.fake.finishItem()
+        #expect(h.player.currentTrack?.id == h.ids[1])
+        #expect(!h.player.isPlaying)
+        #expect(h.fake.currentTime == 0)
+    }
+
+    // MARK: Errors
+
+    @Test func brokenQueueIsWalkedOnceThenStops() async throws {
+        let h = try await PlayerHarness.make(trackCount: 3)
+        h.fake.failingURLs = Set(h.tracks.map(\.url))
+        h.player.play(h.ids)
+        #expect(!h.player.isPlaying)
+        #expect(h.player.unplayableTrackIDs.count == 3)
+        #expect(h.fake.loadCount == 3, "each file tried once, no wrap-around")
+        #expect(h.player.lastFailure != nil)
+    }
+
+    // MARK: Resume positions
+
+    @Test func skippingAwayAndBackResumesMidTrack() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids)
+        h.fake.currentTime = 60
+        h.player.next()
+        h.fake.currentTime = 5
+        h.player.previous() // < 15 s → back to the first item
+        #expect(h.player.currentTrack?.id == h.ids[0])
+        #expect(h.fake.currentTime == 60)
+    }
+
+    @Test func positionsNearStartOrEndAreNotKept() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids)
+        h.fake.currentTime = 175 // within 10 s of the end
+        h.player.next()
+        h.player.skip(to: h.player.queue.items[0].id)
+        #expect(h.fake.currentTime == 0)
+    }
+
+    // MARK: Queue editing
+
+    @Test func removingCurrentItemContinuesWithNext() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 1)
+        let removed = h.player.removeFromQueue([h.player.queue.items[1].id])
+        #expect(h.player.currentTrack?.id == h.ids[2])
+        #expect(h.player.isPlaying)
+        h.player.restoreQueueItems(removed)
+        #expect(h.player.queue.items.map(\.trackID) == h.ids)
+    }
+
+    @Test func playNextChangesGaplessTarget() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 0)
+        h.player.playNext([h.ids[4]])
+        #expect(h.fake.nextURL == h.url(4))
+        #expect(h.player.queue.items.map(\.trackID) == [h.ids[0], h.ids[4], h.ids[1], h.ids[2], h.ids[3], h.ids[4]])
+    }
+
+    @Test func addToEmptyQueuePreparesWithoutPlaying() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.addToQueue([h.ids[3]])
+        #expect(h.player.currentTrack?.id == h.ids[3])
+        #expect(!h.player.isPlaying)
+    }
+
+    @Test func clearQueueUnloads() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids)
+        h.player.clearQueue()
+        #expect(h.player.currentTrack == nil)
+        #expect(h.fake.loadedURL == nil)
+        #expect(!h.player.isPlaying)
+    }
+
+    @Test func queueIsPersisted() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 0)
+        h.player.moveQueueItems(fromOffsets: [0], toOffset: 5)
+        await h.player.flushQueueSave()
+        let stored = try await h.db.loadQueue()
+        #expect(stored.items.map(\.trackID) == [h.ids[1], h.ids[2], h.ids[3], h.ids[4], h.ids[0]])
+    }
+
+    @Test func libraryRemovalDropsQueueItemsAndAdvances() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 1)
+        var library = h.library
+        library[h.ids[1]] = nil
+        h.player.setLibrary(library)
+        #expect(!h.player.queue.items.contains { $0.trackID == h.ids[1] })
+        #expect(h.player.currentTrack?.id == h.ids[2])
+        #expect(h.player.isPlaying)
+    }
+
+    // MARK: Seeking & settings
+
+    @Test func skipForwardPastEndIsIgnored() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids)
+        h.fake.currentTime = 175
+        h.player.skipForward()
+        #expect(h.fake.currentTime == 175)
+        h.player.skipBackward()
+        #expect(h.fake.currentTime == 165)
+    }
+
+    @Test func audioSettingsAreClampedAppliedAndPersisted() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.setRate(3)
+        h.player.setBalance(-2)
+        h.player.setVolume(0.5)
+        #expect(h.fake.rate == 2)
+        #expect(h.fake.balance == -1)
+        #expect(h.fake.volume == 0.5)
+        #expect(h.state.rate == 2)
+        h.player.setRate(1.234)
+        #expect(h.player.rate == 1.23)
+    }
+
+    @Test func pausesWhenHeadphonesAreUnplugged() async throws {
+        let h = try await PlayerHarness.make(isBuiltIn: { true })
+        h.player.play(h.ids)
+        h.fake.changeDevice()
+        #expect(!h.player.isPlaying)
+    }
+
+    @Test func keepsPlayingWhenSwitchingToHeadphones() async throws {
+        let h = try await PlayerHarness.make(isBuiltIn: { false })
+        h.player.play(h.ids)
+        h.fake.changeDevice()
+        #expect(h.player.isPlaying)
+    }
+}

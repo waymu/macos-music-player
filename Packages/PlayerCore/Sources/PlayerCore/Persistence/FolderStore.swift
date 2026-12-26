@@ -1,0 +1,102 @@
+import Foundation
+import GRDB
+
+/// A root folder the user added to the library.
+public struct LibraryFolder: Identifiable, Hashable, Sendable {
+    public let id: Int64
+    public var url: URL
+    /// Security-scoped bookmark granting sandboxed access across launches (nil for folders the
+    /// app can always read, e.g. ~/Music via entitlement).
+    public var bookmark: Data?
+    public var dateAdded: Date
+}
+
+struct LibraryFolderRecord: Codable, FetchableRecord, MutablePersistableRecord, Sendable {
+    static let databaseTableName = "libraryFolder"
+    var id: Int64?
+    var path: String
+    var bookmark: Data?
+    var dateAdded: Date
+
+    mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+
+    func makeFolder() -> LibraryFolder {
+        LibraryFolder(id: id ?? 0, url: URL(fileURLWithPath: path, isDirectory: true), bookmark: bookmark, dateAdded: dateAdded)
+    }
+}
+
+struct IgnoredFolderRecord: Codable, FetchableRecord, PersistableRecord, Sendable {
+    static let databaseTableName = "ignoredFolder"
+    var path: String
+    var dateAdded: Date
+}
+
+public extension AppDatabase {
+    func fetchLibraryFolders() async throws -> [LibraryFolder] {
+        try await writer.read { db in
+            try LibraryFolderRecord.order(Column("path")).fetchAll(db).map { $0.makeFolder() }
+        }
+    }
+
+    /// Adds a root folder (no-op if it is already present, except refreshing its bookmark).
+    @discardableResult
+    func addLibraryFolder(_ url: URL, bookmark: Data?, now: Date = .now) async throws -> LibraryFolder {
+        let path = url.libraryPath
+        return try await writer.write { db in
+            if var existing = try LibraryFolderRecord.filter(Column("path") == path).fetchOne(db) {
+                existing.bookmark = bookmark ?? existing.bookmark
+                try existing.update(db)
+                return existing.makeFolder()
+            }
+            var record = LibraryFolderRecord(id: nil, path: path, bookmark: bookmark, dateAdded: now)
+            try record.insert(db)
+            return record.makeFolder()
+        }
+    }
+
+    func updateBookmark(_ bookmark: Data, forFolder id: Int64) async throws {
+        try await writer.write { db in
+            try db.execute(sql: "UPDATE libraryFolder SET bookmark = ? WHERE id = ?", arguments: [bookmark, id])
+        }
+    }
+
+    /// Removes a root folder and every track located under it.
+    func removeLibraryFolder(_ id: Int64) async throws {
+        try await writer.write { db in
+            guard let folder = try LibraryFolderRecord.fetchOne(db, key: id) else { return }
+            try Self.deleteTracks(under: folder.path, in: db)
+            _ = try LibraryFolderRecord.deleteOne(db, key: id)
+        }
+    }
+
+    func fetchIgnoredFolders() async throws -> [URL] {
+        try await writer.read { db in
+            try IgnoredFolderRecord.order(Column("path")).fetchAll(db).map { URL(fileURLWithPath: $0.path, isDirectory: true) }
+        }
+    }
+
+    /// Excludes a folder from the library and removes the tracks inside it.
+    func ignoreFolder(_ url: URL, now: Date = .now) async throws {
+        let path = url.libraryPath
+        try await writer.write { db in
+            try IgnoredFolderRecord(path: path, dateAdded: now).save(db)
+            try Self.deleteTracks(under: path, in: db)
+        }
+    }
+
+    func unignoreFolder(_ url: URL) async throws {
+        let path = url.libraryPath
+        _ = try await writer.write { db in
+            try IgnoredFolderRecord.deleteOne(db, key: path)
+        }
+    }
+
+    /// Deletes every track whose file lies inside `folderPath` (case-sensitive prefix match).
+    internal static func deleteTracks(under folderPath: String, in db: Database) throws {
+        let prefix = folderPath.hasSuffix("/") ? folderPath : folderPath + "/"
+        try db.execute(
+            sql: "DELETE FROM track WHERE substr(path, 1, ?) = ?",
+            arguments: [prefix.unicodeScalars.count, prefix]  // SQLite substr counts code points
+        )
+    }
+}

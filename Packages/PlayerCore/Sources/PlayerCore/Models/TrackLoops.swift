@@ -1,0 +1,128 @@
+import Foundation
+
+/// One A-B repeat section of a track.
+public struct LoopSection: Identifiable, Hashable, Codable, Sendable {
+    public static let minimumLength: TimeInterval = 0.5
+    public static let repeatCountRange: ClosedRange<Int> = 1...99
+    public static let pauseRange: ClosedRange<TimeInterval> = 0...60
+
+    public var id: UUID
+    /// Optional user label; UIs fall back to "Section N".
+    public var name: String?
+    /// Start ("A") in seconds.
+    public var start: TimeInterval
+    /// End ("B") in seconds.
+    public var end: TimeInterval
+    /// Total number of plays; `nil` repeats until the user moves on.
+    public var repeatCount: Int?
+    /// Silence between repeats, in seconds.
+    public var pauseBetweenRepeats: TimeInterval
+
+    public init(id: UUID = UUID(), name: String? = nil, start: TimeInterval, end: TimeInterval, repeatCount: Int? = 3, pauseBetweenRepeats: TimeInterval = 0) {
+        self.id = id
+        self.name = name
+        self.start = start
+        self.end = end
+        self.repeatCount = repeatCount
+        self.pauseBetweenRepeats = pauseBetweenRepeats
+    }
+
+    public var length: TimeInterval { end - start }
+
+    public func contains(_ time: TimeInterval) -> Bool { time >= start && time < end }
+
+    /// A copy with A/B ordered, clamped to `0...duration`, at least ``minimumLength`` long, and with
+    /// counts and pauses in range.
+    public func normalized(duration: TimeInterval) -> LoopSection {
+        var copy = self
+        var (a, b) = (min(start, end), max(start, end))
+        if duration > 0 {
+            a = min(max(0, a), max(0, duration - Self.minimumLength))
+            b = min(b, duration)
+        } else {
+            a = max(0, a)
+        }
+        if b - a < Self.minimumLength { b = a + Self.minimumLength }
+        copy.start = a
+        copy.end = b
+        copy.repeatCount = repeatCount.map { min(max($0, Self.repeatCountRange.lowerBound), Self.repeatCountRange.upperBound) }
+        copy.pauseBetweenRepeats = min(max(pauseBetweenRepeats, Self.pauseRange.lowerBound), Self.pauseRange.upperBound)
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.name = trimmed?.isEmpty == false ? trimmed : nil
+        return copy
+    }
+}
+
+/// The A-B repeat configuration of one track.
+///
+/// When enabled, only the sections play, in order of start time: each section repeats
+/// ``LoopSection/repeatCount`` times with its pause between repeats, followed by
+/// ``pauseBetweenSections`` before the next section. After the last section the track is finished.
+public struct TrackLoops: Hashable, Codable, Sendable {
+    public var isEnabled: Bool
+    /// Sections, always kept sorted by start time (then end time).
+    public private(set) var sections: [LoopSection]
+    /// Silence between one section's last repeat and the next section, in seconds.
+    public var pauseBetweenSections: TimeInterval
+
+    public init(isEnabled: Bool = true, sections: [LoopSection] = [], pauseBetweenSections: TimeInterval = 0) {
+        self.isEnabled = isEnabled
+        self.sections = sections.sorted(by: Self.order)
+        self.pauseBetweenSections = pauseBetweenSections
+    }
+
+    /// `true` when loops are on and there is something to loop.
+    public var isActive: Bool { isEnabled && !sections.isEmpty }
+
+    public func index(of id: LoopSection.ID) -> Int? { sections.firstIndex { $0.id == id } }
+
+    /// Index of the section containing `time` (the latest-starting one when sections overlap).
+    public func indexOfSection(containing time: TimeInterval) -> Int? {
+        sections.lastIndex { $0.contains(time) }
+    }
+
+    /// Index of the first section starting at or after `time`.
+    public func indexOfSection(startingAfter time: TimeInterval) -> Int? {
+        sections.firstIndex { $0.start >= time }
+    }
+
+    /// The section to play from `time`: the one containing it, else the next one, else `nil` (past the last).
+    public func indexOfSection(forPlaybackFrom time: TimeInterval) -> Int? {
+        indexOfSection(containing: time) ?? indexOfSection(startingAfter: time)
+    }
+
+    /// The engine region for the section at `index`, including the pause before the next section.
+    public func region(at index: Int) -> LoopRegion {
+        let section = sections[index]
+        return LoopRegion(
+            start: section.start,
+            end: section.end,
+            repeatCount: section.repeatCount,
+            pauseBetweenRepeats: section.pauseBetweenRepeats,
+            pauseAfter: index < sections.count - 1 ? pauseBetweenSections : 0
+        )
+    }
+
+    /// Adds or replaces a section (matched by id), normalizing it for `duration`.
+    public mutating func upsert(_ section: LoopSection, duration: TimeInterval) {
+        let normalized = section.normalized(duration: duration)
+        if let index = index(of: section.id) {
+            sections[index] = normalized
+        } else {
+            sections.append(normalized)
+        }
+        sections.sort(by: Self.order)
+    }
+
+    public mutating func remove(_ id: LoopSection.ID) {
+        sections.removeAll { $0.id == id }
+    }
+
+    public mutating func removeAll() {
+        sections.removeAll()
+    }
+
+    private static func order(_ lhs: LoopSection, _ rhs: LoopSection) -> Bool {
+        (lhs.start, lhs.end) < (rhs.start, rhs.end)
+    }
+}
