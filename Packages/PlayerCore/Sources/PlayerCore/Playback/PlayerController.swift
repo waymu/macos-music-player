@@ -205,6 +205,21 @@ public final class PlayerController {
         queueDidChange(wasEmpty: wasEmpty)
     }
 
+    /// Inserts tracks after the current one and plays the first of them, keeping the rest of the queue
+    /// (Open With from Finder). With an empty queue it simply plays them.
+    public func insertAndPlay(_ trackIDs: [Track.ID]) {
+        let known = knownTracks(trackIDs)
+        guard !known.isEmpty else { return }
+        guard queue.currentItemID != nil else { return play(known) }
+        saveCurrentPositionWhenSkipping()
+        let inserted: [QueueItem]
+        do { inserted = try queue.insertNext(known) } catch { report(error, track: nil); return }
+        guard let first = inserted.first else { return }
+        queue.select(first.id)
+        scheduleQueueSave()
+        prepareCurrent(autoplay: true, startAt: 0)
+    }
+
     /// Appends tracks to the end of the queue.
     public func addToQueue(_ trackIDs: [Track.ID]) {
         let wasEmpty = queue.isEmpty

@@ -106,12 +106,13 @@ final class AppModel {
             pendingOpenURLs.append(contentsOf: urls)
             return
         }
-        let paths = Set(urls.map(\.libraryPath))
-        let ids = library.tracksByID.values.filter { paths.contains($0.url.libraryPath) }.map(\.id)
+        // Finder's order; the songs play next, so the queue the user built is kept (it used to be replaced).
+        let idsByPath = Dictionary(library.tracksByID.values.map { ($0.url.libraryPath, $0.id) }, uniquingKeysWith: { first, _ in first })
+        let ids = urls.compactMap { idsByPath[$0.libraryPath] }
         if ids.isEmpty {
             offerToAddFolder(of: urls)
         } else {
-            play(ids)
+            player.insertAndPlay(ids)
         }
     }
 
