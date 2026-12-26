@@ -335,12 +335,36 @@ step_ui() {
   ui_run ui-tests -only-testing:SimpleMusicPlayerUITests/SmokeTests -only-testing:SimpleMusicPlayerUITests/StabilityTests
 }
 
+# export_tour_shots <bundle> <dir>: the tour's screenshot attachments as <dir>/tour-NN-name.png. They come from the
+# result bundle because the UI test runner may be sandboxed and unable to write outside its container.
+export_tour_shots() {
+  local bundle="$1" dir="$2" work
+  work="$(mktemp -d "${TMPDIR:-/tmp}/smp-attachments.XXXXXX")"
+  mkdir -p "$dir"
+  if xcrun xcresulttool export attachments --path "$bundle" --output-path "$work" >/dev/null 2>&1; then
+    python3 -I - "$work" "$dir" <<'PY'
+import json, re, shutil, sys
+work, out = sys.argv[1], sys.argv[2]
+for test in json.load(open(f"{work}/manifest.json")):
+    for item in test.get("attachments", []):
+        name = item.get("suggestedHumanReadableName", "")
+        if name.startswith("tour-"):
+            base = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(\.\w+)?$", "", name).removesuffix(".png")
+            shutil.copy(f"{work}/{item['exportedFileName']}", f"{out}/{base}.png")
+PY
+  else
+    echo "warning: couldn't export attachments from $bundle" >&2
+  fi
+  rm -rf "$work"
+}
+
 step_ui_tour() {
   log "UI: QA tour screenshots"
   rm -rf /tmp/smp-shots
   ui_build
   local status=0
   ui_run qa-tour -only-testing:SimpleMusicPlayerUITests/QATourTests || status=$?
+  export_tour_shots "$RESULTS_DIR/qa-tour.xcresult" /tmp/smp-shots
   echo "Screenshots: $(find /tmp/smp-shots -name '*.png' 2>/dev/null | wc -l | tr -d ' ') in /tmp/smp-shots"
   summary "QA tour: $(find /tmp/smp-shots -name '*.png' 2>/dev/null | wc -l | tr -d ' ') screenshots"
   return "$status"

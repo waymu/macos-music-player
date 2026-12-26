@@ -28,11 +28,23 @@ enum UITest {
 
 @MainActor
 extension XCTestCase {
-    /// Other apps' transient HUDs (e.g. a display utility's brightness overlay at the top of the screen)
-    /// count as UI interruptions when they overlap the window; they fade on their own, so wait them out
-    /// instead of failing the test.
+    /// Windows of other processes that overlap the app count as UI interruptions. A system alert (for example a
+    /// "quit unexpectedly" report from another process, or a permission prompt) is dismissed with a button that
+    /// grants nothing; transient HUDs (a display utility's brightness overlay) fade on their own, so they are waited
+    /// out. Either way the element is logged, so a run's log says what got in the way.
     func waitOutTransientOverlays() {
-        addUIInterruptionMonitor(withDescription: "Transient overlays from other apps") { _ in
+        addUIInterruptionMonitor(withDescription: "Other processes' alerts and overlays") { element in
+            let buttons = element.buttons.allElementsBoundByIndex
+            let texts = element.staticTexts.allElementsBoundByIndex.map { $0.value as? String ?? $0.label }
+            // Alert buttons carry their text as the title, not the label (a crash report's Reopen/Report…/Ignore).
+            func name(_ button: XCUIElement) -> String { button.label.isEmpty ? button.title : button.label }
+            print("UI interruption: '\(element.label)' \(texts) buttons \(buttons.map(name))")
+            let safe = ["Ignore", "Cancel", "Don't Allow", "Don’t Allow", "Not Now", "Close", "Later", "Dismiss"]
+            let names = buttons.map(name).filter { !$0.isEmpty && $0 != "Help" }
+            if let button = buttons.first(where: { safe.contains(name($0)) }) ?? (names == ["OK"] ? buttons.first { name($0) == "OK" } : nil) {
+                button.click()
+                return true
+            }
             Thread.sleep(forTimeInterval: 2)
             return true
         }

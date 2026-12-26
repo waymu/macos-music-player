@@ -51,9 +51,6 @@ fi
 
 {
   echo '#!/bin/zsh -l'
-  # Minimize this Terminal window (xterm "iconify"): finished windows stay open and, left on screen, they cover the
-  # app under test or take clicks meant for it.
-  echo "printf '\\033[2t'"
   echo "cd $(printf %q "$REPO")"
   echo '[ -f scripts/mbp2-env.sh ] && source scripts/mbp2-env.sh'
   echo "echo \"session: \$(launchctl managername)\" > $(printf %q "$LOG")"
