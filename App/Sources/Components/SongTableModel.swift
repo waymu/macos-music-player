@@ -125,7 +125,9 @@ nonisolated enum SongListLogic {
         var sections: [DiscSection] = []
         for row in rows {
             let disc = row.track.metadata.discNumber
-            if sections.last?.disc == disc {
+            // `sections.last?.disc == disc` would be `nil == nil` (true) for an empty list and a row without a
+            // disc number, then index sections[-1].
+            if let last = sections.last, last.disc == disc {
                 sections[sections.count - 1].rows.append(row)
             } else {
                 sections.append(DiscSection(disc: disc, rows: [row]))

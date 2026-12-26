@@ -19,7 +19,7 @@ on the user's main Mac monitors both of you.
   at a time); if told to, run them through `scripts/gui-run.sh`.
 - Build/test with your own derived data path (`-derivedDataPath ~/Developer/smp-dd-helper`, `swift test
   --scratch-path ~/Developer/smp-build-helper`) so you never collide with the lead.
-- Your Claude account (sd_amc) shares a per-IP request limit (50 requests / 4 min) with the lead. Prefer
+- Your Claude account (be_system) shares a per-IP request limit (50 requests / 4 min) with the lead. Prefer
   fewer, larger tool calls; don't poll in tight loops (check for new tasks every few minutes when idle).
 
 ## Boundaries

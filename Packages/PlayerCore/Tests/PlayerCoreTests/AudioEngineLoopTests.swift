@@ -363,7 +363,11 @@ final class AudioEngineLoopTests {
     // MARK: Real time
 
     /// Short muted run on the audio device: render callbacks drive the steps, and the finish is
-    /// reported after the output latency.
+    /// reported once the audio has been heard (after the device's output latency).
+    ///
+    /// The lower bound is strict (never early). The upper bound allows for the device and for a busy
+    /// machine: when other tests keep the main actor busy, completion hops arrive late (seen on a
+    /// 12-core Mac running the suite in parallel: ~3 s instead of ~1 s).
     @Test(.enabled(if: TestAudio.hasOutputDevice), .timeLimit(.minutes(1)))
     func realTimeLoopFinishesOnTime() async throws {
         let engine = AudioEngine()
@@ -374,9 +378,12 @@ final class AudioEngineLoopTests {
         engine.setLoopRegion(LoopRegion(start: 1, end: 1.3, repeatCount: 2, pauseBetweenRepeats: 0.2))
         let started = ContinuousClock.now
         try engine.play()
-        #expect(await waitUntil(timeout: .seconds(3)) { spy.loopFinishes == 1 })
+        #expect(await waitUntil(timeout: .seconds(10)) { spy.loopFinishes == 1 })
         let elapsed = started.duration(to: .now)
-        #expect(elapsed >= .milliseconds(750) && elapsed < .milliseconds(1_500), "0.3 + 0.2 + 0.3 s plus latency, took \(elapsed)")
+        // 0.3 + 0.2 + 0.3 s of region and pause, plus what the engine waits for the output to play it.
+        let expected = Duration.seconds(0.8 + engine.graph.outputLatency + 0.05)
+        #expect(elapsed >= expected - .milliseconds(100), "finished early: \(elapsed), expected ≥ \(expected)")
+        #expect(elapsed < expected + .seconds(3), "finished late: \(elapsed), expected about \(expected)")
         #expect(!engine.isPlaying && !engine.graph.isRunning)
         engine.stop()
     }

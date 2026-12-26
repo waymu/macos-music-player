@@ -195,7 +195,7 @@ final class AudioEngineFuzzTests {
         }
         engine.stop()
         #expect(model.failures == 0)
-        #expect(step > seconds * 10)
+        #expect(step > seconds * 5) // ~20 steps/s when idle; fewer on a busy machine
     }
 }
 

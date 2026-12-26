@@ -27,11 +27,11 @@ machine) as soon as it exists.
   `gui-run.sh`; quit anything you launch.
 - Fixtures: `scripts/make-fixtures.sh` → `/private/tmp/SimpleMusicPlayerFixtures`. Crash triage:
   `python3 scripts/crash-summary.py` (reads `~/Library/Logs/DiagnosticReports`).
-- Your Claude account (nsystem4) shares a per-IP request limit (50 requests / 4 min) with other sessions on
+- Your Claude account (sd_amc) shares a per-IP request limit (50 requests / 4 min) with other sessions on
   this Mac. Batch work, avoid tight polling loops, prefer fewer larger tool calls.
 
 ## Your helper
-A helper Claude (account sd_amc) runs in tmux window `smp:helper`. Assign work by appending to
+A helper Claude (account be_system) runs in tmux window `smp:helper`. Assign work by appending to
 `~/Developer/smp-team/helper-tasks.md` and typing a short note into its window
 (`tmux -L smp send-keys -t smp:helper "New task in helper-tasks.md" Enter`). It reports in
 `~/Developer/smp-team/helper-status.md`. Good helper tasks: root-causing one failure, code reading/review,
@@ -39,9 +39,6 @@ writing a regression test, preparing a fix in specific files. Give it clear file
 tests and commit; the helper doesn't.
 
 ## Tasks (in order)
-0. Give the helper its first task right away: make `realTimeLoopFinishesOnTime`
-   (`Packages/PlayerCore/Tests/PlayerCoreTests/AudioEngineLoopTests.swift`) robust on this Mac's audio
-   hardware — it failed here with elapsed outside 750–1500 ms (real-device timing; see the setup notes).
 1. Verify the environment: `make project`, core tests (`cd Packages/PlayerCore && swift test -j 8`),
    app unit tests (hosted; run via `gui-run.sh` if they fail from tmux), `build-for-testing`.
 2. Run `StabilityTests` and `SmokeTests` via `gui-run.sh`. Confirm the three fixes made after the last run:

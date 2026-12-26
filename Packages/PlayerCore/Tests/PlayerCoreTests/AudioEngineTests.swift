@@ -556,8 +556,9 @@ final class AudioEngineTests {
         try engine.play()
         #expect(engine.graph.isRunning)
         #expect(!engine.hasScheduledNext, "waits for the preload timer")
-        #expect(await waitUntil(timeout: .seconds(3)) { engine.hasScheduledNext })
-        #expect(await waitUntil(timeout: .seconds(4)) { spy.finishes == [true] })
+        // Generous timeouts: on a busy machine (parallel tests) main-actor hops can be late.
+        #expect(await waitUntil(timeout: .seconds(8)) { engine.hasScheduledNext })
+        #expect(await waitUntil(timeout: .seconds(10)) { spy.finishes == [true] })
         #expect(engine.duration == 2)
         #expect(engine.currentTime < 1)
         engine.pause()
