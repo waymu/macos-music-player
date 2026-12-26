@@ -54,6 +54,21 @@ struct ParityRegressionTests {
         #expect(moved == [5, 1, 2, 3, 4], "dragging the third row to the top moves entry 5, hidden ones stay")
     }
 
+    /// Hidden entries at the start and the end of the playlist (rows [2, 3] of entries [1, 2, 3, 4]).
+    @Test func playlistRowMappingWithHiddenEntriesAtBothEnds() {
+        let entries: [PlaylistEntry.ID] = [1, 2, 3, 4]
+        let rows: [PlaylistEntry.ID] = [2, 3]
+        #expect(PlaylistRowMapping.entryOffset(forRowOffset: 0, rows: rows, entries: entries) == 1, "before row 2, after hidden 1")
+        #expect(PlaylistRowMapping.entryOffset(forRowOffset: 2, rows: rows, entries: entries) == 3, "after row 3, before hidden 4")
+        var moved = entries
+        moved.moveElements(
+            fromOffsets: PlaylistRowMapping.entryOffsets(forRows: [0], rows: rows, entries: entries),
+            toOffset: PlaylistRowMapping.entryOffset(forRowOffset: 2, rows: rows, entries: entries)
+        )
+        #expect(moved == [1, 3, 2, 4])
+        #expect(PlaylistRowMapping.entryOffset(forRowOffset: 0, rows: [], entries: entries) == 4, "no rows: append")
+    }
+
     /// Queue sources: replaying a list finds its queue by key, and the key leads back to the list
     /// (docs/design/queues.md).
     @Test func queueSourceKeysRoundTripToTheirLists() throws {
