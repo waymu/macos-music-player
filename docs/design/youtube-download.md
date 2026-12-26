@@ -307,7 +307,35 @@ SimpleMusicPlayerTests/LiveDownloadTests`), real downloader service, real networ
 
 ## 7. Size
 
-_Pending: app and DMG before/after (target: < 2 MB growth in the base app)._
+Ad-hoc Release builds, universal (arm64 + x86_64), the same settings as `build-release.sh`, on mbp2 (Xcode 27.4),
+2026-12-27. "Before" is `origin/main` at 3eaed0d; "after" is this branch (466da2b + the Debug-only test gating).
+DMGs from `scripts/make-dmg.sh` (UDZO, zlib 9).
+
+| | Before | After | Growth |
+|---|---|---|---|
+| App bundle (sum of file sizes) | 13,899,393 B | 16,296,124 B | **+2.40 MB** |
+| — main executable | 12,479,248 B | 14,025,760 B | +1.55 MB |
+| — `SimpleMusicPlayerDownloader.xpc` | – | 849,918 B | +0.85 MB |
+| DMG (what users download) | 6,816,323 B | 7,826,647 B | **+1.01 MB** |
+| Downloaded on first use (not in the app) | – | 40.2 MB (yt-dlp 38.8 MB + QuickJS-NG 1.4 MB) | – |
+
+- Against the alternative this replaces (bundling yt-dlp + Deno: ~38 MB + ~84 MB in every install), the app grows
+  by 2.4 MB, and nothing is downloaded until the feature is used.
+- **The base app's growth is 0.4 MB over the 2 MB target.** What was done to get from +2.92 MB down to +2.40 MB:
+  the download code is split into three targets so the app and the service each link only what they use (both
+  had carried all of it), those targets and the service are built `-Osize`, the service is fully stripped and linked
+  with `-no_exported_symbols`, and the fake engine is left out of Release. Per architecture, the feature adds about
+  1.2 MB; most of it is the SwiftUI views (~240 KB of code per arch), the download modules (~190 KB) and the service
+  (~425 KB per arch, of which ~210 KB is code and the rest fixed Mach-O overhead: 16 KB-aligned segments, fixups,
+  signature).
+- **Option for the lead (not applied; it's an app-wide setting):** linking the app's Release build with
+  `-Xlinker -no_exported_symbols` lets dead stripping drop unused public API of the statically linked packages
+  (mostly GRDB): −0.48 MB on v1.0.0 as is, and v1.1.0 would then be 15.77 MB, **+1.87 MB over v1.0.0**. The trade-off:
+  with the current `STRIP_STYLE: non-global`, crash reports would lose the exported symbol names that are kept today
+  (the dSYM still symbolicates them). Measured both ways: with the flag on both sides the feature's own cost is
+  2.36 MB, so the flag isn't hiding feature size.
+- Launch: the downloader adds no work at launch. The XPC service starts only when the download sheet, the Downloads
+  settings tab or a download needs it; at launch the app only sweeps its own staging folder in the background.
 
 ## 8. Merge plan and v1.1.0
 

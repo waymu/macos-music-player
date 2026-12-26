@@ -6,6 +6,9 @@ import Testing
 import UniformTypeIdentifiers
 @testable import PlayerCore
 
+// Uses FakeDownloadEngine, which is Debug-only (release test runs, e.g. the perf suite, skip this file).
+#if DEBUG
+
 @Suite("Downloads – pipeline and queue")
 struct DownloadPipelineTests {
     /// A pipeline with its own staging and destination folders.
@@ -253,3 +256,4 @@ private final class SegmentCollector: NSObject, AVAssetWriterDelegate, @unchecke
         lock.withLock { collected.append(segmentData) }
     }
 }
+#endif
