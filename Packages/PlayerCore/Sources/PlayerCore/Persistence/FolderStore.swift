@@ -82,20 +82,31 @@ public extension AppDatabase {
         }
     }
 
-    /// Excludes a folder from the library and removes the tracks inside it.
+    /// Excludes a folder from the library. Its tracks are hidden, not deleted, so their playlist
+    /// entries and loops come back when the folder is included again.
     func ignoreFolder(_ url: URL, now: Date = .now) async throws {
         let path = url.libraryPath
         try await writer.write { db in
             try IgnoredFolderRecord(path: path, dateAdded: now).save(db)
-            try Self.deleteTracks(under: path, in: db)
+            try Self.setExcluded(true, under: path, now: now, in: db)
         }
     }
 
+    /// Includes a previously excluded folder again (its hidden tracks reappear with their old identity).
     func unignoreFolder(_ url: URL) async throws {
         let path = url.libraryPath
-        _ = try await writer.write { db in
-            try IgnoredFolderRecord.deleteOne(db, key: path)
+        try await writer.write { db in
+            _ = try IgnoredFolderRecord.deleteOne(db, key: path)
+            try Self.setExcluded(false, under: path, now: .now, in: db)
         }
+    }
+
+    internal static func setExcluded(_ excluded: Bool, under folderPath: String, now: Date, in db: Database) throws {
+        let prefix = folderPath.hasSuffix("/") ? folderPath : folderPath + "/"
+        try db.execute(
+            sql: "UPDATE track SET excludedAt = ? WHERE substr(path, 1, ?) = ?",
+            arguments: [excluded ? now : nil, prefix.unicodeScalars.count, prefix]
+        )
     }
 
     /// Deletes every track whose file lies inside `folderPath` (case-sensitive prefix match).

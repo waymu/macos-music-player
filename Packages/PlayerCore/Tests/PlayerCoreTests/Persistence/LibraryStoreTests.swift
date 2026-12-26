@@ -77,6 +77,16 @@ struct LibraryStoreTests {
         #expect(!moved.isMissing)
     }
 
+    @Test func fileIDMatchRequiresSameSize() async throws {
+        try await db.applyScan(added: [Self.file("/Volumes/A/x.mp3", size: 100, fileID: 5)], updated: [], removed: [])
+        let original = try #require(try await db.fetchAllTracks().first)
+        // A different file on another volume happens to reuse the same file id.
+        try await db.applyScan(added: [Self.file("/Volumes/B/y.mp3", size: 999, fileID: 5)], updated: [], removed: ["/Volumes/A/x.mp3"])
+        let tracks = try await db.fetchAllTracks()
+        #expect(tracks.count == 2)
+        #expect(tracks.first { $0.id == original.id }?.isMissing == true, "unrelated file doesn't inherit the old identity")
+    }
+
     @Test func rescanOnlyOverwritesTextTagsWithNonEmptyValues() async throws {
         try await db.applyScan(added: [Self.file("/m/a.mp3", title: "Kept", artist: "Old", lyrics: "words", trackNumber: 3)], updated: [], removed: [])
         try await db.applyScan(added: [], updated: [Self.file("/m/a.mp3", title: nil, artist: "New", modified: 2_000, trackNumber: nil)], removed: [])
@@ -131,6 +141,35 @@ struct LibraryStoreTests {
 struct FolderStoreTests {
     let db = try! AppDatabase.inMemory()
 
+    @Test func excludingAndIncludingAFolderKeepsTrackIdentity() async throws {
+        try await db.applyScan(added: [LibraryStoreTests.file("/Music/Live/a.mp3"), LibraryStoreTests.file("/Music/Other/b.mp3")], updated: [], removed: [])
+        let a = try #require(try await db.fetchAllTracks().first { $0.url.path == "/Music/Live/a.mp3" })
+        let playlist = try await db.createPlaylist(named: "P", trackIDs: [a.id])
+        try await db.saveLoops(TrackLoops(sections: [LoopSection(start: 0, end: 5)]), for: a.id)
+
+        try await db.ignoreFolder(URL(fileURLWithPath: "/Music/Live"))
+        #expect(try await db.fetchAllTracks().first { $0.id == a.id }?.isExcluded == true)
+        #expect(try await db.fetchFileStamps().keys.contains("/Music/Live/a.mp3") == false, "hidden from scans")
+
+        try await db.unignoreFolder(URL(fileURLWithPath: "/Music/Live"))
+        let restored = try #require(try await db.fetchAllTracks().first { $0.id == a.id })
+        #expect(!restored.isExcluded)
+        #expect(try await db.fetchEntries(of: playlist).map(\.trackID) == [a.id], "playlist membership survives")
+        #expect(try await db.fetchAllLoops()[a.id] != nil, "loops survive")
+    }
+
+    @Test func scanExclusionsUnderIgnoredFoldersAreHiddenOthersDeleted() async throws {
+        try await db.applyScan(added: [LibraryStoreTests.file("/Music/Live/a.mp3"), LibraryStoreTests.file("/Music/Short/b.mp3")], updated: [], removed: [])
+        try await db.ignoreFolder(URL(fileURLWithPath: "/Music/Live"))
+        try await db.unignoreFolder(URL(fileURLWithPath: "/Music/Live")) // flag cleared…
+        try await db.ignoreFolder(URL(fileURLWithPath: "/Music/Live"))   // …and set again
+        var result = ScanResult()
+        result.excluded = ["/Music/Live/a.mp3", "/Music/Short/b.mp3"] // b: now shorter than the minimum
+        try await db.apply(result)
+        let paths = try await db.fetchAllTracks().map(\.url.path)
+        #expect(paths == ["/Music/Live/a.mp3"])
+    }
+
     @Test func addIsIdempotent() async throws {
         try await db.addLibraryFolder(URL(fileURLWithPath: "/Music"), bookmark: nil)
         try await db.addLibraryFolder(URL(fileURLWithPath: "/Music/"), bookmark: Data([1]))
@@ -161,7 +200,9 @@ struct FolderStoreTests {
         ], updated: [], removed: [])
         try await db.ignoreFolder(URL(fileURLWithPath: "/Music/Études"))
         try await db.ignoreFolder(URL(fileURLWithPath: "/Music/Jazz_100%"))
-        #expect(try await db.fetchAllTracks().map(\.url.path) == ["/Music/Other/3.flac"])
+        let visible = try await db.fetchAllTracks().filter { !$0.isExcluded }
+        #expect(visible.map(\.url.path) == ["/Music/Other/3.flac"], "excluded tracks are hidden, not deleted")
+        #expect(try await db.trackCount() == 3)
         let ignored = try await db.fetchIgnoredFolders().map(\.libraryPath)
         #expect(ignored == ["/Music/Jazz_100%", "/Music/Études"])
         try await db.unignoreFolder(URL(fileURLWithPath: "/Music/Études"))

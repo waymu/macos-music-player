@@ -72,7 +72,9 @@ final class LibraryModel {
 
     func reloadTracks() async {
         do {
-            let tracks = try await database.fetchAllTracks()
+            // Tracks in excluded folders are kept in the database (so including the folder again restores
+            // them) but are not part of the visible library.
+            let tracks = try await database.fetchAllTracks().filter { !$0.isExcluded }
             tracksByID = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
             loadError = nil
             rebuildIndex(tracks)

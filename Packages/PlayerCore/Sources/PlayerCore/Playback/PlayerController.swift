@@ -227,7 +227,7 @@ public final class PlayerController {
         }
         do {
             try output.play()
-            isPlaying = true
+            if !isPlaying { isPlaying = true }
             startPeriodicPositionSaving()
         } catch {
             report(error, track: currentTrack)
@@ -425,16 +425,17 @@ public final class PlayerController {
                 try output.load(track.url, at: position)
                 loadedItemID = item.id
                 loadedStamp = track.stamp
-                unplayableTrackIDs.remove(track.id)
-                currentLoops = loopsByTrack[track.id]
-                loopState = .inactive
+                // Observable writes only when something changes: every visible song row reads these.
+                if unplayableTrackIDs.contains(track.id) { unplayableTrackIDs.remove(track.id) }
+                if currentLoops != loopsByTrack[track.id] { currentLoops = loopsByTrack[track.id] }
+                if loopState != .inactive { loopState = .inactive }
                 startLoopsAfterLoad(from: position)
                 updateNextItem()
                 persistPlayerState()
                 if autoplay { resume() } else { setPaused() }
                 return
             } catch {
-                if let track { unplayableTrackIDs.insert(track.id) }
+                if let track, !unplayableTrackIDs.contains(track.id) { unplayableTrackIDs.insert(track.id) }
                 report(error, track: track)
                 attempts += 1
                 guard attempts < queue.count, let next = queue.itemAfterCurrent(), !next.wrapped else { break }
@@ -460,7 +461,7 @@ public final class PlayerController {
     }
 
     private func setPaused() {
-        isPlaying = false
+        if isPlaying { isPlaying = false }
         stopPeriodicPositionSaving()
     }
 

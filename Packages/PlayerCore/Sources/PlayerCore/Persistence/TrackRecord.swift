@@ -30,12 +30,13 @@ struct TrackRecord: Codable, FetchableRecord, MutablePersistableRecord, Sendable
     var dateModified: Date
     var missingSince: Date?
     var fileID: Int64?
+    var excludedAt: Date?
 
     enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
         case id, path, title, artist, album, albumArtist, genres
         case trackNumber, trackCount, discNumber, discCount, year, comment, lyrics
         case duration, hasArtwork, bitRate, sampleRate, channelCount
-        case fileSize, fileModifiedAt, dateAdded, dateModified, missingSince, fileID
+        case fileSize, fileModifiedAt, dateAdded, dateModified, missingSince, fileID, excludedAt
     }
 
     /// Every column except `lyrics`, which can be large and is loaded on demand.
@@ -83,6 +84,7 @@ extension TrackRecord {
         dateModified = file.stamp.modifiedAt
         missingSince = nil
         fileID = file.fileID.map { Int64(bitPattern: $0) }
+        excludedAt = nil
     }
 
     /// Applies a rescan of the same file, following the library's merge rules: text tags are only
@@ -133,7 +135,8 @@ extension TrackRecord {
             stamp: stamp,
             dateAdded: dateAdded,
             dateModified: dateModified,
-            missingSince: missingSince
+            missingSince: missingSince,
+            excludedAt: excludedAt
         )
     }
 }

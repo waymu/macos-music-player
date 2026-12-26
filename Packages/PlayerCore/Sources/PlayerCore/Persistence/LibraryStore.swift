@@ -23,7 +23,7 @@ public extension AppDatabase {
     func fetchFileStamps() async throws -> [String: FileStamp] {
         try await writer.read { db in
             var result: [String: FileStamp] = [:]
-            let rows = try Row.fetchCursor(db, sql: "SELECT path, fileSize, fileModifiedAt FROM track WHERE missingSince IS NULL")
+            let rows = try Row.fetchCursor(db, sql: "SELECT path, fileSize, fileModifiedAt FROM track WHERE missingSince IS NULL AND excludedAt IS NULL")
             while let row = try rows.next() {
                 result[row["path"]] = FileStamp(size: row["fileSize"], modifiedAt: row["fileModifiedAt"])
             }
@@ -90,8 +90,12 @@ public extension AppDatabase {
             return byPath
         }
         guard let fileID = file.fileID else { return nil }
+        // File ids are only unique per volume (and reused on some file systems), so also require the
+        // same size — a moved file keeps it.
         return try TrackRecord
-            .filter(TrackRecord.Columns.fileID == Int64(bitPattern: fileID) && TrackRecord.Columns.missingSince != nil)
+            .filter(TrackRecord.Columns.fileID == Int64(bitPattern: fileID)
+                && TrackRecord.Columns.missingSince != nil
+                && Column("fileSize") == file.stamp.size)
             .fetchOne(db)
     }
 }
@@ -103,6 +107,7 @@ extension TrackRecord {
         static let lyrics = CodingKeys.lyrics
         static let missingSince = CodingKeys.missingSince
         static let fileID = CodingKeys.fileID
+        static let excludedAt = CodingKeys.excludedAt
     }
 }
 
@@ -113,8 +118,24 @@ public extension AppDatabase {
         try await applyScan(added: result.added, updated: result.updated, removed: result.removed, now: now)
         if !result.excluded.isEmpty {
             let paths = result.excluded.map(\.precomposedStringWithCanonicalMapping)
-            _ = try await writer.write { db in
-                try TrackRecord.filter(paths.contains(TrackRecord.Columns.path)).deleteAll(db)
+            try await writer.write { db in
+                // Files under an excluded folder are hidden (kept for "include again"); other excluded files
+                // (filtered out by duration/extension) are deleted, as in the Android app.
+                let ignored = try String.fetchAll(db, sql: "SELECT path FROM ignoredFolder")
+                let (hidden, deleted) = paths.reduce(into: ([String](), [String]())) { result, path in
+                    if ignored.contains(where: { path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }) {
+                        result.0.append(path)
+                    } else {
+                        result.1.append(path)
+                    }
+                }
+                if !hidden.isEmpty {
+                    try TrackRecord.filter(hidden.contains(TrackRecord.Columns.path) && TrackRecord.Columns.excludedAt == nil)
+                        .updateAll(db, TrackRecord.Columns.excludedAt.set(to: now))
+                }
+                if !deleted.isEmpty {
+                    try TrackRecord.filter(deleted.contains(TrackRecord.Columns.path)).deleteAll(db)
+                }
             }
         }
     }

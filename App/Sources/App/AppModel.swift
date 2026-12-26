@@ -72,10 +72,12 @@ final class AppModel {
 
     func track(_ id: Track.ID) -> Track? { library.tracksByID[id] }
 
-    /// Plays `trackIDs` as the new queue, starting at `index` (or toggles play/pause if that song is
-    /// already current, as in the Android app).
-    func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil, from source: SidebarItem? = nil) {
-        if let index, trackIDs.indices.contains(index), player.currentTrack?.id == trackIDs[index], player.hasCurrentItem {
+    /// Plays `trackIDs` as the new queue, starting at `index`.
+    /// - Parameter togglesIfCurrent: Pass `true` only for activating a single row (double-click/Return):
+    ///   if that row's song is already current, play/pause toggles instead (Android behavior). Play
+    ///   buttons and menu items always start the new queue.
+    func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil, from source: SidebarItem? = nil, togglesIfCurrent: Bool = false) {
+        if togglesIfCurrent, let index, trackIDs.indices.contains(index), player.currentTrack?.id == trackIDs[index], player.hasCurrentItem {
             player.togglePlayPause()
             return
         }

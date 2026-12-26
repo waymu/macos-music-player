@@ -121,6 +121,14 @@ extension AppDatabase {
             }
         }
 
+        migrator.registerMigration("v2: soft folder exclusion") { db in
+            try db.alter(table: "track") { t in
+                /// Set while the track's folder is excluded from the library; the row (and its playlist
+                /// entries and loops) is kept so including the folder again restores everything.
+                t.add(column: "excludedAt", .datetime)
+            }
+        }
+
         return migrator
     }
 }

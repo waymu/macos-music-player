@@ -16,8 +16,10 @@ public struct Track: Identifiable, Hashable, Sendable {
     public var dateModified: Date
     /// When the file went missing (e.g. its drive was unmounted), or `nil` if it is available.
     public var missingSince: Date?
+    /// When the track's folder was excluded from the library ("Exclude from Library"); hidden while set.
+    public var excludedAt: Date?
 
-    public init(id: ID, url: URL, metadata: TrackMetadata, stamp: FileStamp, dateAdded: Date, dateModified: Date, missingSince: Date? = nil) {
+    public init(id: ID, url: URL, metadata: TrackMetadata, stamp: FileStamp, dateAdded: Date, dateModified: Date, missingSince: Date? = nil, excludedAt: Date? = nil) {
         self.id = id
         self.url = url
         self.metadata = metadata
@@ -25,6 +27,7 @@ public struct Track: Identifiable, Hashable, Sendable {
         self.dateAdded = dateAdded
         self.dateModified = dateModified
         self.missingSince = missingSince
+        self.excludedAt = excludedAt
     }
 }
 
@@ -47,6 +50,7 @@ public extension Track {
     var formatName: String { url.pathExtension.uppercased() }
 
     var isMissing: Bool { missingSince != nil }
+    var isExcluded: Bool { excludedAt != nil }
 
     /// The folder containing the file.
     var folderURL: URL { url.deletingLastPathComponent() }
