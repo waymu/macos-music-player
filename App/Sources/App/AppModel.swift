@@ -101,10 +101,28 @@ final class AppModel {
         let paths = Set(urls.map(\.libraryPath))
         let ids = library.tracksByID.values.filter { paths.contains($0.url.libraryPath) }.map(\.id)
         if ids.isEmpty {
-            Log.ui.info("Opened files are not in the library; add their folder to play them.")
+            offerToAddFolder(of: urls)
         } else {
             play(ids)
         }
+    }
+
+    /// Opened files that aren't in the library: offer to add their folder (the app plays library songs).
+    private func offerToAddFolder(of urls: [URL]) {
+        guard let folder = urls.first?.deletingLastPathComponent() else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "This song isn’t in your library.")
+        alert.informativeText = String(localized: "Add its folder “\(folder.lastPathComponent)” to your library to play it.")
+        alert.addButton(withTitle: String(localized: "Add Folder…"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.directoryURL = folder
+        panel.prompt = String(localized: "Add Folder")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await library.addFolder(url) }
     }
 
     /// Saves playback state; call when the app terminates.
