@@ -29,16 +29,20 @@ Requires macOS 26 or later.
 1. Download `Simple-Music-Player-<version>.dmg` from
    [Releases](https://github.com/waymu/macos-music-player/releases/latest).
 2. Open the DMG and drag **Simple Music Player** to **Applications**.
-3. Open the app. The first launch is blocked: releases are signed with the project's own self-signed
-   certificate, not an Apple Developer ID, and aren't notarized. Go to **System Settings › Privacy &
-   Security**, scroll to the message about Simple Music Player, and click **Open Anyway**. You only need to do
-   this once.
+3. Open the app. The first launch is blocked, because releases are signed with the project's own
+   self-signed certificate (not an Apple Developer ID) and aren't notarized. macOS shows
+   **“Simple Music Player” Not Opened** ("Apple could not verify “Simple Music Player” is free of malware…").
+   Click **Done**, then go to **System Settings › Privacy & Security**, scroll down to the Security section
+   where it says Simple Music Player was blocked, and click **Open Anyway** (macOS asks for your password).
+   You only need to do this once.
 
-   You can also remove the quarantine flag in Terminal instead:
+   Or, after clicking **Done**, remove the quarantine flag in Terminal and open the app again:
 
    ```sh
    xattr -dr com.apple.quarantine "/Applications/Simple Music Player.app"
    ```
+
+   Close the warning first: while it's still on screen, opening the app again does nothing.
 
 To check the download, compare its checksum with the `.dmg.sha256` file published next to it:
 

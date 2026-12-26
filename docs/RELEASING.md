@@ -251,7 +251,7 @@ connected.
 | "Release entitlements contain get-task-allow …" | `CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO` is missing, or Release picked up the Debug entitlements. |
 | `hdiutil: … Resource busy` | Retried automatically (4 attempts; then a forced detach). If it keeps failing, re-run the job. |
 | App unit tests fail only in CI | Download the `ci-results-…` artifact: `app-tests.xcresult` (open it in Xcode) and the logs. The job summary lists the failing tests. |
-| Users see "can't be opened" / "Apple could not verify" | Expected for an unnotarized app. Use Open Anyway or `xattr` (README › Install). |
+| Users see "“Simple Music Player” Not Opened" / "Apple could not verify" | Expected for an unnotarized app. Click Done, then Open Anyway, or `xattr` (README › Install). With the warning still on screen, opening the app again does nothing (verified on mbp2). |
 | UI job: "Automation Mode requires authentication" | The image changed how Automation Mode is set up. Check `automationmodetool` output in the log. |
 | UI job: "No audio output device even after installing BlackHole" | Look at the `audio` step's device list. Playback assertions are skipped (`SMP_NO_AUDIO_DEVICE=1`) rather than failing. |
 | UI job: the BlackHole download fails or the checksum doesn't match | existential.audio changed or blocked the URL. Compare with Homebrew's `blackhole-2ch` cask (version and `sha256`) and update `BLACKHOLE_VERSION`/`BLACKHOLE_SHA256` in `scripts/ci-test.sh`. |
