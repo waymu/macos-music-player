@@ -167,6 +167,25 @@ struct PlayerControllerTests {
         #expect(h.fake.currentTime == 0)
     }
 
+    // MARK: Open With
+
+    @Test func insertAndPlayKeepsTheQueueAndPlaysTheFilesNext() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play([h.ids[0], h.ids[1], h.ids[2]], startingAt: 1)
+        h.player.pause()
+        h.player.insertAndPlay([h.ids[4], h.ids[3]])
+        #expect(h.player.queue.items.map(\.trackID) == [h.ids[0], h.ids[1], h.ids[4], h.ids[3], h.ids[2]], "kept, files after the current song in the given order")
+        #expect(h.player.currentTrack?.id == h.ids[4])
+        #expect(h.player.isPlaying)
+    }
+
+    @Test func insertAndPlayOnAnEmptyQueuePlaysTheFiles() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.insertAndPlay([h.ids[2]])
+        #expect(h.player.queue.items.map(\.trackID) == [h.ids[2]])
+        #expect(h.player.isPlaying)
+    }
+
     // MARK: Errors
 
     @Test func brokenQueueIsWalkedOnceThenStops() async throws {

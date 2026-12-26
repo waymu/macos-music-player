@@ -141,6 +141,7 @@ struct FolderTable: View {
             return .handled
         }
         .trashConfirmation($trashRequest)
+        .focusedValue(\.selectedSongs, selection.isEmpty ? nil : songIDs(in: selection))
         .accessibilityIdentifier("folders.table")
     }
 
