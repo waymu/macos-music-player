@@ -37,9 +37,9 @@ public final class PlayerController {
     /// Incremented whenever a new queue starts, so queue views can scroll to the current item.
     public private(set) var queueGeneration = 0
     /// A-B repeat loops of the current track, if it has any.
-    public private(set) var currentLoops: TrackLoops?
-    /// The loop section playing now, while the current track's loops are active.
-    public private(set) var activeLoopSectionID: LoopSection.ID?
+    public internal(set) var currentLoops: TrackLoops?
+    /// What the loop system is doing for the current track.
+    public internal(set) var loopState: LoopPlaybackState = .inactive
 
     /// Pause when sound switches to the built-in speakers (headphones unplugged / Bluetooth gone).
     public var pausesWhenHeadphonesDisconnect = true
@@ -51,7 +51,12 @@ public final class PlayerController {
     /// Position in the current track, in seconds. Not observable.
     public var currentTime: TimeInterval { loadedItemID == nil ? 0 : output.currentTime }
 
-    /// Progress through the active loop section (repeat number, pause countdown). Not observable.
+    /// The loop playing now (also during its lead-in), while the current track's loops are active.
+    public var activeLoopSectionID: LoopSection.ID? {
+        if case .playing(let id) = loopState { id } else { nil }
+    }
+
+    /// Progress through the active loop (repeat number, pause countdown, lead-in). Not observable.
     public var loopStatus: LoopStatus? { activeLoopSectionID == nil ? nil : output.loopStatus }
 
     /// Duration of the current track, in seconds.
@@ -61,21 +66,22 @@ public final class PlayerController {
     }
 
     // MARK: Dependencies & private state
+    // (Members without `private` are used by the extensions in PlayerController+Loops.swift.)
 
-    @ObservationIgnored private let output: any AudioOutput
-    @ObservationIgnored private let database: AppDatabase
-    @ObservationIgnored private let state: PlayerStateStore
+    @ObservationIgnored let output: any AudioOutput
+    @ObservationIgnored let database: AppDatabase
+    @ObservationIgnored let state: PlayerStateStore
     @ObservationIgnored private let isOutputBuiltInSpeaker: @MainActor () -> Bool
-    @ObservationIgnored private var tracks: [Track.ID: Track] = [:]
-    @ObservationIgnored private var resumePositions = ResumePositions()
+    @ObservationIgnored var tracks: [Track.ID: Track] = [:]
+    @ObservationIgnored var resumePositions = ResumePositions()
     /// The queue item currently loaded into the output.
-    @ObservationIgnored private var loadedItemID: QueueItem.ID?
+    @ObservationIgnored var loadedItemID: QueueItem.ID?
     @ObservationIgnored private var loadedStamp: FileStamp?
     /// The queue item handed to the output for a gapless transition.
     @ObservationIgnored private var scheduledNextItemID: QueueItem.ID?
     @ObservationIgnored private var queueSaveTask: Task<Void, Never>?
-    @ObservationIgnored private var loopsSaveTask: Task<Void, Never>?
-    @ObservationIgnored private var loopsByTrack: [Track.ID: TrackLoops] = [:]
+    @ObservationIgnored var loopsSaveTask: Task<Void, Never>?
+    @ObservationIgnored var loopsByTrack: [Track.ID: TrackLoops] = [:]
     @ObservationIgnored private var positionSaveTask: Task<Void, Never>?
 
     public init(
@@ -236,11 +242,15 @@ public final class PlayerController {
     }
 
     /// Restarts the track if it played for more than 15 s; otherwise goes to the previous playable item.
+    /// With loops active, "restart" means the first loop at play 1 (see ``restartLoopsInsteadOfGoingBack()``).
     public func previous() {
         guard let current = queue.currentItemID else { return }
-        if loadedItemID == current, output.currentTime > Self.restartThreshold {
-            seek(to: 0)
-            return
+        if loadedItemID == current {
+            if restartLoopsInsteadOfGoingBack() { return }
+            if currentLoops?.isActive != true, output.currentTime > Self.restartThreshold {
+                seek(to: 0)
+                return
+            }
         }
         resumePositions.save(0, for: current)
         guard let previous = queue.itemBeforeCurrent(where: { !unplayableTrackIDs.contains($0.trackID) }) else { return }
@@ -256,21 +266,13 @@ public final class PlayerController {
         prepareCurrent(autoplay: true)
     }
 
-    /// Seeks within the current track. While loops are active, seeking into a section makes it the
-    /// active one, seeking between sections jumps to the next section, and seeking past the last
-    /// section finishes the track.
+    /// Seeks within the current track. While loops are active: seeking into a loop makes it active
+    /// (keeping the count if it already was), seeking outside all loops plays from there into the next
+    /// loop, and past the last loop the song plays to its end.
     public func seek(to time: TimeInterval) {
         guard let id = loadedItemID else { return }
-        var target = min(max(0, time), duration)
-        if let loops = currentLoops, loops.isActive {
-            guard let index = loops.indexOfSection(forPlaybackFrom: target) else {
-                return finishCurrentItem()
-            }
-            if loops.sections[index].id != activeLoopSectionID {
-                activateLoopSection(at: index, of: loops)
-            }
-            target = max(target, loops.sections[index].start)
-        }
+        let target = min(max(0, time), duration)
+        prepareLoops(forSeekTo: target)
         output.seek(to: target)
         resumePositions.save(target, for: id)
     }
@@ -291,6 +293,7 @@ public final class PlayerController {
     public func setRepeatMode(_ mode: RepeatMode) {
         repeatMode = mode
         state.repeatMode = mode
+        reapplyLoops() // the last loop's trailing pause depends on Repeat One
         updateNextItem()
     }
 
@@ -327,62 +330,6 @@ public final class PlayerController {
         equalizer = settings
         output.apply(settings)
         state.equalizer = settings
-    }
-
-    // MARK: A-B repeat
-
-    /// Saved loops of a track.
-    public func loops(for trackID: Track.ID) -> TrackLoops? {
-        loopsByTrack[trackID]
-    }
-
-    /// Replaces the loops of a track, saves them, and applies them right away if it is playing.
-    /// Editing the active section keeps playing it without a jump when the playhead is still inside.
-    public func setLoops(_ loops: TrackLoops, for trackID: Track.ID) {
-        loopsByTrack[trackID] = loops.sections.isEmpty && !loops.isEnabled ? nil : loops
-        scheduleLoopsSave(loops, for: trackID)
-        if trackID == currentTrack?.id {
-            currentLoops = loopsByTrack[trackID]
-            reapplyLoops()
-        }
-        updateNextItem()
-    }
-
-    /// Turns the current track's loops on or off (sections are kept).
-    public func setLoopsEnabled(_ enabled: Bool) {
-        guard let track = currentTrack else { return }
-        var loops = loopsByTrack[track.id] ?? TrackLoops()
-        loops.isEnabled = enabled
-        setLoops(loops, for: track.id)
-    }
-
-    /// Jumps to a section of the current track and plays it from its first repeat.
-    public func playLoopSection(_ id: LoopSection.ID) {
-        guard let track = currentTrack, loadedItemID != nil else { return }
-        var loops = loopsByTrack[track.id] ?? TrackLoops()
-        guard let index = loops.index(of: id) else { return }
-        if !loops.isEnabled {
-            loops.isEnabled = true
-            setLoops(loops, for: track.id)
-        }
-        activeLoopSectionID = nil // force a fresh region so the repeat count restarts
-        activateLoopSection(at: index, of: loops)
-        output.seek(to: loops.sections[index].start)
-        if !isPlaying { resume() }
-    }
-
-    public func nextLoopSection() {
-        guard let loops = currentLoops, loops.isActive, let id = activeLoopSectionID, let index = loops.index(of: id) else { return }
-        if index + 1 < loops.sections.count {
-            playLoopSection(loops.sections[index + 1].id)
-        } else {
-            finishCurrentItem()
-        }
-    }
-
-    public func previousLoopSection() {
-        guard let loops = currentLoops, loops.isActive, let id = activeLoopSectionID, let index = loops.index(of: id) else { return }
-        playLoopSection(loops.sections[max(0, index - 1)].id)
     }
 
     // MARK: Queue editing
@@ -454,8 +401,8 @@ public final class PlayerController {
                 loadedStamp = track.stamp
                 unplayableTrackIDs.remove(track.id)
                 currentLoops = loopsByTrack[track.id]
-                activeLoopSectionID = nil
-                applyLoops(from: position)
+                loopState = .inactive
+                startLoopsAfterLoad(from: position)
                 updateNextItem()
                 persistPlayerState()
                 if autoplay { resume() } else { setPaused() }
@@ -477,7 +424,7 @@ public final class PlayerController {
         loadedItemID = nil
         loadedStamp = nil
         scheduledNextItemID = nil
-        activeLoopSectionID = nil
+        loopState = .inactive
         if !keepCurrentTrack {
             currentTrack = nil
             currentLoops = nil
@@ -492,7 +439,7 @@ public final class PlayerController {
     }
 
     /// Tells the output which item follows the current one, honoring the repeat mode.
-    private func updateNextItem() {
+    func updateNextItem() {
         guard loadedItemID != nil else { return }
         let next: QueueItem? = switch repeatMode {
         case .one: queue.currentItem
@@ -517,53 +464,6 @@ public final class PlayerController {
     private func report(_ error: any Error, track: Track?) {
         Log.playback.error("Playback error for \(track?.url.lastPathComponent ?? "-", privacy: .public): \(error)")
         lastFailure = PlaybackFailure(trackID: track?.id, message: error.localizedDescription)
-    }
-
-    // MARK: Loops
-
-    /// Starts looping after a (re)load: the section containing `time`, else the next one, else the first.
-    private func applyLoops(from time: TimeInterval) {
-        guard let loops = currentLoops, loops.isActive else { return }
-        activateLoopSection(at: loops.indexOfSection(forPlaybackFrom: time) ?? 0, of: loops)
-    }
-
-    /// Re-applies edited loops while playing.
-    private func reapplyLoops() {
-        guard loadedItemID != nil else { return }
-        guard let loops = currentLoops, loops.isActive else {
-            if activeLoopSectionID != nil {
-                activeLoopSectionID = nil
-                output.setLoopRegion(nil)
-                updateNextItem()
-            }
-            return
-        }
-        let index = activeLoopSectionID.flatMap(loops.index(of:))
-            ?? loops.indexOfSection(forPlaybackFrom: output.currentTime)
-            ?? 0
-        activateLoopSection(at: index, of: loops)
-    }
-
-    private func activateLoopSection(at index: Int, of loops: TrackLoops) {
-        activeLoopSectionID = loops.sections[index].id
-        output.setLoopRegion(loops.region(at: index))
-    }
-
-    private func scheduleLoopsSave(_ loops: TrackLoops, for trackID: Track.ID) {
-        let previous = loopsSaveTask
-        loopsSaveTask = Task { [database] in
-            await previous?.value // keep writes ordered
-            do {
-                try await database.saveLoops(loops, for: trackID)
-            } catch {
-                Log.playback.error("Failed to save loops: \(error)")
-            }
-        }
-    }
-
-    /// Waits for pending loop writes (tests, termination).
-    public func flushLoopsSave() async {
-        await loopsSaveTask?.value
     }
 
     // MARK: Persistence
@@ -622,7 +522,7 @@ extension PlayerController: AudioOutputDelegate {
             loadedStamp = track.stamp
             currentTrack = track
             currentLoops = loopsByTrack[track.id]
-            activeLoopSectionID = nil
+            loopState = .inactive
             updateNextItem()
             persistPlayerState()
             return
@@ -631,19 +531,11 @@ extension PlayerController: AudioOutputDelegate {
         finishCurrentItem()
     }
 
-    public func audioOutputDidFinishLoopRegion() {
-        guard let loops = currentLoops, loops.isActive,
-              let id = activeLoopSectionID, let index = loops.index(of: id),
-              index + 1 < loops.sections.count
-        else { return finishCurrentItem() }
-        activateLoopSection(at: index + 1, of: loops)
-        if isPlaying { resume() }
-    }
 
     /// The current item ended naturally (or its last loop section finished): apply the repeat mode.
     func finishCurrentItem() {
         if let finished = queue.currentItemID { resumePositions.save(0, for: finished) }
-        activeLoopSectionID = nil
+        loopState = .inactive
         switch repeatMode {
         case .stopAfterCurrent:
             prepareCurrent(autoplay: false, startAt: 0)

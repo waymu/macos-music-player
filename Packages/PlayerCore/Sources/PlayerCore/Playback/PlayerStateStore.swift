@@ -16,6 +16,7 @@ public final class PlayerStateStore {
         static let volume = "player.volume"
         static let equalizer = "player.equalizer"
         static let resumePositions = "player.resumePositions"
+        static let loopDefaults = "player.loopDefaults"
     }
 
     public init(defaults: UserDefaults = .standard) {
@@ -60,6 +61,12 @@ public final class PlayerStateStore {
     public var resumePositions: ResumePositions {
         get { decode(ResumePositions.self, forKey: Key.resumePositions) ?? ResumePositions() }
         set { encode(newValue, forKey: Key.resumePositions) }
+    }
+
+    /// Values for new A-B repeat loops (last ones the user chose).
+    public var loopDefaults: LoopDefaults {
+        get { decode(LoopDefaults.self, forKey: Key.loopDefaults) ?? LoopDefaults() }
+        set { encode(newValue, forKey: Key.loopDefaults) }
     }
 
     private func decode<T: Decodable>(_ type: T.Type, forKey key: String) -> T? {

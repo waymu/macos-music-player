@@ -98,21 +98,153 @@ struct LoopPlaybackTests {
         #expect(h.player.isPlaying)
     }
 
-    @Test func seekingSelectsSectionsOrFinishes() async throws {
+    @Test func seekingIntoLoopsAndFreePlay() async throws {
         let h = try await PlayerHarness.make()
         h.player.setLoops(twoSections(), for: h.ids[0])
         h.player.play(h.ids)
         h.player.seek(to: 45)
         #expect(h.player.activeLoopSectionID == chorus.id)
         #expect(h.fake.currentTime == 45)
-        h.player.seek(to: 25) // between sections → next section's start
+        h.player.seek(to: 25) // between loops → play from here into the next loop (lead-in, no jump)
+        #expect(h.player.activeLoopSectionID == chorus.id)
+        #expect(h.fake.currentTime == 25)
+        #expect(h.player.loopStatus?.isLeadIn == true)
+        h.player.seek(to: 5) // before the first loop → lead-in to it
+        #expect(h.player.activeLoopSectionID == verse.id)
+        #expect(h.fake.currentTime == 5)
+        h.player.seek(to: 100) // past the last loop → free play to the end of the song
+        #expect(h.player.loopState == .pastLastLoop)
+        #expect(h.fake.loopRegion == nil)
+        #expect(h.player.currentTrack?.id == h.ids[0])
+        #expect(h.fake.currentTime == 100)
+    }
+
+    @Test func seekWithinActiveLoopKeepsCount() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.setLoops(twoSections(), for: h.ids[0])
+        h.player.play(h.ids)
+        let changes = h.fake.loopRegionChanges
+        h.player.seek(to: 15)
+        #expect(h.fake.loopRegionChanges == changes, "region untouched, so the engine keeps the repeat number")
+    }
+
+    @Test func finishedLoopJumpsOverTheGapToTheNextLoop() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.setLoops(twoSections(), for: h.ids[0])
+        h.player.play(h.ids)
+        h.fake.finishLoopRegion()
+        #expect(h.fake.currentTime == 40)
+        #expect(h.player.loopStatus?.isLeadIn == false)
+    }
+
+    @Test func turningLoopsOnFollowsPositionRules() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.setLoops(TrackLoops(isEnabled: false, sections: [verse, chorus]), for: h.ids[0])
+        h.player.play(h.ids)
+        h.fake.currentTime = 15 // inside the verse → keep playing
+        h.player.setLoopsEnabled(true)
+        #expect(h.player.activeLoopSectionID == verse.id)
+        #expect(h.fake.currentTime == 15)
+
+        h.player.setLoopsEnabled(false)
+        h.fake.currentTime = 30 // between → jump to the next loop
+        h.player.setLoopsEnabled(true)
         #expect(h.player.activeLoopSectionID == chorus.id)
         #expect(h.fake.currentTime == 40)
-        h.player.seek(to: 5) // before the first → first section
+
+        h.player.setLoopsEnabled(false)
+        h.fake.currentTime = 100 // after the last → jump to the first loop
+        h.player.setLoopsEnabled(true)
         #expect(h.player.activeLoopSectionID == verse.id)
         #expect(h.fake.currentTime == 10)
-        h.player.seek(to: 100) // past the last → track finishes
-        #expect(h.player.currentTrack?.id == h.ids[1])
+    }
+
+    @Test func markingSuspendsLoopsThenCreatesAndPlaysTheLoop() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.setLoops(TrackLoops(sections: [verse]), for: h.ids[0])
+        h.player.play(h.ids)
+        h.fake.currentTime = 12
+        h.player.markLoopStart()
+        #expect(h.player.loopState == .marking(start: 11.8))
+        #expect(h.fake.loopRegion == nil, "playback runs straight through while marking")
+        h.fake.currentTime = 30 // the user listens past the verse's end
+        let id = try #require(h.player.markLoopEnd())
+        let created = try #require(h.player.currentLoops?.sections.first { $0.id == id })
+        #expect(created.start == 11.8)
+        #expect(created.end == 30)
+        #expect(created.repeatCount == 3)
+        #expect(created.pauseBetweenRepeats == 1)
+        #expect(h.player.activeLoopSectionID == id)
+        #expect(h.fake.currentTime == 11.8)
+        #expect(h.player.isPlaying)
+    }
+
+    @Test func cancellingMarkingRestoresLoops() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.setLoops(twoSections(), for: h.ids[0])
+        h.player.play(h.ids)
+        h.player.markLoopStart()
+        h.player.cancelLoopMarking()
+        #expect(h.player.activeLoopSectionID == verse.id)
+        #expect(h.fake.loopRegion?.start == 10)
+    }
+
+    @Test func addLoopFitsInsideTheSong() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids)
+        h.fake.currentTime = 175
+        let id = try #require(h.player.addLoop())
+        let loop = try #require(h.player.currentLoops?.sections.first { $0.id == id })
+        #expect((loop.start, loop.end) == (170, 180))
+        #expect(h.player.currentLoops?.isEnabled == true)
+        #expect(h.player.currentLoops?.pauseBetweenSections == 2)
+    }
+
+    @Test func previousWithLoopsRestartsFirstLoopUnlessInItsFirstPlay() async throws {
+        let h = try await PlayerHarness.make()
+        let late = LoopSection(start: 30, end: 60, repeatCount: 3)
+        h.player.setLoops(TrackLoops(sections: [late]), for: h.ids[1])
+        h.player.play(h.ids, startingAt: 1)
+        h.fake.currentTime = 50
+        h.fake.loopStatus = LoopStatus(repeatNumber: 2, pauseRemaining: nil)
+        h.player.previous()
+        #expect(h.player.currentTrack?.id == h.ids[1], "second play → restart the first loop")
+        #expect(h.fake.currentTime == 30)
+        #expect(h.player.loopStatus?.repeatNumber == 1)
+        h.fake.currentTime = 35 // first play, 5 s in
+        h.player.previous()
+        #expect(h.player.currentTrack?.id == h.ids[0], "first play → previous song")
+    }
+
+    @Test func repeatOneGivesTheLastLoopATrailingPause() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.setRepeatMode(.one)
+        h.player.setLoops(TrackLoops(sections: [verse]), for: h.ids[0])
+        h.player.play(h.ids)
+        #expect(h.fake.loopRegion?.pauseAfter == verse.pauseBetweenRepeats)
+        h.player.setLoops(twoSections(pause: 3), for: h.ids[0])
+        h.player.nextLoopSection()
+        #expect(h.fake.loopRegion?.pauseAfter == 3)
+        h.player.setRepeatMode(.off)
+        #expect(h.fake.loopRegion?.pauseAfter == 0)
+    }
+
+    @Test func newLoopsCopyTheLastChangedValues() async throws {
+        let h = try await PlayerHarness.make()
+        var loops = twoSections()
+        h.player.setLoops(loops, for: h.ids[0])
+        var edited = chorus
+        edited.repeatCount = nil // forever
+        edited.pauseBetweenRepeats = 4
+        loops.upsert(edited, duration: 180)
+        h.player.setLoops(loops, for: h.ids[0])
+        h.player.play(h.ids)
+        h.fake.currentTime = 100
+        let id = try #require(h.player.addLoop())
+        let added = try #require(h.player.currentLoops?.sections.first { $0.id == id })
+        #expect(added.repeatCount == nil)
+        #expect(added.pauseBetweenRepeats == 4)
+        #expect(h.state.loopDefaults.repeatCount == nil)
     }
 
     @Test func editingActiveSectionKeepsItActive() async throws {
@@ -138,7 +270,8 @@ struct LoopPlaybackTests {
         loops.remove(verse.id)
         h.player.setLoops(loops, for: h.ids[0])
         #expect(h.player.activeLoopSectionID == chorus.id)
-        #expect(h.fake.currentTime == 40)
+        #expect(h.fake.currentTime == 10, "no jump: plays on into the next loop")
+        #expect(h.player.loopStatus?.isLeadIn == true)
     }
 
     @Test func disablingLoopsReturnsToNormalPlayback() async throws {

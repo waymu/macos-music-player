@@ -55,21 +55,29 @@ final class FakeAudioOutput: AudioOutput {
         duration = 0
     }
 
+    /// Follows the loop-region seek rules: inside or before (lead-in) keeps the target, at/after the
+    /// end moves to the start.
     func seek(to time: TimeInterval) {
-        if let region = loopRegion {
-            currentTime = min(max(time, region.start), region.end)
-        } else {
+        guard let region = loopRegion else {
             currentTime = time
+            return
         }
+        currentTime = time >= region.end ? region.start : time
+        loopStatus?.isLeadIn = currentTime < region.start
     }
 
     func apply(_ equalizer: EqualizerSettings) { appliedEqualizer = equalizer }
 
+    private(set) var loopRegionChanges = 0
+
     func setLoopRegion(_ region: LoopRegion?) {
+        loopRegionChanges += 1
+        let sameRange = region != nil && loopRegion.map { ($0.start, $0.end) == (region!.start, region!.end) } == true
         loopRegion = region
-        if let region, !(region.start..<region.end).contains(currentTime) {
-            currentTime = region.start
-        }
+        guard let region else { loopStatus = nil; return }
+        if currentTime >= region.end { currentTime = region.start }
+        let leadIn = currentTime < region.start
+        loopStatus = LoopStatus(repeatNumber: sameRange ? (loopStatus?.repeatNumber ?? 1) : 1, pauseRemaining: nil, isLeadIn: leadIn)
     }
 
     // MARK: Test drivers
