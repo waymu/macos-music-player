@@ -42,9 +42,16 @@ enum PlaylistImporter {
         guard let id = await app.playlists.create(named: name, trackIDs: match.trackIDs) else { return }
         app.navigator.show(.playlist(id))
         if match.unmatchedCount > 0 {
-            alert(String(localized: "Playlist Imported"),
-                  String(localized: "^[\(match.unmatchedCount) song](inflect: true) in the playlist weren’t found in your library."))
+            alert(String(localized: "Playlist Imported"), unmatchedMessage(match.unmatchedCount))
         }
+    }
+
+    /// "3 songs in the playlist weren’t found in your library." (`String(localized:)` alone would show the
+    /// inflection markup literally.)
+    static func unmatchedMessage(_ count: Int) -> String {
+        count == 1
+            ? String(localized: "1 song in the playlist wasn’t found in your library.")
+            : String(AttributedString(localized: "^[\(count) song](inflect: true) in the playlist weren’t found in your library.").characters)
     }
 
     @MainActor

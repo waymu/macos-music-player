@@ -26,6 +26,14 @@ struct PlaylistExportTests {
     }
 }
 
+@Suite("Playlist import")
+struct PlaylistImportTests {
+    @Test func unmatchedSongsMessageIsPlainText() {
+        #expect(PlaylistImporter.unmatchedMessage(1) == "1 song in the playlist wasn’t found in your library.")
+        #expect(PlaylistImporter.unmatchedMessage(3) == "3 songs in the playlist weren’t found in your library.")
+    }
+}
+
 @Suite("Get Info edits")
 struct TagDraftTests {
     let track = Track(
