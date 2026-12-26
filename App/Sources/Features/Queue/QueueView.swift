@@ -123,6 +123,7 @@ struct QueueView: View {
                 play(ids)
             }
             .trashConfirmation($trashRequest)
+            .focusedValue(\.selectedSongs, selection.isEmpty ? nil : orderedItems(selection).map(\.trackID))
             .onDeleteCommand { remove(selection) }
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting || phase == .decelerating || phase == .tracking { lastUserScroll = .now }
