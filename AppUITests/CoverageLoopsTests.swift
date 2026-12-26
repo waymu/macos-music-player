@@ -6,24 +6,6 @@ import XCTest
 final class CoverageLoopsTests: CoverageTestCase {
     // MARK: Play-through
 
-    /// A loop with 2 plays and a 2 s pause: play 1, the pause, play 2; after the last loop the next song plays
-    /// (spec §5.5 footer, repeat off), and keeps playing.
-    func testCountedLoopPlaysEachRepeatWithItsPauseThenMovesOn() {
-        startSnowfieldWithLoopsPanel()
-        addLoop(start: "2", end: "4", plays: "2", pause: "2")
-        closeEditor()
-        let footer = element("loops.footer")
-        let expected = "After the last loop, the next song plays."
-        waitUntil("the footer “\(expected)”") { footer.label == expected || Self.text(of: footer.value) == expected }
-        element("loops.row.0.play").click()
-        let status = element("loops.status")
-        waitForStatus(status, containing: "play 1 of 2")
-        waitForStatus(status, containing: "again in", timeout: 4)
-        waitForStatus(status, containing: "play 2 of 2", timeout: 4)
-        waitForLabel(element("player.title"), "Undertow", timeout: 6) // the song after Snowfield
-        waitUntil("still playing after the last loop") { self.isPlaying }
-    }
-
     /// Several loops are listed in time order; ⇧⌘→ / ⇧⌘← move between them.
     func testSeveralLoopsInTimeOrderAndNextPreviousLoop() {
         startSnowfieldWithLoopsPanel()

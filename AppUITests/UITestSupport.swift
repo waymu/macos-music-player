@@ -38,6 +38,14 @@ extension XCTestCase {
     func waitOutTransientOverlays() {
         dismissCrashReportAlerts()
         addUIInterruptionMonitor(withDescription: "Other processes' alerts and overlays") { element in
+            // Only alerts are inspected. Anything else (a transient HUD, or one of the app's own windows that XCTest
+            // flags as covering a menu or popover) is waited out without queries: querying a window while it changes
+            // fails the test ("No matches found for Element at index …").
+            guard [.dialog, .alert, .sheet].contains(element.elementType) else {
+                print("UI interruption: waiting out a covering element (type \(element.elementType.rawValue))")
+                Thread.sleep(forTimeInterval: 2)
+                return true
+            }
             let buttons = element.buttons.allElementsBoundByIndex
             let texts = element.staticTexts.allElementsBoundByIndex.map { $0.value as? String ?? $0.label }
             // Alert buttons carry their text as the title, not the label (a crash report's Reopen/Report…/Ignore).
