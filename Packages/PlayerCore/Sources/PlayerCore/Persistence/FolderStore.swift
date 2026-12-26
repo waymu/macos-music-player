@@ -9,6 +9,13 @@ public struct LibraryFolder: Identifiable, Hashable, Sendable {
     /// app can always read, e.g. ~/Music via entitlement).
     public var bookmark: Data?
     public var dateAdded: Date
+
+    public init(id: Int64, url: URL, bookmark: Data?, dateAdded: Date) {
+        self.id = id
+        self.url = url
+        self.bookmark = bookmark
+        self.dateAdded = dateAdded
+    }
 }
 
 struct LibraryFolderRecord: Codable, FetchableRecord, MutablePersistableRecord, Sendable {

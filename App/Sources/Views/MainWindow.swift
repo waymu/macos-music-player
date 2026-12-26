@@ -1,0 +1,79 @@
+import PlayerCore
+import SwiftUI
+
+/// The main window: sidebar · content · inspector, with the player bar along the bottom
+/// (docs/research/android-ui.md B1).
+struct MainWindow: View {
+    @Environment(Navigator.self) private var navigator
+    @Environment(LibraryModel.self) private var library
+    @SceneStorage("inspectorTab") private var storedInspectorTab: InspectorTab = .queue
+    @SceneStorage("inspectorShown") private var storedInspectorShown = true
+    @SceneStorage("sidebarSelection") private var storedSelection = SidebarSelectionStorage()
+
+    var body: some View {
+        @Bindable var navigator = navigator
+        VStack(spacing: 0) {
+            NavigationSplitView {
+                SidebarView()
+                    .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 280)
+            } detail: {
+                NavigationStack(path: $navigator.path) {
+                    ContentRouter(item: navigator.selection)
+                        .navigationDestination(for: Route.self) { RouteView(route: $0) }
+                }
+                .inspector(isPresented: $navigator.isInspectorPresented) {
+                    InspectorView()
+                        .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
+                }
+            }
+            PlayerBar()
+        }
+        .frame(minWidth: 900, minHeight: 560)
+        .sheet(item: $navigator.infoTrackID.asIdentifiable) { item in
+            GetInfoView(trackID: item.id)
+        }
+        .sheet(isPresented: $navigator.isMissingFilesPresented) {
+            MissingFilesView()
+        }
+        .onAppear(perform: restoreSceneState)
+        .onChange(of: navigator.selection) { _, item in storedSelection = SidebarSelectionStorage(item) }
+        .onChange(of: navigator.inspectorTab) { _, tab in storedInspectorTab = tab }
+        .onChange(of: navigator.isInspectorPresented) { _, shown in storedInspectorShown = shown }
+    }
+
+    private func restoreSceneState() {
+        navigator.inspectorTab = storedInspectorTab
+        navigator.isInspectorPresented = storedInspectorShown
+        if let item = storedSelection.item { navigator.selection = item }
+    }
+}
+
+/// `@SceneStorage`-compatible wrapper for the sidebar selection.
+struct SidebarSelectionStorage: RawRepresentable {
+    var item: SidebarItem?
+
+    init(_ item: SidebarItem? = .songs) { self.item = item }
+
+    init?(rawValue: String) {
+        item = rawValue.data(using: .utf8).flatMap { try? JSONDecoder().decode(SidebarItem.self, from: $0) }
+    }
+
+    var rawValue: String {
+        item.flatMap { try? JSONEncoder().encode($0) }.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+}
+
+/// Wraps an optional id so it can drive `.sheet(item:)`.
+struct IdentifiableID<ID: Hashable>: Identifiable {
+    let id: ID
+}
+
+extension Binding where Value == Track.ID? {
+    /// Adapts an optional track id to `.sheet(item:)`.
+    var asIdentifiable: Binding<IdentifiableID<Track.ID>?> {
+        Binding<IdentifiableID<Track.ID>?>(
+            get: { wrappedValue.map { IdentifiableID(id: $0) } },
+            set: { wrappedValue = $0?.id }
+        )
+    }
+}

@@ -1,0 +1,164 @@
+import PlayerCore
+import SwiftUI
+
+/// The sidebar: library sections and playlists (docs/research/android-ui.md B2).
+struct SidebarView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Navigator.self) private var navigator
+    @Environment(PlaylistsModel.self) private var playlists
+    @State private var playlistToDelete: Playlist?
+
+    var body: some View {
+        @Bindable var navigator = navigator
+        List(selection: $navigator.selection) {
+            Section("Library") {
+                ForEach(SidebarItem.libraryItems, id: \.self) { item in
+                    Label(item.title, systemImage: item.systemImage)
+                        .tag(item)
+                }
+            }
+            Section("Playlists") {
+                ForEach(playlists.playlists) { playlist in
+                    PlaylistSidebarRow(playlist: playlist)
+                        .tag(SidebarItem.playlist(playlist.id))
+                        .contextMenu { contextMenu(for: playlist) }
+                        .dropDestination(for: TrackDragPayload.self) { payloads, _ in
+                            let ids = payloads.flatMap(\.trackIDs)
+                            Task { await app.addToPlaylist(ids, playlist: playlist.id) }
+                            return !ids.isEmpty
+                        }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFooter() }
+        .onDeleteCommand {
+            if case .playlist(let id) = navigator.selection { playlistToDelete = playlists.playlist(id) }
+        }
+        .confirmationDialog(
+            playlistToDelete.map { String(localized: "Delete the playlist “\($0.name)”?") } ?? "",
+            isPresented: Binding(get: { playlistToDelete != nil }, set: { if !$0 { playlistToDelete = nil } }),
+            presenting: playlistToDelete
+        ) { playlist in
+            Button("Delete", role: .destructive) {
+                Task { await playlists.delete([playlist.id]) }
+                if navigator.selection == .playlist(playlist.id) { navigator.selection = .songs }
+            }
+        } message: { _ in
+            Text("The songs stay in your library.")
+        }
+    }
+
+    @ViewBuilder
+    private func contextMenu(for playlist: Playlist) -> some View {
+        let isEmpty = playlist.trackCount == 0
+        Button("Play") { Task { app.play(await trackIDs(playlist), from: .playlist(playlist.id)) } }
+            .disabled(isEmpty)
+        Button("Shuffle") { Task { app.shuffle(await trackIDs(playlist), from: .playlist(playlist.id)) } }
+            .disabled(isEmpty)
+        Button("Play Next") { Task { app.playNext(await trackIDs(playlist)) } }
+            .disabled(isEmpty)
+        Button("Add to Queue") { Task { app.addToQueue(await trackIDs(playlist)) } }
+            .disabled(isEmpty)
+        Divider()
+        Button("Rename") { navigator.renamingPlaylistID = playlist.id }
+        Button("Export Playlist…") { PlaylistExporter.export(playlist, app: app) }
+        Divider()
+        Button("Delete Playlist…") { playlistToDelete = playlist }
+    }
+
+    private func trackIDs(_ playlist: Playlist) async -> [Track.ID] {
+        await playlists.entries(of: playlist.id).map(\.trackID)
+    }
+}
+
+/// A playlist row with inline renaming (Return commits, Esc cancels).
+private struct PlaylistSidebarRow: View {
+    let playlist: Playlist
+    @Environment(Navigator.self) private var navigator
+    @Environment(PlaylistsModel.self) private var playlists
+    @State private var draftName = ""
+    @State private var renameError: PlaylistsModel.RenameError?
+    @FocusState private var isFocused: Bool
+
+    private var isRenaming: Bool { navigator.renamingPlaylistID == playlist.id }
+
+    var body: some View {
+        Label {
+            if isRenaming {
+                TextField("Playlist Name", text: $draftName)
+                    .textFieldStyle(.plain)
+                    .focused($isFocused)
+                    .onSubmit(commit)
+                    .onExitCommand { navigator.renamingPlaylistID = nil }
+                    .onAppear {
+                        draftName = playlist.name
+                        isFocused = true
+                    }
+                    .onChange(of: isFocused) { _, focused in if !focused, isRenaming { commit() } }
+            } else {
+                Text(playlist.name)
+            }
+        } icon: {
+            Image(systemName: "music.note.list")
+        }
+        .alert(isPresented: Binding(get: { renameError != nil }, set: { if !$0 { renameError = nil } }), error: renameError) {
+            Button("OK") { isFocused = true }
+        }
+    }
+
+    private func commit() {
+        let name = draftName
+        Task {
+            do throws(PlaylistsModel.RenameError) {
+                try await playlists.rename(playlist.id, to: name)
+                navigator.renamingPlaylistID = nil
+            } catch {
+                renameError = error
+            }
+        }
+    }
+}
+
+/// Scanning / missing-files status and the New Playlist button.
+private struct SidebarFooter: View {
+    @Environment(AppModel.self) private var app
+    @Environment(LibraryModel.self) private var library
+    @Environment(Navigator.self) private var navigator
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if library.isScanning {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Scanning library…")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("sidebar.scanning")
+            }
+            if library.missingTrackCount > 0 {
+                Button {
+                    navigator.isMissingFilesPresented = true
+                } label: {
+                    Label("Missing Files (\(library.missingTrackCount))", systemImage: "exclamationmark.triangle.fill")
+                        .symbolRenderingMode(.multicolor)
+                }
+                .buttonStyle(.plain)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Button {
+                Task { await app.newPlaylist() }
+            } label: {
+                Image(systemName: "plus")
+            }
+            .buttonStyle(.borderless)
+            .help("New Playlist")
+            .accessibilityLabel("New Playlist")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+}
