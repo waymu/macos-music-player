@@ -90,6 +90,11 @@ struct SongListLogicTests {
         #expect(sections.map { $0.rows.count } == [2, 1])
         #expect(sections.first?.title == "Disc 1")
         #expect(SongListLogic.discSections([SongTableRow(track: track(4, "/d"))]).count == 1)
+        // A first row without a disc number starts a section instead of appending to a missing one.
+        let mixed = [track(5, "/e"), track(6, "/f"), track(7, "/g", disc: 1), track(8, "/h")]
+            .map { SongTableRow(track: $0) }
+        #expect(SongListLogic.discSections(mixed).map(\.disc) == [nil, 1, nil])
+        #expect(SongListLogic.discSections(mixed).map { $0.rows.count } == [2, 1, 1])
     }
 
     @Test func albumGridLayout() {
