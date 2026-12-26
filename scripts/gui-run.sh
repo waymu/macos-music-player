@@ -6,16 +6,23 @@
 # Events permission needed). Output goes to a log; this script waits, then prints the tail and exits with
 # the command's status.
 #
-# Usage: scripts/gui-run.sh [-l LOG] [-t TIMEOUT_SECONDS] -- command [args...]
+# Usage: scripts/gui-run.sh [-l LOG] [-t TIMEOUT_SECONDS] [-w LOCK_WAIT_SECONDS] -- command [args...]
 #   e.g. scripts/gui-run.sh -l /tmp/ui.log -- make test-ui
+#
+# Desktop lock: with SMP_UI_LOCK set (mbp2-env.sh does), only one GUI run at a time on the machine, since
+# XCUITest runs fight for focus. The lock file is created atomically and names its owner (SMP_UI_OWNER); a
+# second run waits up to LOCK_WAIT seconds (default 1800), then exits 75. The lock is released when the
+# command finishes (not on a timeout, when the command may still be running).
 set -euo pipefail
 
 LOG=""
 TIMEOUT=3600
+LOCK_WAIT=1800
 while [ $# -gt 0 ]; do
   case "$1" in
     -l) LOG="$2"; shift 2 ;;
     -t) TIMEOUT="$2"; shift 2 ;;
+    -w) LOCK_WAIT="$2"; shift 2 ;;
     --) shift; break ;;
     *) break ;;
   esac
@@ -28,8 +35,25 @@ LOG="${LOG:-/tmp/smp-gui-$ID.log}"
 STATUS="/tmp/smp-gui-$ID.status"
 SCRIPT="/tmp/smp-gui-$ID.command"
 
+LOCK="${SMP_UI_LOCK:-}"
+if [ -n "$LOCK" ]; then
+  waited=0
+  until ( set -o noclobber; echo "${SMP_UI_OWNER:-$(whoami)} (pid $$, $(date +%H:%M:%S)): $*" > "$LOCK" ) 2>/dev/null; do
+    if [ "$waited" -ge "$LOCK_WAIT" ]; then
+      echo "gui-run: the desktop is still busy after ${LOCK_WAIT}s: $(cat "$LOCK" 2>/dev/null)" >&2
+      exit 75
+    fi
+    [ "$waited" -eq 0 ] && echo "gui-run: waiting for the desktop: $(cat "$LOCK" 2>/dev/null)"
+    sleep 10; waited=$((waited + 10))
+  done
+  trap '[ -n "${DONE:-}" ] && rm -f "$LOCK"' EXIT
+fi
+
 {
   echo '#!/bin/zsh -l'
+  # Minimize this Terminal window (xterm "iconify"): finished windows stay open and, left on screen, they cover the
+  # app under test or take clicks meant for it.
+  echo "printf '\\033[2t'"
   echo "cd $(printf %q "$REPO")"
   echo '[ -f scripts/mbp2-env.sh ] && source scripts/mbp2-env.sh'
   echo "echo \"session: \$(launchctl managername)\" > $(printf %q "$LOG")"
@@ -40,7 +64,7 @@ SCRIPT="/tmp/smp-gui-$ID.command"
 chmod +x "$SCRIPT"
 rm -f "$STATUS"
 
-open -a Terminal "$SCRIPT"
+open -g -a Terminal "$SCRIPT" # -g: don't bring Terminal to the front
 echo "gui-run: started in Terminal (Aqua session); log: $LOG"
 
 SECONDS=0
@@ -53,6 +77,7 @@ until [ -f "$STATUS" ]; do
 done
 
 CODE="$(cat "$STATUS")"
+DONE=1
 rm -f "$SCRIPT" "$STATUS"
 tail -40 "$LOG"
 echo "gui-run: exit $CODE (log: $LOG)"
