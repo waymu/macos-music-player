@@ -52,7 +52,9 @@ shasum -a 256 Simple-Music-Player-<version>.dmg
 
 Updates install the same way. Every release is signed with the same certificate (SHA-1
 `CD8EE0C8C50C5ACD2D68AC014229FFC5D944F48B`), so macOS treats each new version as the same app and keeps your
-library, settings and folder permissions.
+library, settings and folder permissions. If you ran a build signed differently before (for example one you built
+yourself), macOS asks once whether "Simple Music Player" may use the data of the previous version: choose
+**Open Anyway** to keep your library.
 
 ## Requirements
 
