@@ -42,12 +42,17 @@ final class SmokeTests: XCTestCase {
     }
 
     @MainActor
-    func testDoubleClickPlaysAndSpaceToggles() {
+    func testDoubleClickPlaysAndSpaceToggles() throws {
         waitForSong("Polar Drift").doubleClick()
         let playPause = app.buttons["player.playPause"]
         XCTAssertTrue(playPause.waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["player.title"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.descendants(matching: .any)["player.title"].label, "Polar Drift")
+        // Without an audio output device (a CI runner where BlackHole couldn't be installed) playback can't
+        // start, so there's nothing to toggle; scripts/ci-test.sh sets this only after checking for a device.
+        if ProcessInfo.processInfo.environment["SMP_NO_AUDIO_DEVICE"] == "1" {
+            throw XCTSkip("No audio output device: play/pause can't toggle")
+        }
         let playingLabel = playPause.label
         app.typeKey(" ", modifierFlags: [])
         expectation(for: NSPredicate(format: "label != %@", playingLabel), evaluatedWith: playPause)
