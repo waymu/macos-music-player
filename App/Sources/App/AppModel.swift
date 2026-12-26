@@ -29,6 +29,13 @@ final class AppModel {
     private static func openDatabase(_ environment: LaunchEnvironment) -> (AppDatabase, String?) {
         do {
             if environment.usesInMemoryDatabase { return (try .inMemory(), nil) }
+            if let scratch = try environment.scratchDatabaseURL() {
+                try FileManager.default.createDirectory(at: scratch.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if environment.resetsScratchState {
+                    for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: scratch.path + suffix) }
+                }
+                return (try .open(at: scratch), nil)
+            }
             return (try .open(at: AppDatabase.defaultURL()), nil)
         } catch {
             Log.database.fault("Couldn't open the library database: \(error)")
@@ -60,6 +67,7 @@ final class AppModel {
 
     init(environment: LaunchEnvironment = .current) {
         self.environment = environment
+        HangWatchdog.start(thresholdMilliseconds: environment.hangWatchdogMilliseconds)
         let defaults = environment.makeDefaults()
         self.defaults = defaults
         let (database, recoveryNote) = Self.openDatabase(environment)

@@ -67,12 +67,16 @@ public extension AppDatabase {
         }
     }
 
-    /// Removes a root folder and every track located under it.
+    /// Removes a root folder and every track located under it that no other root still covers
+    /// (roots can be nested, e.g. ~/Music and ~/Music/Jazz): those tracks keep their playlist entries
+    /// and loops.
     func removeLibraryFolder(_ id: Int64) async throws {
         try await writer.write { db in
             guard let folder = try LibraryFolderRecord.fetchOne(db, key: id) else { return }
-            try Self.deleteTracks(under: folder.path, in: db)
             _ = try LibraryFolderRecord.deleteOne(db, key: id)
+            let others = try String.fetchAll(db, sql: "SELECT path FROM libraryFolder")
+            guard !others.contains(where: { folder.path.isWithin(libraryPath: $0) }) else { return }
+            try Self.deleteTracks(under: folder.path, except: others.filter { $0.isWithin(libraryPath: folder.path) }, in: db)
         }
     }
 
@@ -109,12 +113,16 @@ public extension AppDatabase {
         )
     }
 
-    /// Deletes every track whose file lies inside `folderPath` (case-sensitive prefix match).
-    internal static func deleteTracks(under folderPath: String, in db: Database) throws {
-        let prefix = folderPath.hasSuffix("/") ? folderPath : folderPath + "/"
-        try db.execute(
-            sql: "DELETE FROM track WHERE substr(path, 1, ?) = ?",
-            arguments: [prefix.unicodeScalars.count, prefix]  // SQLite substr counts code points
-        )
+    /// Deletes every track whose file lies inside `folderPath` but not inside one of `keptFolders`
+    /// (case-sensitive prefix match).
+    internal static func deleteTracks(under folderPath: String, except keptFolders: [String] = [], in db: Database) throws {
+        func prefix(_ path: String) -> String { path.hasSuffix("/") ? path : path + "/" }
+        var sql = "DELETE FROM track WHERE substr(path, 1, ?) = ?"
+        var arguments: StatementArguments = [prefix(folderPath).unicodeScalars.count, prefix(folderPath)]  // SQLite substr counts code points
+        for kept in keptFolders.map(prefix) {
+            sql += " AND substr(path, 1, ?) <> ?"
+            arguments += [kept.unicodeScalars.count, kept]
+        }
+        try db.execute(sql: sql, arguments: arguments)
     }
 }

@@ -399,8 +399,10 @@ struct ScannerTimeoutAndWatcherEventTests {
         try folder.write(String(repeating: "x", count: 100), to: "fine.mp3")
         let scanner = LibraryScanner(readTimeout: .milliseconds(200)) { url in
             if url.lastPathComponent == "stuck.mp3" {
-                // Simulates a hung volume that ignores cancellation.
-                while true { try? await Task.sleep(for: .seconds(60)) }
+                // Simulates a hung volume that ignores cancellation: it never returns. It suspends rather than
+                // looping on Task.sleep, which throws at once after cancellation and so spun forever on a
+                // cooperative thread (that starved the 3-core CI runners' thread pool and hung the whole suite).
+                await withUnsafeContinuation { (_: UnsafeContinuation<Void, Never>) in }
             }
             return TrackMetadata(title: "Fine", duration: 30)
         }

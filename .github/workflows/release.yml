@@ -1,6 +1,6 @@
-# Builds, signs and publishes a release when a vX.Y.Z tag is pushed. Run it by hand with dry_run (the default for
-# manual runs) to rehearse: the full test + build + sign + DMG, with the DMG uploaded as a workflow artifact and
-# nothing published. See docs/RELEASING.md.
+# Builds, signs and publishes a release when a vX.Y.Z tag is pushed; a vX.Y.Z-rc.N tag publishes a pre-release
+# (release candidate). Run it by hand with dry_run (the default for manual runs) to rehearse: the full test + build +
+# sign + DMG, with the DMG uploaded as a workflow artifact and nothing published. See docs/RELEASING.md.
 name: Release
 
 on:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag, vX.Y.Z (a dry run builds the selected branch with this version)
+        description: Release tag, vX.Y.Z or vX.Y.Z-rc.N (a dry run builds the selected branch with this version)
         type: string
         required: true
       dry_run:
@@ -48,6 +48,8 @@ jobs:
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       version: ${{ steps.plan.outputs.version }}
+      label: ${{ steps.plan.outputs.label }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
       ref: ${{ steps.plan.outputs.ref }}
       dry_run: ${{ steps.plan.outputs.dry_run }}
     steps:
@@ -62,10 +64,14 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           if [[ "$EVENT" == push ]]; then tag="$PUSHED_TAG"; dry_run=false; else tag="$INPUT_TAG"; dry_run="$INPUT_DRY_RUN"; fi
-          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Release tags look like v1.2.3; got '$tag'."
+          # vX.Y.Z is a release; vX.Y.Z-rc.N is a release candidate (a GitHub pre-release). The app's
+          # CFBundleShortVersionString is always X.Y.Z; the build number (run number) tells RCs apart.
+          if [[ ! "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-rc\.[0-9]+)?$ ]]; then
+            echo "::error::Release tags look like v1.2.3 or v1.2.3-rc.1; got '$tag'."
             exit 1
           fi
+          version="${BASH_REMATCH[1]}"
+          if [[ -n "${BASH_REMATCH[2]}" ]]; then prerelease=true; else prerelease=false; fi
           if [[ "$dry_run" == true ]]; then
             ref="$SHA" # the selected branch; the tag doesn't have to exist yet
           else
@@ -75,7 +81,9 @@ jobs:
           fi
           {
             echo "tag=$tag"
-            echo "version=${tag#v}"
+            echo "version=$version"
+            echo "label=${tag#v}"
+            echo "prerelease=$prerelease"
             echo "ref=$ref"
             echo "dry_run=$dry_run"
           } >> "$GITHUB_OUTPUT"
@@ -115,6 +123,8 @@ jobs:
     env:
       TAG: ${{ needs.validate.outputs.tag }}
       VERSION: ${{ needs.validate.outputs.version }}
+      LABEL: ${{ needs.validate.outputs.label }}
+      PRERELEASE: ${{ needs.validate.outputs.prerelease }}
       DRY_RUN: ${{ needs.validate.outputs.dry_run }}
       OUTPUT_DIR: ${{ github.workspace }}/build/release
     steps:
@@ -171,7 +181,7 @@ jobs:
       - name: Upload the DMG as a workflow artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Simple-Music-Player-${{ env.VERSION }}${{ env.DRY_RUN == 'true' && '-dry-run' || '' }}
+          name: Simple-Music-Player-${{ env.LABEL }}${{ env.DRY_RUN == 'true' && '-dry-run' || '' }}
           path: |
             ${{ env.OUTPUT_DIR }}/*.dmg
             ${{ env.OUTPUT_DIR }}/*.dmg.sha256
@@ -186,16 +196,29 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           dmg="$OUTPUT_DIR/Simple-Music-Player-$VERSION.dmg"
+          if [[ "$LABEL" != "$VERSION" ]]; then
+            # Release candidate: name the asset after the tag (the app inside is still version $VERSION).
+            renamed="$OUTPUT_DIR/Simple-Music-Player-$LABEL.dmg"
+            mv "$dmg" "$renamed"; rm -f "$dmg.sha256"; dmg="$renamed"
+            (cd "$OUTPUT_DIR" && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256")
+          fi
           sha256="$(cut -d' ' -f1 "$dmg.sha256")"
           notes="$RUNNER_TEMP/install-notes.md"
-          cat > "$notes" <<EOF
+          prerelease_args=()
+          if [[ "$PRERELEASE" == true ]]; then
+            prerelease_args=(--prerelease)
+            printf '%s\n\n' "**Release candidate** for $VERSION: for testing before the final release." > "$notes"
+          else
+            : > "$notes"
+          fi
+          cat >> "$notes" <<EOF
           ## Install
 
-          1. Download **Simple-Music-Player-$VERSION.dmg** below, open it and drag **Simple Music Player** to **Applications**.
+          1. Download **$(basename "$dmg")** below, open it and drag **Simple Music Player** to **Applications**.
           2. The app is signed with the project's self-signed certificate, not notarized by Apple, so macOS blocks the
              first launch. Open the app once, then go to **System Settings › Privacy & Security** and click
              **Open Anyway**. (Or run \`xattr -dr com.apple.quarantine "/Applications/Simple Music Player.app"\`.)
-          3. Optional: check the download. \`shasum -a 256 Simple-Music-Player-$VERSION.dmg\` should print
+          3. Optional: check the download. \`shasum -a 256 $(basename "$dmg")\` should print
              \`$sha256\`.
 
           Requires macOS 26 or later. See the README for details.
@@ -204,8 +227,8 @@ jobs:
             echo "Release $TAG exists; replacing its assets"
             gh release upload "$TAG" "$dmg" "$dmg.sha256" --repo "$REPO" --clobber
           else
-            gh release create "$TAG" "$dmg" "$dmg.sha256" --repo "$REPO" --verify-tag \
-              --title "Simple Music Player $VERSION" --notes-file "$notes" --generate-notes
+            gh release create "$TAG" "$dmg" "$dmg.sha256" --repo "$REPO" --verify-tag "${prerelease_args[@]}" \
+              --title "Simple Music Player $LABEL" --notes-file "$notes" --generate-notes
           fi
           url="$(gh release view "$TAG" --repo "$REPO" --json url --jq .url)"
           echo "Published: $url" >> "$GITHUB_STEP_SUMMARY"
@@ -213,9 +236,9 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          if [[ -f "$OUTPUT_DIR/Simple-Music-Player-$VERSION.dmg.sha256" ]]; then
-            echo "DMG SHA-256: \`$(cut -d' ' -f1 "$OUTPUT_DIR/Simple-Music-Player-$VERSION.dmg.sha256")\`" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          for sum in "$OUTPUT_DIR"/Simple-Music-Player-*.dmg.sha256; do
+            if [[ -f "$sum" ]]; then echo "DMG SHA-256: \`$(cut -d' ' -f1 "$sum")\`" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
           [[ "$DRY_RUN" == true ]] && echo "Dry run: nothing was published." >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Upload the build log

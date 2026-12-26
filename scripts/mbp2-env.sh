@@ -14,3 +14,6 @@ esac
 # Makefile overrides (`DERIVED ?=`, `JOBS ?=`): private derived data and more parallelism on this machine.
 export DERIVED="$HOME/Developer/smp-dd"
 export JOBS=8
+
+# One GUI/XCUITest run at a time across every session on this Mac (scripts/gui-run.sh); the file names the owner.
+export SMP_UI_LOCK="$HOME/Developer/smp-team/UI-RUN-IN-PROGRESS"

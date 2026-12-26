@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Generates a large synthetic library for performance testing (tiny 12-second files, varied tags).
 # Usage: scripts/make-perf-fixtures.sh [count] [output-dir]
-#   count defaults to 10000; output defaults to /private/tmp/SimpleMusicPlayerFixtures/Perf
-#   (inside the folder the Debug build may read). Delete it when done: rm -rf <output-dir>
+#   count defaults to 10000; output defaults to /private/tmp/SimpleMusicPlayerPerfFixtures (the Debug build may
+#   read it; it's kept apart from the UI-test fixture library). Delete it when done: rm -rf <output-dir>
 set -euo pipefail
 
 COUNT="${1:-10000}"
-OUT="${2:-/private/tmp/SimpleMusicPlayerFixtures/Perf}"
+OUT="${2:-/private/tmp/SimpleMusicPlayerPerfFixtures}"
 command -v ffmpeg >/dev/null || { echo "ffmpeg is required (brew install ffmpeg)" >&2; exit 1; }
 
 rm -rf "$OUT"

@@ -192,6 +192,29 @@ struct FolderStoreTests {
         #expect(try await db.fetchLibraryFolders().isEmpty)
     }
 
+    /// Roots can be nested (~/Music is added on first launch; "Add Folder…" opens inside it). Removing either
+    /// one must keep the tracks the other still covers, with their playlist entries and loops.
+    @Test func removingANestedFolderKeepsTracksAnotherFolderCovers() async throws {
+        let music = try await db.addLibraryFolder(URL(fileURLWithPath: "/Music"), bookmark: nil)
+        let jazz = try await db.addLibraryFolder(URL(fileURLWithPath: "/Music/Jazz"), bookmark: nil)
+        try await db.applyScan(added: [
+            LibraryStoreTests.file("/Music/Jazz/a.mp3"),
+            LibraryStoreTests.file("/Music/Rock/b.mp3"),
+        ], updated: [], removed: [])
+        let jazzTrack = try #require(try await db.fetchAllTracks().first { $0.url.path == "/Music/Jazz/a.mp3" })
+        let playlist = try await db.createPlaylist(named: "Mix", trackIDs: [jazzTrack.id])
+
+        try await db.removeLibraryFolder(jazz.id)
+        #expect(Set(try await db.fetchAllTracks().map(\.url.path)) == ["/Music/Jazz/a.mp3", "/Music/Rock/b.mp3"])
+        #expect(try await db.fetchEntries(of: playlist).map(\.trackID) == [jazzTrack.id])
+
+        let jazzAgain = try await db.addLibraryFolder(URL(fileURLWithPath: "/Music/Jazz"), bookmark: nil)
+        try await db.removeLibraryFolder(music.id)
+        #expect(try await db.fetchAllTracks().map(\.url.path) == ["/Music/Jazz/a.mp3"], "only tracks outside /Music/Jazz go")
+        #expect(try await db.fetchEntries(of: playlist).map(\.trackID) == [jazzTrack.id])
+        #expect(try await db.fetchLibraryFolders().map(\.id) == [jazzAgain.id])
+    }
+
     @Test func ignoringFolderRemovesItsTracksIncludingUnicodePaths() async throws {
         try await db.applyScan(added: [
             LibraryStoreTests.file("/Music/Études/1.flac"),

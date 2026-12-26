@@ -7,26 +7,47 @@ import XCTest
 /// tables until the row shows up.
 @MainActor
 enum UITest {
+    /// The fixture library (`scripts/make-fixtures.sh`).
+    static let fixtureFolder = "/private/tmp/SimpleMusicPlayerFixtures"
+
     /// A throwaway, fixture-backed app: in-memory database, fresh settings, no restored windows.
-    static func makeApp() -> XCUIApplication {
+    static func makeApp(libraryFolder: String = fixtureFolder) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-SMPInMemoryDatabase", "YES",
             "-SMPEphemeralDefaults", "YES",
-            "-SMPLibraryFolder", "/private/tmp/SimpleMusicPlayerFixtures",
+            "-SMPLibraryFolder", libraryFolder,
             "-ApplePersistenceIgnoreState", "YES",
+            // Uncaught exceptions crash (with a report) instead of being swallowed, which can leave the app wedged.
+            "-NSApplicationCrashOnExceptions", "YES",
         ]
+        // Extra launch arguments for diagnostic runs, e.g. `TEST_RUNNER_SMP_UITEST_EXTRA_ARGS="-Flag YES" xcodebuild test…`.
+        if let extra = ProcessInfo.processInfo.environment["SMP_UITEST_EXTRA_ARGS"] {
+            app.launchArguments += extra.split(separator: " ").map(String.init)
+        }
         return app
     }
 }
 
 @MainActor
 extension XCTestCase {
-    /// Other apps' transient HUDs (e.g. a display utility's brightness overlay at the top of the screen)
-    /// count as UI interruptions when they overlap the window; they fade on their own, so wait them out
-    /// instead of failing the test.
+    /// Windows of other processes that overlap the app count as UI interruptions. A system alert (for example a
+    /// "quit unexpectedly" report from another process, or a permission prompt) is dismissed with a button that
+    /// grants nothing; transient HUDs (a display utility's brightness overlay) fade on their own, so they are waited
+    /// out. Either way the element is logged, so a run's log says what got in the way.
     func waitOutTransientOverlays() {
-        addUIInterruptionMonitor(withDescription: "Transient overlays from other apps") { _ in
+        addUIInterruptionMonitor(withDescription: "Other processes' alerts and overlays") { element in
+            let buttons = element.buttons.allElementsBoundByIndex
+            let texts = element.staticTexts.allElementsBoundByIndex.map { $0.value as? String ?? $0.label }
+            // Alert buttons carry their text as the title, not the label (a crash report's Reopen/Report…/Ignore).
+            @MainActor func name(_ button: XCUIElement) -> String { button.label.isEmpty ? button.title : button.label }
+            print("UI interruption: '\(element.label)' \(texts) buttons \(buttons.map(name))")
+            let safe = ["Ignore", "Cancel", "Don't Allow", "Don’t Allow", "Not Now", "Close", "Later", "Dismiss"]
+            let names = buttons.map(name).filter { !$0.isEmpty && !["Help", "info"].contains($0) }
+            if let button = buttons.first(where: { safe.contains(name($0)) }) ?? (names == ["OK"] ? buttons.first { name($0) == "OK" } : nil) {
+                button.click()
+                return true
+            }
             Thread.sleep(forTimeInterval: 2)
             return true
         }
@@ -71,8 +92,12 @@ extension XCUIElement {
     /// Matches "Title" exactly, or a combined row "Title, …", in the label or value.
     nonisolated static func labelPredicate(_ title: String) -> NSPredicate {
         let prefix = title + ","
+        // The value prefix match is limited to static text: XCUITest evaluates the predicate inside the app, and
+        // BEGINSWITH on a numeric value (a slider's or splitter's) throws there. AppKit swallows the exception and
+        // the app's main run loop stops serving queries, so every later query times out.
         return NSPredicate(
-            format: "label == %@ OR value == %@ OR label BEGINSWITH %@ OR value BEGINSWITH %@", title, title, prefix, prefix
+            format: "label == %@ OR value == %@ OR label BEGINSWITH %@ OR (elementType == %d AND value BEGINSWITH %@)",
+            title, title, prefix, XCUIElement.ElementType.staticText.rawValue, prefix
         )
     }
 

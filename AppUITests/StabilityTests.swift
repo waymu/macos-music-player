@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// Stability regression suite: drives every part of the UI hard enough to surface layout loops
@@ -582,11 +583,27 @@ final class StabilityTests: XCTestCase {
     }
 
     /// Drags the main window's bottom-right corner by `delta` points.
+    /// Drags the window's bottom-right corner by `delta`, clamped to `safeScreenArea`.
     private func dragCorner(by delta: CGVector) {
         let window = mainWindow
         XCTAssertTrue(window.waitForExistence(timeout: 5), "main window")
+        let frame = window.frame
+        let start = CGPoint(x: frame.maxX - 2, y: frame.maxY - 2)
+        let area = safeScreenArea
+        let end = CGPoint(x: min(max(start.x + delta.dx, area.minX), area.maxX), y: min(max(start.y + delta.dy, area.minY), area.maxY))
         let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -2, dy: -2))
-        corner.press(forDuration: 0.1, thenDragTo: corner.withOffset(delta), withVelocity: XCUIGestureVelocity(1500), thenHoldForDuration: 0.1)
+        corner.press(forDuration: 0.1, thenDragTo: corner.withOffset(CGVector(dx: end.x - start.x, dy: end.y - start.y)),
+                     withVelocity: XCUIGestureVelocity(1500), thenHoldForDuration: 0.1)
+    }
+
+    /// The primary screen's usable area in XCUITest coordinates (origin top-left), inset so a drag never reaches a
+    /// screen edge or corner. Corners can be hot corners: by default the bottom-right one opens Quick Note, which takes
+    /// focus, and then later keystrokes and clicks miss the app (seen on a 1512 × 982 pt screen, where "wide" filled it).
+    private var safeScreenArea: CGRect {
+        guard let screen = NSScreen.screens.first else { return .infinite }
+        let visible = screen.visibleFrame
+        let top = screen.frame.height - visible.maxY
+        return CGRect(x: visible.minX, y: top, width: visible.width, height: visible.height).insetBy(dx: 24, dy: 24)
     }
 
     private func resizeToMinimum() {
@@ -596,7 +613,8 @@ final class StabilityTests: XCTestCase {
     }
 
     private func resizeToWide() {
-        // Move the window to the top-left corner of the screen first so it can grow, then drag far out.
+        // Move the window to the top-left corner of the screen first so it can grow, then drag far out (clamped to
+        // the safe area).
         let window = mainWindow
         let frame = window.frame
         let titleBar = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 6))

@@ -1,7 +1,8 @@
 import XCTest
 
 /// Visual QA tour: walks the main screens and windows against the fixture library and saves a screenshot
-/// of each, as test attachments (kept) and as `/tmp/smp-shots/tour-NN-name.png`.
+/// of each, as test attachments (kept) and as PNGs in the runner's temporary directory (`smp-shots/`; the runner may be
+/// sandboxed, so not /tmp). `scripts/ci-test.sh ui-tour` exports the attachments to `/tmp/smp-shots/tour-NN-name.png`.
 ///
 /// Not a behavior test: missing elements are recorded as failures but the tour keeps going, so one run
 /// yields as many screenshots as possible. Run it on demand, e.g.
@@ -10,11 +11,12 @@ import XCTest
 final class QATourTests: XCTestCase {
     private var app: XCUIApplication!
     private var shotNumber = 0
-    private static let shotDirectory = URL(fileURLWithPath: "/tmp/smp-shots", isDirectory: true)
+    private static let shotDirectory = FileManager.default.temporaryDirectory.appending(path: "smp-shots", directoryHint: .isDirectory)
 
     override func setUp() async throws {
         continueAfterFailure = true
-        try? FileManager.default.createDirectory(at: Self.shotDirectory, withIntermediateDirectories: true)
+        waitOutTransientOverlays()
+        try FileManager.default.createDirectory(at: Self.shotDirectory, withIntermediateDirectories: true)
     }
 
     override func tearDown() async throws {
