@@ -8,7 +8,7 @@ features, redesigned for the Mac with SwiftUI.
   on disk are picked up automatically. Search ignores case and accents. Missing files are kept for
   90 days, so unplugging a drive doesn't wipe your playlists.
 - **Playback**: gapless playback, a play queue with shuffle that keeps its own order, four repeat
-  modes (Off, All, One, Stop After Current Song), per-song resume positions, speed from 0.25× to 2×
+  modes (Off, All, One, Stop After Each Song), per-song resume positions, speed from 0.25× to 2×
   with pitch kept, left/right balance, and a 10-band equalizer with presets.
 - **Loops (A-B repeat)**: mark any number of loops in a song. Each loop has its own repeat count
   (or forever) and pause between repeats, and there's a pause between loops. Loop boundaries are
@@ -32,16 +32,20 @@ Requires macOS 26 or later.
 1. Download `Simple-Music-Player-<version>.dmg` from
    [Releases](https://github.com/waymu/macos-music-player/releases/latest).
 2. Open the DMG and drag **Simple Music Player** to **Applications**.
-3. Open the app. The first launch is blocked: releases are signed with the project's own self-signed
-   certificate, not an Apple Developer ID, and aren't notarized. Go to **System Settings › Privacy &
-   Security**, scroll to the message about Simple Music Player, and click **Open Anyway**. You only need to do
-   this once.
+3. Open the app. The first launch is blocked, because releases are signed with the project's own
+   self-signed certificate (not an Apple Developer ID) and aren't notarized. macOS shows
+   **“Simple Music Player” Not Opened** ("Apple could not verify “Simple Music Player” is free of malware…").
+   Click **Done**, then go to **System Settings › Privacy & Security**, scroll down to the Security section
+   where it says Simple Music Player was blocked, and click **Open Anyway** (macOS asks for your password).
+   You only need to do this once.
 
-   You can also remove the quarantine flag in Terminal instead:
+   Or, after clicking **Done**, remove the quarantine flag in Terminal and open the app again:
 
    ```sh
    xattr -dr com.apple.quarantine "/Applications/Simple Music Player.app"
    ```
+
+   Close the warning first: while it's still on screen, opening the app again does nothing.
 
 To check the download, compare its checksum with the `.dmg.sha256` file published next to it:
 
@@ -51,7 +55,9 @@ shasum -a 256 Simple-Music-Player-<version>.dmg
 
 Updates install the same way. Every release is signed with the same certificate (SHA-1
 `CD8EE0C8C50C5ACD2D68AC014229FFC5D944F48B`), so macOS treats each new version as the same app and keeps your
-library, settings and folder permissions.
+library, settings and folder permissions. If you ran a build signed differently before (for example one you built
+yourself), macOS asks once whether "Simple Music Player" may use the data of the previous version: choose
+**Open Anyway** to keep your library.
 
 ## YouTube downloads
 

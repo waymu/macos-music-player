@@ -169,13 +169,15 @@ extension CoverageTestCase {
     /// The hittable button titled `title`, for alerts whose buttons share a title with other buttons
     /// ("Cancel", "Delete").
     func alertButton(_ title: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        let matches = app.buttons.matching(NSPredicate(format: "label == %@ OR title == %@", title, title))
+        // Only in windows, sheets and dialogs: the Touch Bar mirrors alert buttons, and its elements can't be clicked.
+        let predicate = NSPredicate(format: "label == %@ OR title == %@", title, title)
+        let queries = [app.sheets.buttons.matching(predicate), app.dialogs.buttons.matching(predicate), app.windows.buttons.matching(predicate)]
         var button: XCUIElement?
         waitUntil("a hittable “\(title)” button", file: file, line: line) {
-            button = matches.allElementsBoundByIndex.first { $0.exists && $0.isHittable }
+            button = queries.lazy.flatMap { $0.allElementsBoundByIndex }.first { $0.exists && $0.isHittable }
             return button != nil
         }
-        return button ?? matches.firstMatch
+        return button ?? queries[2].firstMatch
     }
 
     // MARK: Navigation
@@ -214,7 +216,16 @@ extension CoverageTestCase {
                 app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
                 return
             }
-            if offset == path.count - 2 { item.click() } else { item.hover() }
+            if offset == path.count - 2 {
+                // A submenu opens a moment after the hover; clicking an item before that misses it.
+                if offset > 0 {
+                    if !item.isHittable { container.hover() }
+                    waitUntil("menu item \(title) hittable", file: file, line: line) { item.isHittable }
+                }
+                item.click()
+            } else {
+                item.hover()
+            }
             container = item
         }
     }

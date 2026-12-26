@@ -36,8 +36,8 @@ End-to-end check of every feature before a release. Each step has an expected re
    *Expected:* audio jumps on release (not while dragging); ±10 s skips; the label toggles to "-m:ss" remaining and stays that way after relaunching.
 10. **Gapless.** Play "Mirage", seek to ~3 s before its end, and listen into "Sandglass".
     *Expected:* no gap or click between the tracks; the bar switches to "Sandglass" as it starts.
-11. **Repeat / shuffle.** Click Repeat three times; right-click it and choose "Stop After Current Song"; toggle Shuffle.
-    *Expected:* Off → All (accent) → One (`repeat.1`) → Off; Stop After Current Song shows `arrow.right.to.line` and stops at the end of the song; Shuffle turns accent and the queue reorders.
+11. **Repeat / shuffle.** Click Repeat three times; right-click it and choose "Stop After Each Song"; toggle Shuffle.
+    *Expected:* Off → All (accent) → One (`repeat.1`) → Off; Stop After Each Song shows `arrow.right.to.line` and stops at the end of every song (it stays on until changed); Shuffle turns accent and the queue reorders.
 12. **Speed.** Click "1.00×", drag to 1.50×, press −/+ (hold to repeat), then Reset.
     *Expected:* tempo changes with pitch preserved; the button shows "1.50×" in accent; Reset returns to 1.00× (secondary). Pause and resume at 1.50×: playback continues and moves on to the next song at the end.
 13. **Volume.** Drag the volume slider, press ↑/↓, click the speaker icon twice.
@@ -68,7 +68,7 @@ End-to-end check of every feature before a release. Each step has an expected re
 21. **Create.** Play "Snowfield" from 0:00. At ~0:05 press ⌥⌘[; at ~0:10 press ⌥⌘].
     *Expected:* a loop is created and plays from its start; the subtitle reads "· 1 of 3"; the seek bar shows its band; the Loops panel opens with the loop selected.
 22. **Repeats and pauses.** In the loop editor set Plays to 2 and the pause to 2 s; listen.
-    *Expected:* the section plays twice with 2 s of silence between ("again in 2 sec" counts down), then playback continues past the loop.
+    *Expected:* the section plays twice with 2 s of silence between ("again in 2 sec" counts down), then the next song plays, as the panel's footer says ("After the last loop, the next song plays.").
 23. **Forever and toggle.** Set Plays to ∞, then turn Loops off (⌃⌘L) and on again.
     *Expected:* "· n of ∞"; with Loops off the song plays normally from the current position; turning them on jumps back into the loop.
 24. **Second loop and navigation.** Add another loop with "+" later in the song; press ⇧⌘→ and ⇧⌘←.
