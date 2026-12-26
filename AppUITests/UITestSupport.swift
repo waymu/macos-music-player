@@ -15,7 +15,13 @@ enum UITest {
             "-SMPEphemeralDefaults", "YES",
             "-SMPLibraryFolder", "/private/tmp/SimpleMusicPlayerFixtures",
             "-ApplePersistenceIgnoreState", "YES",
+            // Uncaught exceptions crash (with a report) instead of being swallowed, which can leave the app wedged.
+            "-NSApplicationCrashOnExceptions", "YES",
         ]
+        // Extra launch arguments for diagnostic runs, e.g. `TEST_RUNNER_SMP_UITEST_EXTRA_ARGS="-Flag YES" xcodebuild test…`.
+        if let extra = ProcessInfo.processInfo.environment["SMP_UITEST_EXTRA_ARGS"] {
+            app.launchArguments += extra.split(separator: " ").map(String.init)
+        }
         return app
     }
 }
@@ -71,8 +77,12 @@ extension XCUIElement {
     /// Matches "Title" exactly, or a combined row "Title, …", in the label or value.
     nonisolated static func labelPredicate(_ title: String) -> NSPredicate {
         let prefix = title + ","
+        // The value prefix match is limited to static text: XCUITest evaluates the predicate inside the app, and
+        // BEGINSWITH on a numeric value (a slider's or splitter's) throws there. AppKit swallows the exception and
+        // the app's main run loop stops serving queries, so every later query times out.
         return NSPredicate(
-            format: "label == %@ OR value == %@ OR label BEGINSWITH %@ OR value BEGINSWITH %@", title, title, prefix, prefix
+            format: "label == %@ OR value == %@ OR label BEGINSWITH %@ OR (elementType == %d AND value BEGINSWITH %@)",
+            title, title, prefix, XCUIElement.ElementType.staticText.rawValue, prefix
         )
     }
 
