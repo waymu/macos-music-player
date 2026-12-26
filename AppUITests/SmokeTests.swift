@@ -8,13 +8,8 @@ final class SmokeTests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
-        app = XCUIApplication()
-        app.launchArguments = [
-            "-SMPInMemoryDatabase", "YES",
-            "-SMPEphemeralDefaults", "YES",
-            "-SMPLibraryFolder", "/private/tmp/SimpleMusicPlayerFixtures",
-            "-ApplePersistenceIgnoreState", "YES",
-        ]
+        waitOutTransientOverlays()
+        app = UITest.makeApp()
         app.launch()
     }
 
@@ -24,17 +19,15 @@ final class SmokeTests: XCTestCase {
 
     // MARK: Helpers
 
-    @MainActor
+    /// The Songs row for `title` (scrolled into view); fails if it never appears.
     private func waitForSong(_ title: String, timeout: TimeInterval = 15) -> XCUIElement {
-        let row = app.tables["songs.table"].staticTexts[title].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: timeout), "“\(title)” should appear in the Songs table")
+        let row = app.songRow(title, timeout: timeout)
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "“\(title)” should appear in the Songs table")
         return row
     }
 
-    @MainActor
     private func playerShows(_ title: String) -> Bool {
-        app.staticTexts.matching(NSPredicate(format: "label == %@", title)).count > 1
-            || app.otherElements["player.bar"].staticTexts[title].exists
+        app.element("player.bar").item(title).exists
     }
 
     // MARK: Library
@@ -44,7 +37,8 @@ final class SmokeTests: XCTestCase {
         _ = waitForSong("Morning Light")
         _ = waitForSong("Été Indien")
         _ = waitForSong("untitled jam") // untagged file → file name without extension
-        XCTAssertFalse(app.tables["songs.table"].staticTexts["notes"].exists, "non-audio files are ignored")
+        // "untitled jam" sorts near the end, so the table is scrolled to where "notes" would be.
+        XCTAssertFalse(app.item("notes", in: "songs.table").exists, "non-audio files are ignored")
     }
 
     @MainActor
@@ -65,8 +59,8 @@ final class SmokeTests: XCTestCase {
         _ = waitForSong("Morning Light")
         app.typeKey("f", modifierFlags: .command)
         app.typeText("ete")
-        XCTAssertTrue(app.tables["songs.table"].staticTexts["Été Indien"].waitForExistence(timeout: 5))
-        let morning = app.tables["songs.table"].staticTexts["Morning Light"]
+        XCTAssertTrue(app.item("Été Indien", in: "songs.table").waitForExistence(timeout: 5))
+        let morning = app.item("Morning Light", in: "songs.table")
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: morning)
         waitForExpectations(timeout: 5)
     }
@@ -79,8 +73,8 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(tile.waitForExistence(timeout: 10))
         tile.click()
         XCTAssertTrue(app.buttons["detail.play"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Mirage"].exists)
-        XCTAssertTrue(app.staticTexts["Cactus Flower"].exists)
+        XCTAssertTrue(app.anyItem("Mirage").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.anyItem("Cactus Flower").exists)
     }
 
     @MainActor
@@ -88,12 +82,12 @@ final class SmokeTests: XCTestCase {
         _ = waitForSong("Morning Light")
         app.typeKey("2", modifierFlags: .command)
         XCTAssertTrue(app.descendants(matching: .any)["artists.list"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Aurora Fields"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.item("Aurora Fields", in: "artists.list").waitForExistence(timeout: 5))
         app.typeKey("4", modifierFlags: .command)
         XCTAssertTrue(app.descendants(matching: .any)["genres.list"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Jazz"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.item("Jazz", in: "genres.list").waitForExistence(timeout: 5))
         app.typeKey("5", modifierFlags: .command)
-        XCTAssertTrue(app.descendants(matching: .any)["folders.table"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.element("folders.roots").waitForExistence(timeout: 5)) // library folders at the root
     }
 
     // MARK: Playlists
@@ -103,7 +97,7 @@ final class SmokeTests: XCTestCase {
         _ = waitForSong("Morning Light")
         app.typeKey("n", modifierFlags: .command)
         app.typeText("Road Trip\r")
-        XCTAssertTrue(app.outlines.firstMatch.staticTexts["Road Trip"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.sidebar.item("Road Trip").waitForExistence(timeout: 5))
     }
 
     // MARK: Queue

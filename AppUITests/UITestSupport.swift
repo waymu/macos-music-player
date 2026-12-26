@@ -1,0 +1,90 @@
+import XCTest
+
+/// Shared XCUITest helpers for the fixture library (`scripts/make-fixtures.sh`).
+///
+/// SwiftUI exposes `List`/`Table` as outlines whose cells are combined elements, and only on-screen rows
+/// exist in the accessibility tree. Find rows by label or value ("Title" or "Title, subtitle") and scroll
+/// tables until the row shows up.
+@MainActor
+enum UITest {
+    /// A throwaway, fixture-backed app: in-memory database, fresh settings, no restored windows.
+    static func makeApp() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-SMPInMemoryDatabase", "YES",
+            "-SMPEphemeralDefaults", "YES",
+            "-SMPLibraryFolder", "/private/tmp/SimpleMusicPlayerFixtures",
+            "-ApplePersistenceIgnoreState", "YES",
+        ]
+        return app
+    }
+}
+
+@MainActor
+extension XCTestCase {
+    /// Other apps' transient HUDs (e.g. a display utility's brightness overlay at the top of the screen)
+    /// count as UI interruptions when they overlap the window; they fade on their own, so wait them out
+    /// instead of failing the test.
+    func waitOutTransientOverlays() {
+        addUIInterruptionMonitor(withDescription: "Transient overlays from other apps") { _ in
+            Thread.sleep(forTimeInterval: 2)
+            return true
+        }
+    }
+}
+
+@MainActor
+extension XCUIApplication {
+    /// The first element with this accessibility identifier, whatever its type.
+    func element(_ identifier: String) -> XCUIElement {
+        descendants(matching: .any)[identifier].firstMatch
+    }
+
+    /// The text of a row labelled `title` inside the element with `identifier`.
+    func item(_ title: String, in identifier: String) -> XCUIElement {
+        element(identifier).item(title)
+    }
+
+    /// A text labelled `title` anywhere in the app.
+    func anyItem(_ title: String) -> XCUIElement {
+        descendants(matching: .any).matching(XCUIElement.labelPredicate(title)).firstMatch
+    }
+
+    /// The sidebar outline (library sections and playlists).
+    var sidebar: XCUIElement {
+        outlines.matching(NSPredicate(format: "label == %@", "Sidebar")).firstMatch
+    }
+
+    /// The Songs table row for `title`, scrolled into view if needed.
+    func songRow(_ title: String, timeout: TimeInterval = 15) -> XCUIElement {
+        let table = element("songs.table")
+        let row = table.item(title)
+        if table.waitForExistence(timeout: timeout), !row.waitForExistence(timeout: 2) {
+            table.scrollUntilExists(row)
+        }
+        return row
+    }
+}
+
+@MainActor
+extension XCUIElement {
+    /// Matches "Title" exactly, or a combined row "Title, …", in the label or value.
+    nonisolated static func labelPredicate(_ title: String) -> NSPredicate {
+        let prefix = title + ","
+        return NSPredicate(
+            format: "label == %@ OR value == %@ OR label BEGINSWITH %@ OR value BEGINSWITH %@", title, title, prefix, prefix
+        )
+    }
+
+    /// The descendant labelled `title` (see ``labelPredicate(_:)``).
+    func item(_ title: String) -> XCUIElement {
+        descendants(matching: .any).matching(Self.labelPredicate(title)).firstMatch
+    }
+
+    /// Scrolls this scrollable element down, then up, until `target` exists.
+    func scrollUntilExists(_ target: XCUIElement, steps: Int = 12) {
+        for deltaY: CGFloat in Array(repeating: -120, count: steps) + Array(repeating: 120, count: steps * 2) where !target.exists {
+            scroll(byDeltaX: 0, deltaY: deltaY)
+        }
+    }
+}
