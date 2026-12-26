@@ -62,6 +62,8 @@ extension XCTestCase {
     /// something under it. Dismiss it with Ignore before a test starts; the crash itself stays in the crash reports.
     func dismissCrashReportAlerts() {
         let center = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter")
+        // Not running at all on a fresh machine (CI); querying it then fails the test.
+        guard center.state == .runningBackground || center.state == .runningForeground else { return }
         for alert in center.dialogs.allElementsBoundByIndex {
             let texts = alert.staticTexts.allElementsBoundByIndex.map { ($0.value as? String) ?? $0.label }
             guard texts.contains(where: { $0.hasSuffix("quit unexpectedly.") }) else { continue }
