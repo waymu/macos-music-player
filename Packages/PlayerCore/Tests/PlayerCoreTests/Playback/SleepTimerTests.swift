@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import PlayerCore
 
@@ -38,5 +39,22 @@ struct SleepTimerTests {
         #expect(timer.duration == 90)
         timer.stop()
         #expect(timer.remaining == nil)
+    }
+
+    /// The Controls menu observes only on/off. If ticks invalidated it, SwiftUI rebuilt the open menu every second and a
+    /// click on Off landed on a replaced item (Sleep Timer › Off did nothing).
+    @Test func countdownTicksDontInvalidateIsRunning() async throws {
+        let (timer, h) = try await makeTimer()
+        h.player.play(h.ids)
+        timer.start(duration: 10)
+        let changed = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking { _ = timer.isRunning } onChange: { changed.withLock { $0 = true } }
+        timer.advance(by: .seconds(1))
+        timer.advance(by: .seconds(1))
+        #expect(timer.remaining == 8)
+        #expect(!changed.withLock { $0 }, "a tick changed isRunning's observation")
+        timer.stop()
+        #expect(changed.withLock { $0 }, "stopping changes isRunning")
+        #expect(!timer.isRunning)
     }
 }

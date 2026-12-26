@@ -18,7 +18,10 @@ public final class SleepTimer {
         didSet { defaults.set(duration, forKey: Self.durationKey) }
     }
 
-    public var isRunning: Bool { remaining != nil }
+    /// Whether the countdown runs. Stored, not derived from ``remaining``: views that only need on/off (the Controls
+    /// menu) then don't re-render every second. The menu was rebuilt each tick while open, so a click on Off landed on
+    /// a replaced item and did nothing.
+    public private(set) var isRunning = false
 
     @ObservationIgnored private let player: PlayerController
     @ObservationIgnored private let defaults: UserDefaults
@@ -38,6 +41,7 @@ public final class SleepTimer {
     public func start(duration: TimeInterval? = nil) {
         if let duration { self.duration = max(1, duration) }
         remaining = self.duration
+        if !isRunning { isRunning = true }
         task?.cancel()
         task = Task { [weak self, tick] in
             while !Task.isCancelled {
@@ -52,6 +56,7 @@ public final class SleepTimer {
         task?.cancel()
         task = nil
         remaining = nil
+        if isRunning { isRunning = false }
     }
 
     /// Counts down by one tick if music is playing; fires when time is up.
