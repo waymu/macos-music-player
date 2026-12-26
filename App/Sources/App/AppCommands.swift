@@ -138,6 +138,7 @@ private struct SleepTimerCommands: View {
             }
         }
         Button("Custom Sleep Timer…") { navigator.isSleepTimerSheetPresented = true }
+    }
 }
 
 /// Loops (A-B repeat) group of the Controls menu (docs/design/ab-repeat.md §2). Actions go through
