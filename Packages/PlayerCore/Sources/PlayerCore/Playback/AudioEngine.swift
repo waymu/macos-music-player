@@ -1,0 +1,330 @@
+import AVFoundation
+
+/// ``AudioOutput`` backed by `AVAudioEngine`: gapless playback, A-B repeat, pitch-preserving speed,
+/// a 10-band equalizer, balance and volume. See ``AudioEngineGraph`` for the node graph.
+///
+/// Everything is scheduled on one player node; positions are derived from its timeline.
+/// - **Gapless:** ``setNext(_:)`` only stores the URL. ``preloadLeadTime`` before the current item
+///   ends, the next file is scheduled right behind it if it has the same sample rate. Otherwise the
+///   item ends with `startedNext: false` and the controller loads the next one.
+/// - **A-B repeat:** ``LoopSchedule`` plans region repeats and pauses (silent buffers), which are
+///   scheduled a few steps ahead from render callbacks. Repeats are sample-accurate.
+/// - **Energy:** whenever nothing plays, the engine is paused, so no audio I/O keeps the Mac awake.
+@MainActor
+public final class AudioEngine: AudioOutput {
+    /// Allowed ``rate`` values.
+    public static let rateRange: ClosedRange<Float> = 0.25...2
+    /// Allowed ``balance`` values.
+    public static let balanceRange: ClosedRange<Float> = -1...1
+
+    public weak var delegate: (any AudioOutputDelegate)?
+    public private(set) var isPlaying = false
+
+    public var currentTime: TimeInterval {
+        guard let item else { return 0 }
+        return Double(currentFrame) / item.sampleRate
+    }
+
+    public var duration: TimeInterval { item?.duration ?? 0 }
+
+    public var loopStatus: LoopStatus? {
+        loop?.status(at: timelinePosition, timing: loopTiming)
+    }
+
+    public var volume: Float = 1 {
+        didSet {
+            volume = Self.sanitize(volume, in: 0...1, default: oldValue)
+            graph.setVolume(volume)
+        }
+    }
+
+    /// Playback speed. Loop pauses are wall-clock time, so they are scheduled longer at higher rates.
+    /// Changing to or from 1 briefly restarts playback, because the time-pitch unit is spliced in or out.
+    public var rate: Float = 1 {
+        didSet {
+            rate = Self.sanitize(rate, in: Self.rateRange, default: oldValue)
+            guard rate != oldValue else { return }
+            if graph.requiresReconnect(forRate: rate) {
+                restartPlayback { graph.setRate(rate) }
+            } else {
+                if isPlaying { anchor = Anchor(sampleTime: playerSampleTime() ?? 0, rate: rate) }
+                graph.setRate(rate)
+                schedulePreload()
+            }
+        }
+    }
+
+    /// Linear per-channel balance: b < 0 attenuates the right channel to 1 + b, b > 0 the left one to 1 − b.
+    public var balance: Float = 0 {
+        didSet {
+            balance = Self.sanitize(balance, in: Self.balanceRange, default: oldValue)
+            graph.setBalance(balance)
+        }
+    }
+
+    /// How long before the end of the current item its successor is scheduled.
+    var preloadLeadTime: TimeInterval = 5
+
+    let graph: AudioEngineGraph
+    private var anchor = Anchor(sampleTime: 0, rate: 1)
+    /// The player's render time when it last (re)started. Until a newer render, its timeline still
+    /// refers to the previous run and the position is estimated instead.
+    private var startRenderTime: AVAudioFramePosition?
+    private var configurationObserver: (any NSObjectProtocol)?
+
+    // State shared with the AudioEngine+Loop / +Playback extensions; nothing else should touch it.
+    var item: Item?
+    /// Normal playback: the current item's scheduled segment (`nil` in loop mode or after it ended).
+    var segment: Segment?
+    /// Normal playback: the successor, scheduled behind ``segment``.
+    var upcoming: Segment?
+    var nextURL: URL?
+    /// The current item played to its end (normal playback); ``play()`` restarts it.
+    var hasFinished = false
+    var loop: LoopSchedule?
+    /// A same-range region update that replans once the pause after `token`'s step starts.
+    var deferredLoopPlan: (plan: LoopSchedule.Plan, token: Int)?
+    var loopFinishTask: Task<Void, Never>?
+    /// Player timeline position while the player isn't rendering.
+    var pausedSampleTime: AVAudioFramePosition = 0
+    var lastToken = 0
+    var preloadTask: Task<Void, Never>?
+
+    public init() {
+        graph = AudioEngineGraph()
+        observeConfigurationChanges()
+    }
+
+    /// Renders offline instead of to the audio device. Tests drive rendering through `graph.engine`.
+    init(offlineFormat: AVAudioFormat) throws {
+        graph = try AudioEngineGraph(offlineFormat: offlineFormat)
+        observeConfigurationChanges()
+    }
+
+    isolated deinit {
+        preloadTask?.cancel()
+        loopFinishTask?.cancel()
+        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        graph.stop()
+    }
+
+    // MARK: Transport
+
+    /// Loads `url` paused at `time`. Clears the loop region and the item given to ``setNext(_:)``.
+    /// On failure nothing changes.
+    /// - Throws: ``AudioEngineError`` when the file is missing, unsupported or unreadable.
+    public func load(_ url: URL, at time: TimeInterval) throws(AudioEngineError) {
+        let file = try AudioEngineError.openFile(url)
+        haltPlayer()
+        stopRendering()
+        nextURL = nil
+        loop = nil
+        graph.connect(sampleRate: file.processingFormat.sampleRate)
+        let item = Item(url: url, file: file)
+        self.item = item
+        startSegment(from: Self.frame(for: time, in: item))
+    }
+
+    public func setNext(_ url: URL?) {
+        guard url != nextURL else { return }
+        nextURL = url
+        guard loop == nil else { return }
+        if upcoming != nil {
+            // The old successor is already queued on the player: rebuild the queue from here.
+            startSegment(from: currentFrame)
+        } else {
+            schedulePreload()
+        }
+    }
+
+    /// Starts or resumes playback. After the item (or loop region) ended, it restarts it.
+    /// - Throws: ``AudioEngineError/outputUnavailable`` if audio output can't start.
+    public func play() throws(AudioEngineError) {
+        guard !isPlaying, item != nil else { return }
+        if let loop, loop.isFinished {
+            startLoop(loop.plan, at: .init(repeatNumber: 1, phase: .audio(from: loop.plan.start)))
+        } else if loop == nil, hasFinished {
+            startSegment(from: 0)
+        }
+        do {
+            try graph.start()
+        } catch {
+            Log.playback.error("Can't start audio engine: \(error, privacy: .public)")
+            throw .outputUnavailable
+        }
+        graph.player.play()
+        isPlaying = true
+        anchor = Anchor(sampleTime: pausedSampleTime, rate: rate)
+        startRenderTime = graph.lastRenderSampleTime
+        schedulePreload()
+    }
+
+    public func pause() {
+        guard isPlaying else { return }
+        pausedSampleTime = timelinePosition
+        cancelPreload()
+        graph.player.pause()
+        stopRendering()
+    }
+
+    public func stop() {
+        haltPlayer()
+        isPlaying = false
+        item = nil
+        segment = nil
+        loop = nil
+        nextURL = nil
+        hasFinished = false
+        pausedSampleTime = 0
+        graph.stop()
+    }
+
+    /// Seeks within the item. With a loop region set: before it is a lead-in, inside keeps the current
+    /// repeat, at or after its end moves to its start.
+    public func seek(to time: TimeInterval) {
+        guard let item else { return }
+        let frame = Self.frame(for: time, in: item)
+        if let loop {
+            startLoop(loop.plan, at: LoopSchedule.entry(at: frame, in: loop.plan, repeatNumber: currentRepeatNumber(in: loop)))
+        } else {
+            startSegment(from: frame)
+        }
+    }
+
+    public func apply(_ equalizer: EqualizerSettings) {
+        graph.apply(equalizer)
+    }
+
+    // MARK: Player control
+
+    /// Stops the player and drops everything scheduled; pending completions become stale.
+    func haltPlayer() {
+        cancelPreload()
+        loopFinishTask?.cancel()
+        loopFinishTask = nil
+        deferredLoopPlan = nil
+        graph.player.stop()
+        graph.flushEffects()
+        upcoming = nil
+    }
+
+    /// After rescheduling on a stopped player: its timeline restarts at 0.
+    func restartTimeline() {
+        pausedSampleTime = 0
+        // Starting a player while the engine is stopped raises an exception. The engine can stop
+        // itself on a device change before that notification is handled, and the handler resumes.
+        guard isPlaying, graph.isRunning else { return }
+        graph.player.play()
+        anchor = Anchor(sampleTime: 0, rate: rate)
+        startRenderTime = graph.lastRenderSampleTime
+    }
+
+    /// Pauses audio I/O (the player keeps its position) when nothing should be heard.
+    func stopRendering() {
+        guard isPlaying else { return }
+        isPlaying = false
+        graph.pause()
+    }
+
+    func cancelPreload() {
+        preloadTask?.cancel()
+        preloadTask = nil
+    }
+
+    func completionHandler(token: Int) -> @Sendable (AVAudioPlayerNodeCompletionCallbackType) -> Void {
+        // Called on an AVFoundation thread; hop to the main actor with only Sendable values.
+        { @Sendable [weak self] _ in
+            Task { @MainActor in self?.segmentDidFinish(token: token) }
+        }
+    }
+
+    // MARK: Position
+
+    var timelinePosition: AVAudioFramePosition {
+        playerSampleTime() ?? pausedSampleTime
+    }
+
+    var currentFrame: AVAudioFramePosition {
+        guard let item else { return 0 }
+        if let loop { return loop.frame(at: timelinePosition) }
+        guard let segment else { return hasFinished ? item.length : 0 }
+        let frame = segment.startFrame + timelinePosition - segment.timelineStart
+        return frame.clamped(to: segment.startFrame...item.length)
+    }
+
+    /// Player timeline position while playing. Falls back to a wall-clock estimate when the engine
+    /// isn't rendering (before the first render, or after the device changed).
+    func playerSampleTime() -> AVAudioFramePosition? {
+        guard isPlaying else { return nil }
+        if graph.lastRenderSampleTime != startRenderTime, let sampleTime = graph.playerSampleTime { return sampleTime }
+        let elapsed = anchor.instant.duration(to: .now)
+        let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) * 1e-18
+        return anchor.sampleTime + AVAudioFramePosition(seconds * Double(anchor.rate) * graph.sampleRate)
+    }
+
+    /// Completion callbacks are still due for audio the player already rendered (lets tests wait for them).
+    var hasOverdueCompletions: Bool {
+        guard let time = graph.playerSampleTime else { return false }
+        if let loop { return loop.hasUnrenderedStep(endingBy: time) }
+        return segment.map { $0.timelineEnd <= time } ?? false
+    }
+
+    /// `true` once the successor is scheduled on the player (for tests).
+    var hasScheduledNext: Bool { upcoming != nil }
+
+    static func frame(for time: TimeInterval, in item: Item) -> AVAudioFramePosition {
+        guard !time.isNaN, time > 0 else { return 0 }
+        let frame = (time * item.sampleRate).rounded()
+        return frame < Double(item.length) ? AVAudioFramePosition(frame) : item.length - 1
+    }
+
+    private static func sanitize(_ value: Float, in range: ClosedRange<Float>, default fallback: Float) -> Float {
+        value.isNaN ? fallback : value.clamped(to: range)
+    }
+
+    // MARK: Device changes
+
+    private func observeConfigurationChanges() {
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: graph.engine, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.handleConfigurationChange() }
+        }
+    }
+
+    /// The engine stopped itself because the output device changed: reconnect, continue from the
+    /// same position, then let the controller decide (e.g. pause on unplug).
+    private func handleConfigurationChange() {
+        Log.playback.info("Audio output configuration changed")
+        restartPlayback { graph.reconnectOutput() }
+        delegate?.audioOutputDeviceDidChange()
+    }
+
+    /// Runs `reconfigure` (which stops the engine), then reschedules from the current position and
+    /// resumes if playback was running.
+    private func restartPlayback(_ reconfigure: () -> Void) {
+        let wasPlaying = isPlaying
+        let time = timelinePosition
+        let frame = currentFrame
+        isPlaying = false
+        reconfigure()
+        if let loop {
+            if case .playing(let cursor) = loop.location(at: time) { startLoop(loop.plan, at: cursor) }
+        } else if item != nil, !hasFinished {
+            startSegment(from: frame)
+        }
+        guard wasPlaying else { return }
+        do {
+            try play()
+        } catch {
+            delegate?.audioOutputDidFail(error)
+        }
+    }
+}
+
+/// Player timeline position at a wall-clock instant, for estimating the position while not rendering.
+private struct Anchor {
+    var instant = ContinuousClock.now
+    var sampleTime: AVAudioFramePosition
+    var rate: Float
+}

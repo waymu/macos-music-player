@@ -44,8 +44,8 @@ public extension AppDatabase {
     }
 
     /// Emits the playlist list now and after every change.
-    func observePlaylists() -> AsyncValueObservation<[Playlist]> {
-        ValueObservation.tracking(Self.fetchPlaylists).values(in: writer)
+    func observePlaylists() -> AsyncThrowingStream<[Playlist], any Error> {
+        Self.stream(ValueObservation.tracking(Self.fetchPlaylists), in: writer)
     }
 
     private static func fetchPlaylists(_ db: Database) throws -> [Playlist] {
@@ -93,8 +93,25 @@ public extension AppDatabase {
     }
 
     /// Emits the playlist's entries now and after every change.
-    func observeEntries(of playlistID: Playlist.ID) -> AsyncValueObservation<[PlaylistEntry]> {
-        ValueObservation.tracking { db in try Self.fetchEntries(of: playlistID, in: db) }.values(in: writer)
+    func observeEntries(of playlistID: Playlist.ID) -> AsyncThrowingStream<[PlaylistEntry], any Error> {
+        Self.stream(ValueObservation.tracking { db in try Self.fetchEntries(of: playlistID, in: db) }, in: writer)
+    }
+
+    /// Bridges a GRDB observation to a plain async stream so callers don't depend on GRDB.
+    private static func stream<Value: Sendable>(
+        _ observation: ValueObservation<ValueReducers.Fetch<Value>>, in writer: any DatabaseWriter
+    ) -> AsyncThrowingStream<Value, any Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    for try await value in observation.values(in: writer) { continuation.yield(value) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 
     private static func fetchEntries(of playlistID: Playlist.ID, in db: Database) throws -> [PlaylistEntry] {
