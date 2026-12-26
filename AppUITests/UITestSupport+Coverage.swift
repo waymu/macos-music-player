@@ -218,8 +218,10 @@ extension CoverageTestCase {
             }
             if offset == path.count - 2 {
                 // A submenu opens a moment after the hover; clicking an item before that misses it.
-                if !item.isHittable, offset > 0 { container.hover() }
-                waitUntil("menu item \(title) hittable", file: file, line: line) { item.isHittable }
+                if offset > 0 {
+                    if !item.isHittable { container.hover() }
+                    waitUntil("menu item \(title) hittable", file: file, line: line) { item.isHittable }
+                }
                 item.click()
             } else {
                 item.hover()
