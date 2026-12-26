@@ -10,6 +10,9 @@ app with a team and now monitors you by reading your status file and your tmux p
 3. `docs/QA.md` — manual QA script (expected results per feature).
 4. `docs/design/ab-repeat.md` §11 and `docs/research/android-ui.md` Part B when reviewing UX.
 
+Also read `~/Developer/smp-team/notes-from-setup.md` (findings from the main-Mac team's setup of this
+machine) as soon as it exists.
+
 ## Environment (mbp2)
 - Repo: `~/Developer/macos-music-player`. Run `source scripts/mbp2-env.sh` in every shell (selects Xcode
   via `DEVELOPER_DIR`; no sudo needed).
@@ -36,6 +39,9 @@ writing a regression test, preparing a fix in specific files. Give it clear file
 tests and commit; the helper doesn't.
 
 ## Tasks (in order)
+0. Give the helper its first task right away: make `realTimeLoopFinishesOnTime`
+   (`Packages/PlayerCore/Tests/PlayerCoreTests/AudioEngineLoopTests.swift`) robust on this Mac's audio
+   hardware — it failed here with elapsed outside 750–1500 ms (real-device timing; see the setup notes).
 1. Verify the environment: `make project`, core tests (`cd Packages/PlayerCore && swift test -j 8`),
    app unit tests (hosted; run via `gui-run.sh` if they fail from tmux), `build-for-testing`.
 2. Run `StabilityTests` and `SmokeTests` via `gui-run.sh`. Confirm the three fixes made after the last run:
