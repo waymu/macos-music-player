@@ -2,9 +2,11 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Testing
-import UniformTypeIdentifiers
 @testable import DownloadCore
+@testable import DownloadService
+@testable import DownloadMetadata
 
+import UniformTypeIdentifiers
 @Suite("Tool manifest and store")
 struct ToolStoreTests {
     @Test func versionCompare() throws {

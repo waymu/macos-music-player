@@ -1,4 +1,5 @@
 import DownloadCore
+import DownloadMetadata
 import Foundation
 
 /// The download engine: the XPC downloader service in the app, a scripted fake in tests and UI tests

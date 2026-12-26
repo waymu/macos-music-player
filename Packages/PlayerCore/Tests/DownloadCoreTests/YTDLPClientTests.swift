@@ -3,6 +3,8 @@ import Foundation
 import Synchronization
 import Testing
 @testable import DownloadCore
+@testable import DownloadService
+@testable import DownloadMetadata
 
 /// yt-dlp replaced by a script (injected by path) that replays recorded output, so the client's argument handling,
 /// progress parsing, failure classification and cancellation are tested without network.

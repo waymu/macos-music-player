@@ -1,5 +1,6 @@
 import Darwin
 import DownloadCore
+import DownloadService
 import Foundation
 
 /// The service's state: installed tools, running jobs, and the folders it owns.

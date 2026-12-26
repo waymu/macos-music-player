@@ -1,5 +1,6 @@
 import AppKit
 import DownloadCore
+import DownloadMetadata
 import PlayerCore
 import SwiftUI
 

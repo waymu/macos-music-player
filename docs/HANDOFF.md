@@ -61,9 +61,11 @@ App/ (SwiftUI app; default actor isolation = MainActor)
 App/DownloaderService/  SimpleMusicPlayerDownloader.xpc: NOT sandboxed; installs/updates yt-dlp + QuickJS-NG in its own
                 Application Support folder, runs yt-dlp, hands audio back as a FileHandle (design doc §2)
 Packages/PlayerCore/ (no SwiftUI/AppKit; GRDB is the only dependency)
-  DownloadCore  (separate target, no GRDB; shared with the XPC service) YouTubeLink, VideoInfo, MetadataInference,
-                TitleCleaner, FilenameSanitizer, ArtworkCropper, DownloadError + YTDLPErrorClassifier, ProgressParser,
-                ToolManifest/ToolStore, ProcessRunner, YTDLPClient, the XPC protocol
+  Download*     three small targets (no GRDB, built -Osize), split so each binary links only what it uses:
+                DownloadCore (app + service): DownloadError + YTDLPErrorClassifier, ProgressParser, ToolManifest, XPC protocol
+                DownloadService (XPC service only): ProcessRunner, ToolStore, SHA256Digest, YTDLPClient
+                DownloadMetadata (app only): YouTubeLink, VideoInfo, MetadataInference, TitleCleaner, FilenameSanitizer,
+                ArtworkCropper
   Downloads/    DownloadPipeline (remux → validate → tag → save), DownloadQueue (actor), M4ARemuxer, FakeDownloadEngine
   Models/       TrackMetadata, Track, TrackLoops, EqualizerSettings, LibraryPath (NFC, /private/tmp→/tmp, no trailing /)
   Library/      MetadataReader (AVFoundation), LibraryScanner, LibraryFileFinder, FolderWatcher (FSEvents),

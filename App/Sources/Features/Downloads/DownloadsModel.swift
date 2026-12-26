@@ -1,5 +1,6 @@
 import AppKit
 import DownloadCore
+import DownloadMetadata
 import Observation
 import PlayerCore
 import SwiftUI
@@ -71,14 +72,16 @@ final class DownloadsModel {
     init(environment: LaunchEnvironment, defaults: UserDefaults, library: LibraryModel) {
         self.defaults = defaults
         self.library = library
-        if let name = environment.fakeDownloader {
-            // 12 s songs: longer than the default "ignore songs shorter than" filter (10 s), so they show in the library.
-            engine = FakeDownloadEngine(scenario: FakeDownloadEngine.Scenario(rawValue: name) ?? .success, duration: 12)
-            isFake = true
-        } else {
-            engine = XPCDownloadEngine()
-            isFake = false
+        #if DEBUG
+        // UI tests: 12 s songs, longer than the default "ignore songs shorter than" filter (10 s), so they show in the library.
+        let fake: (any DownloadEngine)? = environment.fakeDownloader.map {
+            FakeDownloadEngine(scenario: FakeDownloadEngine.Scenario(rawValue: $0) ?? .success, duration: 12)
         }
+        #else
+        let fake: (any DownloadEngine)? = nil
+        #endif
+        engine = fake ?? XPCDownloadEngine()
+        isFake = fake != nil
         queue = DownloadQueue(pipeline: DownloadPipeline(engine: engine, stagingRoot: Self.stagingRoot, fetchArtwork: Self.fetchArtwork))
         channel = UpdateChannel(rawValue: defaults.string(forKey: Key.channel) ?? "") ?? .nightly
         updatesAutomatically = defaults.object(forKey: Key.autoUpdate) as? Bool ?? true

@@ -36,6 +36,8 @@ targets:
       - package: PlayerCore
       - package: PlayerCore
         product: DownloadCore
+      - package: PlayerCore
+        product: DownloadMetadata
       # The YouTube downloader runs outside the app sandbox in its own XPC service (docs/design/youtube-download.md §2).
       - target: SimpleMusicPlayerDownloader
         embed: true
@@ -92,6 +94,8 @@ targets:
     dependencies:
       - package: PlayerCore
         product: DownloadCore
+      - package: PlayerCore
+        product: DownloadService
     info:
       path: App/DownloaderService-Info.plist
       properties:
@@ -112,9 +116,12 @@ targets:
         SKIP_INSTALL: YES
       configs:
         Release:
-          # Stripped like the app (see its Release settings).
+          # Small: optimized for size and fully stripped (it exports nothing; the dSYM keeps the symbols). Without
+          # -no_exported_symbols every public symbol of the linked packages stays exported and survives dead stripping.
+          SWIFT_OPTIMIZATION_LEVEL: -Osize
           DEPLOYMENT_POSTPROCESSING: YES
-          STRIP_STYLE: non-global
+          STRIP_STYLE: all
+          OTHER_LDFLAGS: ["$(inherited)", "-Xlinker", "-no_exported_symbols"]
 
   SimpleMusicPlayerTests:
     type: bundle.unit-test

@@ -3,6 +3,8 @@ import Foundation
 import Synchronization
 import Testing
 @testable import DownloadCore
+@testable import DownloadService
+@testable import DownloadMetadata
 
 @Suite("ProcessRunner")
 struct ProcessRunnerTests {

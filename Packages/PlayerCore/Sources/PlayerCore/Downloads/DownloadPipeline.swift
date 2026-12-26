@@ -1,4 +1,5 @@
 import DownloadCore
+import DownloadMetadata
 import Foundation
 /// Runs one ``DownloadRequest`` end to end (brief §5 job pipeline): info → download into a staging folder → remux →
 /// validate → tags and artwork on the staged file → copy into the destination under a hidden temporary name →

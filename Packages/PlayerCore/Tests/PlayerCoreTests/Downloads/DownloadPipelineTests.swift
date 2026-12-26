@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import DownloadCore
+import DownloadMetadata
 import Foundation
 import Testing
 import UniformTypeIdentifiers

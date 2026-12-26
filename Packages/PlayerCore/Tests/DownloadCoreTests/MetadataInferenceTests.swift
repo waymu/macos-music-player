@@ -1,6 +1,8 @@
 import Foundation
 import Testing
 @testable import DownloadCore
+@testable import DownloadService
+@testable import DownloadMetadata
 
 /// Saved, trimmed `yt-dlp -J` outputs and real stderr samples (Fixtures/).
 enum DownloadFixtures {

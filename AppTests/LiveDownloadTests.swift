@@ -1,5 +1,6 @@
 import Darwin
 import DownloadCore
+import DownloadMetadata
 import Foundation
 import PlayerCore
 import Testing

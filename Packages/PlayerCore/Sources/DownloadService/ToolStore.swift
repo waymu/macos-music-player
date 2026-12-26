@@ -1,3 +1,4 @@
+import DownloadCore
 import Foundation
 
 /// The installed tools on disk, one folder per version with a `current` pointer file and the previous version kept

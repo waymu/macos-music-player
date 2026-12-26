@@ -93,6 +93,10 @@ Simple Music Player.app (sandboxed)                      SimpleMusicPlayerDownlo
                                                               staging in the service's own $TMPDIR
 ```
 
+- Code layout (in `Packages/PlayerCore`): `DownloadCore` (shared by both processes: errors and the stderr
+  classifier, progress, tool manifest, the XPC protocol), `DownloadService` (service only: process runner, tool
+  store, yt-dlp client) and `DownloadMetadata` (app only: links, yt-dlp info, metadata inference, file names,
+  artwork). The split keeps each binary from carrying the other's code (§7).
 - The protocol (`DownloaderServiceProtocol`, DownloadCore) passes JSON payloads and returns the finished raw file as
   a `FileHandle`. The service deletes its copy right after replying. Progress comes back through an exported
   `DownloaderClientProtocol` object.

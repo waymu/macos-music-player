@@ -1,6 +1,8 @@
 import Foundation
 import Testing
 @testable import DownloadCore
+@testable import DownloadService
+@testable import DownloadMetadata
 
 @Suite("YTDLPErrorClassifier")
 struct YTDLPErrorClassifierTests {

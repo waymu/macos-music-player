@@ -1,3 +1,4 @@
+import DownloadCore
 import Foundation
 
 /// How yt-dlp is run: arguments and environment (brief §5). Every flag was checked against the pinned version's

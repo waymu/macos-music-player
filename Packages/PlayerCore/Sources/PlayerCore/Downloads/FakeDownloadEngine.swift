@@ -1,6 +1,10 @@
 import AVFoundation
 import DownloadCore
+import DownloadMetadata
 import Foundation
+
+// Test-only (unit tests, UI tests with -SMPFakeDownloader): not part of Release builds.
+#if DEBUG
 
 /// A deterministic, offline ``DownloadEngine`` for tests and UI tests (`-SMPFakeDownloader <scenario>`).
 ///
@@ -151,3 +155,4 @@ public final class FakeDownloadEngine: DownloadEngine, @unchecked Sendable {
         try file.write(from: buffer)
     }
 }
+#endif
