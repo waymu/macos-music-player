@@ -154,7 +154,7 @@ struct LoopsTrackPanel: View {
             HStack(spacing: 8) {
                 Text("Loops")
                     .font(.headline)
-                    .help("Pick parts of a song to hear again. Each part plays as many times as you like, then the next part plays.")
+                    .help(LoopText.howTo)
                 Spacer(minLength: 4)
                 if !sections.isEmpty {
                     Toggle("Loops", isOn: Binding(get: { loops?.isEnabled == true }, set: { actions.setEnabled($0) }))
@@ -322,7 +322,6 @@ struct LoopsTrackPanel: View {
                     LoopStepperField(
                         title: String(localized: "Pause between loops", comment: "Loops footer field"),
                         text: LoopText.pause(loops.pauseBetweenSections),
-                        fieldWidth: 56,
                         canDecrement: loops.pauseBetweenSections > LoopSection.pauseRange.lowerBound,
                         canIncrement: loops.pauseBetweenSections < LoopSection.pauseRange.upperBound,
                         identifier: "loops.pauseBetweenLoops",

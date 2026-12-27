@@ -93,7 +93,6 @@ struct LoopEditorView: View {
         return LoopStepperField(
             title: title,
             text: LoopText.preciseTime(value),
-            fieldWidth: 64,
             canDecrement: value > range.lowerBound + 0.001,
             canIncrement: value < range.upperBound - 0.001,
             identifier: isStart ? "loops.editor.start" : "loops.editor.end",
@@ -110,7 +109,6 @@ struct LoopEditorView: View {
         return LoopStepperField(
             title: String(localized: "Play", comment: "Loop editor field: number of plays"),
             text: count.map(String.init) ?? "∞",
-            fieldWidth: 40,
             canDecrement: (count ?? 0) > LoopSection.repeatCountRange.lowerBound,
             canIncrement: count.map { $0 < LoopSection.repeatCountRange.upperBound } ?? false,
             isFieldEnabled: count != nil,
@@ -132,7 +130,6 @@ struct LoopEditorView: View {
         return LoopStepperField(
             title: String(localized: "Pause between plays", comment: "Loop editor field"),
             text: LoopText.pause(pause),
-            fieldWidth: 56,
             canDecrement: pause > LoopSection.pauseRange.lowerBound,
             canIncrement: pause < LoopSection.pauseRange.upperBound,
             identifier: "loops.editor.pause",
@@ -244,19 +241,24 @@ private struct FlagButtonAccessibility: ViewModifier {
     }
 }
 
-/// The selected loop's name field (spec §5.3, §6): placeholder "Loop N", max 60 characters,
-/// Return or leaving commits, Esc reverts, clearing returns to "Loop N".
+/// The selected loop's name field (spec §5.3, §6): it starts with the loop's name, or "Loop N" as plain text in the
+/// primary color (a gray placeholder read as less important than the row's detail line, docs/design/ui-polish.md #37).
+/// Max 60 characters, Return or leaving commits, Esc reverts, clearing returns to "Loop N".
 struct LoopNameField: View {
     let section: LoopSection
-    let placeholder: String
+    /// "Loop N": the text while the loop has no name, and the placeholder while the field is empty.
+    let defaultName: String
     let target: LoopEditTarget
     let focus: FocusState<LoopField?>.Binding
 
     @State private var draft = ""
     @State private var isDirty = false
 
+    /// What the field shows when nothing is being typed.
+    private var shownName: String { section.name ?? defaultName }
+
     var body: some View {
-        TextField(placeholder, text: $draft)
+        TextField(defaultName, text: $draft)
             .textFieldStyle(.plain)
             .font(.headline)
             .lineLimit(1)
@@ -264,13 +266,13 @@ struct LoopNameField: View {
             .onSubmit(commit)
             .onExitCommand {
                 isDirty = false
-                draft = section.name ?? ""
+                draft = shownName
             }
-            .onAppear { draft = section.name ?? "" }
-            .onChange(of: section.name) { _, name in if !isDirty { draft = name ?? "" } }
+            .onAppear { draft = shownName }
+            .onChange(of: section.name) { _, name in if !isDirty { draft = name ?? defaultName } }
             .onChange(of: draft) { _, text in
                 if text.count > LoopText.maximumNameLength { draft = String(text.prefix(LoopText.maximumNameLength)) }
-                if focus.wrappedValue == .name(section.id), draft != (section.name ?? "") { isDirty = true }
+                if focus.wrappedValue == .name(section.id), draft != shownName { isDirty = true }
             }
             .onChange(of: focus.wrappedValue == .name(section.id)) { _, focused in if !focused { commit() } }
             .onDisappear { if isDirty { commit() } }
@@ -281,8 +283,10 @@ struct LoopNameField: View {
     private func commit() {
         guard isDirty else { return }
         isDirty = false
-        let name = LoopText.sanitizedName(draft)
+        let typed = LoopText.sanitizedName(draft)
+        // The default name typed back keeps an unnamed loop unnamed, so it stays "Loop N" when the numbers change.
+        let name = section.name == nil && typed == defaultName ? nil : typed
         target.actions.update(section.id, in: target.trackID, duration: target.duration, action: .rename) { $0.name = name }
-        draft = name ?? ""
+        draft = name ?? defaultName
     }
 }
