@@ -63,6 +63,11 @@ struct PracticeBar: View {
         .padding(.horizontal, 16)
     }
 
+    /// The loop list's height now: the one set with the divider, else the one that fits the loops.
+    private var listHeight: CGFloat {
+        customListHeight > 0 ? CGFloat(customListHeight) : PracticeBarLoops.fittedListHeight(count: player.currentLoops?.sections.count ?? 0)
+    }
+
     /// Above the bar: drag to set the loop list's height, double-click to fit the loops again (§1.3).
     private var divider: some View {
         Rectangle()
@@ -74,15 +79,17 @@ struct PracticeBar: View {
             .onHover { inside in if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() } }
             .gesture(DragGesture(minimumDistance: 2)
                 .onChanged { drag in
-                    let start = dragStartHeight ?? (customListHeight > 0 ? CGFloat(customListHeight)
-                        : PracticeBarLoops.fittedListHeight(count: player.currentLoops?.sections.count ?? 0))
+                    let start = dragStartHeight ?? listHeight
                     dragStartHeight = start
                     customListHeight = Double(min(max(start - drag.translation.height, PracticeBarLoops.rowHeight), 420))
                 }
                 .onEnded { _ in dragStartHeight = nil })
             .onTapGesture(count: 2) { customListHeight = 0 }
-            .accessibilityElement()
-            .accessibilityLabel("Practice bar height")
+            .accessibilityRepresentation {
+                // A slider for VoiceOver: the loop list's height.
+                Slider(value: Binding(get: { Double(listHeight) }, set: { customListHeight = $0 }),
+                       in: Double(PracticeBarLoops.rowHeight)...420) { Text("Practice bar height") }
+            }
             .accessibilityIdentifier("bar.divider")
     }
 

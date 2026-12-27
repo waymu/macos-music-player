@@ -97,7 +97,7 @@ struct PracticeBarLoops: View {
             columnTitles
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 0) {
+                    VStack(spacing: 0) { // a file has a handful of loops: no lazy stack (its cells add unlabelled wrappers)
                         ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                             line(section, index: index).id(section.id)
                         }
@@ -106,6 +106,8 @@ struct PracticeBarLoops: View {
                 .onChange(of: selection) { _, id in
                     if let id { withAnimation { proxy.scrollTo(id) } }
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Loops")
             }
         }
     }
