@@ -1,6 +1,6 @@
 # Simple Music Player 2.0: the practice player
 
-Status: **draft for the lead's approval** (helper, 2026-12-27). Sources: `smp-team/simplify-brief.md`; the user's
+Status: **approved by the lead** (2026-12-27; helper). Sources: `smp-team/simplify-brief.md`; the user's
 decisions 19 and 20.
 
 **Who it's for:** someone learning Japanese who has a course on their Mac as a folder of audio files. They open the
@@ -123,7 +123,7 @@ It has four rows, always present, so the bar never changes height.
 - **Adjust:** drag a loop's edge to change where it starts or ends, or drag its middle to move it. A small time
   label follows the pointer while you drag.
 - **Zoom and move:**
-  - pinch, or ⌘-scroll, to zoom;
+  - pinch, or ⌘-scroll, to zoom (or Controls › Zoom In, Zoom Out, Zoom to Fit);
   - two-finger scroll to move along the file;
   - when zoomed in, the view follows the playhead.
 - **Turn one off:** untick **On**, or right-click it › Turn Off.
@@ -152,7 +152,8 @@ number of seconds.
 | State | What you see |
 |---|---|
 | First launch, no folder | In the middle: a big button **Open a Folder with Your Audio Files**, then "or drag a folder here". No practice bar yet. |
-| Dragging a folder over the window | An accent outline and "Drop to open this folder". Dragging files instead shows "Drag the folder that holds your files", and dropping them does nothing: the Mac only lets the app read what you drop. |
+| Dragging a folder over the window | An accent outline and "Drop to open this folder". |
+| Dropping files instead of a folder | A friendly line for a few seconds: "Drop the folder that holds your files, not the files themselves." Nothing else changes: the Mac only lets the app read what you drop. |
 | A folder is open, nothing played yet | The bar is dimmed, and the waveform area says "Double-click a file to play it". |
 | The folder has no audio files or subfolders | "No audio files in this folder", with an **Open Another Folder…** button. |
 | The folder is gone (moved, renamed, drive unplugged) | "Can't find “Japanese Course”" · "It may have been moved or renamed, or its drive isn't connected." · **Open Folder…** |
@@ -190,6 +191,8 @@ number of seconds.
     - Faster: ⌘=
     - Normal Speed: ⌘0
     - the steps, with a checkmark on the current one
+  - Zoom In, Zoom Out, Zoom to Fit (the waveform). **No shortcuts:** ⌘−, ⌘= and ⌘0 are speed only (the old loop
+    editor used them for zoom).
 - **Window and Help:** the standard menus. Help › Quick Tips opens a small sheet of five tips: open a folder,
   double-click to play, drag on the waveform to make a loop, click a loop to set how it repeats, Space to play or pause.
 - **In the list:** ↑/↓ select; Return or ⌘↓ plays a file or opens a folder; Space plays or pauses.
