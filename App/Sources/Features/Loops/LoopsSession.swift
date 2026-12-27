@@ -75,7 +75,7 @@ final class LoopsSession {
 
 /// The Edit › Undo names of loop edits (spec §6).
 enum LoopUndoAction {
-    case add, delete, deleteAll, rename, changeStart, changeEnd, move, changePlays, changePause, turnOn, turnOff
+    case add, delete, deleteAll, rename, changeStart, changeEnd, move, changePlays, changePause, turnOn, turnOff, turnLoopOn, turnLoopOff
 
     var name: String {
         switch self {
@@ -90,6 +90,8 @@ enum LoopUndoAction {
         case .changePause: String(localized: "Change Pause", comment: "Undo action")
         case .turnOn: String(localized: "Turn Loops On", comment: "Undo action")
         case .turnOff: String(localized: "Turn Loops Off", comment: "Undo action")
+        case .turnLoopOn: String(localized: "Turn Loop On", comment: "Undo action: one loop")
+        case .turnLoopOff: String(localized: "Turn Loop Off", comment: "Undo action: one loop")
         }
     }
 }

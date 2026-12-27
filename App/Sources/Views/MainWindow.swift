@@ -15,8 +15,7 @@ struct MainWindow: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if browser.root != nil {
-                Divider()
-                PracticeBar()
+                PracticeBar() // its own divider on top sets its height
             }
         }
         .frame(minWidth: 720, minHeight: 640)

@@ -22,7 +22,7 @@ nonisolated final class WaveformPlayheadElement: NSAccessibilityElement {
         super.init()
         setAccessibilityRole(.slider)
         setAccessibilityLabel(String(localized: "Playhead", comment: "Accessibility label of the waveform's playhead"))
-        setAccessibilityIdentifier("loops.waveform.playhead")
+        setAccessibilityIdentifier("bar.playhead")
         setAccessibilityParent(parent)
     }
 
@@ -30,8 +30,8 @@ nonisolated final class WaveformPlayheadElement: NSAccessibilityElement {
     override func isAccessibilityEnabled() -> Bool { true }
     override func accessibilityValue() -> Any? { let tree = tree; return onMain { tree?.playheadValue } }
     override func accessibilityFrame() -> NSRect { let tree = tree; return onMain { tree?.playheadFrame ?? .zero } }
-    override func accessibilityPerformIncrement() -> Bool { let tree = tree; onMain { tree?.seekPlayhead(by: 1) }; return true }
-    override func accessibilityPerformDecrement() -> Bool { let tree = tree; onMain { tree?.seekPlayhead(by: -1) }; return true }
+    override func accessibilityPerformIncrement() -> Bool { let tree = tree; onMain { tree?.seekPlayhead(by: 5) }; return true }
+    override func accessibilityPerformDecrement() -> Bool { let tree = tree; onMain { tree?.seekPlayhead(by: -5) }; return true }
 }
 
 /// A loop: a group whose label reads its row, whose value is its live state, with actions and start/end sliders.

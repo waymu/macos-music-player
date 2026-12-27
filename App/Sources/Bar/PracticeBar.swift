@@ -1,15 +1,37 @@
 import PlayerCore
 import SwiftUI
 
-/// The practice bar's playback row (docs/design/v2-simple.md §1.3). The waveform and the loop rows go below it
-/// (the practice bar's owner builds them on this).
+/// The practice bar (docs/design/v2-simple.md §1.3): playback, the waveform with its loops, the file's Loops switch
+/// and pause between loops, and every loop's line. All loop editing happens here: no window, popover or sheet.
 struct PracticeBar: View {
+    @Environment(AppModel.self) private var app
     @Environment(PlayerController.self) private var player
     @Environment(FolderBrowser.self) private var browser
+    @Environment(\.undoManager) private var undoManager
+    @State private var waveform: LoopWaveformController?
+    /// The loop list's height set with the divider; 0 fits the loops (remembered; double-click the divider to fit).
+    @AppStorage("practiceBar.listHeight") private var customListHeight: Double = 0
+    @State private var dragStartHeight: CGFloat?
 
     var body: some View {
+        let track = player.currentTrack
+        VStack(spacing: 0) {
+            divider
+            playbackRow
+            waveformRow(track)
+            if let track {
+                PracticeBarLoops(track: track, loops: player.currentLoops, actions: LoopActions(player: player, undoManager: undoManager),
+                                 duration: player.duration, listHeight: customListHeight > 0 ? customListHeight : nil)
+            } else {
+                Color.clear.frame(height: 34 + PracticeBarLoops.rowHeight)
+            }
+        }
+        .background(.bar)
+    }
+
+    private var playbackRow: some View {
         let hasFile = player.currentTrack != nil
-        HStack(spacing: 12) {
+        return HStack(spacing: 12) {
             transport
             title
             Spacer(minLength: 12)
@@ -18,13 +40,52 @@ struct PracticeBar: View {
             VolumeControl()
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .disabled(!hasFile)
         .opacity(hasFile ? 1 : 0.5)
-        .overlay {
-            if !hasFile { Text("Double-click a file to play it").foregroundStyle(.secondary) }
+    }
+
+    @ViewBuilder
+    private func waveformRow(_ track: Track?) -> some View {
+        Group {
+            if let waveform, let track {
+                LoopWaveformStrip(
+                    controller: waveform, style: .panel, track: track, duration: player.duration,
+                    content: .init(trackID: track.id, loops: player.currentLoops, activeLoopID: player.activeLoopSectionID,
+                                   selection: LoopsSession.shared.selection(in: track.id), isInteractive: player.duration >= 1)
+                )
+            } else {
+                Text("Double-click a file to play it")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: WaveformStripView.Style.panelHeight)
+            }
         }
-        .background(.bar)
+        .padding(.horizontal, 16)
+        .onAppear { if waveform == nil { waveform = LoopWaveformController(player: player, store: app.waveforms) } }
+    }
+
+    /// Above the bar: drag to set the loop list's height, double-click to fit the loops again (§1.3).
+    private var divider: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(height: 1)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+            .onHover { inside in if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() } }
+            .gesture(DragGesture(minimumDistance: 2)
+                .onChanged { drag in
+                    let start = dragStartHeight ?? (customListHeight > 0 ? CGFloat(customListHeight)
+                        : PracticeBarLoops.fittedListHeight(count: player.currentLoops?.sections.count ?? 0))
+                    dragStartHeight = start
+                    customListHeight = Double(min(max(start - drag.translation.height, PracticeBarLoops.rowHeight), 420))
+                }
+                .onEnded { _ in dragStartHeight = nil })
+            .onTapGesture(count: 2) { customListHeight = 0 }
+            .accessibilityElement()
+            .accessibilityLabel("Practice bar height")
+            .accessibilityIdentifier("bar.divider")
     }
 
     private var transport: some View {
@@ -34,7 +95,6 @@ struct PracticeBar: View {
             Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill") { player.togglePlayPause() }
                 .font(.title2)
                 .frame(width: 36, height: 36)
-                .accessibilityLabel("Play/Pause")
                 .accessibilityIdentifier("bar.playPause")
             Button("Next File", systemImage: "forward.fill") { player.next() }
                 .disabled(!player.hasNext)

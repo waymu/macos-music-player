@@ -1,148 +1,103 @@
 import Foundation
 import PlayerCore
 
-/// What the Loops system is doing right now, reduced to what the status texts need (spec §7).
+/// What the Loops system is doing right now, for the practice bar's status line (docs/design/v2-simple.md §2.3).
 ///
-/// Built from the player's observable `loopState` plus the polled `loopStatus`; pure and deterministic.
+/// Built from the player's observable `loopState` plus the polled `loopStatus`; pure and deterministic. Loops are
+/// named by their position among all the file's loops ("Loop 2"), as on the waveform and in the list.
 enum LoopPhase: Equatable {
     /// A start is marked; playback runs straight through.
-    case marking(start: TimeInterval)
-    /// Free play after the last loop (C1).
+    case marking
+    /// Free play after the last loop.
     case pastLastLoop
-    /// Free play towards the loop at `index` (C1 lead-in).
-    case leadIn(index: Int)
-    /// The loop at `index` is playing its `play`-th play of `total` (`nil` = forever).
-    case playing(index: Int, play: Int, total: Int?)
-    /// Silence between two plays of the loop at `index`.
-    case pauseBetweenPlays(index: Int, seconds: Int)
-    /// Silence after the loop at `index`, before the loop at `next` starts.
-    case pauseBeforeNext(index: Int, next: Int, seconds: Int)
+    /// Free play towards a loop (before its start).
+    case leadIn(LoopSection.ID)
+    /// A loop's `play`-th play of `total` (`nil` = forever).
+    case playing(LoopSection.ID, play: Int, total: Int?)
+    /// Silence after a loop's `play`-th play, before its next one.
+    case pauseBetweenPlays(LoopSection.ID, play: Int, total: Int?, seconds: Int)
+    /// Silence after a loop's last play, before the loop `next` starts.
+    case pauseBeforeNext(next: LoopSection.ID, seconds: Int)
 
     /// - Parameters:
     ///   - state: `PlayerController.loopState`.
     ///   - status: `PlayerController.loopStatus` (polled).
-    ///   - loops: the current file's loops that are on (`TrackLoops.playback`).
+    ///   - loops: the current file's loops (all of them; playback skips the ones that are off).
     /// - Returns: `nil` when Loops are not doing anything.
     init?(state: LoopPlaybackState, status: LoopStatus?, loops: TrackLoops?) {
         switch state {
         case .inactive:
             return nil
-        case .marking(let start):
-            self = .marking(start: start)
+        case .marking:
+            self = .marking
         case .pastLastLoop:
             self = .pastLastLoop
         case .playing(let id):
-            guard let loops, let index = loops.index(of: id) else { return nil }
-            let total = loops.sections[index].repeatCount
+            guard let playing = loops?.playback, let index = playing.index(of: id) else { return nil }
+            let total = playing.sections[index].repeatCount
             guard let status else {
-                self = .playing(index: index, play: 1, total: total)
+                self = .playing(id, play: 1, total: total)
                 return
             }
+            let play = max(1, status.repeatNumber)
             if status.isLeadIn {
-                self = .leadIn(index: index)
+                self = .leadIn(id)
             } else if let seconds = LoopText.countdownSeconds(status.pauseRemaining) {
-                let playedAll = total.map { status.repeatNumber >= $0 } ?? false
-                let next = index + 1 < loops.sections.count ? index + 1 : nil
+                let playedAll = total.map { play >= $0 } ?? false
                 if !playedAll {
-                    self = .pauseBetweenPlays(index: index, seconds: seconds)
-                } else if let next {
-                    self = .pauseBeforeNext(index: index, next: next, seconds: seconds)
+                    self = .pauseBetweenPlays(id, play: play, total: total, seconds: seconds)
+                } else if index + 1 < playing.sections.count {
+                    self = .pauseBeforeNext(next: playing.sections[index + 1].id, seconds: seconds)
                 } else {
-                    self = .playing(index: index, play: status.repeatNumber, total: total)
+                    self = .playing(id, play: play, total: total)
                 }
             } else {
-                self = .playing(index: index, play: max(1, status.repeatNumber), total: total)
+                self = .playing(id, play: play, total: total)
             }
-        }
-    }
-
-    /// The loop whose row shows live text (the playing one, or the next one during the pause before it).
-    var liveRowIndex: Int? {
-        switch self {
-        case .playing(let index, _, _), .pauseBetweenPlays(let index, _): index
-        case .pauseBeforeNext(_, let next, _): next
-        case .marking, .pastLastLoop, .leadIn: nil
         }
     }
 
     // MARK: Texts
 
-    /// Player-bar subtitle: "Chorus · 2 of 5", "Next: Bridge in 3 sec", "Past the last loop", …
-    func subtitle(loops: TrackLoops?) -> String {
-        switch self {
-        case .marking(let start):
-            return String(localized: "New loop from \(LoopText.preciseTime(start))…", comment: "Status while a loop start is marked")
+    /// The status line, in the spec's exact words (§2.3): "Loop 2 · 1 of 3", "Loop 3 next in 2 s", "Loops done", …
+    /// `nil` phase: "Loops are off" when the file has loops and the switch is off, else nothing.
+    static func status(_ phase: LoopPhase?, loops: TrackLoops?) -> String {
+        guard let phase else {
+            return loops.map { !$0.sections.isEmpty && !$0.isActive } == true ? String(localized: "Loops are off") : ""
+        }
+        switch phase {
+        case .marking:
+            return String(localized: "Loop start set · press ⌥⌘] at the end")
         case .pastLastLoop:
-            return String(localized: "Past the last loop", comment: "Status: free play after the last loop")
-        case .leadIn(let index):
-            let section = loops?.sections[safe: index]
-            return String(localized: "Next: \(name(index, loops)) at \(LoopText.time(section?.start ?? 0))", comment: "Status: free play before a loop")
-        case .playing(let index, let play, let total):
-            if let total {
-                return String(localized: "\(name(index, loops)) · \(play) of \(total)", comment: "Status: loop name · play N of M")
-            }
-            return String(localized: "\(name(index, loops)) · \(play) of ∞", comment: "Status: forever loop, play N")
-        case .pauseBetweenPlays(let index, let seconds):
-            return String(localized: "\(name(index, loops)) · again in \(Self.seconds(seconds))", comment: "Status: pause between plays")
-        case .pauseBeforeNext(_, let next, let seconds):
-            return String(localized: "Next: \(name(next, loops)) in \(Self.seconds(seconds))", comment: "Status: pause between loops")
+            return String(localized: "Loops done")
+        case .leadIn(let id):
+            return String(localized: "\(name(id, loops)) next")
+        case .playing(let id, let play, let total):
+            return plays(name(id, loops), play, total)
+        case .pauseBetweenPlays(let id, let play, let total, let seconds):
+            return String(localized: "\(plays(name(id, loops), play, total)) · next in \(seconds) s", comment: "Status: pause between plays")
+        case .pauseBeforeNext(let next, let seconds):
+            return String(localized: "\(name(next, loops)) next in \(seconds) s", comment: "Status: pause between loops")
         }
     }
 
-    /// VoiceOver status: "Loop Chorus, play 2 of 5", "Loop Chorus, play 7, repeats forever", …
-    func spokenSubtitle(loops: TrackLoops?) -> String {
+    /// The loop VoiceOver names when playback moves to another loop.
+    var loopID: LoopSection.ID? {
         switch self {
-        case .playing(let index, let play, let total):
-            if let total {
-                return String(localized: "Loop \(name(index, loops)), play \(play) of \(total)", comment: "VoiceOver status")
-            }
-            return String(localized: "Loop \(name(index, loops)), play \(play), repeats forever", comment: "VoiceOver status, forever loop")
-        case .pauseBetweenPlays(let index, let seconds):
-            return String(localized: "Loop \(name(index, loops)), again in \(Self.spokenSeconds(seconds))", comment: "VoiceOver status, pause between plays")
-        case .pauseBeforeNext(_, let next, let seconds):
-            return String(localized: "Next: \(name(next, loops)) in \(Self.spokenSeconds(seconds))", comment: "VoiceOver status, pause between loops")
-        case .marking, .pastLastLoop, .leadIn:
-            return subtitle(loops: loops)
+        case .leadIn(let id), .playing(let id, _, _), .pauseBetweenPlays(let id, _, _, _): id
+        case .pauseBeforeNext(let next, _): next
+        case .marking, .pastLastLoop: nil
         }
     }
 
-    /// Line 2 of the row at `index` (time order), or `nil` to show the row's summary.
-    func rowLine(forRowAt index: Int) -> String? {
-        switch self {
-        case .playing(index, let play, let total):
-            if let total {
-                return String(localized: "Playing \(play) of \(total)", comment: "Row status: play N of M")
-            }
-            return String(localized: "Playing \(play) of ∞", comment: "Row status: forever loop, play N")
-        case .pauseBetweenPlays(index, let seconds):
-            return String(localized: "Again in \(Self.seconds(seconds))", comment: "Row status: pause between plays")
-        case .pauseBeforeNext(_, index, let seconds):
-            return String(localized: "Starts in \(Self.seconds(seconds))", comment: "Row status: next loop after the pause")
-        default:
-            return nil
-        }
+    /// "Loop 2 · 1 of 3" or "Loop 2 · play 4 · forever".
+    private static func plays(_ name: String, _ play: Int, _ total: Int?) -> String {
+        guard let total else { return String(localized: "\(name) · play \(play) · forever", comment: "Status: forever loop") }
+        return String(localized: "\(name) · \(play) of \(total)", comment: "Status: play N of M")
     }
 
-    // MARK: Helpers
-
-    private func name(_ index: Int, _ loops: TrackLoops?) -> String {
-        guard let section = loops?.sections[safe: index] else { return LoopText.defaultName(position: index + 1) }
-        return LoopText.name(of: section, position: index + 1)
-    }
-
-    /// "2 sec".
-    static func seconds(_ value: Int) -> String {
-        Duration.seconds(value).formatted(.units(allowed: [.seconds], width: .abbreviated))
-    }
-
-    /// "2 seconds".
-    static func spokenSeconds(_ value: Int) -> String {
-        Duration.seconds(value).formatted(.units(allowed: [.seconds], width: .wide))
-    }
-}
-
-private extension Array {
-    subscript(safe index: Int) -> Element? {
-        indices.contains(index) ? self[index] : nil
+    /// "Loop 2": the loop's position among all the file's loops.
+    static func name(_ id: LoopSection.ID, _ loops: TrackLoops?) -> String {
+        String(localized: "Loop \((loops?.index(of: id) ?? 0) + 1)")
     }
 }

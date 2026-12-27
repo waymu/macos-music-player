@@ -27,7 +27,7 @@ final class WaveformAccessibility {
             seen.insert(section.id)
             let element = loops[section.id] ?? WaveformLoopElement(tree: self, loopID: section.id, parent: lane)
             loops[section.id] = element
-            element.setAccessibilityIdentifier("loops.waveform.loop.\(index)")
+            element.setAccessibilityIdentifier("bar.waveform.loop.\(index)")
             elements.append(element)
         }
         loops = loops.filter { seen.contains($0.key) }
@@ -68,7 +68,8 @@ final class WaveformAccessibility {
 
     // MARK: Playhead
 
-    var playheadValue: String { LoopText.preciseTime(controller.player.currentTime) }
+    /// "0:42 of 2:10".
+    var playheadValue: String { String(localized: "\(LoopText.time(controller.player.currentTime)) of \(LoopText.time(duration))") }
     var playheadFrame: NSRect { frame(from: controller.player.currentTime, to: controller.player.currentTime) }
 
     func seekPlayhead(by delta: TimeInterval) {
@@ -78,28 +79,15 @@ final class WaveformAccessibility {
 
     // MARK: Loops
 
-    /// "Chorus, 1:12.4 to 1:20.0, 3 times, 1 second pause".
+    /// "Loop 2, 0:31 to 0:35, plays 3 times, on" (v2-simple.md §5).
     func label(ofLoop id: LoopSection.ID) -> String? {
         guard let (index, section) = indexed(id) else { return nil }
-        return LoopText.spokenRow(name: LoopText.name(of: section, position: index + 1), section: section, precise: true)
+        let plays = section.repeatCount.map { String(localized: "plays \($0) times") } ?? String(localized: "forever")
+        let state = section.isEnabled ? String(localized: "on") : String(localized: "off")
+        return String(localized: "Loop \(index + 1), \(LoopText.time(section.start)) to \(LoopText.time(section.end)), \(plays), \(state)")
     }
 
-    /// "Playing, 2 of 3" / "Again in 2 seconds" / "Starts in 3 seconds" / "".
-    func value(ofLoop id: LoopSection.ID) -> String {
-        guard let index = indexed(id)?.index, let phase = controller.phase else { return "" }
-        switch phase {
-        case .playing(index, let play, let total):
-            let count = total.map { String(localized: "\(play) of \($0)", comment: "Waveform loop label: play N of M") }
-                ?? String(localized: "\(play) of ∞", comment: "Waveform loop label: forever loop, play N")
-            return String(localized: "Playing, \(count)", comment: "Accessibility value of a playing loop on the waveform")
-        case .pauseBetweenPlays(index, let seconds):
-            return String(localized: "Again in \(LoopPhase.spokenSeconds(seconds))", comment: "Accessibility value: pause between plays")
-        case .pauseBeforeNext(_, index, let seconds):
-            return String(localized: "Starts in \(LoopPhase.spokenSeconds(seconds))", comment: "Accessibility value: the next loop after the pause")
-        default:
-            return ""
-        }
-    }
+    func value(ofLoop id: LoopSection.ID) -> String { "" }
 
     func frame(ofLoop id: LoopSection.ID?) -> NSRect {
         guard let section = section(id) else { return .zero }

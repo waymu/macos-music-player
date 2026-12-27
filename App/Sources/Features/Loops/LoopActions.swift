@@ -115,6 +115,13 @@ struct LoopActions {
         register(before, trackID, action, coalescingKey: coalescingKey)
     }
 
+    /// Turns one loop on or off; playback skips loops that are off (spec §2.1). Announced: "Loop 2 off".
+    func setLoop(_ id: LoopSection.ID, enabled: Bool, in trackID: Track.ID, duration: TimeInterval) {
+        update(id, in: trackID, duration: duration, action: enabled ? .turnLoopOn : .turnLoopOff) { $0.isEnabled = enabled }
+        let name = LoopPhase.name(id, player.loops(for: trackID))
+        announce(enabled ? String(localized: "\(name) on") : String(localized: "\(name) off"))
+    }
+
     func setPauseBetweenLoops(_ seconds: TimeInterval, in trackID: Track.ID) {
         guard var loops = player.loops(for: trackID) else { return }
         let before = loops

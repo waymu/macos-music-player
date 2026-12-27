@@ -36,21 +36,10 @@ extension WaveformLaneView {
         ]
     }
 
-    /// Computed when asked, not on every viewport change (§6).
+    /// "0:42 of 2:10, 3 loops" (v2-simple.md §5); computed when asked, never posted per frame.
     override func accessibilityValue() -> Any? {
-        let viewport = controller.viewport
         let count = controller.content.loops?.sections.count ?? 0
-        let sections = controller.content.loops?.sections ?? []
-        let playing = controller.content.activeLoopID.flatMap { id in
-            sections.firstIndex { $0.id == id }.map { LoopText.name(of: sections[$0], position: $0 + 1) }
-        }
-        var value = String(localized: "Showing \(LoopText.time(viewport.startTime)) to \(LoopText.time(viewport.endTime)), \(LoopText.timelineValue(count: count, playingName: playing))",
-                           comment: "Accessibility value of the loop editor's waveform")
-        switch controller.waveform {
-        case .loading: value = String(localized: "Loading, \(value)", comment: "Accessibility value prefix while the waveform loads")
-        case .failed: value = String(localized: "Waveform not available, \(value)", comment: "Accessibility value prefix when there's no waveform")
-        case .complete: break
-        }
-        return value
+        let time = String(localized: "\(LoopText.time(controller.player.currentTime)) of \(LoopText.time(controller.viewport.duration))")
+        return count == 0 ? time : String(localized: "\(time), \(LoopText.loopCount(count))")
     }
 }

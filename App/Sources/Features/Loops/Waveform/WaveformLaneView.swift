@@ -50,8 +50,6 @@ final class WaveformLaneView: NSView {
         case horizontal, vertical
     }
     var regions: [LoopSection.ID: WaveformRegionLayer] = [:]
-    /// The loop phase the loops were last laid out for (display-link ticks compare it).
-    var livePhase: LoopPhase?
 
     init(controller: LoopWaveformController, cornerRadius: CGFloat) {
         self.controller = controller
@@ -63,7 +61,7 @@ final class WaveformLaneView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(String(localized: "Waveform", comment: "Accessibility label of the loop editor's waveform"))
-        setAccessibilityIdentifier("loops.waveform")
+        setAccessibilityIdentifier("bar.waveform")
         setAccessibilityEnabled(true)
     }
 
@@ -290,14 +288,6 @@ final class WaveformLaneView: NSView {
             }
         } else {
             pending.isHidden = true
-        }
-
-        // The playing loop's live text ("2 of 3", "again in 2 sec") changes a few times a second at most: compare the
-        // phase (cheap) and lay the loops out again only when it changed.
-        let phase = controller.tickPhase
-        if phase != livePhase {
-            livePhase = phase
-            layoutRegions()
         }
     }
 
