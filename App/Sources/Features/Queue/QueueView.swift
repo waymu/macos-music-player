@@ -60,10 +60,12 @@ struct QueueView: View {
                     .font(.headline)
                     .lineLimit(1)
                     .accessibilityIdentifier("queue.name")
-                Text(showsList ? Formatting.queueCount(player.queues.count) : Formatting.songsSummary(count: items.count, duration: totalDuration))
+                Text(showsList ? Formatting.queueCount(player.queues.count)
+                     : Formatting.queueSummary(count: items.count, duration: totalDuration, isEdited: player.activeQueue?.isEdited == true))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
+                    .accessibilityIdentifier("queue.summary")
             }
             Spacer()
             if showsList {

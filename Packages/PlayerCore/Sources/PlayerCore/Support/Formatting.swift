@@ -81,4 +81,10 @@ public enum Formatting {
     public static func songsSummary(count: Int, duration: TimeInterval) -> String {
         subtitle(songCount(count), duration >= 1 ? totalDuration(duration) : nil)
     }
+
+    /// A queue's subtitle: "11 songs · 48 min", ending in "· Edited" when the user changed it, so playing its
+    /// list again makes a new queue (docs/design/queues.md).
+    public static func queueSummary(count: Int, duration: TimeInterval, isEdited: Bool) -> String {
+        subtitle(songsSummary(count: count, duration: duration), isEdited ? String(localized: "Edited") : nil)
+    }
 }

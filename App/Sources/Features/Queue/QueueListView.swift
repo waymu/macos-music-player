@@ -29,7 +29,10 @@ struct QueueListView: View {
                 let isActive = queue.id == activeID
                 QueueListRow(
                     name: queue.name,
-                    summary: Formatting.songsSummary(count: isActive ? activeCount : queue.songCount, duration: isActive ? activeDuration : queue.totalDuration),
+                    summary: Formatting.queueSummary(
+                        count: isActive ? activeCount : queue.songCount, duration: isActive ? activeDuration : queue.totalDuration,
+                        isEdited: queue.isEdited
+                    ),
                     isActive: isActive, isPlaying: isActive && isPlaying
                 )
                 .draggable(QueueDragPayload(queueID: queue.id))
