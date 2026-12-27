@@ -141,6 +141,13 @@ struct FolderTable: View {
             trashRequest = songs
             return .handled
         }
+        // ⌥↩ Play Next, ⇧⌥↩ Add to Queue on the selected songs (T-L8), instead of Return's open/play.
+        .onKeyPress(.return, phases: .down) { press in
+            let songs = songIDs(in: selection)
+            guard press.modifiers.contains(.option), !songs.isEmpty else { return .ignored }
+            if press.modifiers.contains(.shift) { app.addToQueue(songs) } else { app.playNext(songs) }
+            return .handled
+        }
         .trashConfirmation($trashRequest)
         .focusedValue(\.selectedSongs, selection.isEmpty ? nil : songIDs(in: selection))
         .accessibilityIdentifier("folders.table")

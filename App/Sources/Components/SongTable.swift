@@ -191,6 +191,14 @@ struct SongTable: View {
             trashRequest = trackIDs(for: selection)
             return .handled
         }
+        // ⌥↩ Play Next, ⇧⌥↩ Add to Queue (Controls menu, T-L8). Handled here so Return's primary action (play the
+        // selection) doesn't fire too.
+        .onKeyPress(.return, phases: .down) { press in
+            guard press.modifiers.contains(.option), !selection.isEmpty else { return .ignored }
+            let ids = trackIDs(for: selection.intersection(rows.map(\.id)))
+            if press.modifiers.contains(.shift) { app.addToQueue(ids) } else { app.playNext(ids) }
+            return .handled
+        }
         .trashConfirmation($trashRequest)
         .focusedValue(\.selectedSongs, selection.isEmpty ? nil : trackIDs(for: selection))
         .fixedRowHeight(showsArtwork ? 32 : 24)

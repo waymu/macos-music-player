@@ -101,11 +101,12 @@ struct AppCommands: Commands {
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
                 .disabled(isTyping || !player.hasCurrentItem)
             Divider()
-            // The focused list's selected songs, in list order (deep pass SO-9, SO-17; theme T-L8).
-            Button("Play Next") { if let selectedSongs { model.playNext(selectedSongs) } }
+            // The focused list's selected songs, in list order (deep pass SO-9, SO-17; theme T-L8). Named apart from
+            // "Next" above and from the song menu's Play Next / Add to Queue.
+            Button("Play Selection Next") { if let selectedSongs { model.playNext(selectedSongs) } }
                 .keyboardShortcut(.return, modifiers: .option)
                 .disabled(isTyping || selectedSongs?.isEmpty != false)
-            Button("Add to Queue") { if let selectedSongs { model.addToQueue(selectedSongs) } }
+            Button("Add Selection to Queue") { if let selectedSongs { model.addToQueue(selectedSongs) } }
                 .keyboardShortcut(.return, modifiers: [.option, .shift])
                 .disabled(isTyping || selectedSongs?.isEmpty != false)
             Divider()
