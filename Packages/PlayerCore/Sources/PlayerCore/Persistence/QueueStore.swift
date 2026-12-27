@@ -270,29 +270,35 @@ public extension AppDatabase {
 
     private static func saveActiveItems(_ queue: StoredQueue, _ db: Database) throws {
         try QueueItemRecord.deleteAll(db)
-        for row in try rows(of: queue, db) {
-            try QueueItemRecord(id: row.item.id, trackId: row.item.trackID, position: row.position, shuffledPosition: row.shuffled).insert(db)
+        let insert = try db.cachedStatement(sql: """
+            INSERT INTO queueItem (id, trackId, position, shuffledPosition) SELECT ?, id, ?, ? FROM track WHERE id = ?
+            """)
+        try insertRows(of: queue) { item, position, shuffled in
+            insert.setUncheckedArguments([item.id, position, shuffled, item.trackID])
+            try insert.execute()
         }
     }
 
     private static func saveSavedItems(_ queue: StoredQueue, _ db: Database) throws {
         try SavedQueueItemRecord.filter(Column("queueId") == queue.queueID).deleteAll(db)
-        for row in try rows(of: queue, db) {
-            try SavedQueueItemRecord(
-                queueId: queue.queueID, id: row.item.id, trackId: row.item.trackID, position: row.position, shuffledPosition: row.shuffled
-            ).insert(db)
+        let insert = try db.cachedStatement(sql: """
+            INSERT INTO savedQueueItem (queueId, id, trackId, position, shuffledPosition) SELECT ?, ?, id, ?, ? FROM track WHERE id = ?
+            """)
+        try insertRows(of: queue) { item, position, shuffled in
+            insert.setUncheckedArguments([queue.queueID, item.id, position, shuffled, item.trackID])
+            try insert.execute()
         }
     }
 
-    /// The items with their positions in both orders, without items whose track was deleted meanwhile (a
-    /// failing foreign key would roll back the whole save).
-    private static func rows(of queue: StoredQueue, _ db: Database) throws -> [(item: QueueItem, position: Int, shuffled: Int)] {
+    /// Calls `insert` with each item and its positions in both orders. The statements insert nothing for an item
+    /// whose track was deleted meanwhile (`… FROM track WHERE id = ?`): a failing foreign key would roll back the
+    /// whole save.
+    private static func insertRows(of queue: StoredQueue, _ insert: (QueueItem, Int, Int) throws -> Void) rethrows {
         var shuffledPosition: [QueueItem.ID: Int] = [:]
         shuffledPosition.reserveCapacity(queue.shuffledItems.count)
         for (index, item) in queue.shuffledItems.enumerated() { shuffledPosition[item.id] = index }
-        let trackIDs = Array(Set(queue.items.map(\.trackID)))
-        let existing = Set(try Int64.fetchAll(db, TrackRecord.select(TrackRecord.Columns.id).filter(trackIDs.contains(TrackRecord.Columns.id))))
-        return queue.items.enumerated().filter { existing.contains($0.element.trackID) }
-            .map { ($0.element, $0.offset, shuffledPosition[$0.element.id] ?? $0.offset) }
+        for (position, item) in queue.items.enumerated() {
+            try insert(item, position, shuffledPosition[item.id] ?? position)
+        }
     }
 }

@@ -174,7 +174,7 @@ public final class PlayerController {
     /// Call when the library changes: drops queue items whose tracks are gone and refreshes metadata.
     public func setLibrary(_ library: [Track.ID: Track]) {
         tracks = library
-        let gone = Set(queue.items.map(\.trackID)).filter { library[$0] == nil }
+        let gone = Self.missingTracks(of: queue, in: library)
         if !gone.isEmpty {
             let currentGone = queue.currentItem.map { gone.contains($0.trackID) } ?? false
             queue.removeTracks(gone)
@@ -528,7 +528,7 @@ public final class PlayerController {
     public func restoreQueueItems(_ removed: RemovedQueueItems) {
         let wasEmpty = queue.isEmpty
         queue.restore(removed)
-        let gone = Set(queue.items.map(\.trackID)).filter { tracks[$0] == nil }
+        let gone = Self.missingTracks(of: queue, in: tracks)
         if !gone.isEmpty { queue.removeTracks(gone) }
         queueDidChange(wasEmpty: wasEmpty)
     }
@@ -555,11 +555,19 @@ public final class PlayerController {
 
     /// Removes items whose tracks aren't in the library (deleted, or hidden by an excluded folder).
     func dropUnknownTracksFromQueue() {
-        let unknown = Set(queue.items.map(\.trackID)).filter { tracks[$0] == nil }
+        let unknown = Self.missingTracks(of: queue, in: tracks)
         guard !unknown.isEmpty else { return }
         Log.playback.notice("Dropped \(unknown.count) queued songs that are no longer in the library")
         queue.removeTracks(unknown)
         scheduleQueueSave()
+    }
+
+    /// The queue's songs that aren't in `library`. One pass, no copies: it runs on every library change, and a
+    /// queue can hold `PlayQueue.maxItems` songs.
+    static func missingTracks(of queue: PlayQueue, in library: [Track.ID: Track]) -> Set<Track.ID> {
+        var missing: Set<Track.ID> = []
+        for item in queue.items where library[item.trackID] == nil { missing.insert(item.trackID) }
+        return missing
     }
 
     /// `trackIDs` without ids that are no longer in the library (order and duplicates kept).
