@@ -37,7 +37,7 @@ End-to-end check of every feature before a release. Each step has an expected re
 10. **Gapless.** Play "Mirage", seek to ~3 s before its end, and listen into "Sandglass".
     *Expected:* no gap or click between the tracks; the bar switches to "Sandglass" as it starts.
 11. **Repeat / shuffle.** Click Repeat three times; right-click it and choose "Stop After Each Song"; toggle Shuffle.
-    *Expected:* Off → All (accent) → One (`repeat.1`) → Off; Stop After Each Song shows `arrow.right.to.line` and stops at the end of every song (it stays on until changed); Shuffle turns accent and the queue reorders.
+    *Expected:* Off → All (accent) → One (`repeat.1`) → Off; Stop After Each Song shows `arrow.right.to.line` and stops at the end of every song, staying on that song at 0:00 (it stays on until changed); Shuffle turns accent and the queue reorders.
 12. **Speed.** Click "1.00×", drag to 1.50×, press −/+ (hold to repeat), then Reset.
     *Expected:* tempo changes with pitch preserved; the button shows "1.50×" in accent; Reset returns to 1.00× (secondary). Pause and resume at 1.50×: playback continues and moves on to the next song at the end.
 13. **Volume.** Drag the volume slider, press ↑/↓, click the speaker icon twice.
@@ -123,9 +123,9 @@ End-to-end check of every feature before a release. Each step has an expected re
 ## Parity additions (docs/review/android-parity.md)
 
 39. **Stop After Current Song.** While a song plays, choose Controls › Stop After Current Song (also in the Dock menu).
-    *Expected:* the player-bar chip shows "⏹ m:ss" (time left in the song); at the end playback stops on the *next* song at 0:00 and the chip disappears; Play continues from there. "Turn Off" in the chip's popover cancels it.
+    *Expected:* the player-bar chip shows "⏹ m:ss" (time left in the song); at the end playback stops on the *same* song at 0:00 (also on the last song of the queue) and the chip disappears; Play plays it again. "Turn Off" in the chip's popover cancels it.
 40. **Finish Current Song.** Controls › Sleep Timer › check "Finish Current Song" (also a checkbox in Custom…), start a 1-minute timer.
-    *Expected:* at zero the current song keeps playing (the chip switches to "⏹ m:ss") and playback stops when it ends. With a loop set to repeat forever, the timer pauses at zero instead.
+    *Expected:* at zero the current song keeps playing (the chip switches to "⏹ m:ss") and playback stops when it ends, on that song at 0:00. With a loop set to repeat forever, the timer pauses at zero instead.
 41. **⌘I on the selection.** Play "Morning Light", click "Polar Drift" in Songs, press ⌘I; then ⇧⌘R.
     *Expected:* Get Info opens for Polar Drift (not the playing song); Finder reveals Polar Drift.
 42. **Exclude and undo.** Folders › right-click a folder › Exclude from Library, then ⌘Z.

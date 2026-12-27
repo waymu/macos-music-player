@@ -18,9 +18,9 @@ What upstream does ship, and we keep:
 - the countdown runs only while music plays, so pausing freezes it;
 - at zero playback pauses (no fade) and the timer turns off;
 - the last chosen duration is remembered (default 30 min), but a running timer isn't restored after a relaunch;
-- the persistent "Play once" repeat mode (`RepeatMode.PLAY_COMPOSITION_ONCE`): every song stops at its end.
-  Android stays on the finished song; ours ends the same way as Stop After Current Song (below), so there is one
-  rule for "stop at the end of this song".
+- the persistent "Play once" repeat mode (`RepeatMode.PLAY_COMPOSITION_ONCE`): every song stops at its end, and
+  playback stays on that song, paused at 0:00 (parity PM-5). Stop After Current Song and Finish Current Song end the
+  same way (below), so there is one rule for "stop at the end of this song".
 
 ## Model
 
@@ -31,12 +31,13 @@ One player flag does all the work:
 public var stopsAfterCurrentSong: Bool   // observable, not persisted
 ```
 
-- While it's on, the player schedules **no gapless next item**. When the current song ends, the player moves to the
-  next item in the queue and pauses there at 0:00. The next Play continues where the listener left off. The
-  "Stop After Each Song" repeat mode uses the same code path and end state
-  (`PlayerController.stopsAtEndOfCurrentItem`).
-  With Repeat One it stays on the same song. At the end of the queue with Repeat Off it wraps to the first song,
-  paused, as usual.
+- While it's on, the player schedules **no gapless next item**. When the current song ends, **the same song stays
+  current, paused at 0:00** (Android's "Play once", PM-5 / SLP-5). The next Play plays it again. This is the one
+  stop rule: the "Stop After Each Song" repeat mode and the sleep timer's Finish Current Song use the same code path
+  and end state (`PlayerController.stopsAtEndOfCurrentItem`, `finishCurrentItem()`). It doesn't depend on the repeat
+  mode or on where the song is in the queue: the last song stays current too (no wrap to the first).
+  - With active loops the song starts at its first loop, so that's where it stops (as Repeat One restarts it).
+  - Until 2026-12 ours moved on to the next song and paused there; the deep pass (theme T1) adopted Android's rule.
 - The flag clears itself when it fires. It also clears when the user turns it off. It isn't persisted: a relaunch
   never starts playing anyway.
 - Skipping to another song while it's on keeps it on, so the player stops after *that* song. The rule is "stop after
@@ -54,7 +55,8 @@ public var finishesCurrentSong: Bool   // UserDefaults "sleepTimer.finishesCurre
 
 When the countdown reaches zero:
 - **off** (default, Android behaviour): pause now and turn off;
-- **on**: turn off and set `player.stopsAfterCurrentSong = true`. The rest of the song plays, then playback stops.
+- **on**: turn off and set `player.stopsAfterCurrentSong = true`. The rest of the song plays, then playback stops on
+  it, paused at 0:00.
   If nothing is loaded, or the current song's active loops repeat forever (it would never end), it pauses right
   away instead.
 
@@ -84,18 +86,20 @@ When the countdown reaches zero:
 | Gapless transition already scheduled when the flag turns on | Setting the flag calls `updateNextItem()`, which clears the scheduled next URL. |
 | User picks a new song or album while the flag is on | It stops after that song (flag stays on until it fires). |
 | User clears the queue | The flag clears too, because there is no current song. |
-| Repeat One | Stops at the end and stays on the song. |
-| "Stop After Each Song" repeat mode plus the flag | Same end state (stopped); the flag clears. |
+| Any repeat mode (Off, All, One), any position in the queue, including the last song | One rule: the song that ended stays current, paused at 0:00; the flag clears. Play plays it again, then the repeat mode applies as usual. |
+| "Stop After Each Song" repeat mode plus the flag | Same end state; the flag clears, the mode stays on. |
 | Forever loop | The menu toggle waits (the user chose the loop). The sleep timer pauses at zero instead of waiting. |
 
 ## Tests
 
-- `SleepTimerTests`: the finish-song option sets the flag instead of pausing; the remembered preference;
-  without a current song it falls back to pausing.
+- `SleepTimerTests`: the finish-song option sets the flag instead of pausing, and playback ends on the same song at
+  0:00; the remembered preference; without a current song it falls back to pausing.
 - `PlayerControllerTests`:
   - the flag suppresses the gapless next;
-  - a natural end moves to the next item and pauses;
+  - a natural end stays on the same item at 0:00, paused, with the flag and with Stop After Each Song (which stays
+    on), also at the last item of the queue (Repeat Off and All) and with loops;
   - Repeat One stays on the song;
   - the flag clears after firing and on clear-queue;
   - toggling it on re-plans the next item.
-- UI test: the Controls › Stop After Current Song toggle shows the chip; Turn Off clears it.
+- UI tests (`ParityTests`): the Controls › Stop After Current Song toggle shows the chip and Turn Off clears it; on a
+  fixture song it ends on the same title, paused at 0:00.

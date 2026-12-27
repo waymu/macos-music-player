@@ -53,8 +53,8 @@ public final class PlayerController {
     /// Pause when sound switches to the built-in speakers (headphones unplugged / Bluetooth gone).
     public var pausesWhenHeadphonesDisconnect = true
 
-    /// One-shot "Stop After Current Song": when the current song ends, move to the next one and pause there.
-    /// Clears itself when it fires; not persisted. Also set by the sleep timer's "Finish Current Song"
+    /// One-shot "Stop After Current Song": when the current song ends, playback stops on that song, paused at its
+    /// start. Clears itself when it fires; not persisted. Also set by the sleep timer's "Finish Current Song"
     /// (docs/design/sleep-timer.md).
     public var stopsAfterCurrentSong = false {
         didSet { if stopsAfterCurrentSong != oldValue { updateNextItem() } }
@@ -668,15 +668,12 @@ extension PlayerController: AudioOutputDelegate {
         if let finished = queue.currentItemID { resumePositions.save(0, for: finished) }
         loopState = .inactive
         if stopsAtEndOfCurrentItem {
-            // Stop, ready to continue with the following song, so the next Play carries on where the listener
-            // left off (with Repeat One: this song again). One rule for the one-shot and the repeat mode.
-            if repeatMode != .one, let next = queue.itemAfterCurrent() {
-                queue.select(next.item.id)
-                resumePositions.save(0, for: next.item.id)
-            }
+            // Stop on the song that just ended, paused at its start (Android's "Play once"); the next Play plays it
+            // again. One rule for Stop After Current Song, Stop After Each Song and the sleep timer's Finish Current
+            // Song, whatever the repeat mode and wherever the song is in the queue (docs/design/sleep-timer.md).
             prepareCurrent(autoplay: false, startAt: 0)
             if stopsAfterCurrentSong {
-                stopsAfterCurrentSong = false // after loading, so the new item's gapless successor gets planned
+                stopsAfterCurrentSong = false // after loading, so the song's gapless successor gets planned again
                 Log.playback.notice("Stopped after the current song")
             }
             return
