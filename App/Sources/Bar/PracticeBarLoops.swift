@@ -17,6 +17,7 @@ struct PracticeBarLoops: View {
     static let fittedRows = 4
 
     @Environment(PlayerController.self) private var player
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Field?
 
     /// What a stepper edits: it changes when the bar shows another file, which ends any typing (committed to the file
@@ -108,7 +109,7 @@ struct PracticeBarLoops: View {
                     }
                 }
                 .onChange(of: selection) { _, id in
-                    if let index = sections.firstIndex(where: { $0.id == id }) { withAnimation { proxy.scrollTo(index) } }
+                    if let index = sections.firstIndex(where: { $0.id == id }) { withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(index) } }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Loops")

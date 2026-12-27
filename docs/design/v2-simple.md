@@ -224,8 +224,7 @@ number of seconds.
     - the steps, with a checkmark on the current one
   - Zoom In, Zoom Out, Zoom to Fit (the waveform). **No shortcuts:** ⌘−, ⌘= and ⌘0 are speed only (the old loop
     editor used them for zoom).
-- **Window and Help:** the standard menus. Help › Quick Tips opens a small sheet of five tips: open a folder,
-  double-click to play, drag on the waveform to make a loop, click a loop to set how it repeats, Space to play or pause.
+- **Window and Help:** the standard menus (no Quick Tips sheet in 2.0: lead, to keep the code minimal).
 - **In the list:** ↑/↓ select; Return or ⌘↓ plays a file or opens a folder; Space plays or pauses.
 - **In the waveform** (Tab moves to it): ←/→ move the playhead 1 s; Esc deselects. Tab and ⇧Tab move through every
   bar control.
