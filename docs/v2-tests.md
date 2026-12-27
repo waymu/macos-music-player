@@ -55,14 +55,62 @@ are proposals; their owners fill in the final names.
 
 ## Manual checks (QA, at the gate)
 
-These are kept out of automation because they need system panels or hardware, or because the test would be brittle:
-- the Open Folder panel and Open Recent;
-- dropping a folder on the window and on the Dock icon;
-- the line for dropped files;
-- media keys, AirPods and Now Playing;
-- clicking the bar's file name while browsing elsewhere;
-- the menu items and their shortcuts that the UI suite doesn't press;
-- the look: nothing clipped, the Loops switch standing alone, a bar with five loops.
+For a person at the Mac, on the Release build, before the tag: these need system panels, hardware or a listener, or
+a test would be brittle. Fixtures: `scripts/make-fixtures.sh` (Course, Big) and `scripts/make-waveform-fixtures.sh`
+(long and damaged files). Open them with Open Folder… (a Release build reads only what you choose). "X/Y/Z" means three
+loops on a file, each 3 plays with 1 s between plays, and 2 s between loops (§2.1).
+
+1. **Open Folder and Open Recent (§1.1, §4).** Course: Open Folder… (⌘O), choose Course; quit; File › Open Recent ›
+   Course. → Lesson 1 first, then 1 Greetings, 2 Numbers, 10 Shopping, broken (greyed, "Can't play this file"),
+   さくら; the window is named Course; Open Recent reopens it.
+2. **Drops (§3).** Drag Course onto the window, then onto the Dock icon; then drag two of its files onto the window.
+   → An accent outline and "Drop to open this folder"; both open Course; the files show "Drop the folder that holds
+   your files, not the files themselves." for a few seconds, and nothing else changes.
+3. **First launch over 1.0.0 (§6).** The steps in RELEASING.md › First launch over an older version: a clean VM with
+   1.0.0 used, then 2.0.0 installed over it. → The empty state, no crash, the same certificate leaf.
+4. **The folder goes away (§3, §6).** Course on a USB drive or disk image, playing. Eject it. Then plug it back, quit,
+   move Course on the drive, relaunch. → No crash; the window says what happened ("“1 Greetings” isn't in the folder
+   any more", "Can't find “Course”" with "It may have been moved or renamed, or its drive isn't connected.", or "Open
+   “Course” again to keep using it"), with Open Folder…. Reopening the moved folder brings its loops back (matched by
+   file name and size).
+5. **Typing in a loop's line (§1.3, §2.2).** Course, a loop on 1 Greetings and on 2 Numbers, 1 Greetings playing.
+   Click the Plays value, ⌘A, type 5, Return; ⌘A, type abc, Return. Click Pause between plays, ⌘A, type 9, Esc; ⌘A,
+   type 3, then click ⏭ in the bar before pressing Return. → 5 plays; "abc" beeps and 5 stays; Esc puts the old
+   pause back; the 3 s lands on 1 Greetings' loop (go back to check), not on 2 Numbers'.
+6. **Media keys, AirPods and Now Playing (§4).** Course with X/Y/Z on 1 Greetings, playing. → Play/pause, next and
+   previous (by file) from the keyboard's media keys and AirPods; Control Center's Now Playing shows the file name and
+   the folder, and its elapsed time stays right while loops jump back.
+7. **Headphones and output changes (§4).** The same, playing in a loop. Switch the output from the speakers to
+   AirPods or headphones in Control Center, then unplug them (or take the AirPods out). → The switch doesn't stop
+   playback or reset the play count or countdown; unplugging pauses.
+8. **Listening (§1.3, §2.1).** X/Y/Z on 1 Greetings. Listen at 0.5×, 1× and 1.5×, and change the speed during a pause.
+   → The voice keeps its pitch; no click or gap at a loop's edges or between loops; every pause lasts as set at every
+   speed, also when the speed changes during it; the status line counts down in whole seconds (§2.3).
+9. **VoiceOver (§5).** VoiceOver on (⌘F5). Make a loop with ⌥⌘[ then ⌥⌘], untick its On, delete it (⌫); then play a
+   file with X/Y/Z. → "Loop 1 made", "Loop 1 off", "Loop 1 deleted", and the loop's number when playback moves to the
+   next loop (not every countdown tick); a loop's line reads "Loop 1, 0:02 to 0:04" (its times), then each control
+   by name.
+10. **Check for Updates… (§4).** Online: App menu › Check for Updates…. → "You're up to date." (or the newer release's
+    notes and Download, after a later release); no error.
+11. **The divider (§1.3).** A file with five loops. Drag the divider up as far as it goes, then down; relaunch;
+    double-click the divider. → The folder list always keeps three rows; past four lines the loop list scrolls; the
+    height you set is kept after the relaunch; the double-click fits the bar to its loops again.
+12. **The look (§1.3).** Light and dark mode, Increase Contrast and Reduce Motion (System Settings › Accessibility ›
+    Display), the window at its minimum size (720 × 640). → Nothing clipped ("Pause between plays", "Forever",
+    "88:88.8 – 88:88.8", "1.25×"); the Loops switch stands alone; bands, loops that are off (hatched) and the playhead
+    are easy to tell apart in every mode; with Reduce Motion, the zoomed waveform jumps to a selected loop instead of
+   sliding.
+13. **The bar's file name (§1.2).** Course: play 1 Greetings, open Lesson 1, click the file name in the bar. → Back in
+    Course with 1 Greetings selected; playback never stopped.
+14. **Menus and keys the UI suite doesn't press (§4).** Course with X/Y/Z, playing: ⌥⌘← and ⌥⌘→, ⌘← and ⌘→, ⌃⌘L,
+    ⇧⌘→ and ⇧⌘←, ⌫ with a loop selected, Controls › Zoom In, Zoom Out and Zoom to Fit, Controls › Speed, the Help
+    menu, ⌘W. → Each does what §4 says; ⌘−, ⌘= and ⌘0 change the speed only (never the zoom), and the Speed menu
+    checks the current step; ⌘W quits after saving (the next launch reopens there, paused).
+15. **Big and long files (§1.2, §2.2, §8).** Open Big (1,000 files) and scroll to the end and back; open the waveform
+     fixtures, play sixty.m4a, zoom in (pinch or ⌘-scroll) and move with a two-finger scroll; choose damaged.m4a and
+    not-audio.mp3. → Big lists at once and lengths appear as rows come into view; the zoomed waveform follows the
+    playhead and shows the overview strip; the damaged files never hang or crash the app: each is greyed ("Can't play
+    this file") and skipped, or plays up to the damage and then the next file plays.
 
 ## What was deleted, and why
 
