@@ -257,6 +257,19 @@ public final class PlayerController {
         prepareCurrent(autoplay: true, startAt: 0)
     }
 
+    /// Audio files opened from Finder (Open With, or dropped on the Dock icon), in Finder's order
+    /// (docs/design/open-with.md). If they're all library songs, they're inserted after the current song and the
+    /// first one plays, keeping the rest of the queue. Otherwise all of them, library songs included, play on their
+    /// own (``playTransient(_:)``): every queue stays as it was and none of the files is left out.
+    public func playFromFinder(_ urls: [URL], reader: LibraryScanner = LibraryScanner()) async {
+        guard !urls.isEmpty else { return }
+        let idsByPath = Dictionary(tracks.values.map { ($0.url.libraryPath, $0.id) }, uniquingKeysWith: { first, _ in first })
+        let ids = urls.compactMap { idsByPath[$0.libraryPath] }
+        Log.playback.notice("Opened \(urls.count) files from Finder; \(ids.count) are in the library")
+        if ids.count == urls.count { return insertAndPlay(ids) }
+        playTransient(await reader.tracksOutsideLibrary(urls))
+    }
+
     /// Appends tracks to the end of the queue.
     public func addToQueue(_ trackIDs: [Track.ID]) {
         let wasEmpty = queue.isEmpty
