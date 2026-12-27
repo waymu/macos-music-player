@@ -94,19 +94,25 @@ struct SongTitleCell: View {
         HStack(spacing: 6) {
             if showsArtwork {
                 ArtworkView(track: track, size: 24)
-                    .overlay { if showsStatus { SongStatusGlyph(track: track, player: player, overArtwork: true) } }
             } else if showsStatus {
-                SongStatusGlyph(track: track, player: player).frame(width: 16) // reserved, so titles line up
+                Color.clear.frame(width: 16, height: 16) // the status's slot, so titles line up
             }
-            // The title (and heart) as one element; the status glyph is an element of its own beside it.
-            HStack(spacing: 6) {
-                Text(title).lineLimit(1)
-                if isFavorite { FavoriteMark(isCurrent: player.currentTrack?.id == track.id) }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(isFavorite ? String(localized: "\(title), Favorite") : title)
+            Text(title).lineLimit(1)
+            if isFavorite { FavoriteMark(isCurrent: player.currentTrack?.id == track.id) }
         }
         .foregroundStyle(style)
+        // The whole cell is the title's element, as before the status column went: drag and drop target a row's
+        // edges through it (CoveragePlaylistsTests' reorder drops on its top edge).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isFavorite ? String(localized: "\(title), Favorite") : title)
+        // The status glyph goes over the artwork or the slot, outside the title's element, so it's an element of its
+        // own, labelled with the reason ("Unreadable file"), as the old status column's cell was.
+        .overlay(alignment: .leading) {
+            if showsStatus {
+                SongStatusGlyph(track: track, player: player, overArtwork: showsArtwork)
+                    .frame(width: showsArtwork ? 24 : 16, height: showsArtwork ? 24 : 16)
+            }
+        }
     }
 
     private var style: AnyShapeStyle {
