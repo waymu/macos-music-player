@@ -1,7 +1,8 @@
 import AVFoundation
 
-/// Decodes a track with `AVAssetReader` and reduces it to peaks. Every call here blocks: it runs only on the
-/// analyzer's analysis queue (``DispatchQueue/perform(_:)``), never on Swift's cooperative pool.
+/// Decodes a track and reduces it to peaks: with `AVAssetReader`, or with `AVAudioFile` (what the playback engine
+/// reads) when the reader can't read the file. Every call here blocks: it runs only on the analyzer's analysis
+/// queue (``DispatchQueue/perform(_:)``), never on Swift's cooperative pool.
 struct WaveformDecoder {
     /// Frames per level-0 bucket, doubled for tracks that would have more than ``maximumBucketCount`` buckets.
     let bucketSize: Int
@@ -13,6 +14,8 @@ struct WaveformDecoder {
     let cancellation: WaveformCancellation
     /// Test hook, called after each decoded sample buffer with the frames consumed so far.
     let afterEachBuffer: (@Sendable (Int) -> Void)?
+    /// Test hook: decode with AVAudioFile whenever the engine could play the file, as if AVAssetReader couldn't.
+    let alwaysUsesAudioFile: Bool
 
     /// Output: interleaved native-endian Float32 at the file's own sample rate and channel count.
     private static var outputSettings: [String: Any] { [
@@ -23,31 +26,83 @@ struct WaveformDecoder {
         AVLinearPCMIsBigEndianKey: false,
     ] }
 
-    /// The peaks of `track`'s mono mix. `onPartial` gets the peaks decoded so far (and the estimated fraction
-    /// done): the first time ``firstPartialDelay`` after the first decoded buffer, then at most every
+    /// What AVAssetReader made of a track.
+    private enum ReaderResult {
+        case decoded(WaveformPeaks)
+        /// It couldn't read the track at all (nothing was decoded, so nothing was sent to `onPartial`).
+        case unreadable(WaveformError)
+    }
+
+    /// Formats decoded with AVAudioFile even though AVAssetReader reads them, because the reader's frames differ
+    /// from the engine's: it starts Ogg Vorbis 128 frames (2.9 ms at 44.1 kHz) later than AVAudioFile does, which
+    /// would draw every loop edge that much off. (Checked on macOS 26.0.2: MP3, AAC, FLAC and Opus files made by
+    /// ffmpeg, and WAV, AIFF and CAF, give the same peaks both ways, and decode about as fast either way.)
+    static let audioFileFormats: Set<AudioFormatID> = [vorbisFormatID]
+    /// `'vorb'`, Ogg Vorbis (the SDK has no constant for it; this is what AVAudioFile reports).
+    static let vorbisFormatID: AudioFormatID = 0x766F_7262
+
+    /// The peaks of the mono mix of `asset`'s audio. `onPartial` gets the peaks decoded so far (and the estimated
+    /// fraction done): the first time ``firstPartialDelay`` after the first decoded buffer, then at most every
     /// ``partialInterval``.
+    ///
+    /// Decodes `track` with AVAssetReader, except ``audioFileFormats``. If there's no track (loading the asset
+    /// failed with `loadError`), or the reader fails before decoding anything, it decodes the file with AVAudioFile
+    /// instead, as the engine reads it: a file the engine plays always gets a waveform. If the engine can't play it
+    /// either, the reader's error is thrown. A read that fails after decoding started is a damaged file and isn't
+    /// retried.
+    ///
+    /// Returns the peaks and how they were made, for the log ("decoded" or "decoded with AVAudioFile").
     func decode(
-        _ track: AVAssetTrack, of asset: AVURLAsset, onPartial: ((WaveformPeaks, Double) -> Void)?
-    ) throws(WaveformError) -> WaveformPeaks {
+        _ track: AVAssetTrack?, of asset: AVURLAsset, loadError: WaveformError?, onPartial: ((WaveformPeaks, Double) -> Void)?
+    ) throws(WaveformError) -> (WaveformPeaks, source: String) {
         guard !cancellation.isCancelled else { throw .cancelled }
         // The playback engine plays `AVAudioFile` frames. Its length bounds the result, because AVAssetReader can
         // add decoder padding at the end (a few thousand frames for FLAC, sometimes 529 for MP3).
         let playable = try? AVAudioFile(forReading: asset.url) // blocking-ok: analysis queue; reads the header
+        // What the engine accepts (`AudioEngine` refuses a file without frames).
+        let engineFile = playable.flatMap { file in
+            file.length > 0 && file.processingFormat.sampleRate > 0 && file.processingFormat.channelCount > 0 ? file : nil
+        }
+        let name = asset.url.lastPathComponent
+        if let engineFile, alwaysUsesAudioFile || Self.audioFileFormats.contains(engineFile.fileFormat.formatID) {
+            return (try decode(engineFile, name: name, onPartial: onPartial), "decoded with AVAudioFile")
+        }
+        let failure: WaveformError
+        if let track {
+            switch try read(track, of: asset, playable: playable, onPartial: onPartial) {
+            case .decoded(let peaks): return (peaks, "decoded")
+            case .unreadable(let error): failure = error
+            }
+        } else {
+            failure = loadError ?? .unsupportedFormat
+        }
+        guard let engineFile else { throw failure }
+        Log.waveform.info("""
+            AVAssetReader can't read \(name, privacy: .public) (\(String(describing: failure), privacy: .public)); \
+            decoding it with AVAudioFile
+            """)
+        return (try decode(engineFile, name: name, onPartial: onPartial), "decoded with AVAudioFile")
+    }
+
+    /// Decodes `track` with AVAssetReader.
+    private func read(
+        _ track: AVAssetTrack, of asset: AVURLAsset, playable: AVAudioFile?, onPartial: ((WaveformPeaks, Double) -> Void)?
+    ) throws(WaveformError) -> ReaderResult {
         let name = asset.url.lastPathComponent
         let reader: AVAssetReader
         do {
             reader = try AVAssetReader(asset: asset) // blocking-ok: analysis queue
         } catch {
             Log.waveform.error("Can't read \(name, privacy: .public): \(error, privacy: .public)")
-            throw WaveformError.from(avFoundation: error)
+            return .unreadable(WaveformError.from(avFoundation: error))
         }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: Self.outputSettings)
         output.alwaysCopiesSampleData = false
-        guard reader.canAdd(output) else { throw .unsupportedFormat }
+        guard reader.canAdd(output) else { return .unreadable(.unsupportedFormat) }
         reader.add(output)
         guard reader.startReading() else { // blocking-ok: analysis queue
             Log.waveform.error("Can't start reading \(name, privacy: .public): \(String(describing: reader.error), privacy: .public)")
-            throw WaveformError.from(avFoundation: reader.error)
+            return .unreadable(WaveformError.from(avFoundation: reader.error))
         }
 
         var accumulator: WaveformPeakAccumulator?
@@ -86,11 +141,13 @@ struct WaveformDecoder {
         }
         guard reader.status == .completed else {
             Log.waveform.error("Decoding \(name, privacy: .public) failed: \(String(describing: reader.error), privacy: .public)")
-            throw WaveformError.from(avFoundation: reader.error).replacingUnsupported(with: .unreadableFile)
+            let error = WaveformError.from(avFoundation: reader.error).replacingUnsupported(with: .unreadableFile)
+            guard accumulator != nil else { return .unreadable(error) }
+            throw error
         }
-        guard var accumulator, accumulator.frameCount > 0 else { throw .unreadableFile }
+        guard var accumulator, accumulator.frameCount > 0 else { return .unreadable(.unreadableFile) }
         accumulator.finish()
-        return Self.peaks(of: accumulator, sampleRate: sampleRate, frameCount: accumulator.frameCount)
+        return .decoded(Self.peaks(of: accumulator, sampleRate: sampleRate, frameCount: accumulator.frameCount))
     }
 
     /// The level-0 bucket size for a track of `frameCount` frames (base size when unknown).
@@ -160,4 +217,9 @@ private extension WaveformError {
     func replacingUnsupported(with replacement: WaveformError) -> WaveformError {
         self == .unsupportedFormat ? replacement : self
     }
+}
+
+private extension AVAudioFormat {
+    /// The format ID of the file's encoding, e.g. `kAudioFormatMPEG4AAC`.
+    var formatID: AudioFormatID { streamDescription.pointee.mFormatID }
 }

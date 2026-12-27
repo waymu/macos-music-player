@@ -176,6 +176,49 @@ struct WaveformPeaksTests {
         #expect(accumulator.maximums == [WaveformLevel.quantize(mix.max()!)])
     }
 
+    @Test(arguments: [1, 2, 3, 6])
+    func deinterleavedChannelsMatchInterleaved(channels: Int) {
+        // The same audio in both layouts, fed in uneven chunks, gives identical peaks.
+        let frames = 1_000
+        let planes: [[Float]] = (0..<channels).map { channel in
+            (0..<frames).map { Float(sin(Double($0 * (channel + 1)) * 0.05)) * (0.9 - 0.1 * Float(channel)) }
+        }
+        let interleaved = (0..<frames).flatMap { frame in planes.map { $0[frame] } }
+        let expected = accumulate(interleaved, channels: channels, bucketSize: 64, chunk: 333)
+
+        var accumulator = WaveformPeakAccumulator(bucketSize: 64)
+        let pointers = planes.map { plane in
+            let pointer = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+            pointer.initialize(from: plane, count: frames)
+            return pointer
+        }
+        defer { pointers.forEach { $0.deallocate() } }
+        var frame = 0
+        while frame < frames {
+            let count = min(333, frames - frame)
+            let chunk = pointers.map { $0 + frame }
+            chunk.withUnsafeBufferPointer { accumulator.append(deinterleaved: $0.baseAddress!, frames: count, channels: channels) }
+            frame += count
+        }
+        accumulator.finish()
+        #expect(accumulator.frameCount == frames)
+        #expect(accumulator.minimums == expected.minimums && accumulator.maximums == expected.maximums)
+    }
+
+    @Test func deinterleavedFramesPastTheLimitAreIgnored() {
+        var left: [Float] = [0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.9, 0.9]
+        var right = left
+        var accumulator = WaveformPeakAccumulator(bucketSize: 4, frameLimit: 6)
+        left.withUnsafeMutableBufferPointer { l in
+            right.withUnsafeMutableBufferPointer { r in
+                [l.baseAddress!, r.baseAddress!].withUnsafeBufferPointer { accumulator.append(deinterleaved: $0.baseAddress!, frames: 8, channels: 2) }
+            }
+        }
+        accumulator.finish()
+        #expect(accumulator.frameCount == 6)
+        #expect(accumulator.maximums == [0.1, 0.2].map(WaveformLevel.quantize))
+    }
+
     @Test func framesPastTheLimitAreIgnored() {
         let samples: [Float] = [0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.9, 0.9]
         let accumulator = accumulate(samples, chunk: 3, frameLimit: 6)

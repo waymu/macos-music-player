@@ -9,9 +9,10 @@ public enum WaveformUpdate: Sendable {
     case complete(WaveformPeaks)
 }
 
-/// Makes the waveform (``WaveformPeaks``) of an audio file: decodes it with AVAssetReader into a mono mix and
-/// reduces it to min/max peaks per bucket with vDSP, streaming, so memory stays bounded for any length (under 5 MB
-/// of peaks; long tracks get coarser buckets). Uses and fills a ``WaveformCache`` when given one.
+/// Makes the waveform (``WaveformPeaks``) of an audio file: decodes it with AVAssetReader (or AVAudioFile, for a
+/// file the reader can't read) into a mono mix and reduces it to min/max peaks per bucket with vDSP, streaming, so
+/// memory stays bounded for any length (under 5 MB of peaks; long tracks get coarser buckets). Uses and fills a
+/// ``WaveformCache`` when given one.
 ///
 /// Decoding blocks, so it never runs on Swift's cooperative pool: each analyzer has a serial dispatch queue
 /// (utility QoS) that runs one analysis at a time, plus one for short ``samples(of:in:)`` reads so zero-crossing
@@ -35,6 +36,8 @@ public struct WaveformAnalyzer: Sendable {
     let firstPartialDelay: Duration
     /// Test hook, called on the analysis queue after each decoded sample buffer with the frames so far.
     var afterEachBuffer: (@Sendable (Int) -> Void)?
+    /// Test hook: decode with AVAudioFile whenever the engine could play the file, as if AVAssetReader couldn't.
+    var alwaysUsesAudioFile = false
     private let analysisQueue = DispatchQueue(label: "dev.simplemusicplayer.waveform.analysis", qos: .utility)
     let sampleQueue = DispatchQueue(label: "dev.simplemusicplayer.waveform.samples", qos: .userInitiated)
 
@@ -144,29 +147,30 @@ public struct WaveformAnalyzer: Sendable {
             Log.signposter.emitEvent("Waveform cache miss")
         }
 
+        // No track isn't the end yet: the decoder falls back to AVAudioFile, which may read what AVAsset can't.
         let asset = AVURLAsset(url: url)
-        let track: AVAssetTrack
+        let track: AVAssetTrack?
+        let loadError: WaveformError?
         do {
-            guard let first = try await asset.loadTracks(withMediaType: .audio).first else { throw WaveformError.unsupportedFormat }
-            track = first
-        } catch let error as WaveformError {
-            throw error
+            track = try await asset.loadTracks(withMediaType: .audio).first
+            loadError = track == nil ? .unsupportedFormat : nil
         } catch {
             Log.waveform.error("Can't open \(url.lastPathComponent, privacy: .public): \(error, privacy: .public)")
-            throw WaveformError.from(avFoundation: error)
+            (track, loadError) = (nil, WaveformError.from(avFoundation: error))
         }
         guard !cancellation.isCancelled else { throw .cancelled }
 
         let decoder = WaveformDecoder(
             bucketSize: bucketSize, maximumBucketCount: maximumBucketCount, partialInterval: partialInterval,
-            firstPartialDelay: firstPartialDelay, cancellation: cancellation, afterEachBuffer: afterEachBuffer
+            firstPartialDelay: firstPartialDelay, cancellation: cancellation, afterEachBuffer: afterEachBuffer,
+            alwaysUsesAudioFile: alwaysUsesAudioFile
         )
         return try await analysisQueue.perform { () throws(WaveformError) -> (WaveformPeaks, String) in
             // A request queued behind an analysis of the same track finds its result here.
             if let cached = cache?.peaks(for: url, stamp: stamp, bucketSize: bucketSize) { return (cached, "cache hit") }
-            let peaks = try decoder.decode(track, of: asset, onPartial: onPartial)
+            let (peaks, source) = try decoder.decode(track, of: asset, loadError: loadError, onPartial: onPartial)
             cache?.store(peaks, for: url, stamp: stamp)
-            return (peaks, "decoded")
+            return (peaks, source)
         }
     }
 }

@@ -43,7 +43,8 @@ struct WaveformLongTrackTests {
 
     // MARK: With the analyzer (a lowered maximum, so a short file exercises the rule)
 
-    @Test func decodingDoublesTheBucketSize() async throws {
+    @Test(arguments: [false, true])
+    func decodingDoublesTheBucketSize(withAudioFile: Bool) async throws {
         let folder = try TemporaryFolder()
         defer { folder.remove() }
         // 10,000 frames: 40 buckets of 256 frames, more than the maximum of 10, so 1,024 frames (10 buckets).
@@ -52,7 +53,8 @@ struct WaveformLongTrackTests {
         }
         let base = try await WaveformAnalyzer.testing().waveform(for: url)
         let partials = Recorder<WaveformPeaks>()
-        let capped = try await WaveformAnalyzer.testing(maximumBucketCount: 10).analyze(url) { peaks, _ in partials.record(peaks) }
+        let capped = try await WaveformAnalyzer.testing(maximumBucketCount: 10, alwaysUsesAudioFile: withAudioFile)
+            .analyze(url) { peaks, _ in partials.record(peaks) }
         #expect(capped.bucketSize == 1_024 && capped.levels[0].count == 10)
         #expect(capped.frameCount == 10_000 && capped.sampleRate == 44_100)
         // The same values as the full-resolution pyramid's level 2 (min/max of the same quantized samples).
