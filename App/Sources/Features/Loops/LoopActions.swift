@@ -134,7 +134,7 @@ struct LoopActions {
             player.playLoopSection(loops.sections[index].id, autoplay: player.isPlaying)
         }
         register(before, trackID, .delete)
-        announce(String(localized: "Loop deleted", comment: "VoiceOver announcement"))
+        announce(String(localized: "\(LoopPhase.name(id, before)) deleted", comment: "VoiceOver announcement: \"Loop 2 deleted\""))
     }
 
     // MARK: Helpers
