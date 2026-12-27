@@ -194,7 +194,7 @@ struct FolderTable: View {
     private func dragPayload(for item: FolderItem) -> TrackDragPayload {
         switch item {
         case .song(let row): TrackDragPayload(trackIDs: [row.track.id], fileURL: row.track.url)
-        case .folder(let node): TrackDragPayload(trackIDs: library.index.allTrackIDs(inFolder: node.path))
+        case .folder(let node): TrackDragPayload(trackIDs: library.index.folderTrackIDs(node.path, sort: sort))
         }
     }
 
@@ -207,7 +207,7 @@ struct FolderTable: View {
         let index = library.index
         return items.filter { ids.contains($0.id) }.flatMap { item -> [Track.ID] in
             switch item {
-            case .folder(let node): index.allTrackIDs(inFolder: node.path)
+            case .folder(let node): index.folderTrackIDs(node.path, sort: sort)
             case .song(let row): [row.track.id]
             }
         }

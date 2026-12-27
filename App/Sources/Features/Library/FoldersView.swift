@@ -75,7 +75,7 @@ struct FoldersView: View {
                 let path = folder.url.libraryPath
                 RootFolderRow(folder: folder, trackCount: library.index.trackCount(inFolder: folder.url))
                     .tag(path)
-                    .draggable(TrackDragPayload(trackIDs: library.index.allTrackIDs(inFolder: path)))
+                    .draggable(TrackDragPayload(trackIDs: library.index.folderTrackIDs(path, sort: sort)))
             }
         }
         .contextMenu(forSelectionType: String.self) { paths in
@@ -154,8 +154,13 @@ private struct FolderContentView: View {
                 .navigationSubtitle(Formatting.songCount(node.recursiveTrackCount))
                 .searchable(text: $search, placement: .toolbar, prompt: Text("Search in “\(node.name)”"))
                 .toolbar {
-                    ToolbarItem {
-                        Button("Shuffle", systemImage: "shuffle") { app.shuffle(index.allTrackIDs(inFolder: path), in: .folder(path: path)) }
+                    ToolbarItemGroup {
+                        // Everything below the folder in the visible sort (deep pass FD-3, NAV-5; T-L2).
+                        Button("Play", systemImage: "play.fill") { app.play(index.folderTrackIDs(path, sort: sort), in: .folder(path: path)) }
+                            .help("Play Folder")
+                            .disabled(node.recursiveTrackCount == 0)
+                            .accessibilityIdentifier("folder.play")
+                        Button("Shuffle", systemImage: "shuffle") { app.shuffle(index.folderTrackIDs(path, sort: sort), in: .folder(path: path)) }
                             .help("Shuffle Folder")
                             .disabled(node.recursiveTrackCount == 0)
                     }
@@ -178,7 +183,13 @@ private struct FolderContentView: View {
                 .onChange(of: search) { _, text in SearchMemory.set(text, for: Self.searchKey(path)) }
                 .onChange(of: navigator.revealRequest, initial: true) { _, _ in revealIfNeeded() }
         } else {
+            // The folder vanished (renamed, moved or deleted outside the app): go up to the nearest folder that's
+            // still there, the Folders root at worst (deep pass FD-5). The message shows only until then.
             ContentUnavailableView("Folder Not Found", systemImage: "folder", description: Text("It’s no longer in your library."))
+                .task(id: index.buildID) {
+                    guard library.isLoaded else { return }
+                    navigator.path = FolderPath.routesToNearestFolder(above: path, in: index)
+                }
         }
     }
 
@@ -206,7 +217,7 @@ private struct FolderContentView: View {
                     // A song double-clicked: everything below the folder (subfolders' songs first, as the folder's
                     // Play button queues it) from that song, in the folder's queue (deep pass FD-11/12; Q-D2).
                     // The song menu's Play and several selected songs keep their own rules (QM-15, SO-14).
-                    if let whole = FolderContent.wholeFolder(for: request, in: library.index, path: path) {
+                    if let whole = FolderContent.wholeFolder(for: request, in: library.index, path: path, sort: sort) {
                         app.play(whole.trackIDs, startingAt: whole.start, in: .folder(path: path), togglesIfCurrent: true)
                     } else {
                         app.play(request, in: .folder(path: path))
@@ -238,6 +249,17 @@ enum FolderPath {
         (ancestors(of: path, in: index) + [index.folder(at: path)].compactMap { $0 }).map { .folder(path: $0.path) }
     }
 
+    /// The routes to the deepest folder above `path` that's still in the library (`[]`: the Folders root), for a
+    /// folder that has vanished. Walks the path itself, since a vanished folder has no node to ask.
+    static func routesToNearestFolder(above path: String, in index: LibraryIndex) -> [Route] {
+        var url = URL(fileURLWithPath: path)
+        while url.pathComponents.count > 1 {
+            url.deleteLastPathComponent()
+            if index.folder(at: url.libraryPath) != nil { return routes(to: url.libraryPath, in: index) }
+        }
+        return []
+    }
+
     /// The folders above `path`, root first.
     static func ancestors(of path: String, in index: LibraryIndex) -> [FolderNode] {
         var chain: [FolderNode] = []
@@ -258,12 +280,22 @@ enum FolderPath {
 }
 
 extension FolderContent {
-    /// A song double-clicked in a folder plays everything below the folder (subfolders' songs first, the order of
-    /// the folder's Play button) from that song (deep pass FD-11/12; Q-D2). `nil` for anything else: the song
+    /// A song double-clicked in a folder plays everything below the folder (subfolders' songs first, in the
+    /// Folders sort, as the folder's Play button does) from that song (deep pass FD-11/12; Q-D2). `nil` for anything else: the song
     /// menu's Play (one song alone) and several selected songs keep their own queue rules.
-    static func wholeFolder(for request: SongTablePlayRequest, in index: LibraryIndex, path: String) -> (trackIDs: [Track.ID], start: Int?)? {
+    static func wholeFolder(
+        for request: SongTablePlayRequest, in index: LibraryIndex, path: String, sort: SongSort = .folders
+    ) -> (trackIDs: [Track.ID], start: Int?)? {
         guard request.togglesIfCurrent, !request.isSelection, request.rows.indices.contains(request.start) else { return nil }
-        let all = index.allTrackIDs(inFolder: path)
+        let all = index.folderTrackIDs(path, sort: sort)
         return (all, all.firstIndex(of: request.rows[request.start].track.id))
+    }
+}
+
+extension LibraryIndex {
+    /// Everything below the folder at `path`, in the Folders sort: each subfolder's songs first (depth-first), then
+    /// the folder's own. What the folder's Play, Shuffle, menu, double-click and drags queue (deep pass FD-3/12).
+    func folderTrackIDs(_ path: String, sort: SongSort) -> [Track.ID] {
+        allTrackIDs(inFolder: path, sortedBy: sort.key, order: sort.order)
     }
 }
