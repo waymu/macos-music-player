@@ -747,6 +747,10 @@ apply, it also records:
   - Whitespace-only lyrics show a **blank page**, not the empty state.
   - Long-pressing a lyrics line does nothing (no copy).
   [shot lyr-editor-prefilled] [shot lyr-whitespace]
+- **LYR-11** Enhanced LRC: word time tags ("Alpha <00:03.00>Bravo <00:04.00>Charlie") are hidden, and the highlight
+  moves **word by word** ("Alpha" alone at 0:02). Speaker prefixes ("M: Hi there", "F: Yo back") are kept in the text,
+  and the line's highlight takes a **different tint** (warm beige instead of blue-grey). [shot lyr-words-3s]
+  [shot lyr-words-7s] [research §9.3: confirmed]
 
 ## TAG — Tag editor
 
