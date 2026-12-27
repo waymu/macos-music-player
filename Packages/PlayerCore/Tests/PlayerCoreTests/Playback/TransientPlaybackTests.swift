@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PlayerCore
 
-/// Playing a file from outside the library (Open With) leaves every queue as it was (parity M-9,
+/// Playing files from outside the library (Open With) leaves every queue as it was (parity M-9, OUR-SYS-5,
 /// docs/design/open-with.md).
 @MainActor
 @Suite("Transient playback")
@@ -66,5 +66,140 @@ struct TransientPlaybackTests {
         h.fake.finishItem()
         #expect(h.player.currentTrack == nil)
         #expect(!h.player.hasCurrentItem)
+    }
+
+    // MARK: Several files (OUR-SYS-5)
+
+    static func outside(_ count: Int) -> [Track] {
+        (1...count).map { n in
+            Track(
+                id: -Int64(n), url: URL(fileURLWithPath: "/elsewhere/memo \(n).m4a"), metadata: TrackMetadata(title: "Memo \(n)", duration: 60),
+                stamp: FileStamp(size: 1, modifiedAt: .distantPast), dateAdded: .now, dateModified: .now
+            )
+        }
+    }
+
+    @Test func severalFilesPlayInOrderGaplesslyThenTheQueueComesBackPaused() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 2)
+        h.fake.currentTime = 33
+        let items = h.player.queue.items
+        let files = Self.outside(3)
+        h.player.playTransient(files)
+        #expect(h.player.transient?.index == 0)
+        #expect(h.player.currentTrack == files[0])
+        #expect(h.player.isPlaying)
+        #expect(h.fake.nextURL == files[1].url, "the next file follows gaplessly")
+
+        h.fake.finishItem()
+        #expect(h.player.transient?.index == 1)
+        #expect(h.player.currentTrack == files[1])
+        #expect(h.fake.loadedURL == files[1].url)
+        #expect(h.fake.nextURL == files[2].url)
+
+        h.fake.finishItem()
+        #expect(h.player.currentTrack == files[2])
+        #expect(h.fake.nextURL == nil, "the last file: nothing follows it")
+        #expect(h.player.queue.items == items, "the queue is untouched")
+
+        h.fake.finishItem()
+        #expect(h.player.transient == nil)
+        #expect(h.player.currentTrack?.id == h.ids[2], "the queue's song is back")
+        #expect(h.fake.currentTime == 33, "where it was")
+        #expect(!h.player.isPlaying, "paused")
+        await h.player.flushQueueSave()
+        #expect(try await h.db.loadQueue(id: h.player.activeQueueID).items == items)
+    }
+
+    @Test func nextAndPreviousStepThroughTheFilesThenLeaveThem() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 1)
+        let files = Self.outside(2)
+        h.player.playTransient(files)
+        h.player.next()
+        #expect(h.player.currentTrack == files[1])
+        #expect(h.player.isPlaying, "keeps the play state")
+
+        h.fake.currentTime = 20
+        h.player.previous()
+        #expect(h.player.currentTrack == files[1], "more than 15 s in: Previous restarts the file")
+        #expect(h.fake.currentTime == 0)
+        h.player.previous()
+        #expect(h.player.currentTrack == files[0])
+        h.player.pause()
+        h.player.previous()
+        #expect(h.player.transient == nil, "Previous on the first file goes back to the queue")
+        #expect(h.player.currentTrack?.id == h.ids[1])
+        #expect(!h.player.isPlaying, "keeps the play state")
+
+        h.player.playTransient(files)
+        h.player.next()
+        h.player.next()
+        #expect(h.player.transient == nil, "Next on the last file goes back to the queue")
+        #expect(h.player.currentTrack?.id == h.ids[1])
+        #expect(h.player.isPlaying)
+    }
+
+    @Test func repeatOneLoopsTheFileAndRepeatAllStillEndsWithTheQueue() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids)
+        let files = Self.outside(2)
+        h.player.setRepeatMode(.one)
+        h.player.playTransient(files)
+        #expect(h.fake.nextURL == files[0].url, "Repeat One: the same file follows gaplessly")
+        h.fake.finishItem()
+        #expect(h.player.transient?.index == 0)
+        #expect(h.player.currentTrack == files[0])
+        #expect(h.player.isPlaying)
+
+        h.player.setRepeatMode(.all)
+        #expect(h.fake.nextURL == files[1].url, "a mode change replans the next file")
+        h.player.next()
+        #expect(h.fake.nextURL == nil, "Repeat All repeats the queue, not the Finder files")
+        h.fake.finishItem()
+        #expect(h.player.transient == nil)
+        #expect(h.player.currentTrack?.id == h.ids[0])
+        #expect(!h.player.isPlaying)
+    }
+
+    @Test func stopAfterGoesBackToTheQueueAfterTheCurrentFile() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids)
+        let files = Self.outside(2)
+        h.player.playTransient(files)
+        h.player.stopsAfterCurrentSong = true
+        #expect(h.fake.nextURL == nil)
+        h.fake.finishItem()
+        #expect(h.player.transient == nil)
+        #expect(h.player.currentTrack?.id == h.ids[0])
+        #expect(!h.player.isPlaying)
+        #expect(!h.player.stopsAfterCurrentSong, "the one-shot is used up")
+
+        h.player.setRepeatMode(.stopAfterCurrent)
+        h.player.playTransient(files)
+        h.fake.finishItem()
+        #expect(h.player.transient == nil, "Stop After Each Song: the same")
+        #expect(!h.player.isPlaying)
+    }
+
+    @Test func filesThatCantBePlayedAreSkipped() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids)
+        let files = Self.outside(3)
+        h.fake.failingURLs = [files[0].url]
+        h.player.playTransient(files)
+        #expect(h.player.currentTrack == files[1])
+        #expect(h.player.lastFailure?.trackID == files[0].id)
+
+        h.player.audioOutputDidFail(FakeAudioError.unplayable)
+        #expect(h.player.currentTrack == files[2], "a file that fails while playing: the next one")
+
+        h.player.endTransient()
+        h.player.resume()
+        h.fake.failingURLs = Set(files.map(\.url))
+        h.player.playTransient(files)
+        #expect(h.player.transient == nil, "none can be played: nothing changes")
+        #expect(h.player.currentTrack?.id == h.ids[0])
+        #expect(h.player.isPlaying)
     }
 }
