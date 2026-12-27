@@ -19,8 +19,10 @@ struct PracticeBarLoops: View {
     @Environment(PlayerController.self) private var player
     @FocusState private var focus: Field?
 
+    /// What a stepper edits: it changes when the bar shows another file, which ends any typing (committed to the file
+    /// it was typed for).
     enum Field: Hashable {
-        case pauseBetweenLoops
+        case pauseBetweenLoops(Track.ID)
         case plays(LoopSection.ID)
         case pause(LoopSection.ID)
     }
@@ -70,13 +72,13 @@ struct PracticeBarLoops: View {
                     canIncrement: (loops?.pauseBetweenSections ?? 0) < LoopSection.pauseRange.upperBound,
                     identifier: "loops.pauseBetween",
                     focus: $focus,
-                    field: .pauseBetweenLoops,
+                    field: .pauseBetweenLoops(track.id),
                     decrement: { _ in setPauseBetweenLoops(up: false) },
                     increment: { _ in setPauseBetweenLoops(up: true) },
                     commit: { text in
-                        guard let seconds = LoopText.parsePause(text) else { return .rejected(message: nil) }
+                        guard let seconds = LoopText.parsePause(text) else { return false }
                         actions.setPauseBetweenLoops(seconds, in: track.id)
-                        return .accepted
+                        return true
                     }
                 )
             }
@@ -98,13 +100,14 @@ struct PracticeBarLoops: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) { // a file has a handful of loops: no lazy stack (its cells add unlabelled wrappers)
-                        ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
-                            line(section, index: index).id(section.id)
+                        // Lines by position: another file's loops reuse them, so a file change creates no controls.
+                        ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
+                            line(section, index: index).id(index)
                         }
                     }
                 }
                 .onChange(of: selection) { _, id in
-                    if let id { withAnimation { proxy.scrollTo(id) } }
+                    if let index = sections.firstIndex(where: { $0.id == id }) { withAnimation { proxy.scrollTo(index) } }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Loops")
@@ -215,9 +218,9 @@ struct PracticeBarLoops: View {
             decrement: { _ in setPlays(section, (count ?? 2) - 1) },
             increment: { _ in setPlays(section, (count ?? 0) + 1) },
             commit: { text in
-                guard let plays = LoopText.parsePlays(text) else { return .rejected(message: nil) }
+                guard let plays = LoopText.parsePlays(text) else { return false }
                 setPlays(section, plays)
-                return .accepted
+                return true
             }
         )
     }
@@ -236,9 +239,9 @@ struct PracticeBarLoops: View {
             decrement: { _ in update(section, .changePause) { $0.pauseBetweenRepeats = LoopText.nudgedPause(pause, up: false) } },
             increment: { _ in update(section, .changePause) { $0.pauseBetweenRepeats = LoopText.nudgedPause(pause, up: true) } },
             commit: { text in
-                guard let seconds = LoopText.parsePause(text) else { return .rejected(message: nil) }
+                guard let seconds = LoopText.parsePause(text) else { return false }
                 update(section, .changePause) { $0.pauseBetweenRepeats = seconds }
-                return .accepted
+                return true
             }
         )
     }

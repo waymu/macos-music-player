@@ -1,22 +1,16 @@
 import AppKit
 import SwiftUI
 
-/// What a ``LoopStepperField`` reports after the user typed a value.
-enum LoopFieldCommit {
-    case accepted
-    /// The value was rejected: the field reverts with a beep and shows `message` (if any) for 3 s.
-    case rejected(message: String?)
-}
-
-/// The custom `[−] field [+]` stepper of the loop editor and footer (spec §5.3).
+/// The `[−] value [+]` stepper of the practice bar (v2-simple.md §1.3).
 ///
-/// − / + repeat while held; ⌥-click (and ⇧↑/↓ in the field) take the large step. ↑/↓ in the field act
-/// like − / +. Return or leaving the field commits; Esc reverts. A field with a pending edit commits when
-/// it goes away (e.g. on a song change), through `commit`, which targets the song it was created for.
+/// − / + repeat while held; ⌥-click (and ⇧↑/↓ while typing) take the large step. A click on the value types a new
+/// one: ↑/↓ act like − / +, Return or leaving commits, Esc reverts. The text field exists only while typing, so showing
+/// another file's loops creates no AppKit views (the 16 ms stall budget, §8). A typed value commits to what it was
+/// typed for, also when the line shows another loop by then (its `field` changes, which ends the typing).
 struct LoopStepperField<Field: Hashable>: View {
-    /// Spoken name, e.g. "Start".
+    /// Spoken name, e.g. "Loop 1, plays".
     let title: String
-    /// The current value as shown (e.g. "0:42.3", "3", "1 sec").
+    /// The current value as shown (e.g. "3", "1 s").
     let text: String
     /// One width for every stepper, so the − and + buttons line up in a column.
     var fieldWidth: CGFloat = 64
@@ -25,83 +19,84 @@ struct LoopStepperField<Field: Hashable>: View {
     var isFieldEnabled = true
     let identifier: String
     let focus: FocusState<Field?>.Binding
+    /// What's edited (a loop, or a file's pause between loops).
     let field: Field
     /// Called with `large: true` for ⌥-click / ⇧-arrow.
     let decrement: (_ large: Bool) -> Void
     let increment: (_ large: Bool) -> Void
-    let commit: (String) -> LoopFieldCommit
+    /// Applies a typed value; `false` rejects it (a beep, and the value shows again).
+    let commit: (String) -> Bool
 
-    @State private var draft = ""
-    @State private var isDirty = false
-    @State private var error: String?
-    @State private var errorTask: Task<Void, Never>?
+    @State private var typing: Typing?
+
+    /// While typing: what was typed (`nil` while it's the value, which shows meanwhile), and the commit of what was
+    /// shown when typing began.
+    private struct Typing {
+        var draft: String?
+        let commit: (String) -> Bool
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 3) {
-                Button { decrement(Self.isOptionDown) } label: { Image(systemName: "minus") }
-                    .buttonStyle(LoopNudgeButtonStyle())
-                    .buttonRepeatBehavior(.enabled)
-                    .disabled(!canDecrement)
-                    .accessibilityLabel(String(localized: "Decrease \(title)", comment: "Stepper − button"))
-                    .accessibilityIdentifier("\(identifier).less")
-                TextField(title, text: $draft)
-                    .textFieldStyle(.roundedBorder)
-                    .labelsHidden()
-                    .multilineTextAlignment(.center)
-                    .monospacedDigit()
-                    .frame(width: fieldWidth)
-                    .disabled(!isFieldEnabled)
-                    .focused(focus, equals: field)
-                    .onSubmit(commitDraft)
-                    .onExitCommand(perform: revert)
-                    .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
-                        commitDraft()
-                        let large = press.modifiers.contains(.shift)
-                        if press.key == .upArrow {
-                            if canIncrement { increment(large) }
-                        } else if canDecrement {
-                            decrement(large)
-                        }
-                        return .handled
-                    }
-                    .onChange(of: draft) { _, _ in
-                        if focus.wrappedValue == field, draft != text { isDirty = true }
-                    }
-                    .accessibilityLabel(title)
-                    .accessibilityValue(text)
-                    .accessibilityAdjustableAction { direction in
-                        switch direction {
-                        case .increment: if canIncrement { increment(false) }
-                        case .decrement: if canDecrement { decrement(false) }
-                        @unknown default: break
-                        }
-                    }
-                    .accessibilityIdentifier(identifier)
-                Button { increment(Self.isOptionDown) } label: { Image(systemName: "plus") }
-                    .buttonStyle(LoopNudgeButtonStyle())
-                    .buttonRepeatBehavior(.enabled)
-                    .disabled(!canIncrement)
-                    .accessibilityLabel(String(localized: "Increase \(title)", comment: "Stepper + button"))
-                    .accessibilityIdentifier("\(identifier).more")
+        HStack(spacing: 3) {
+            Button { decrement(Self.isOptionDown) } label: { Image(systemName: "minus") }
+                .buttonStyle(LoopNudgeButtonStyle())
+                .buttonRepeatBehavior(.enabled)
+                .disabled(!canDecrement)
+                .accessibilityLabel(String(localized: "Decrease \(title)", comment: "Stepper − button"))
+                .accessibilityIdentifier("\(identifier).less")
+            Group {
+                if typing != nil {
+                    textField
+                } else {
+                    Button(text) { typing = Typing(commit: commit) }
+                        .buttonStyle(LoopValueButtonStyle())
+                        .pointerStyle(.horizontalText)
+                }
             }
-            if let error {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
+            .monospacedDigit()
+            .frame(width: fieldWidth)
+            .disabled(!isFieldEnabled)
+            .accessibilityLabel(title)
+            .accessibilityValue(text)
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: if canIncrement { increment(false) }
+                case .decrement: if canDecrement { decrement(false) }
+                @unknown default: break
+                }
             }
-        }
-        .onAppear { draft = text }
-        .onChange(of: text) { _, newText in
-            if !isDirty { draft = newText }
+            .accessibilityIdentifier(identifier)
+            Button { increment(Self.isOptionDown) } label: { Image(systemName: "plus") }
+                .buttonStyle(LoopNudgeButtonStyle())
+                .buttonRepeatBehavior(.enabled)
+                .disabled(!canIncrement)
+                .accessibilityLabel(String(localized: "Increase \(title)", comment: "Stepper + button"))
+                .accessibilityIdentifier("\(identifier).more")
         }
         .onChange(of: focus.wrappedValue == field) { _, isFocused in
-            if !isFocused { commitDraft() }
+            if !isFocused { endTyping() }
         }
-        .onDisappear {
-            if isDirty { commitDraft() }
-            errorTask?.cancel()
+        .onDisappear(perform: endTyping)
+    }
+
+    private var textField: some View {
+        TextField(title, text: Binding(get: { typing?.draft ?? text }, set: { typing?.draft = $0 == text ? nil : $0 }))
+        .textFieldStyle(.roundedBorder)
+        .labelsHidden()
+        .multilineTextAlignment(.center)
+        .focused(focus, equals: field)
+        .onAppear { Task { focus.wrappedValue = field } } // once it's in the window: right away, it sometimes isn't taken
+        .onSubmit(commitDraft)
+        .onExitCommand { typing?.draft = nil }
+        .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
+            commitDraft()
+            let large = press.modifiers.contains(.shift)
+            if press.key == .upArrow {
+                if canIncrement { increment(large) }
+            } else if canDecrement {
+                decrement(large)
+            }
+            return .handled
         }
     }
 
@@ -110,31 +105,28 @@ struct LoopStepperField<Field: Hashable>: View {
     }
 
     private func commitDraft() {
-        guard isDirty else { return }
-        isDirty = false
-        switch commit(draft) {
-        case .accepted:
-            draft = text
-        case .rejected(let message):
-            NSSound.beep()
-            draft = text
-            show(message)
-        }
+        guard let draft = typing?.draft, let commit = typing?.commit else { return }
+        typing?.draft = nil
+        if !commit(draft) { NSSound.beep() }
     }
 
-    private func revert() {
-        isDirty = false
-        draft = text
+    private func endTyping() {
+        commitDraft()
+        typing = nil
     }
+}
 
-    private func show(_ message: String?) {
-        guard let message else { return }
-        error = message
-        errorTask?.cancel()
-        errorTask = Task {
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled else { return }
-            error = nil
-        }
+/// A stepper's value while it isn't being typed: drawn like the text field a click turns it into.
+private struct LoopValueButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 22)
+            .background(.background, in: RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? 1 : 0.4)
     }
 }
