@@ -93,15 +93,16 @@ final class ReleaseYouTubeLiveTests: XCTestCase {
         openDownloads()
         let cancel = rows.buttons.matching(NSPredicate(format: "label == %@ OR title == %@", "Cancel Download", "Cancel Download")).firstMatch
         if !cancel.waitForExistence(timeout: 20) {
-            for row in rows.allElementsBoundByIndex { report("row: \(row.staticTexts.allElementsBoundByIndex.map(\.label))") }
+            for row in rows.allElementsBoundByIndex { report("row: \(texts(of: row))") }
             XCTFail("no download was still running to cancel")
             return
         }
         report("cancel button: hittable \(cancel.isHittable), frame \(cancel.frame)")
         cancel.click()
-        let cancelled = rows.staticTexts.matching(NSPredicate(format: "label == %@", "Cancelled")).firstMatch
+        // (Row texts carry their string in `value`, not `label`; the subscript matches either.)
+        let cancelled = rows.staticTexts["Cancelled"].firstMatch
         if !cancelled.waitForExistence(timeout: 10) {
-            for row in rows.allElementsBoundByIndex { report("row after the click: \(row.staticTexts.allElementsBoundByIndex.map(\.label))") }
+            for row in rows.allElementsBoundByIndex { report("row after the click: \(texts(of: row))") }
             // Diagnose: the row's context menu has Cancel too.
             if let running = rows.allElementsBoundByIndex.first(where: { $0.buttons["Cancel Download"].exists }) {
                 running.rightClick()
@@ -175,6 +176,10 @@ final class ReleaseYouTubeLiveTests: XCTestCase {
 
     private func tags() -> String {
         ["title", "artist", "album", "albumArtist", "year", "genre"].map { "\($0)=\(value("tag.\($0)"))" }.joined(separator: " | ")
+    }
+
+    private func texts(of row: XCUIElement) -> [String] {
+        row.staticTexts.allElementsBoundByIndex.map { ($0.value as? String) ?? $0.label }
     }
 
     private func replace(_ element: XCUIElement, with text: String) {
