@@ -134,7 +134,11 @@ struct GenreDetailView: View {
                 title: genre.name, subtitleLine: Formatting.songsSummary(count: genre.trackCount, duration: genre.duration),
                 isEmpty: genre.trackIDs.isEmpty, play: { app.play(trackIDs, startingAt: 0, in: .genre(genre.name)) },
                 shuffle: { app.shuffle(trackIDs, in: .genre(genre.name)) }
-            )
+            ) {
+                HeaderMoreMenu { SongsMoreMenuItems(trackIDs: trackIDs) }
+                    .menuEnvironment(app)
+                    .disabled(trackIDs.isEmpty)
+            }
             if computedRows?.isEmpty == true {
                 ContentUnavailableView("No Songs", systemImage: "music.note")
             } else {

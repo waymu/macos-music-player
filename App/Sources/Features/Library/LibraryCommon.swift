@@ -132,7 +132,9 @@ struct SortMenu<Key: Hashable & RawRepresentable & Sendable & CaseIterable>: Vie
     }
 }
 
-/// Header of artist, genre and album details: title, metadata line, Play and Shuffle (UI spec B4.3–B4.5).
+/// Header of album, artist, genre and playlist pages: title, metadata line, Play, Shuffle and an optional "…"
+/// (UI spec B4.3–B4.5; docs/design/ui-polish.md #1–#4). These pages show no title in the toolbar, so the title
+/// appears once.
 struct DetailHeader<Leading: View, Extra: View>: View {
     let title: String
     var subtitle: String?
@@ -146,14 +148,14 @@ struct DetailHeader<Leading: View, Extra: View>: View {
     @ViewBuilder var extra: Extra
 
     var body: some View {
-        HStack(alignment: .center, spacing: 20) {
+        HStack(alignment: .center, spacing: Metrics.headerArtworkSpacing) {
             leading
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Metrics.headerLineSpacing) {
                 Text(title).font(.title.bold()).lineLimit(2).textSelection(.enabled)
                 if let subtitle {
                     if let subtitleAction {
                         Button(action: subtitleAction) {
-                            Text(subtitle).font(.title3).foregroundStyle(.secondary).lineLimit(1)
+                            Text(subtitle).font(.title3).foregroundStyle(.tint).lineLimit(1) // a link: tinted, as in Music
                         }
                         .buttonStyle(.plain)
                         .pointerStyle(.link)
@@ -164,31 +166,94 @@ struct DetailHeader<Leading: View, Extra: View>: View {
                     }
                 }
                 Text(subtitleLine).font(.callout).foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    Button("Play", systemImage: "play.fill", action: play)
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("detail.play")
-                    Button("Shuffle", systemImage: "shuffle", action: shuffle)
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("detail.shuffle")
-                    extra
+                // Labels while they fit; icons only in a narrow page, rather than truncated labels ("▶ P").
+                ViewThatFits(in: .horizontal) {
+                    buttons(iconOnly: false)
+                    buttons(iconOnly: true)
                 }
                 .controlSize(.large)
-                .disabled(isEmpty)
-                .padding(.top, 6)
+                .padding(.top, Metrics.headerButtonsTopPadding)
             }
             Spacer(minLength: 0)
         }
-        .padding(20)
+        .padding(Metrics.pagePadding)
+    }
+
+    private func buttons(iconOnly: Bool) -> some View {
+        HStack(spacing: Metrics.buttonSpacing) {
+            Group {
+                Button("Play", systemImage: "play.fill", action: play)
+                    .buttonStyle(.borderedProminent)
+                    .help("Play")
+                    .accessibilityIdentifier("detail.play")
+                Button("Shuffle", systemImage: "shuffle", action: shuffle)
+                    .buttonStyle(.bordered)
+                    .help("Shuffle")
+                    .accessibilityIdentifier("detail.shuffle")
+            }
+            .labelStyle(PageHeaderLabelStyle(iconOnly: iconOnly))
+            .disabled(isEmpty) // the "…" menu stays available (rename, delete, …)
+            extra
+        }
+        .fixedSize()
     }
 }
 
-extension DetailHeader where Leading == EmptyView, Extra == EmptyView {
-    init(title: String, subtitleLine: String, isEmpty: Bool, play: @escaping () -> Void, shuffle: @escaping () -> Void) {
+/// Title and icon, or the icon alone (narrow page headers).
+private struct PageHeaderLabelStyle: LabelStyle {
+    let iconOnly: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        if iconOnly {
+            configuration.icon
+        } else {
+            Label { configuration.title } icon: { configuration.icon }
+        }
+    }
+}
+
+/// The "…" menu of a page header: a round bordered button as tall as Play and Shuffle.
+struct HeaderMoreMenu<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Menu {
+            content
+        } label: {
+            Label("More", systemImage: "ellipsis")
+        }
+        .labelStyle(.iconOnly)
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.circle)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More")
+    }
+}
+
+extension DetailHeader where Leading == EmptyView {
+    /// A header without artwork (artist, genre and playlist pages).
+    init(
+        title: String, subtitleLine: String, isEmpty: Bool, play: @escaping () -> Void, shuffle: @escaping () -> Void,
+        @ViewBuilder extra: () -> Extra
+    ) {
         self.init(
             title: title, subtitleLine: subtitleLine, play: play, shuffle: shuffle, isEmpty: isEmpty,
-            leading: { EmptyView() }, extra: { EmptyView() }
+            leading: { EmptyView() }, extra: extra
         )
+    }
+}
+
+/// "…" items for a page's songs: Play Next, Add to Queue, Add to Playlist.
+struct SongsMoreMenuItems: View {
+    let trackIDs: [Track.ID]
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext(trackIDs) }
+        Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { app.addToQueue(trackIDs) }
+        AddToPlaylistMenu(trackIDs: trackIDs)
     }
 }
 
