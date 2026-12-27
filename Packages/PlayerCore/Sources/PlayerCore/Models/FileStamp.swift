@@ -11,7 +11,7 @@ public struct FileStamp: Sendable, Hashable, Codable {
     }
 }
 
-extension FileStamp {
+public extension FileStamp {
     /// Reads the stamp of a regular file as it is on disk now, or `nil` if it doesn't exist or isn't a regular file.
     ///
     /// Always fresh: `URL` caches resource values per instance (its copies share them) until a run-loop pass on the

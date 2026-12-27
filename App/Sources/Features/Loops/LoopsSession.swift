@@ -24,15 +24,6 @@ final class LoopsSession {
     /// The selected loop, shared by the panel's list, its waveform, the Edit Loops window and the Loops menu
     /// (docs/design/loop-waveform-editor.md §7.5). It belongs to one song: read it through ``selection(in:)``.
     private(set) var selection: CreatedLoop?
-    /// A field to focus, in the surface it came from (a double-click on a loop in the waveform focuses its Start field,
-    /// §4.2); with the panel and the Edit Loops window both open, only that surface takes it.
-    var focusRequest: FocusRequest?
-
-    struct FocusRequest: Equatable {
-        let field: LoopField
-        let surface: LoopsSurface
-    }
-
     /// The current song changed: a selection of another song's loop is cleared (ab-repeat §8); a loop created for the
     /// new song selects itself afterwards. Called by the panel and the Edit Loops window.
     func songChanged(to trackID: Track.ID?) {

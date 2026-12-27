@@ -87,7 +87,7 @@ extension LoopWaveformController {
         }
     }
 
-    /// Double-click (§4.2): on a loop, select it and focus its Start field.
+    /// Double-click on a loop: select it and play it from its start (docs/design/v2-simple.md §2.2).
     func doubleClick(atLaneX x: Double) {
         gesture = nil
         guard content.isInteractive, let trackID = content.trackID,
@@ -95,7 +95,7 @@ extension LoopWaveformController {
         else { return }
         draft = nil
         LoopsSession.shared.select(hit.sectionID, in: trackID)
-        LoopsSession.shared.focusRequest = .init(field: .start(hit.sectionID), surface: surface)
+        player.playLoopSection(hit.sectionID)
         onChange?(.pointer)
     }
 

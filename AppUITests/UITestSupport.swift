@@ -1,26 +1,22 @@
 import XCTest
 
-/// Shared XCUITest helpers for the fixture library (`scripts/make-fixtures.sh`).
-///
-/// SwiftUI exposes `List`/`Table` as outlines whose cells are combined elements, and only on-screen rows
-/// exist in the accessibility tree. Find rows by label or value ("Title" or "Title, subtitle") and scroll
-/// tables until the row shows up.
+/// Shared XCUITest helpers for the fixture folder (`scripts/make-fixtures.sh`).
 @MainActor
 enum UITest {
-    /// The fixture library (`scripts/make-fixtures.sh`).
+    /// The fixture folder (`scripts/make-fixtures.sh`).
     static let fixtureFolder = "/private/tmp/SimpleMusicPlayerFixtures"
 
-    /// A throwaway, fixture-backed app: in-memory database, fresh settings, no restored windows.
-    static func makeApp(libraryFolder: String = fixtureFolder) -> XCUIApplication {
+    /// A throwaway app: fresh state, no restored windows, and `folder` (if any) copied into the app's container and
+    /// opened as if the user had chosen it (`-SMPTestFolder`: the UI-test runner can't write fixtures).
+    static func makeApp(folder: String? = fixtureFolder) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
-            "-SMPInMemoryDatabase", "YES",
             "-SMPEphemeralDefaults", "YES",
-            "-SMPLibraryFolder", libraryFolder,
             "-ApplePersistenceIgnoreState", "YES",
             // Uncaught exceptions crash (with a report) instead of being swallowed, which can leave the app wedged.
             "-NSApplicationCrashOnExceptions", "YES",
         ]
+        if let folder { app.launchArguments += ["-SMPTestFolder", folder] }
         // Extra launch arguments for diagnostic runs, e.g. `TEST_RUNNER_SMP_UITEST_EXTRA_ARGS="-Flag YES" xcodebuild test…`.
         if let extra = ProcessInfo.processInfo.environment["SMP_UITEST_EXTRA_ARGS"] {
             app.launchArguments += extra.split(separator: " ").map(String.init)
@@ -97,21 +93,6 @@ extension XCUIApplication {
     func anyItem(_ title: String) -> XCUIElement {
         descendants(matching: .any).matching(XCUIElement.labelPredicate(title)).firstMatch
     }
-
-    /// The sidebar outline (library sections and playlists).
-    var sidebar: XCUIElement {
-        outlines.matching(NSPredicate(format: "label == %@", "Sidebar")).firstMatch
-    }
-
-    /// The Songs table row for `title`, scrolled into view if needed.
-    func songRow(_ title: String, timeout: TimeInterval = 15) -> XCUIElement {
-        let table = element("songs.table")
-        let row = table.item(title)
-        if table.waitForExistence(timeout: timeout), !row.waitForExistence(timeout: 2) {
-            table.scrollUntilExists(row)
-        }
-        return row
-    }
 }
 
 @MainActor
@@ -138,21 +119,5 @@ extension XCUIElement {
         for deltaY: CGFloat in Array(repeating: -120, count: steps) + Array(repeating: 120, count: steps * 2) where !target.exists {
             scroll(byDeltaX: 0, deltaY: deltaY)
         }
-    }
-}
-
-extension XCUIApplication {
-    /// The item `title` of the open context (or pop-up) menu. The menu bar's items are always in the accessibility
-    /// tree too, and the Song menu repeats the song context menu's titles (Play Next, Add to Queue, Add to Playlist,
-    /// …), so `menuItems[title]` can match two. The open menu's item is the hittable one (a closed menu's aren't),
-    /// so this waits up to `timeout` for it.
-    func contextMenuItem(_ title: String, timeout: TimeInterval = 5) -> XCUIElement {
-        let matches = menuItems.matching(NSPredicate(format: "title == %@ OR label == %@", title, title))
-        let deadline = Date().addingTimeInterval(timeout)
-        repeat {
-            if let open = matches.allElementsBoundByIndex.first(where: { $0.isHittable }) { return open }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        } while Date() < deadline
-        return matches.firstMatch
     }
 }

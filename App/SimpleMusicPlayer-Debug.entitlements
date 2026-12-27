@@ -8,23 +8,14 @@
 	<true/>
 	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
-	<key>com.apple.security.assets.music.read-write</key>
-	<true/>
 	<!-- The daily update check (GitHub Releases). -->
 	<key>com.apple.security.network.client</key>
 	<true/>
-	<!-- Debug only: lets UI tests and demo runs read the generated fixture library. -->
+	<!-- Debug only: -SMPTestFolder copies the generated fixtures into the container (UI tests and demo runs). -->
 	<key>com.apple.security.temporary-exception.files.absolute-path.read-only</key>
 	<array>
 		<string>/private/tmp/SimpleMusicPlayerFixtures/</string>
-		<string>/private/tmp/SimpleMusicPlayerPerfFixtures/</string>
-		<string>/private/tmp/SimpleMusicPlayerBehaviorFixtures/</string>
 		<string>/private/tmp/SimpleMusicPlayerWaveformFixtures/</string>
-	</array>
-	<!-- Debug only: UI tests copy a few fixtures here to check tag edits written back to the files. -->
-	<key>com.apple.security.temporary-exception.files.absolute-path.read-write</key>
-	<array>
-		<string>/private/tmp/SimpleMusicPlayerWritable/</string>
 	</array>
 </dict>
 </plist>

@@ -16,7 +16,6 @@ struct LoopWaveformStrip: NSViewRepresentable {
 
     func updateNSView(_ view: WaveformStripView, context: Context) {
         controller.undoManager = context.environment.undoManager
-        controller.surface = style == .panel ? .panel : .window
         controller.update(track: track, duration: duration, content: content)
     }
 

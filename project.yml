@@ -42,25 +42,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: public.app-category.music
-        # Shown if macOS still asks about the Apple Music library (the scanner skips *.musiclibrary packages).
-        NSAppleMusicUsageDescription: "Simple Music Player plays the music files in the folders you add. It doesn't read or change your Apple Music library."
         LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
         NSHumanReadableCopyright: "Based on Simple Music Player for Android by Anrimian (GPL-3.0)."
-        CFBundleDocumentTypes:
-          - CFBundleTypeName: Audio File
-            CFBundleTypeRole: Viewer
-            LSHandlerRank: Alternate
-            LSItemContentTypes:
-              - public.audio
-        UTExportedTypeDeclarations:
-          - UTTypeIdentifier: dev.simplemusicplayer.track-ids
-            UTTypeDescription: Simple Music Player Songs
-            UTTypeConformsTo:
-              - public.data
-          - UTTypeIdentifier: dev.simplemusicplayer.queue-id
-            UTTypeDescription: Simple Music Player Queue
-            UTTypeConformsTo:
-              - public.data
     settings:
       base:
         PRODUCT_NAME: Simple Music Player

@@ -21,10 +21,9 @@ enum LoopPhase: Equatable {
     /// - Parameters:
     ///   - state: `PlayerController.loopState`.
     ///   - status: `PlayerController.loopStatus` (polled).
-    ///   - loops: the current song's loops.
-    ///   - repeatMode: with Repeat One the last loop's trailing pause leads to the first loop.
-    /// - Returns: `nil` when Loops are not doing anything (show the normal subtitle).
-    init?(state: LoopPlaybackState, status: LoopStatus?, loops: TrackLoops?, repeatMode: RepeatMode) {
+    ///   - loops: the current file's loops that are on (`TrackLoops.playback`).
+    /// - Returns: `nil` when Loops are not doing anything.
+    init?(state: LoopPlaybackState, status: LoopStatus?, loops: TrackLoops?) {
         switch state {
         case .inactive:
             return nil
@@ -43,7 +42,7 @@ enum LoopPhase: Equatable {
                 self = .leadIn(index: index)
             } else if let seconds = LoopText.countdownSeconds(status.pauseRemaining) {
                 let playedAll = total.map { status.repeatNumber >= $0 } ?? false
-                let next = index + 1 < loops.sections.count ? index + 1 : (repeatMode == .one ? 0 : nil)
+                let next = index + 1 < loops.sections.count ? index + 1 : nil
                 if !playedAll {
                     self = .pauseBetweenPlays(index: index, seconds: seconds)
                 } else if let next {
@@ -139,30 +138,6 @@ enum LoopPhase: Equatable {
     /// "2 seconds".
     static func spokenSeconds(_ value: Int) -> String {
         Duration.seconds(value).formatted(.units(allowed: [.seconds], width: .wide))
-    }
-}
-
-/// The footer "what happens next" line (spec §5.5); first match wins.
-enum LoopFooter {
-    static func text(loops: TrackLoops, duration: TimeInterval, repeatMode: RepeatMode) -> String {
-        let playable = loops.sections.filter { !LoopText.isPastEnd($0, duration: duration) }
-        if !loops.isEnabled {
-            return String(localized: "Loops are off. The whole song plays.", comment: "Loops footer")
-        }
-        if playable.isEmpty {
-            return String(localized: "None of these loops fit this song.", comment: "Loops footer")
-        }
-        if let last = playable.last, last.repeatCount == nil {
-            return String(localized: "The last loop repeats until you move on.", comment: "Loops footer")
-        }
-        switch repeatMode {
-        case .one:
-            return String(localized: "After the last loop, the loops start over.", comment: "Loops footer")
-        case .stopAfterCurrent:
-            return String(localized: "After the last loop, playback stops.", comment: "Loops footer")
-        case .off, .all:
-            return String(localized: "After the last loop, the next song plays.", comment: "Loops footer")
-        }
     }
 }
 

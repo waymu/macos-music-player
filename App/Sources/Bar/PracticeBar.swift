@@ -1,0 +1,119 @@
+import PlayerCore
+import SwiftUI
+
+/// The practice bar's playback row (docs/design/v2-simple.md §1.3). The waveform and the loop rows go below it
+/// (the practice bar's owner builds them on this).
+struct PracticeBar: View {
+    @Environment(PlayerController.self) private var player
+    @Environment(FolderBrowser.self) private var browser
+
+    var body: some View {
+        let hasFile = player.currentTrack != nil
+        HStack(spacing: 12) {
+            transport
+            title
+            Spacer(minLength: 12)
+            PlaybackTimes()
+            SpeedControl()
+            VolumeControl()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .disabled(!hasFile)
+        .opacity(hasFile ? 1 : 0.5)
+        .overlay {
+            if !hasFile { Text("Double-click a file to play it").foregroundStyle(.secondary) }
+        }
+        .background(.bar)
+    }
+
+    private var transport: some View {
+        HStack(spacing: 6) {
+            Button("Previous File", systemImage: "backward.fill") { player.previous() }
+                .accessibilityIdentifier("bar.previous")
+            Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill") { player.togglePlayPause() }
+                .font(.title2)
+                .frame(width: 36, height: 36)
+                .accessibilityLabel("Play/Pause")
+                .accessibilityIdentifier("bar.playPause")
+            Button("Next File", systemImage: "forward.fill") { player.next() }
+                .disabled(!player.hasNext)
+                .accessibilityIdentifier("bar.next")
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .frame(minHeight: 28)
+    }
+
+    /// The file name; clicking it shows its folder (§1.2).
+    private var title: some View {
+        Button(player.currentTrack?.name ?? "") {
+            if let folder = player.currentTrack?.folderURL { browser.show(folder) }
+        }
+        .buttonStyle(.plain)
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .help(player.currentTrack?.name ?? "")
+        .accessibilityIdentifier("bar.title")
+    }
+}
+
+/// Elapsed and remaining time, ticking twice a second while playing (none while paused).
+private struct PlaybackTimes: View {
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        // Reading seekRevision redraws the paused times after a seek.
+        let _ = player.seekRevision
+        TimelineView(.playback(every: 0.5, paused: !player.isPlaying)) { _ in
+            let elapsed = player.currentTime
+            let remaining = max(0, player.duration - elapsed)
+            HStack(spacing: 8) {
+                Text(Formatting.duration(elapsed)).accessibilityLabel("Elapsed").accessibilityValue(Formatting.duration(elapsed))
+                    .accessibilityIdentifier("bar.elapsed")
+                Text("−" + Formatting.duration(remaining)).accessibilityLabel("Remaining").accessibilityValue(Formatting.duration(remaining))
+                    .accessibilityIdentifier("bar.remaining")
+            }
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Speed [−] 0.8× [+] (§1.3).
+private struct SpeedControl: View {
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button("Slower", systemImage: "minus") { player.slower() }
+                .disabled(player.rate <= PlayerController.speeds.first ?? 0)
+                .accessibilityIdentifier("bar.slower")
+            Text(SpeedText.label(player.rate))
+                .monospacedDigit()
+                .frame(minWidth: 44)
+                .accessibilityLabel("Speed")
+                .accessibilityValue(Text("\(player.rate.formatted()) times"))
+                .accessibilityIdentifier("bar.speed")
+            Button("Faster", systemImage: "plus") { player.faster() }
+                .disabled(player.rate >= PlayerController.speeds.last ?? 0)
+                .accessibilityIdentifier("bar.faster")
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+    }
+}
+
+private struct VolumeControl: View {
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+            Slider(value: Binding(get: { Double(player.volume) }, set: { player.setVolume(Float($0)) }), in: 0...1)
+                .frame(width: 100)
+                .accessibilityLabel("Volume")
+                .accessibilityIdentifier("bar.volume")
+        }
+    }
+}

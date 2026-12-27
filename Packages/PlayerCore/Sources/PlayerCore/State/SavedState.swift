@@ -4,8 +4,11 @@ import Foundation
 ///
 /// Decoding is lenient: a missing field takes its default, so files written by an older version still load.
 public struct SavedState: Codable, Equatable, Sendable {
-    /// The folder the user opened, as a security-scoped bookmark.
+    /// The folder the user opened, as a security-scoped bookmark, and its path (for its name when it can't be found).
     public var folderBookmark: Data?
+    public var folderPath: String?
+    /// Open Recent: the folders opened before, most recent first.
+    public var recentFolders: [RecentFolder] = []
     /// The subfolder being browsed (inside the opened folder), if any.
     public var browsedFolder: String?
     /// The file playing or paused last, and the place in it. The app reopens there, paused.
@@ -24,6 +27,8 @@ public struct SavedState: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = SavedState()
         folderBookmark = try container.decodeIfPresent(Data.self, forKey: .folderBookmark)
+        folderPath = try container.decodeIfPresent(String.self, forKey: .folderPath)
+        recentFolders = try container.decodeIfPresent([RecentFolder].self, forKey: .recentFolders) ?? []
         browsedFolder = try container.decodeIfPresent(String.self, forKey: .browsedFolder)
         lastFile = try container.decodeIfPresent(Track.ID.self, forKey: .lastFile)
         lastPosition = try container.decodeIfPresent(TimeInterval.self, forKey: .lastPosition) ?? defaults.lastPosition
@@ -45,4 +50,17 @@ public struct SavedLoops: Codable, Equatable, Sendable {
         self.size = size
         self.loops = loops
     }
+}
+
+/// A folder in Open Recent: its path and a security-scoped bookmark to open it again.
+public struct RecentFolder: Codable, Equatable, Sendable {
+    public var path: String
+    public var bookmark: Data
+
+    public init(path: String, bookmark: Data) {
+        self.path = path
+        self.bookmark = bookmark
+    }
+
+    public var name: String { URL(fileURLWithPath: path).lastPathComponent }
 }

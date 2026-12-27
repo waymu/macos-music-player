@@ -96,7 +96,7 @@ struct WaveformStoreTests {
 
     @Test func testRunsCacheInTheirOwnTemporaryFolder() {
         var environment = LaunchEnvironment()
-        environment.usesEphemeralDefaults = true
+        environment.usesEphemeralState = true
         let folder = WaveformStore.cacheDirectory(for: environment)
         #expect(folder.path.hasPrefix(URL(fileURLWithPath: NSTemporaryDirectory()).path))
         #expect(folder.path.contains("SimpleMusicPlayer-\(ProcessInfo.processInfo.processIdentifier)"))

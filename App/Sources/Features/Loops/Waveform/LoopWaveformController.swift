@@ -46,8 +46,6 @@ final class LoopWaveformController {
     private(set) var hasDraft = false
     /// Whether the zoom is at its limit (menu state).
     private(set) var isAtMaximumZoom = false
-    /// Which surface this is (focus requests go back to it).
-    @ObservationIgnored var surface: LoopsSurface = .panel
     /// Whether the lane has keyboard focus: the waveform's menu items and keys apply then (§5.1, §7.4).
     var hasKeyboardFocus = false
     /// Follow playhead (§4.6): on by default and for each new song; panning or zooming by hand turns it off.
@@ -236,7 +234,7 @@ final class LoopWaveformController {
 
     /// What Loops are doing now, for the live label texts (§3.5); read on ticks and changes only.
     var phase: LoopPhase? {
-        LoopPhase(state: player.loopState, status: player.loopStatus, loops: content.loops, repeatMode: player.repeatMode)
+        LoopPhase(state: player.loopState, status: player.loopStatus, loops: content.loops?.playback)
     }
 
     /// How often display-link ticks look at the loop state (live label texts, a loop's pause): their texts change at
@@ -270,7 +268,7 @@ final class LoopWaveformController {
         loopStateCheckedAt = hostTime
         let status = player.loopStatus
         isInLoopPause = status?.pauseRemaining != nil
-        cachedPhase = LoopPhase(state: player.loopState, status: status, loops: content.loops, repeatMode: player.repeatMode)
+        cachedPhase = LoopPhase(state: player.loopState, status: status, loops: content.loops?.playback)
     }
 
     private func observePlayer() {
