@@ -102,7 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func next() { model?.player.next() }
     @objc private func previous() { model?.player.previous() }
 
-    /// Audio files opened from Finder ("Open With") are inserted after the current song and played.
+    /// Audio files opened from Finder ("Open With"): library songs play next; files outside the library play on
+    /// their own (``AppModel/open(_:)``).
     func application(_ application: NSApplication, open urls: [URL]) {
         if let model {
             model.open(urls)

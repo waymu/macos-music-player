@@ -97,13 +97,20 @@ private struct NowPlayingInfo: View {
 
     @ViewBuilder
     private func subtitle(for track: Track) -> some View {
-        if player.transientTrack != nil {
-            // A file from Finder that isn't in the library (docs/design/open-with.md).
+        if let finder = player.transient {
+            // Files from Finder played on their own (docs/design/open-with.md).
             HStack(spacing: 4) {
-                Text("From Finder · \(Formatting.artistName(track.artist))")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                Group {
+                    if finder.tracks.count > 1 {
+                        Text("From Finder · \(finder.index + 1) of \(finder.tracks.count) · \(Formatting.artistName(track.artist))")
+                    } else {
+                        Text("From Finder · \(Formatting.artistName(track.artist))")
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .accessibilityIdentifier("player.fromFinder")
                 Button { player.endTransient() } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 11)) }
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
