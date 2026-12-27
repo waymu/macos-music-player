@@ -15,6 +15,7 @@
 	<array>
 		<string>/private/tmp/SimpleMusicPlayerFixtures/</string>
 		<string>/private/tmp/SimpleMusicPlayerPerfFixtures/</string>
+		<string>/private/tmp/SimpleMusicPlayerBehaviorFixtures/</string>
 	</array>
 	<!-- Debug only: UI tests copy a few fixtures here to check tag edits written back to the files. -->
 	<key>com.apple.security.temporary-exception.files.absolute-path.read-write</key>
