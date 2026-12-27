@@ -7,11 +7,11 @@ signed with the project's self-signed certificate, plus its SHA-256. The workflo
 | File | What it does |
 |---|---|
 | `.github/workflows/ci.yml` | Push to `main`, PRs, Mondays 05:23 UTC, manual. Runs preflight, fixtures, PlayerCore tests, app unit tests, and an ad-hoc Release build + DMG. The blocking job is `macos-26` with Xcode 26.6. A non-blocking job runs on `xcode-27`. |
-| `ci.yml` › `ui` (non-blocking) | Push to `main` and manual runs only. Runs SmokeTests + StabilityTests on `macos-26`; a manual run with **qa_tour** also runs QATourTests and uploads the screenshots. See [UI tests in CI](#ui-tests-in-ci). |
+| `ci.yml` › `ui` (non-blocking) | Push to `main` and manual runs only. Runs the UI suite on `macos-26`. See [UI tests in CI](#ui-tests-in-ci). |
 | `.github/workflows/release.yml` | `v*` tags, or a manual run with `dry_run`. Steps: validate → the CI tests as a gate → build, sign, DMG → GitHub release. |
 | `.github/dependabot.yml` | Weekly PRs that bump the pinned actions. |
-| `scripts/ci-test.sh` | The CI steps: `preflight`, `fixtures`, `core`, `app`, `build` (or `all`); UI steps `audio`, `ui-preflight`, `ui`, `ui-tour`. |
-| `scripts/build-release.sh` | xcodegen → Release build → signing → checks (version, sandbox, hardened runtime, no `get-task-allow`; the embedded downloader service: same certificate, hardened, not sandboxed) → DMG. |
+| `scripts/ci-test.sh` | The CI steps: `preflight`, `fixtures`, `core`, `app`, `build` (or `all`); UI steps `audio`, `ui-preflight`, `ui`. |
+| `scripts/build-release.sh` | xcodegen → Release build → signing → checks (version, sandbox, hardened runtime, no `get-task-allow` or temporary exceptions) → DMG. |
 | `scripts/make-dmg.sh` | DMG with the app and an `/Applications` link. Signs and verifies it, and writes `….dmg.sha256`. |
 
 ## Cutting a release
@@ -82,28 +82,12 @@ scripts/build-release.sh        # or: make dist VERSION=1.0.0 …
   - Inside another sandbox (such as an agent shell), set `SWIFTPM_DISABLE_SANDBOX=1`.
 - `app` launches the app (the unit tests are hosted). Count it as a GUI launch on a shared Mac.
 
-### Upgrade check (before every release that changes the database or settings)
+### First launch over an older version
 
-A user on the previous release installs the new one over it and keeps their library, playlists, loops and queue.
-Check it in a **clean VM** (see `smp-team/vm/README.md`): the container must be new, and the app's signature must
-match the previous release's. (The v1.1.0 check, with its evidence, is in `smp-team/gate/upgrade/`.)
-
-1. **Install the previous release** from its published DMG; verify the sha256 first. The first launch adds
-   `~/Music`, so copy the fixture library to `~/Music/Fixtures`.
-2. **Seed a user's data through that version's own UI:**
-   `TEST_RUNNER_SMP_UPGRADE_PHASE=seed xcodebuild test-without-building … -only-testing:SimpleMusicPlayerUITests/UpgradeTests/testSeed`.
-   It makes playlists and loops, plays an album and quits. Build the test runner with
-   `PRODUCT_BUNDLE_IDENTIFIER=dev.simplemusicplayer.upgradeharness`, so its Debug app can't stand in for the
-   installed one.
-3. **Install the new release over it**, then confirm `codesign -d -r-` shows the same certificate leaf for both
-   versions.
-4. **Run `…/UpgradeTests/testVerify` with `TEST_RUNNER_SMP_UPGRADE_PHASE=verify`**, then check the container's
-   `Library.sqlite` with sqlite3:
-   - every migration in `grdb_migrations`;
-   - unchanged counts of tracks, playlists, entries, loops and queue items;
-   - for the first multiple-queues release: one queue, "Play Queue", active.
-5. **Check for crash reports and the log:** none in `~/Library/Logs/DiagnosticReports`, and "Applied migrations: …"
-   in the log (in the VM's zsh, use `/usr/bin/log`).
+2.0 keeps nothing from 1.x (no migration; the user's decision): it starts fresh and leaves the old library files
+alone. Before a release, install it over the previous one in a **clean VM** (see `smp-team/vm/README.md`) and check
+that it opens with the empty state, doesn't crash, and that `codesign -d -r-` shows the same certificate leaf for
+both versions.
 
 ## Signing certificate
 
@@ -212,17 +196,16 @@ Pull requests from forks never see these secrets. The workflows don't use `pull_
 | Xcode | `/Applications/Xcode_26.6.app`, build `17F113`, macOS SDK 26.5. Preflight asserts the version, build, macOS major version, xcodegen version and ≥ 15 GB free disk. | `ci.yml` matrix env, `release.yml` env |
 | xcodegen | 2.49.0 release zip, SHA-256 `ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53` | workflow `env` |
 | Actions | commit SHAs: checkout v7.0.1, cache v6.1.0, upload-artifact v7.0.2 (Dependabot bumps them) | workflows |
-| Swift packages | `Packages/PlayerCore/Package.resolved`. The scripts copy it into the generated project and resolve with `-onlyUsePackageVersionsFromResolvedFile` / `--force-resolved-versions`. | scripts |
+| Swift packages | None: PlayerCore is local and has no third-party dependencies. | `Package.swift` |
 | ffmpeg | Homebrew, only on a fixture-cache miss. The cache key is the hash of `make-fixtures.sh`. | `ci.yml` |
 
 When GitHub updates the image (the weekly run tells you):
 1. Check `images/macos/macos-26-arm64-Readme.md` in `actions/runner-images`.
 2. If Xcode 26.6 is gone or changed, update `XCODE_APP` and the `EXPECT_*` values in both workflows deliberately.
 
-The real-time audio tests (`realTime*`, the soak, and the default-output-device monitor test) need an audio
-device. They're skipped when `SMP_CI` is set (`ci-test.sh` sets it) or when there's no output device. The
-offline-rendering engine tests always run. Run the real-time tests on a Mac:
-`cd Packages/PlayerCore && swift test --filter 'realTime|reportsRouteChanges'`.
+The default-output-device monitor test needs an audio device. It's skipped when `SMP_CI` is set (`ci-test.sh` sets
+it) or when there's no output device. The offline-rendering engine tests always run. The opt-in perf tests
+(`SMP_PERF=1`) list 1,000 files and time waveform analysis.
 
 ## UI tests in CI
 
@@ -235,15 +218,13 @@ connected.
     (`release.yml` passes `ui: false`).
   - Steps: preflight, fixtures, `ci-test.sh audio`, `ci-test.sh ui-preflight`, then `ci-test.sh ui`. That last step
     does a Debug `build-for-testing` (the Debug entitlements can read the fixture folder) and
-    `test-without-building` for SmokeTests + StabilityTests.
+    `test-without-building` for the UI suite.
   - On failure it uploads the `.xcresult` (with failure screenshots) and logs as `ui-results-…`.
 - **Non-blocking for now.** The job has `continue-on-error: true`.
   - Promote it after **3 consecutive green runs on the same commit**: use Actions › CI › Re-run, and record each
     run in the status file.
   - To promote it, delete `continue-on-error: true` from the `ui` job and say so in the commit message.
-- **QA tour:** Actions › CI › Run workflow with **qa_tour** checked (the default). This runs QATourTests and uploads
-  `/tmp/smp-shots/*.png` as `qa-tour-screenshots-…` (14 days), for the screenshot UX review.
-- **Audio device:** Space-toggles-playback needs a real output device. `ci-test.sh audio` reports the default
+- **Audio device:** playback needs a real output device. `ci-test.sh audio` reports the default
   output device.
   - If there's none on a CI machine (`CI=true`), it installs **BlackHole 2ch 0.7.1** from
     `https://existential.audio/downloads/BlackHole2ch-0.7.1.pkg`. The SHA-256
@@ -254,12 +235,10 @@ connected.
     playback-toggle assertion then skips with a reason instead of failing at random. Everything else still runs.
   - Without a device the app itself is fine: the engine graph builds, and `AVAudioEngine.start()` throws a normal
     error that playback reports. It doesn't raise an exception or hang.
-- **Display:** `ui-preflight` prints the resolution. The stability tests don't hard-code a screen size. "Minimum"
-  drags below the 900×560 minimum and AppKit clamps it. "Wide" moves the window to the top-left and drags past
-  the screen edge. So they adapt to any screen larger than the minimum window.
+- **Display:** `ui-preflight` prints the resolution. The UI tests don't hard-code a screen size.
 - **Automation Mode:** `ui-preflight` runs `sudo automationmodetool enable-automationmode-without-authentication`
   on CI machines and fails clearly if authentication is still required.
-- **Locally:** `scripts/ci-test.sh audio ui-preflight ui` (or `ui-tour`).
+- **Locally:** `scripts/ci-test.sh audio ui-preflight ui`.
   - Outside CI it never installs anything or changes system settings; set `SMP_CI_PROVISION=0` to be sure.
   - It needs Automation Mode enabled and an unlocked screen, and it takes over the keyboard and mouse.
   - On mbp2, run it through `scripts/gui-run.sh`.

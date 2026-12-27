@@ -29,17 +29,17 @@ test-core:          ## PlayerCore package tests (Swift Testing)
 test-app: project   ## App unit tests
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) -jobs $(JOBS) test -only-testing:SimpleMusicPlayerTests
 
-test-ui: project fixtures  ## UI smoke tests (drives the app; don't touch the mouse/keyboard)
+test-ui: project fixtures  ## UI tests (drives the app; don't touch the mouse/keyboard)
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) -jobs $(JOBS) test -only-testing:SimpleMusicPlayerUITests
 
-fixtures:           ## Generate the fictional demo/test library
+fixtures:           ## Generate the fictional demo/test folder
 	@test -d "$(FIXTURES)/Aurora Fields" || scripts/make-fixtures.sh "$(FIXTURES)"
 
-run: build          ## Run with your real library
+run: build          ## Run with your own state
 	open "$(APP)"
 
-demo: build fixtures  ## Run against the demo library with throwaway state
-	"$(APP)/Contents/MacOS/Simple Music Player" -SMPInMemoryDatabase YES -SMPEphemeralDefaults YES -SMPLibraryFolder "$(FIXTURES)"
+demo: build fixtures  ## Run on a copy of the demo folder with throwaway state
+	"$(APP)/Contents/MacOS/Simple Music Player" -SMPEphemeralDefaults YES -SMPTestFolder "$(FIXTURES)"
 
 icon:               ## Regenerate the app icon
 	swift scripts/make-app-icon.swift
