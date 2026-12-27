@@ -11,24 +11,32 @@ struct MainWindow: View {
     @Environment(LibraryModel.self) private var library
     @SceneStorage("inspectorTab") private var storedInspectorTab: InspectorTab = .queue
     @SceneStorage("inspectorShown") private var storedInspectorShown = true
+    @AppStorage("layout.inspectorWidth") private var inspectorWidth = 300.0
     @SceneStorage("sidebarSelection") private var storedSelection = SidebarSelectionStorage()
 
     var body: some View {
         @Bindable var navigator = navigator
         VStack(spacing: 0) {
-            NavigationSplitView {
-                SidebarView()
-                    .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 280)
-            } detail: {
-                NavigationStack(path: $navigator.path) {
-                    ContentRouter(item: navigator.selection)
-                        .navigationDestination(for: Route.self) { RouteView(route: $0) }
-                }
-            }
-            // On the split view (not the stack), so it stays visible when pages are pushed.
-            .inspector(isPresented: $navigator.isInspectorPresented) {
+            // The inspector is a pane beside the split view, not `.inspector` and not in the detail column: as a system
+            // column it's full height and splits the toolbar, and the detail column's content is replaced when a page
+            // is pushed (NavigationSplitView pushes at the column level). Beside the split view it sits under the
+            // toolbar and stays across pushes.
+            ResizableSplit(
+                paneWidth: $inspectorWidth, defaultWidth: 300, edge: .trailing, isPaneShown: navigator.isInspectorPresented,
+                range: 260...420, contentMinimum: 560,
+                dividerLabel: String(localized: "Inspector Width"), dividerIdentifier: "inspector.divider"
+            ) {
                 InspectorView()
-                    .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
+            } content: {
+                NavigationSplitView {
+                    SidebarView()
+                        .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 280)
+                } detail: {
+                    NavigationStack(path: $navigator.path) {
+                        ContentRouter(item: navigator.selection)
+                            .navigationDestination(for: Route.self) { RouteView(route: $0) }
+                    }
+                }
             }
             PlayerBar()
         }
