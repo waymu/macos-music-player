@@ -7,7 +7,7 @@ struct PlayerAccessories: View {
     let changeSleepTimer: () -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Metrics.playerGroupSpacing) {
             SpeedButton()
             SleepTimerChip(requestChange: changeSleepTimer)
             InspectorToggles()
@@ -33,6 +33,7 @@ private struct SpeedButton: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(.quaternary.opacity(isHovered ? 1 : 0), in: .capsule)
+                .frame(height: Metrics.playerHitSize) // centred on the icon buttons
         }
         .onHover { isHovered = $0 }
         .disabled(!player.hasCurrentItem)
@@ -51,7 +52,7 @@ private struct InspectorToggles: View {
     @Environment(PlayerController.self) private var player
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Metrics.playerItemSpacing) {
             toggle(.queue, symbol: "list.bullet", title: String(localized: "Queue"), identifier: "player.queue")
             toggle(.lyrics, symbol: "quote.bubble", title: String(localized: "Lyrics"), identifier: "player.lyrics")
             toggle(.loops, symbol: "point.forward.to.point.capsulepath", title: String(localized: "Loops"), identifier: "player.loops",
@@ -64,9 +65,9 @@ private struct InspectorToggles: View {
         let isShowing = navigator.isInspectorPresented && navigator.inspectorTab == tab
         return Button { navigator.toggleInspector(tab) } label: {
             Image(systemName: symbol)
-                .font(.system(size: 15))
+                .font(.system(size: Metrics.playerSymbolSize))
                 .foregroundStyle(isShowing || isHighlighted ? Color.accentColor : .secondary)
-                .frame(width: 24, height: 24)
+                .frame(width: Metrics.playerHitSize, height: Metrics.playerHitSize)
         }
         .help(isShowing ? "Hide \(title)" : "Show \(title)")
         .accessibilityLabel(title)
@@ -88,9 +89,12 @@ private struct VolumeControl: View {
         HStack(spacing: 4) {
             Button(action: toggleMute) {
                 Image(systemName: symbol(for: volume))
-                    .font(.system(size: 13))
+                    .font(.system(size: Metrics.playerSymbolSize))
+                    // Monochrome: the waves were drawn as a dimmer layer on top of .secondary (about 1.8:1).
+                    .symbolRenderingMode(.monochrome)
                     .foregroundStyle(.secondary)
-                    .frame(width: 22, height: 22, alignment: .leading)
+                    // Leading: the speaker stays put while the number of waves changes.
+                    .frame(width: Metrics.playerHitSize, height: Metrics.playerHitSize, alignment: .leading)
             }
             .help(volume > 0 ? "Mute" : "Unmute")
             .accessibilityLabel(volume > 0 ? "Mute" : "Unmute")

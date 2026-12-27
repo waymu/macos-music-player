@@ -7,12 +7,12 @@ struct PlayerTransportControls: View {
 
     var body: some View {
         let enabled = player.hasCurrentItem
-        HStack(spacing: 18) {
+        HStack(spacing: Metrics.playerGroupSpacing) {
             Button { player.toggleShuffle() } label: {
                 Image(systemName: "shuffle")
-                    .font(.system(size: 13))
+                    .font(.system(size: Metrics.playerSymbolSize))
                     .foregroundStyle(player.isShuffled ? Color.accentColor : .secondary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: Metrics.playerHitSize, height: Metrics.playerHitSize)
             }
             .help(player.isShuffled ? "Shuffle On" : "Shuffle Off")
             .accessibilityLabel("Shuffle")
@@ -21,28 +21,31 @@ struct PlayerTransportControls: View {
 
             PlayerHoldButton(action: player.previous, repeatAction: player.skipBackward) {
                 Image(systemName: "backward.fill")
-                    .font(.system(size: 15))
-                    .frame(width: 28, height: 28)
+                    .font(.system(size: Metrics.playerSymbolSize))
+                    .frame(width: Metrics.playerHitSize, height: Metrics.playerHitSize)
             }
             .help("Previous (hold to rewind)")
             .accessibilityLabel("Previous")
             .accessibilityIdentifier("player.previous")
             .disabled(!enabled)
 
+            // Primary like Previous and Next (it used to be the dimmest control), and Play whenever it's disabled.
+            let showsPause = player.isPlaying && enabled
             Button { player.togglePlayPause() } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 20))
+                Image(systemName: showsPause ? "pause.fill" : "play.fill")
+                    .font(.system(size: Metrics.playerPrimarySymbolSize))
+                    .foregroundStyle(enabled ? .primary : .tertiary)
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 36, height: 36)
+                    .frame(width: Metrics.playerPrimaryHitSize, height: Metrics.playerPrimaryHitSize)
             }
-            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+            .accessibilityLabel(showsPause ? "Pause" : "Play")
             .accessibilityIdentifier("player.playPause")
             .disabled(!enabled)
 
             PlayerHoldButton(action: player.next, repeatAction: player.skipForward) {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: 15))
-                    .frame(width: 28, height: 28)
+                    .font(.system(size: Metrics.playerSymbolSize))
+                    .frame(width: Metrics.playerHitSize, height: Metrics.playerHitSize)
             }
             .help("Next (hold to fast-forward)")
             .accessibilityLabel("Next")
@@ -64,9 +67,9 @@ private struct RepeatButton: View {
         let mode = player.repeatMode
         Button { player.setRepeatMode(Self.nextOnClick(mode)) } label: {
             Image(systemName: Self.symbol(mode))
-                .font(.system(size: 13))
+                .font(.system(size: Metrics.playerSymbolSize))
                 .foregroundStyle(mode == .off ? .secondary : Color.accentColor)
-                .frame(width: 28, height: 28)
+                .frame(width: Metrics.playerHitSize, height: Metrics.playerHitSize)
         }
         .help(Self.title(mode))
         .accessibilityLabel("Repeat")
