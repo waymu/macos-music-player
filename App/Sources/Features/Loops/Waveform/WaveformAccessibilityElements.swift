@@ -1,6 +1,9 @@
 import AppKit
 import PlayerCore
 
+/// The elements are `nonisolated` classes: NSAccessibilityElement's methods are nonisolated, and toolchains differ on
+/// how a main-actor-by-default target treats subclasses of it. Each override hands plain values to the main-actor tree.
+///
 /// Runs `body` on the main actor and returns its result, Sendable or not. Accessibility asks on the main thread, but
 /// `NSAccessibilityElement`'s methods are nonisolated, and `MainActor.assumeIsolated` only returns Sendable values.
 nonisolated func onMain<T>(_ body: @MainActor () -> T) -> T {
@@ -10,7 +13,7 @@ nonisolated func onMain<T>(_ body: @MainActor () -> T) -> T {
 }
 
 /// The playhead: a slider; increment and decrement seek ±1 s.
-final class WaveformPlayheadElement: NSAccessibilityElement {
+nonisolated final class WaveformPlayheadElement: NSAccessibilityElement {
     /// Weak: the lane (and its tree) goes with each song change while AppKit may still hold an element.
     nonisolated(unsafe) private weak var tree: WaveformAccessibility?
 
@@ -32,7 +35,7 @@ final class WaveformPlayheadElement: NSAccessibilityElement {
 }
 
 /// A loop: a group whose label reads its row, whose value is its live state, with actions and start/end sliders.
-final class WaveformLoopElement: NSAccessibilityElement {
+nonisolated final class WaveformLoopElement: NSAccessibilityElement {
     /// Weak: the lane (and its tree) goes with each song change while AppKit may still hold an element.
     nonisolated(unsafe) private weak var tree: WaveformAccessibility?
     private let loopID: LoopSection.ID
@@ -70,7 +73,7 @@ final class WaveformLoopElement: NSAccessibilityElement {
 }
 
 /// A start or end edge (of a loop, or of the draft when `loopID` is `nil`): a slider; increment/decrement move it ±0.1 s.
-final class WaveformEdgeElement: NSAccessibilityElement {
+nonisolated final class WaveformEdgeElement: NSAccessibilityElement {
     /// Weak: the lane (and its tree) goes with each song change while AppKit may still hold an element.
     nonisolated(unsafe) private weak var tree: WaveformAccessibility?
     private let loopID: LoopSection.ID?
@@ -107,7 +110,7 @@ final class WaveformEdgeElement: NSAccessibilityElement {
 }
 
 /// The draft ("Selection, 0:42.3 to 1:05.5"): a group with Add Loop and Clear Selection, and start/end sliders.
-final class WaveformSelectionElement: NSAccessibilityElement {
+nonisolated final class WaveformSelectionElement: NSAccessibilityElement {
     /// Weak: the lane (and its tree) goes with each song change while AppKit may still hold an element.
     nonisolated(unsafe) private weak var tree: WaveformAccessibility?
     /// Read by accessibility on the main thread only (the overrides are nonisolated).
