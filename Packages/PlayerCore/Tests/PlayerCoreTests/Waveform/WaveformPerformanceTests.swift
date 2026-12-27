@@ -99,4 +99,24 @@ struct WaveformPerformanceTests {
         #expect(peaks.byteCount <= 5_000_000)
         #expect(warm <= .milliseconds(250))
     }
+
+    /// The real-format fixtures (`scripts/make-waveform-fixtures.sh`): the formats AVFoundation can't write (MP3,
+    /// Vorbis, Opus) next to AAC and FLAC, and the 60-minute song. Skipped when the fixtures are absent.
+    @Test(.enabled(if: WaveformFixtures.isAvailable), arguments: ["five.mp3", "five.m4a", "five.flac", "five.ogg", "five.opus", "sixty.m4a"])
+    func fixtureColdAndCached(name: String) async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let url = WaveformFixtures.root.appending(path: name)
+        let cache = WaveformCache(directory: folder.cacheDirectory)
+        let (peaks, cold) = try await Self.measure("fixture \(name) cold") { try await WaveformAnalyzer(cache: cache).waveform(for: url) }
+        let (cached, warm) = try await Self.measure("fixture \(name) from cache") { try await WaveformAnalyzer(cache: cache).waveform(for: url) }
+        print("PERF fixture \(name): \(peaks.byteCount) bytes of peaks, \(peaks.levels[0].count) buckets of \(peaks.bucketSize) frames")
+        #expect(cached == peaks)
+        #expect(peaks.byteCount <= 5_000_000)
+        if name.hasPrefix("five") {
+            #expect(abs(peaks.duration - 300) < 0.1)
+            #expect(cold <= .seconds(1), "cold budget")
+            #expect(warm <= .milliseconds(50), "cache budget")
+        }
+    }
 }

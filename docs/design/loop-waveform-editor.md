@@ -588,11 +588,11 @@ Measured on mbp2 in a Release build. Record the results in the last column (comm
 
 | Budget | Target | How measured | Result |
 |---|---|---|---|
-| Peaks, 5-min 44.1 kHz song, cold | ≤ 1 s | `SMP_PERF=1` test over MP3, M4A and FLAC 5-min fixtures (`make-perf-fixtures.sh`; AAC and FLAC can also be written in-test with `AVAudioFile`). Signpost interval "Waveform" (exists). | TBD |
-| Peaks from cache | ≤ 50 ms | Same test, second call: cache read plus pyramid rebuild | TBD |
+| Peaks, 5-min 44.1 kHz song, cold | ≤ 1 s | `SMP_PERF=1` test over MP3, M4A and FLAC 5-min fixtures (`make-perf-fixtures.sh`; AAC and FLAC can also be written in-test with `AVAudioFile`). Signpost interval "Waveform" (exists). | Met (mbp2, Release, 2026-12-27): fixtures M4A 0.18 s, MP3 0.32 s, FLAC 0.33 s, Vorbis 0.40 s, Opus 0.79 s (48 kHz); synthesized AAC 0.29 s, FLAC 0.28 s, WAV 0.07 s. First partial after 33–79 ms |
+| Peaks from cache | ≤ 50 ms | Same test, second call: cache read plus pyramid rebuild | Met: 0.6–0.8 ms (5 min), 3 ms (60 min) |
 | First visible paint | ≤ 150 ms from the panel or window appearing (or a song change) | Signpost event "Waveform first paint" (`Log.signposter`) from the strip's `viewDidMoveToWindow`/request to the first envelope draw with data; Instruments › Points of Interest; logged once at `.info` | TBD |
 | Gestures | 120 Hz with no dropped frames at any zoom; no main-thread work > 8 ms per frame | Instruments Animation Hitches plus the "Waveform draw" signpost interval during scripted manual pinch, momentum pan and smart zoom on the 60-min song. `-SMPHangWatchdog 8` during the session. | TBD |
-| Memory | ≤ 5 MB of peaks per open song | `WaveformPeaks.byteCount` logged on completion; a unit test checks the bucket rule for a 3-hour frame count; Activity Monitor footprint delta on the 60-min song | TBD |
+| Memory | ≤ 5 MB of peaks per open song | `WaveformPeaks.byteCount` logged on completion; a unit test checks the bucket rule for a 3-hour frame count; Activity Monitor footprint delta on the 60-min song | Peaks met: 413 KB (5 min), 2.48 MB (60 min, 512-frame buckets by the 600 k cap); decoding footprint +2 MB on the 60-min song. App-side delta: with commit 9 |
 | Playback CPU (A1) | ≤ +0.5 percentage points over today's ~2% while playing (cad9907) | Waveform visible and playing: the panel at fit, then the window at a mid zoom; `soak.sh`-style CPU sample over 60 s against the same song with the waveform hidden | TBD |
 | Idle CPU | 0 when nothing moves | Paused with the window and panel open: the display link is stopped (debug assertion plus a `.debug` log on start/stop); `soak.sh` CPU sample with the editor open and paused ≤ 0.5% | TBD |
 
