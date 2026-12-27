@@ -74,6 +74,14 @@ struct WaveformCacheTests {
         #expect(entries(in: cache).count == 1)
     }
 
+    private func setUseDate(_ date: Date, of track: URL, in cache: WaveformCache) throws {
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: cache.entryURL(for: track).path)
+    }
+
+    private func useDate(of track: URL, in cache: WaveformCache) throws -> Date {
+        try #require(try cache.entryURL(for: track).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+    }
+
     @Test func leastRecentlyUsedEntriesAreEvicted() throws {
         let folder = try TemporaryFolder()
         defer { folder.remove() }
@@ -82,12 +90,36 @@ struct WaveformCacheTests {
         let (a, b, c) = (folder.file("a.mp3"), folder.file("b.mp3"), folder.file("c.mp3"))
         cache.store(samplePeaks(buckets: 1_000), for: a, stamp: stamp)
         cache.store(samplePeaks(buckets: 1_000), for: b, stamp: stamp)
-        #expect(cache.peaks(for: a, stamp: stamp, bucketSize: 256) != nil) // a is now more recent than b
+        // Last used three and two days ago; then a hit makes a the more recent.
+        try setUseDate(.now.addingTimeInterval(-3 * 86_400), of: a, in: cache)
+        try setUseDate(.now.addingTimeInterval(-2 * 86_400), of: b, in: cache)
+        #expect(cache.peaks(for: a, stamp: stamp, bucketSize: 256) != nil)
         cache.store(samplePeaks(buckets: 1_000), for: c, stamp: stamp)
         #expect(cache.peaks(for: b, stamp: stamp, bucketSize: 256) == nil, "b was the least recently used")
         #expect(cache.peaks(for: a, stamp: stamp, bucketSize: 256) != nil)
         #expect(cache.peaks(for: c, stamp: stamp, bucketSize: 256) != nil)
         #expect(entries(in: cache).count == 2)
+    }
+
+    @Test func aHitMarksItsEntryUsedAtMostOncePerDay() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let cache = WaveformCache(directory: folder.cacheDirectory)
+        let track = folder.file("song.mp3")
+        cache.store(samplePeaks(buckets: 1_000), for: track, stamp: stamp)
+        // Used two hours ago: a hit leaves the date alone (no metadata write on every song change).
+        let recently = Date(timeIntervalSince1970: (Date.now.timeIntervalSince1970 - 7_200).rounded())
+        try setUseDate(recently, of: track, in: cache)
+        #expect(cache.peaks(for: track, stamp: stamp, bucketSize: 256) != nil)
+        #expect(try useDate(of: track, in: cache) == recently)
+        // Used two days ago: the hit marks it used now.
+        try setUseDate(.now.addingTimeInterval(-2 * 86_400), of: track, in: cache)
+        #expect(cache.peaks(for: track, stamp: stamp, bucketSize: 256) != nil)
+        #expect(abs(try useDate(of: track, in: cache).timeIntervalSinceNow) < 60)
+        // A date in the future (a clock that was wrong) is corrected the same way.
+        try setUseDate(.now.addingTimeInterval(5 * 86_400), of: track, in: cache)
+        cache.markUsed(cache.entryURL(for: track))
+        #expect(abs(try useDate(of: track, in: cache).timeIntervalSinceNow) < 60)
     }
 
     @Test func entriesLargerThanTheLimitAreNotStored() throws {
