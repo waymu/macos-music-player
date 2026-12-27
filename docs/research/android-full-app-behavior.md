@@ -96,6 +96,8 @@ apply, it also records:
   Ringtones, one in Podcasts and one in Download were all listed (Folders root: "Ringtones", "Podcasts",
   "Download", "Music"). Hidden (dot) folders and folders with a .nomedia file are not included (FD-1).
   [research §2.1: confirmed]
+- **ON-7** The 17 default extensions: .mp4a, .fmp4, .webm, .matroska, .mp3, .m4a, .ogg, .wav, .wma, .aac, .flac, .opus,
+  .vorbis, .mkv, .mp4, .ts, .3gp.
 
 ## NAV — Navigation and global patterns
 
@@ -146,6 +148,26 @@ apply, it also records:
   - Folders (folders and/or songs): the Tracks set plus the Move button (FD-9).
   - Playlists: Select all, 🗑 Delete, ⋮ Save as .m3u file (no play actions).
   [shot L2 202-204]
+- **NAV-11** A short right-to-left swipe = Play next on every kind of row, with a count:
+  - album → "7 tracks will be played next";
+  - artist → "12 tracks will be played next";
+  - genre → "51 tracks will be played next";
+  - folder → "2 tracks will be played next";
+  - playlist → "3 tracks will be played next" (on an **empty** playlist the swipe just opens it);
+  - song → 'Track "X" will be played next'.
+  A left-to-right swipe counts as a tap. [shot L2 b024] [shot L2 b047]
+- **NAV-12** In selection mode:
+  - selected rows get a light accent tint; the bar's exit control is "←" (there's no ✕);
+  - tapping a row's cover **toggles its selection** instead of playing;
+  - **the floating ▶ stays visible and plays the whole list** ("All tracks" from the first row), not the selection,
+    and selection mode stays on.
+  [shot L2 b042]
+- **NAV-13** Snackbar lifetimes vary: Hide and playlist-entry removal ~10–13 s; "Queue item removed" ~5 s;
+  "Playlist sorted" ~9 s.
+- **NAV-14** Quirks:
+  - the list's floating ▶ has no accessibility label;
+  - going Back from an album detail to its artist leaves the album's name in the toolbar;
+  - "Show covers" off still shows art in the Albums list.
 
 ## SO — Songs list (Library › Tracks)
 
@@ -201,6 +223,14 @@ apply, it also records:
   created, holding the selected songs. A single song's menu › Play uses the list's queue instead (QM-15).
   [shot sel-play] [research: not in it]
 - **SO-15** The "Unsupported format" mark survives a force-stop and relaunch, and Settings › Rescan media storage.
+- **SO-16** Album-artist fallback: a song with only an album-artist tag ("Album Artist Only" / "Only Album Artist")
+  uses that name as its artist everywhere. It shows in rows, sorts by it under By artist, and is **counted under
+  that artist in Artists**, appearing in the artist detail's Tracks section. With no title tag, the row title is the
+  file name **without** its extension ("untitled jam"). [shot L2 b061] [shot L2 b062] [shot L2 b048]
+- **SO-17** Batch actions (Play next, Add to queue) insert the selected songs in **list order**, not selection order.
+  Selection mode closes afterwards.
+- **SO-18** By name sorts on the title, or the file name when there's no title (in place, code-point order). By artist
+  puts songs with no artist ("Unknown author") first.
 
 ## FD — Folders
 
@@ -244,6 +274,33 @@ apply, it also records:
   [shot L2 188-191]
 - **FD-10** The path header text is ellipsized at the **start** ("…lated/0/Music/Aurora Lane/Northern Lights (2019)").
   The icon's label is "Go to root folder".
+- **FD-11** Tapping a song inside a folder → queue "Folder: <folder>" holding **everything below the folder**
+  (subfolders expanded), starting at the tapped song (Level 1: Deepest Song, Middle Song, Top Song, with Top Song
+  current).
+- **FD-12** Play order for a folder: **subfolders' songs first** (each depth-first, in the list's sort order), then
+  the folder's own songs in the folder list's order. Changing Folders › Sorting reorders the own songs, and an
+  unmodified queue is reused and reordered on the next Play; the subfolder still comes first. Under By duration,
+  folder rows sort by their summed duration.
+- **FD-13** A folder with nothing listable is **not listed**: only a 3 s song, only a .txt, hidden by a dot or
+  .nomedia, or emptied by deletes or moves. It never shows as "0 tracks". A parent whose only subfolder gets hidden
+  disappears too, and the view jumps up to its parent.
+- **FD-14** The song menu inside Folders has no "Show in folders": Play, Play next, Add to queue, Add to playlist, Edit
+  tags, Send, Delete. [shot L2 b033]
+- **FD-15** The "Go to root folder" icon appears only at depth ≥ 2 below the volume root (not on "storage/emulated/0"
+  or ".../Music").
+- **FD-16** The volumes screen ("Internal shared storage"):
+  - a ▶ floating button that plays all, and no search;
+  - ⋮ = Excluded folders, Sleep timer, Equalizer;
+  - volume row ⋮ = Play, Play next, Add to queue, Add to playlist, Send, Hide.
+  [shot L2 b007] [shot L2 b008]
+- **FD-17** Move details:
+  - Paste into the source folder → snackbar "Target and source folder matches" (the pill stays);
+  - a name clash at the target → the moved file becomes "Top Song (1).mp3";
+  - the emptied source directory stays on disk;
+  - selection inside Folders **search** results has no Move.
+  [shot L2 b055-b057]
+- **FD-18** Deleting a folder's last song (or the whole folder) leaves the empty directory on disk; the app no longer
+  lists it.
 
 ## AR — Artists
 
@@ -268,6 +325,11 @@ apply, it also records:
 - **AR-5** Artist rows have no picture, just the name and the counts. An artist that exists only as an album artist
   ("Various Artists") opens to the Albums carousel ("2 albums": Duets, Summer Mix), with no Tracks section.
   [shot va-artist]
+- **AR-6** An artist's Albums carousel lists only albums where the artist is the **album artist**. "Sunset Club", with
+  one song on the Various Artists compilation, shows "1 track", no album count, and no Albums strip.
+  [shot L2 b065]
+- **AR-7** Play on an album-artist-only artist ("Various Artists", "2 albums") → "Artist: Various Artists" with all 9
+  songs of their albums, in date-added-like order.
 
 ## AL — Albums
 
@@ -293,6 +355,7 @@ apply, it also records:
 - **AL-6** A compilation's rows show each song's own artist ("Track 1 • Sunset Club • 00:27"). Multi-disc rows read
   "Disc 1 • Track 1 • Mira Solano • 00:29" … "Disc 2 • Track 1 …", with no disc headers. [shot compilation]
   [shot desert-bloom]
+- **AL-7** A track tag "3/12" uses the number before the slash ("Track 3").
 
 ## GE — Genres
 
@@ -307,6 +370,10 @@ apply, it also records:
   - Genre row menu: Play, Play next, Add to queue, Add to playlist, Rename, Send.
   - Playing a genre → "Genre: <name>". [shot genre-queue]
   [research ui §A4.8: differs — research subtitle "N songs"; menu matches; the "Genre:" queue not in it]
+- **GE-4** Genre identity is **case-sensitive**: "Rock" and "rock" are two genres ("Rock / 44 tracks", "rock / 1
+  track"). [shot L2 b066]
+- **GE-5** An empty genre detail shows "No tracks in selected genre". A 0-track genre row omits the duration
+  ("Orchestral" / "0 tracks").
 
 ## SRC — Search
 
@@ -336,6 +403,19 @@ apply, it also records:
   SRC-1 ("emile" ≠ "Émile"), search folds case but not diacritics.
 - **SRC-7** Opening an artist from filtered Artists results carries the search bar and query into the artist detail,
   filtering its songs. Opening a playlist from filtered results doesn't.
+- **SRC-8** **Folders search is global**: from inside Music/Demo, "zebra" found songs in Edge Cases/Sort Traps, and
+  "level" found the folders Level 1…5. Matching folders come first, then songs; the path header is hidden while
+  searching. Opening a subfolder from the results keeps the search field visible but disabled, and doesn't filter the
+  subfolder. [shot L2 b015]
+- **SRC-9** Closing search (←, Back) clears the query; switching Library tabs closes search, so the query isn't kept.
+  "_" and "%" act as **wildcards** ("_" lists everything; "a_t" finds "No Art", "Wide Art"). Cyrillic matching is
+  case-insensitive ("ирина" finds "Ирина Волкова"). [shot L2 b034] [shot L2 b035]
+- **SRC-10** With "Display track file name instead of title" on, Tracks search matches file names, extension included
+  ("truncated" → "truncated.mp3"; ".opus" → "Opus.opus"). [shot L2 b067]
+- **SRC-11** Playing from filtered results:
+  - playlist detail search → "Playlist: <name>" holding **only the filtered entries**, with the tapped one current;
+  - Folders search → "Folder: <current folder>" holding only the results.
+  Only Library › Tracks search makes a "Search: q" queue.
 
 ## SRT — Sorting and list display
 
@@ -364,6 +444,9 @@ apply, it also records:
   Genre detail looked like newest-added first.
 - **SRT-5** Albums › Sorting: By name, By artist, By track count (the default, with "More first"). The direction label
   follows the option ("Z - A" for name and artist), as in Tracks.
+- **SRT-6** Albums By artist sorts on the **album artist** ("Duets" sorts under Various Artists), in code-point
+  order. With "Display track file name…" on, rows show the full file name with its extension ("UPPER.MP3", "No
+  Art.mp3 ★").
 
 ## MP — Mini player and Now Playing
 
@@ -652,13 +735,13 @@ apply, it also records:
 
 ## PLS — Playlists
 
-- **PLS-1** Create: the + floating button on Playlists, or the + in the "Select playlist" picker, or queue ⋮ › Save as
-  playlist.
-  - All three open "Create playlist" with a "Name" field and Cancel / Create.
-  - An empty name: Create does nothing.
-  - An existing name: an inline error "Can not create playlist: playlist with this name already exists", and the
-    dialog stays open.
-  [shot new-playlist] [shot dup-name] [research ui §A7: confirmed]
+- **PLS-1** Create: the + floating button on Playlists, the + in the "Select playlist" picker, or queue ⋮ › Save as
+  playlist. All three open "Create playlist", with a "Name" field and Cancel / Create.
+  - **Create is disabled** while the name is empty or blank.
+  - An existing name gives the inline error "Can not create playlist: playlist with this name already exists", and
+    the dialog stays open.
+  - See PLS-12 for more rules.
+  [shot new-playlist] [shot dup-name]
 - **PLS-2** The Playlists list shows each name with "N tracks • mm:ss", **ordered by last modified, newest first**.
   Favorites is not pinned. [research §8.3: differs — research says "N songs"; the order matches; Favorites not in it]
 - **PLS-3** Playlist row menu:
@@ -708,6 +791,33 @@ apply, it also records:
     path per line, "storage/emulated/0/Music/…/file.mp3". There are no #EXTINF lines.
   - Re-importing the exported file matches every song.
   [shot save-m3u] [research §8.4: confirmed]
+- **PLS-12** Create / rename rules:
+  - "Create" is **disabled** while the name is empty or only spaces (no error text). Return inserts a newline, since
+    the field is multi-line.
+  - Rename: the dialog "Rename" is prefilled with the cursor at the end. Changing to the playlist's own name gives
+    "Can not change playlist name: playlist with this name already exists".
+  - Uniqueness is case-sensitive ("road trip" can sit next to "Road Trip").
+  - \ / : * ? " < > | become "0" ("AC/DC: Live?" → "AC0DC0 Live0").
+  - Over 255 bytes with ".m3u" → "Can not change playlist name: name is too long".
+  [shot L2 b005] [shot L2 b025-b029]
+- **PLS-13** A playlist created from the "Select playlist" sheet's + appears at the top of the sheet but **isn't
+  selected**; tap it to add. New playlists go to the top of Playlists and aren't opened. Messages: '4 tracks added to
+  playlist "P1"', 'Track "X" added to playlist "P1"'.
+- **PLS-14** List order (PLS-2, refined):
+  - **adding** songs, a **like**, or **undoing a removal** moves the playlist to the top;
+  - removing an entry, renaming or un-liking does **not** move it.
+- **PLS-15** Duplicates dialog details (PLS-8):
+  - "Add" adds a second copy;
+  - "Add without duplicates" appears only when some of the songs are new;
+  - at most 5 titles are listed, then "…N more";
+  - unticking the checkbox turns the check off for later adds (and in Settings).
+  [shot L2 b049] [shot L2 b050]
+- **PLS-16** "Insert new tracks at the beginning of the playlist" also applies to likes (a new like goes to the top
+  of Favorites).
+- **PLS-17** The playlist Sorting dialog opens with **no option selected**, and "Ok" stays disabled until you pick one.
+  The re-sort is **case-insensitive** with ASCII-only folding (abba tribute next to ABBA Tribute; Émile after Z),
+  unlike the library's case-sensitive order, and keeps ties in their previous order. [shot L2 b016] [shot L2 b017]
+- **PLS-18** Undo of an entry removal restores it at its old index. Only the last removal is undoable, for ~10–13 s.
 
 ## FAV — Favorites
 
@@ -727,6 +837,7 @@ apply, it also records:
   "Afterglow" deleted from playlist "Favorites"' has no Undo or Cancel action. [shot unfav]
 - **FAV-7** ★ shows after the title in list and queue rows only. It doesn't appear in the mini-player or panel title,
   or in the "Play queues" panel.
+- **FAV-8** A like moves Favorites to the top of Playlists; an un-like doesn't.
 
 ## LYR — Lyrics
 
@@ -923,6 +1034,36 @@ apply, it also records:
   playlists list re-sorts, because the modified one moves to the top.
 - **FIL-11** Ticking the dialog's checkbox turns the Settings option on, even if the deletion is then denied. With the
   option on, the dialog **still appeared**, just without the checkbox (it didn't skip the dialog in this build).
+- **FIL-12** A tag edit made outside the app (newer modification time, then a media scan) is picked up **live**:
+  the row changed within ~3 s, even with the album open. When every tag was stripped outside, the title and artist
+  stayed (the system index still had them), but album and genre were cleared, so the song left its album.
+  [shot L2 b002] [shot L2 b003]
+- **FIL-13** **Hide removes the folder's songs from every playlist and queue for good.**
+  - The snackbar's Cancel, or ⊗ in Excluded folders, brings the folder back, but **not** the memberships: the songs
+    return as new entries.
+  - A queue emptied this way stays listed with "0 tracks", and playback switches to another queue ("No current
+    track" if none).
+  - When the hidden folder was its parent's only child, no snackbar or undo appears at all.
+  [shot L2 b009] [shot L2 b063]
+- **FIL-14** The same holds for filter changes. Raising the minimum duration, or removing an extension, asks first
+  ("This will remove N tracks …"), then **deletes** those songs (not "missing"), which drops them from playlists and
+  queues; an album left empty disappears. Lowering the minimum or "Restore default" brings the files back as new
+  entries, with the memberships still lost. [shot L2 b020] [shot L2 b052]
+- **FIL-15** The extension list matches case-insensitively ("UPPER.MP3" listed). Files with other extensions are not
+  listed even though the system indexes them as audio (.aiff, .amr, .mid).
+- **FIL-16** Missing-files details (FIL-4…6):
+  - the drawer line is tappable and opens the dialog;
+  - with **8 or fewer** missing files, all paths are listed; with more, the first 5 plus "See more (N)", which expands
+    in place;
+  - the confirmation text also appeared **without** the cloud-storage sentence ("This will remove the selected 9
+    tracks from your library. This action cannot be undone.");
+  - after Delete, **empty artists, albums and genres stay listed** ("0 tracks", "1 album", "… • 0 tracks"), while empty
+    folders vanish;
+  - a NOT_FOUND during playback marks the song missing at once (badge; current, paused at 00:00).
+  [shot L2 b037-b040]
+- **FIL-17** The "Don't show application confirm delete dialog" option skipped the app's dialog in this session (only
+  the system prompt appeared). An earlier session saw the dialog still shown, so it's inconsistent (FIL-11).
+  [shot L2 b044]
 
 ## SET — Settings
 
@@ -1049,6 +1190,13 @@ apply, it also records:
   [research §12.5: confirmed]
 - **SYS-9** `not reproduced:` Open with on two files at once. adb's VIEW carries one file, and the Files app's
   multi-select "Open with" wasn't tried.
+- **SYS-10** The media keys don't toggle:
+  - PAUSE twice stays paused;
+  - STOP stops and **resets the position to 0**, and STOP twice stays stopped;
+  - PLAY after a stop starts from 0.
+- **SYS-11** Transient audio-focus loss (another app's short audio preview) pauses playback, which resumes by itself
+  afterwards. `not reproduced:` permanent focus loss, and output-device disconnect (no device emulation; the
+  broadcast is protected).
 
 ## PER — Persistence across relaunch (force-stop, then launch)
 
@@ -1076,6 +1224,8 @@ apply, it also records:
 - **PER-7** An open detail screen (album "Desert Bloom") is restored after a force-stop and relaunch.
 - **PER-8** Restored after a force-stop: an open artist detail ("Band A"), an open genre detail ("Jazz"), and a folder
   three levels deep. Back then goes up one level, because the navigation stack is rebuilt.
+- **PER-9** Scroll position is **kept while the app runs**: across Library tab switches, coming back from a detail
+  screen, and even an activity restart. It's lost only after a force-stop (PER-5).
 
 ## EDG — Edge cases and stress
 
