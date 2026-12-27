@@ -65,20 +65,36 @@ public final class AudioEngine: AudioOutput {
     /// How long audio I/O keeps running after playback stopped.
     var idleTimeBeforeIOPause: TimeInterval = 5
 
-    /// The node graph, made on first use (the first file loaded): creating and connecting AVAudioEngine takes about
-    /// 90 ms, which launch doesn't wait for. Volume and rate set before then are applied when it's made.
+    /// The node graph, made by ``prepare()`` off the main thread, or else here at first use (tests; a load before
+    /// prepare() returned). Volume and rate set before then are applied when it's made.
     var graph: AudioEngineGraph {
         if let builtGraph { return builtGraph }
         let graph = AudioEngineGraph()
+        adopt(graph, madeOnMainThread: true)
+        return graph
+    }
+
+    /// Makes the audio graph off the main thread (about 100 ms on mbp2), so that neither launch nor the first load spends
+    /// that time on it; returns once it's ready. Safe to call again, also while one is being made.
+    public func prepare() async {
+        guard builtGraph == nil else { return }
+        let making = graphMaking ?? Task.detached(priority: .userInitiated) { AudioEngineGraph.makeParts() }
+        graphMaking = making
+        let parts = await making.value
+        graphMaking = nil
+        if builtGraph == nil { adopt(AudioEngineGraph(parts), madeOnMainThread: false) }
+    }
+
+    private func adopt(_ graph: AudioEngineGraph, madeOnMainThread: Bool) {
         builtGraph = graph
         graph.setVolume(volume)
         if rate != 1 { graph.setRate(rate) }
         observeConfigurationChanges(of: graph)
         deviceMonitor = OutputDeviceMonitor { [weak self] in self?.outputRouteDidChange() }
-        Log.playback.info("Audio graph made")
-        return graph
+        Log.playback.info("Audio graph made\(madeOnMainThread ? " on the main thread" : "", privacy: .public)")
     }
     private var builtGraph: AudioEngineGraph?
+    private var graphMaking: Task<AudioEngineGraph.Parts, Never>?
     private var anchor = Anchor(sampleTime: 0, rate: 1)
     /// The player's render time when it last (re)started. Until a newer render, its timeline still
     /// refers to the previous run and the position is estimated instead.
@@ -116,15 +132,12 @@ public final class AudioEngine: AudioOutput {
     /// Retries resuming after a device change (the new device may not be ready yet).
     private var resumeRetryTask: Task<Void, Never>?
     var lastToken = 0
+    /// ``lastToken`` when the player was last stopped: nothing was scheduled since while they're equal.
+    private var lastTokenAtHalt = 0
     var preloadTask: Task<Void, Never>?
     private var ioPauseTask: Task<Void, Never>?
 
     public init() {}
-
-    /// Makes the node graph now (after launch, before anything plays), so the first Play doesn't wait for it.
-    public func prepare() {
-        _ = graph
-    }
 
     /// Renders offline instead of to the audio device. Tests drive rendering through `graph.engine`.
     init(offlineFormat: AVAudioFormat) throws {
@@ -255,15 +268,20 @@ public final class AudioEngine: AudioOutput {
 
     // MARK: Player control
 
-    /// Stops the player and drops everything scheduled; pending completions become stale.
+    /// Stops the player and drops everything scheduled; pending completions become stale. A player that's stopped already
+    /// with nothing scheduled since (a load's second halt, the first load) is left alone: stop() waits for an audio I/O
+    /// cycle even then (1–5 ms on mbp2).
     func haltPlayer() {
         isPlayerPaused = false
         cancelPreload()
         loopFinishTask?.cancel()
         loopFinishTask = nil
         deferredLoopPlan = nil
-        graph.player.stop()
-        graph.flushEffects()
+        if graph.player.isPlaying || lastToken != lastTokenAtHalt {
+            graph.player.stop()
+            graph.flushEffects()
+            lastTokenAtHalt = lastToken
+        }
         upcoming = nil
     }
 

@@ -77,6 +77,31 @@ final class AudioEngineTests {
         #expect(abs(engine.currentTime - 1) < 1e-4)
     }
 
+    /// The graph is made off the main thread by prepare() (v2 spec §8: no main-thread stall over 16 ms), once, with the
+    /// small audio I/O buffer that keeps the player's restarts short (as far as the device allows); a load then plays.
+    @Test(.enabled(if: TestAudio.realTimeTestsEnabled), .timeLimit(.minutes(1)))
+    func preparedGraphIsMadeOnceWithTheSmallIOBuffer() async throws {
+        let engine = AudioEngine()
+        engine.volume = 0
+        await engine.prepare()
+        let graph = engine.graph
+        await engine.prepare()
+        #expect(engine.graph === graph, "made once")
+        let unit = try #require(graph.engine.outputNode.audioUnit)
+        var frames: UInt32 = 0
+        var range = AudioValueRange()
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        var rangeSize = UInt32(MemoryLayout<AudioValueRange>.size)
+        #expect(AudioUnitGetProperty(unit, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, &size) == noErr)
+        #expect(AudioUnitGetProperty(unit, kAudioDevicePropertyBufferFrameSizeRange, kAudioUnitScope_Global, 0, &range, &rangeSize) == noErr)
+        let expected = min(max(Double(AudioEngineGraph.ioBufferFrames), range.mMinimum), range.mMaximum)
+        #expect(Double(frames) == expected, "\(frames) frames (device range \(range.mMinimum)–\(range.mMaximum))")
+        try engine.load(try tone("prepared", seconds: 1), at: 0)
+        try engine.play()
+        #expect(await waitUntil { engine.currentTime > 0.1 })
+        engine.stop()
+    }
+
     // MARK: Position and seeking
 
     @Test func positionFollowsRenderingAndFreezesWhilePaused() async throws {
