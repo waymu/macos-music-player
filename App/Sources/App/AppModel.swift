@@ -193,27 +193,23 @@ final class AppModel {
 
     /// Plays a list in its queue (docs/design/queues.md): the list's queue is created the first time and
     /// reused after that.
-    /// - Parameters:
-    ///   - chosen: Pass `true` when the user picked the song at `index` (a row's double-click, Return or Play):
-    ///     if it can't be played it stays current, stopped, with its error. A list's Play button leaves it
-    ///     `false`, so broken songs are skipped.
-    ///   - togglesIfCurrent: Pass `true` only for activating a single row (double-click/Return): if that row's
-    ///     song is the current song of the list's queue, play/pause toggles instead (Android behavior). Play
-    ///     buttons and menu items always play.
-    func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil, chosen: Bool = false, in source: QueueSource, togglesIfCurrent: Bool = false) {
+    /// - Parameter togglesIfCurrent: Pass `true` only for activating a single row (double-click/Return): if
+    ///   that row's song is the current song of the list's queue, play/pause toggles instead (Android
+    ///   behavior). Play buttons and menu items always play.
+    func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil, in source: QueueSource, togglesIfCurrent: Bool = false) {
         if togglesIfCurrent, let index, trackIDs.indices.contains(index), player.hasCurrentItem,
            player.currentTrack?.id == trackIDs[index], player.activeQueue?.source == source.key {
             player.togglePlayPause()
             return
         }
-        Task { await player.play(trackIDs, startingAt: index, chosen: chosen, in: source) }
+        Task { await player.play(trackIDs, startingAt: index, in: source) }
     }
 
     /// A song table's double-click / Return: the list from that row, or only the selected rows, which get a
     /// queue of their own.
     func play(_ request: SongTablePlayRequest, in source: QueueSource) {
         let queue = request.isSelection ? QueueSource.selection(of: source, count: request.rows.count) : source
-        play(request.trackIDs, startingAt: request.start, chosen: true, in: queue, togglesIfCurrent: request.togglesIfCurrent)
+        play(request.trackIDs, startingAt: request.start, in: queue, togglesIfCurrent: request.togglesIfCurrent)
     }
 
     func shuffle(_ trackIDs: [Track.ID], in source: QueueSource) {
