@@ -30,7 +30,8 @@ features, redesigned for the Mac with SwiftUI.
   songs as AAC `.m4a` with title, artist, album, year and artwork filled in as far as YouTube's data
   allows. See [YouTube downloads](#youtube-downloads).
 - **Mac integration**: menu commands and shortcuts, Now Playing, media keys and AirPods controls, a
-  Dock menu, Open With for several Finder files at once (they play in Finder order without touching your queues),
+  Dock menu, Open With for several Finder files at once (files outside your library play in Finder order without
+  touching your queues),
   and a sleep timer that only counts while music plays (it can let the current song finish).
 
 ## Install
