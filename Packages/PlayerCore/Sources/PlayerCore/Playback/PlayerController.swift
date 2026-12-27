@@ -167,8 +167,7 @@ public final class PlayerController {
     public func seek(to time: TimeInterval) {
         guard isLoaded else { return }
         let target = min(max(0, time), duration)
-        prepareLoops(forSeekTo: target)
-        output.seek(to: target)
+        if !seekLoops(to: target) { output.seek(to: target) }
         seekRevision += 1
         savePosition()
     }

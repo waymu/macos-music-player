@@ -221,6 +221,27 @@ final class AudioEngineLoopTests {
         }
     }
 
+    /// A jump (``AudioEngine/setLoops(_:from:)`` with a time) starts the loop at play 1 from there, whatever was
+    /// playing, and what follows still plays behind it; without loops, playback goes on from there.
+    @Test func aJumpStartsTheLoopAtPlayOneFromThere() async throws {
+        let x = LoopRegion(start: 0.5, end: 0.7, repeatCount: 2)
+        let y = LoopRegion(start: 1.0, end: 1.2, repeatCount: 1)
+        let (engine, spy) = try TestAudio.makeEngine()
+        try engine.load(try tone(seconds: 3), at: x.start)
+        engine.setLoops(LoopSequence(regions: [x, y], index: 0))
+        try engine.play()
+        try await engine.render(seconds: 0.3)
+        #expect(engine.loopStatus?.repeatNumber == 2)
+        engine.setLoops(LoopSequence(regions: [x, y], index: 0), from: x.start)
+        #expect(engine.loopStatus?.repeatNumber == 1 && abs(engine.currentTime - x.start) < 0.01)
+        try await engine.render(seconds: 0.5) // X twice (0.4 s), then into Y
+        #expect(spy.startedLoops == [1])
+        engine.setLoops(nil, from: 2)
+        #expect(engine.loopStatus == nil && abs(engine.currentTime - 2) < 0.01)
+        try await engine.render(seconds: 1.5)
+        #expect(spy.finishes == [false], "the rest of the file from 2 s, then its end")
+    }
+
     // MARK: Changing the region
 
     @Test func resettingTheSameRegionKeepsTheCurrentRepeatWithoutInterruption() async throws {

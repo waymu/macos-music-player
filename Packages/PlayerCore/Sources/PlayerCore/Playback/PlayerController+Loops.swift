@@ -82,8 +82,7 @@ public extension PlayerController {
         }
         let playing = loops.playback
         guard let index = playing.index(of: id) else { return }
-        activateLoop(at: index, of: playing, fresh: true)
-        output.seek(to: playing.sections[index].start)
+        activateLoop(at: index, of: playing, from: playing.sections[index].start)
         if autoplay, !isPlaying { resume() }
     }
 
@@ -181,27 +180,28 @@ extension PlayerController {
     func startLoopsAfterLoad(from position: TimeInterval) {
         guard let loops = currentLoops?.playback, loops.isActive else { return }
         if let index = loops.indexOfSection(containing: position) {
-            activateLoop(at: index, of: loops, fresh: true)
+            activateLoop(at: index, of: loops, from: position)
         } else {
-            activateLoop(at: 0, of: loops, fresh: true)
-            output.seek(to: loops.sections[0].start)
+            activateLoop(at: 0, of: loops, from: loops.sections[0].start)
         }
     }
 
-    /// Updates the loop state before seeking to `target` (seek rules in the type documentation).
-    func prepareLoops(forSeekTo target: TimeInterval) {
-        guard let loops = currentLoops?.playback, loops.isActive else { return }
-        if case .marking = loopState { return }
+    /// Seeks to `target` with loops on, in one reschedule: into another loop starts it at play 1, before a loop leads
+    /// in to it, after the last plays on to the end of the file.
+    /// - Returns: `false` for a seek the output makes as usual (no loops, marking, or within the loop playing).
+    func seekLoops(to target: TimeInterval) -> Bool {
+        guard let loops = currentLoops?.playback, loops.isActive else { return false }
+        if case .marking = loopState { return false }
         if let index = loops.indexOfSection(containing: target) {
-            if loops.sections[index].id != activeLoopSectionID || output.loopStatus?.isLeadIn == true {
-                activateLoop(at: index, of: loops, fresh: true)
-            }
+            guard loops.sections[index].id != activeLoopSectionID || output.loopStatus?.isLeadIn == true else { return false }
+            activateLoop(at: index, of: loops, from: target)
         } else if let next = loops.indexOfSection(startingAfter: target) {
-            activateLoop(at: next, of: loops, fresh: true)
+            activateLoop(at: next, of: loops, from: target)
         } else {
             loopState = .pastLastLoop
-            output.setLoops(nil)
+            output.setLoops(nil, from: target)
         }
+        return true
     }
 
     /// With loops active, "Previous" restarts the first loop at play 1 unless the user is already in
@@ -231,12 +231,12 @@ extension PlayerController {
             return
         }
         if let id = activeLoopSectionID, let index = loops.index(of: id) {
-            activateLoop(at: index, of: loops, fresh: false)
+            activateLoop(at: index, of: loops, from: nil)
             return
         }
         let position = output.currentTime
         if let index = loops.indexOfSection(containing: position) ?? loops.indexOfSection(startingAfter: position) {
-            activateLoop(at: index, of: loops, fresh: true)
+            activateLoop(at: index, of: loops, from: position)
         } else {
             loopState = .pastLastLoop
             output.setLoops(nil)
@@ -244,15 +244,15 @@ extension PlayerController {
     }
 
     /// Hands the file's loops to the output, playing the one at `index` (the output goes on to the later ones by
-    /// itself). `fresh` restarts its count even if it is already playing.
-    func activateLoop(at index: Int, of loops: TrackLoops, fresh: Bool) {
+    /// itself). With `time` it's a jump: playback goes there and the loop starts at play 1, even if it was playing, in
+    /// one reschedule. Without, an update: playback goes on where it is.
+    func activateLoop(at index: Int, of loops: TrackLoops, from time: TimeInterval?) {
         let id = loops.sections[index].id
-        if fresh, activeLoopSectionID == id { output.setLoops(nil) }
         loopState = .playing(id)
         let sequence = LoopSequence(regions: loops.sections.indices.map(loops.region(at:)), index: index)
         let region = sequence.regions[index]
-        Log.playback.info("Loop \(index + 1) of \(loops.sections.count): \(region.start, format: .fixed(precision: 2))–\(region.end, format: .fixed(precision: 2)) s, \(region.repeatCount.map(String.init) ?? "forever", privacy: .public) plays\(fresh ? "" : " (updated)", privacy: .public)")
-        output.setLoops(sequence)
+        Log.playback.info("Loop \(index + 1) of \(loops.sections.count): \(region.start, format: .fixed(precision: 2))–\(region.end, format: .fixed(precision: 2)) s, \(region.repeatCount.map(String.init) ?? "forever", privacy: .public) plays\(time == nil ? " (updated)" : "", privacy: .public)")
+        output.setLoops(sequence, from: time)
     }
 
     // MARK: Private helpers
@@ -260,8 +260,7 @@ extension PlayerController {
     /// After the last loop: playback goes on from its end to the end of the file.
     private func playPastLastLoop(from time: TimeInterval) {
         loopState = .pastLastLoop
-        output.setLoops(nil)
-        output.seek(to: time)
+        output.setLoops(nil, from: time)
         if isPlaying { resume() }
     }
 
@@ -271,11 +270,10 @@ extension PlayerController {
         guard isLoaded, let loops = currentLoops?.playback, loops.isActive else { return }
         let position = output.currentTime
         if let index = loops.indexOfSection(containing: position) {
-            activateLoop(at: index, of: loops, fresh: true)
+            activateLoop(at: index, of: loops, from: position)
         } else {
             let index = loops.indexOfSection(startingAfter: position) ?? 0
-            activateLoop(at: index, of: loops, fresh: true)
-            output.seek(to: loops.sections[index].start)
+            activateLoop(at: index, of: loops, from: loops.sections[index].start)
         }
     }
 
@@ -285,8 +283,11 @@ extension PlayerController {
         var loops = store.loops(for: track) ?? TrackLoops(pauseBetweenSections: loopDefaults.pauseBetweenSections)
         loops.isEnabled = true
         loops.upsert(section, duration: duration)
-        setLoops(loops, for: track.id)
-        playLoopSection(section.id, autoplay: isPlaying) // playback jumps to the new loop, playing only if it was (v2-simple.md §2.2)
+        store.setLoops(loops, for: track)
+        currentLoops = store.loops(for: track)
+        updateNextItem()
+        // One jump to the new loop (not a reapply first), playing only if playback was (v2-simple.md §2.2).
+        playLoopSection(section.id, autoplay: isPlaying)
         return section.id
     }
 

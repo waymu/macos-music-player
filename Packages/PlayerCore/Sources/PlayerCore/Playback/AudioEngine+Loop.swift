@@ -4,12 +4,14 @@ import AVFoundation
 /// steps ahead of playback, from `.dataRendered` callbacks. The next region is scheduled right behind the last step of
 /// the one playing, and the rest of the item behind the last region, so the player never stops between them.
 extension AudioEngine {
-    public func setLoops(_ sequence: LoopSequence?) {
+    public func setLoops(_ sequence: LoopSequence?, from time: TimeInterval?) {
         guard let item else { return }
+        // A jump replaces whatever is scheduled, so it doesn't settle first: settling could report the next loop to the
+        // controller after it set the state it's jumping to. Neither does going back to normal playback.
+        let jump = time.map { Self.frame(for: $0, in: item) }
         guard let sequence, sequence.regions.indices.contains(sequence.index) else {
-            guard loop != nil else { return }
-            settleLoops(at: timelinePosition)
-            let frame = currentFrame
+            guard loop != nil || jump != nil else { return }
+            let frame = jump ?? currentFrame
             clearLoops()
             startSegment(from: frame)
             return
@@ -18,6 +20,11 @@ extension AudioEngine {
         guard plans.count == sequence.regions.count else {
             Log.playback.error("Ignoring loops with an invalid region (\(sequence.regions.count) regions)")
             return
+        }
+        if let jump {
+            loopIndex = sequence.index
+            followingLoops = Array(plans[(sequence.index + 1)...])
+            return startLoop(plans[sequence.index], at: LoopSchedule.entry(at: jump, in: plans[sequence.index], repeatNumber: 1))
         }
         let reported = loop == nil ? nil : loopIndex
         settleLoops(at: timelinePosition)

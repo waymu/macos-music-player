@@ -142,6 +142,39 @@ struct LoopPlaybackTests {
         #expect(h.fake.loopRegionChanges == changes, "region untouched, so the engine keeps the repeat number")
     }
 
+    /// Every jump the user makes is one reschedule of the output (a stop and a start of the player), not one per step
+    /// on the way: v2 spec §8, no main-thread stall over 16 ms.
+    @Test func everyJumpIsOneReschedule() async throws {
+        let h = PlayerHarness.make()
+        h.player.setLoops(twoSections(), for: h.ids[0])
+        h.player.play(h.tracks)
+        func jump(_ name: String, _ action: () -> Void) {
+            h.fake.reschedules = 0
+            action()
+            #expect(h.fake.reschedules == 1, "\(name): \(h.fake.reschedules) reschedules")
+        }
+        h.fake.currentTime = 15
+        jump("the loop playing, again") { h.player.playLoopSection(verse.id) }
+        #expect(h.fake.currentTime == 10 && h.player.loopStatus?.repeatNumber == 1)
+        jump("another loop") { h.player.playLoopSection(chorus.id) }
+        #expect(h.player.activeLoopSectionID == chorus.id && h.fake.currentTime == 40)
+        jump("Previous Loop") { h.player.previousLoopSection() }
+        #expect(h.player.activeLoopSectionID == verse.id && h.fake.currentTime == 10)
+        jump("Next Loop") { h.player.nextLoopSection() }
+        #expect(h.player.activeLoopSectionID == chorus.id)
+        jump("Next Loop from the last") { h.player.nextLoopSection() }
+        #expect(h.player.loopState == .pastLastLoop && h.fake.currentTime == 50)
+        jump("a seek into a loop") { h.player.seek(to: 15) }
+        #expect(h.player.activeLoopSectionID == verse.id && h.fake.currentTime == 15)
+        jump("a seek before a loop") { h.player.seek(to: 30) }
+        #expect(h.player.activeLoopSectionID == chorus.id && h.player.loopStatus?.isLeadIn == true)
+        jump("a seek past the last loop") { h.player.seek(to: 100) }
+        #expect(h.player.loopState == .pastLastLoop && h.fake.currentTime == 100)
+        jump("a new loop") { h.player.addLoop(from: 120, to: 130) }
+        #expect(h.fake.currentTime == 120 && h.player.currentLoops?.sections.count == 3)
+        #expect(h.player.isPlaying)
+    }
+
     @Test func finishedLoopJumpsOverTheGapToTheNextLoop() async throws {
         let h = PlayerHarness.make()
         h.player.setLoops(twoSections(), for: h.ids[0])
