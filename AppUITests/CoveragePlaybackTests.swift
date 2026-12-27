@@ -76,7 +76,7 @@ final class CoveragePlaybackTests: CoverageTestCase {
         waitForValue(repeatButton, "Repeat Off")
     }
 
-    /// Repeat One replays the song at its end; Stop After Each Song stops there.
+    /// Repeat One replays the song at its end; Stop After Each Song stops there, paused at 0:00 of the same song (T1).
     func testRepeatOneReplaysAndStopAfterCurrentStops() {
         play("Afterglow")
         menu("Controls", "Repeat", "One")
@@ -90,6 +90,8 @@ final class CoveragePlaybackTests: CoverageTestCase {
         waitForValue(app.buttons["player.repeat"], "Stop After Each Song")
         seek(to: 0.95)
         waitUntil("stopped at the end of the song", timeout: 8) { !self.isPlaying }
+        XCTAssertEqual(playerTitle, "Afterglow", "it stays on the song that ended")
+        waitForPosition("back at the start of the song") { $0 < 1 }
     }
 
     func testShuffleTogglesFromButtonAndMenu() {

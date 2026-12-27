@@ -45,11 +45,7 @@ private struct LyricsContent: View {
     }
 
     private var header: some View {
-        HStack {
-            Text(track.displayTitle)
-                .font(.headline)
-                .lineLimit(1)
-            Spacer()
+        InspectorHeader(title: track.displayTitle, subtitle: Formatting.artistName(track.artist)) {
             Menu {
                 Button("Edit Lyrics…", systemImage: "pencil") { app.getInfo(track.id, tab: .lyrics) }
                 Button("Copy Lyrics", systemImage: "doc.on.doc") {
@@ -57,15 +53,13 @@ private struct LyricsContent: View {
                 }
                 .disabled(!isLoaded)
             } label: {
-                Image(systemName: "ellipsis.circle")
+                InspectorIcon(systemName: "ellipsis.circle")
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel("Lyrics Actions")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
     }
 
     @ViewBuilder
@@ -177,7 +171,9 @@ private struct SyncedLyricsView: View {
                         row(index)
                     }
                 }
-                .padding(16)
+                // Lines (8 pt inside their highlight) start at the header's inset.
+                .padding(.horizontal, Metrics.inspectorPadding - 8)
+                .padding(.vertical, 16)
             }
             .background { LyricsClock(lyrics: lyrics.lyrics, focus: $focus) }
             .onScrollPhaseChange { _, phase in

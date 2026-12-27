@@ -23,6 +23,7 @@ struct SleepTimerChip: View {
                     Label(StopTime.text(sleepTimer, player), systemImage: sleepTimer.isRunning ? "timer" : "stop.circle")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(Color.accentColor)
+                        .frame(height: Metrics.playerHitSize) // centred on the icon buttons, like "1.00×"
                 }
             }
             .help(sleepTimer.isRunning ? "Sleep Timer" : "Playback stops after this song")
