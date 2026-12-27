@@ -176,7 +176,7 @@ struct FolderStoreTests {
         try await db.unignoreFolder(URL(fileURLWithPath: "/Music/Live")) // flag cleared…
         try await db.ignoreFolder(URL(fileURLWithPath: "/Music/Live"))   // …and set again
         var result = ScanResult()
-        result.excluded = ["/Music/Live/a.mp3", "/Music/Short/b.mp3"] // b: now shorter than the minimum
+        result.excluded = ["/Music/Live/a.mp3", "/Music/Short/b.mp3"] // b: a type the app can't play (never a filter)
         try await db.apply(result)
         let paths = try await db.fetchAllTracks().map(\.url.path)
         #expect(paths == ["/Music/Live/a.mp3"])

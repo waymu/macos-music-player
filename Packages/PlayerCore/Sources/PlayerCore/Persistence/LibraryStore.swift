@@ -141,8 +141,9 @@ public extension AppDatabase {
             }
         }
         if !excluded.isEmpty {
-            // Files under an excluded folder are hidden (kept for "include again"); other excluded files
-            // (filtered out by duration/extension) are deleted, as in the Android app.
+            // Files under an excluded folder are hidden (kept for "include again"). The rest are explicit structural
+            // exclusions (a type the app can't play, a hidden path, a package), which are deleted. Filters never get
+            // here: the minimum length hides songs at library load (docs/design/playlist-safety.md, "filters hide").
             let paths = excluded.map(\.precomposedStringWithCanonicalMapping)
             let hidden = paths.filter(isIgnored)
             let deleted = paths.filter { !isIgnored($0) }

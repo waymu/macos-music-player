@@ -18,6 +18,25 @@ visible-row positions against the full entry list:
   - Now: `PlaylistRowMapping` turns row offsets into entry offsets ("before row *i*" becomes "before that row's
     entry"; past the last row becomes right after its entry).
 
+## Filters hide, never delete (T-L9, deep pass OUR-FIL-14/13)
+
+Library filters (today the minimum song length; later a file-type checklist) hide songs; they never delete them. A
+hidden song keeps its row, its playlist entries, its favorite and its loops, so changing the filter back brings back the
+same song (Android deletes instead: FIL-13, FIL-14; we don't copy that).
+
+- **Where filters apply:** at library load (`LibraryModel.reloadTracks`), never in the scanner. The scanner keeps its
+  full set of playable types (`AudioFileTypes.defaultExtensions`), which never shrinks.
+- **The scanner:** a known file that reads shorter than the minimum is updated, not excluded
+  (`LibraryScanner.classify`); only new short files are skipped. Before T-L9 such a file was deleted as soon as it
+  changed on disk (a tag edit in another app, a re-download), with its playlist entries, favorite and loops (P1).
+- **Deletes happen only for explicit structural exclusions:** a type the app can't play, a hidden path, a package
+  (`LibraryStore.applyScan`). Files in an excluded folder are hidden (`excludedAt`), not deleted.
+- **Counts:** a playlist's header counts the songs it shows and adds "· N hidden" (help tag: "Hidden by an excluded
+  folder or the minimum length"), so the number matches the rows (`PlaylistCounts`).
+- **Tests:** `LibraryScannerClassificationTests` (a known short file is `.update`),
+  `LibraryScannerTests.onlyExplicitChoicesExcludeKnownFiles`, `LibraryScannerDatabaseTests.aSongHiddenByTheMinimumSurvivesAChangeToItsFile`
+  (same id, playlist entry, favorite and loops after raise → touch → scan → lower), `PlaylistCountsTests`.
+
 ## Backup files (D2)
 
 Android mirrors every playlist to an `.m3u` file and re-imports it when the database loses it

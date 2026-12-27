@@ -19,6 +19,11 @@ public struct PlaylistEntry: Identifiable, Hashable, Sendable {
     public typealias ID = Int64
     public let id: ID
     public let trackID: Track.ID
+
+    public init(id: ID, trackID: Track.ID) {
+        self.id = id
+        self.trackID = trackID
+    }
 }
 
 struct PlaylistRecord: Codable, FetchableRecord, MutablePersistableRecord, Sendable {

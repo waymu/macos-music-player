@@ -197,20 +197,22 @@ struct LibraryScannerTests {
         let stale = FileStamp(size: 1, modifiedAt: .distantPast)
         var known = [jam.libraryPath: stale, wav.libraryPath: try #require(FileStamp(contentsOf: wav)), gone: stale, elsewhere: stale]
 
-        // jam.mp3 (27 s) changed and reads reliably as too short; memo.wav is no longer a supported type;
-        // deleted.mp3 is gone; song.mp3 is outside every root and must be left alone (C1).
+        // jam.mp3 (27 s) changed and reads reliably as shorter than the minimum: it's updated, never excluded (filters
+        // hide, never delete; the library hides it). memo.wav is no longer a supported type; deleted.mp3 is gone;
+        // song.mp3 is outside every root and must be left alone (C1).
         var request = ScanRequest(roots: [folder.url], knownFiles: known, minimumDuration: 28, extensions: ["mp3"])
         let result = try await scanner.scan(request)
-        #expect(Set(result.excluded) == [jam.libraryPath, wav.libraryPath])
+        #expect(result.excluded == [wav.libraryPath])
         #expect(result.removed == [gone])
-        #expect(result.updated.isEmpty)
+        #expect(result.updated.map(\.url.lastPathComponent) == ["jam.mp3"])
         #expect(result.unchangedCount == 1) // the file outside the roots
+        known[jam.libraryPath] = try #require(FileStamp(contentsOf: jam))
 
         known[elsewhere] = nil
         request = ScanRequest(roots: [folder.url], knownFiles: known, minimumDuration: 1)
         let again = try await scanner.scan(request)
-        #expect(again.updated.map(\.url.lastPathComponent) == ["jam.mp3"]) // the stamp differed
-        #expect(again.unchangedCount == 1)
+        #expect(again.updated.isEmpty) // unchanged since the update
+        #expect(again.unchangedCount == 2)
     }
 
     @Test func knownFilesInTransientStatesAreKept() async throws {
@@ -307,7 +309,7 @@ struct LibraryScannerClassificationTests {
         let read = file(duration: 5)
         let stable: (URL) -> FileStamp? = { _ in read.stamp }
         let changing: (URL) -> FileStamp? = { _ in FileStamp(size: 11, modifiedAt: Date(timeIntervalSince1970: 101)) }
-        #expect(LibraryScanner.classify(read, isNew: false, minimumDuration: 10, currentStamp: stable) == .exclude)
+        #expect(LibraryScanner.classify(read, isNew: false, minimumDuration: 10, currentStamp: stable) == .update) // hidden, not deleted
         #expect(LibraryScanner.classify(read, isNew: false, minimumDuration: 10, currentStamp: changing) == .transient)
         #expect(LibraryScanner.classify(read, isNew: false, minimumDuration: 10, currentStamp: { _ in nil }) == .transient)
         #expect(LibraryScanner.classify(file(duration: 0), isNew: false, minimumDuration: 10, currentStamp: stable) == .transient)
@@ -316,8 +318,8 @@ struct LibraryScannerClassificationTests {
     }
 
     /// The real stamp check, through a URL whose values the walk already fetched (and cached): a known file that
-    /// another app rewrites while its tags are read is transient, never excluded, because excluding a file for being
-    /// short deletes the track with its playlist entries and loops.
+    /// another app rewrites while its tags are read is transient, so a half-written file's reading never replaces the
+    /// track's metadata (its duration would then hide it).
     @Test func aFileRewrittenWhileReadIsTransientEvenThroughTheWalksURL() throws {
         let folder = try TemporaryFolder()
         defer { folder.remove() }
