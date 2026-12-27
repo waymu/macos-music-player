@@ -517,7 +517,7 @@ sudo log config --reset --subsystem dev.simplemusicplayer
   Symbolicate app frames with the release's `Simple-Music-Player-<version>.dSYM.zip`:
   `atos -o "Simple Music Player.app.dSYM/Contents/Resources/DWARF/Simple Music Player" -arch arm64 -l <load address> <address>…`.
 
-## 14. Loop editor (v1.1.0, branch `feature/loop-waveform`)
+## 14. Loop editor (v1.1.0, merged as 7d710bc)
 
 Design and status: `docs/design/loop-waveform-editor.md` (approved by the reviewer, changes B1/B2/A1–A3 applied; §8 has
 the measured budgets). Release-note text: design §10 row 11.
@@ -542,3 +542,23 @@ the measured budgets). Release-note text: design §10 row 11.
     enough;
   - opt-in CPU tests: `TEST_RUNNER_SMP_PERF=1 … -only-testing:SimpleMusicPlayerUITests/LoopWaveformPerformanceTests`;
     waveform fixtures: `scripts/make-waveform-fixtures.sh`, perf: `SMP_PERF=1 swift test --filter WaveformPerformance`.
+
+## 15. v1.1.0: what's new and where it's described
+
+User-facing text: `docs/release-notes/1.1.0.md` (release.yml puts it above the install steps). Behaviour follows the
+Android app (`docs/review/android-parity.md`, the deep-pass spec) unless a design note says otherwise.
+
+| Area | What changed | Design note |
+|---|---|---|
+| Queues | One queue per list; an edited queue is kept and replaying its list starts a new one; no cap; new queues inherit shuffle with the chosen song first; switch, rename, merge, delete with undo (migrations v3, v5) | `docs/design/queues.md` |
+| Stop / sleep | Stop After Current Song, Stop After Each Song and Sleep Timer › Finish Current Song end paused at 0:00 of the song that finished; broken songs are skipped like Android | `docs/design/sleep-timer.md` |
+| YouTube | Download sheet, Downloads list, Settings › Downloads; an unsandboxed XPC helper runs yt-dlp and QuickJS (~40 MB, fetched and checksum-verified on first use) | `docs/design/youtube-download.md` |
+| Loop editor | Waveform in the Loops panel and the Edit Loops… window; Loops menu | `docs/design/loop-waveform-editor.md`, §14 above |
+| Favorites | ♥ in every list, Favorites playlist (migration v4) | `docs/design/favorites.md` |
+| Open With | Several Finder files play in Finder order as their own sequence; queues untouched | `docs/design/open-with.md` |
+| Library safety | Filters hide, never delete; the scan's changed-while-reading check; playlist backups next to the database | `docs/design/playlist-safety.md` |
+| Layout and polish | Inspector beside the list under the toolbar (⌥⌘I), resizable panes, shared page and inspector headers, Add Folder… in the window | `docs/design/ui-polish.md` (punch list with status) |
+| Get Info | File rename, autocomplete, Year, Opus/Vorbis tags | `docs/design/get-info-editing.md` |
+
+Open after v1.1.0: the QuickJS sandbox wrapper (v1.1.1), the loop editor's gesture budget (needs QA 59 on a real
+trackpad), and the remaining `ui-polish.md` items.

@@ -4,15 +4,22 @@ A native macOS music player for your own music files, ported from Anrimian's
 [Simple Music Player for Android](https://github.com/Anrimian/music-player): same behavior and
 features, redesigned for the Mac with SwiftUI.
 
-- **Library**: songs, artists, albums, genres and folders, built from the folders you choose. Changes
-  on disk are picked up automatically. Search ignores case and accents. Missing files are kept for
-  90 days, so unplugging a drive doesn't wipe your playlists.
-- **Playback**: gapless playback, a play queue with shuffle that keeps its own order, four repeat
-  modes (Off, All, One, Stop After Each Song), per-song resume positions, speed from 0.25× to 2×
-  with pitch kept, left/right balance, and a 10-band equalizer with presets.
-- **Loops (A-B repeat)**: mark any number of loops in a song. Each loop has its own repeat count
-  (or forever) and pause between repeats, and there's a pause between loops. Loop boundaries are
-  sample-accurate.
+- **Library**: songs, artists, albums, genres and folders, built from the folders you choose (**Add Folder…** in
+  the empty Songs view, on the Folders page and in the sidebar's + menu). Changes on disk are picked up
+  automatically. Search ignores case and accents. Missing files are kept for 90 days, so unplugging a drive doesn't
+  wipe your playlists, and the minimum-length and excluded-folder filters only hide songs, never delete them.
+- **Playback**: gapless playback, four repeat modes (Off, All, One, Stop After Each Song), Stop After Current Song,
+  per-song resume positions, speed from 0.25× to 2× with pitch kept, left/right balance, and a 10-band equalizer
+  with presets.
+- **Multiple queues**, with the Android app's rules: playing from an album, artist, genre, folder, playlist, Songs
+  or search results plays in that list's own queue, and going back to the list picks up where you were. A queue
+  you edited is kept as it is, and replaying its list starts a new queue. There's no limit on the number of queues;
+  show them all from the Queue panel to switch, rename, merge, save as a playlist or delete (with undo).
+- **Loops (A-B repeat)**: mark any number of loops in a song, on the song's **waveform**: drag across it to make a
+  loop, drag a loop's edges to adjust it, pinch or ⌘-scroll to zoom. Each loop has its own repeat count (or
+  forever) and pause between repeats, and there's a pause between loops. Loops › Edit Loops… opens a larger editor.
+  Loop boundaries are sample-accurate.
+- **Favorites**: a ♥ next to favorite songs in every list, collected in a Favorites playlist.
 - **Lyrics**: embedded plain or synced (LRC) lyrics; the current line is highlighted and you can
   click a line to jump to it.
 - **Playlists**: create and name them inline, drag to reorder, undo, sort permanently, and import or
@@ -23,7 +30,8 @@ features, redesigned for the Mac with SwiftUI.
   songs as AAC `.m4a` with title, artist, album, year and artwork filled in as far as YouTube's data
   allows. See [YouTube downloads](#youtube-downloads).
 - **Mac integration**: menu commands and shortcuts, Now Playing, media keys and AirPods controls, a
-  Dock menu, and a sleep timer that only counts while music plays.
+  Dock menu, Open With for several Finder files at once (they play in Finder order without touching your queues),
+  and a sleep timer that only counts while music plays (it can let the current song finish).
 
 ## Install
 
