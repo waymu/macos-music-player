@@ -708,8 +708,8 @@ apply, it also records:
   - one centred line per row, with blank lines kept as gaps;
   - LRC time tags are hidden; a malformed tag ("[00:35.00", no "]") shows verbatim.
 - **LYR-5** Synced (LRC) lyrics:
-  - the current line gets a rounded tinted highlight, with no size or weight change; nothing is highlighted before the
-    first time stamp;
+  - the current line gets a rounded tinted highlight, with no size or weight change (before the first stamp: see
+    LYR-8);
   - **tapping a line seeks there**, keeping the play/pause state;
   - auto-scroll keeps the current line near the vertical middle, follows seeks (also while paused), and re-centres on
     the next line change after a manual scroll.
@@ -722,6 +722,25 @@ apply, it also records:
   - Change writes an ID3v2.4 USLT frame (language "eng"), keeps the other frames, and returns. The first write to a
     file asks the system permission "Allow Music Player to modify this audio file?".
   [shot L2 26-edit-lyrics]
+- **LYR-7** LRC details:
+  - Header tags ("[ar:Artist X]", "[ti:Title Y]") and bracketed untimed lines ("[Chorus]") are shown as plain text
+    lines.
+  - A line with several time stamps ("[00:03.00][00:12.00]Chorus") appears once per stamp.
+  - Lines are **re-sorted by time**; an untimed line stays attached under the timed line above it.
+  - "[offset:+2000]" is applied (lines 2 s earlier) and isn't shown.
+  - An empty time stamp ("[00:09.00]") shows as a blank gap row.
+  [shot lyr-tags] [shot lyr-offset-3s]
+- **LYR-8** Before the first time stamp, and inside a gap, the **next** line gets a **faint** tint; the current line
+  gets the stronger tint (LYR-5). (Corrects lane 2's "nothing highlighted".) [shot lyr-tags] [shot lyr-tags-7s]
+  [shot lyr-gap-11s]
+- **LYR-9** Lyrics are read from MP3 (USLT), FLAC/OGG/Opus ("LYRICS") and M4A (©lyr).
+- **LYR-10** Editor details:
+  - It opens prefilled with the raw text, LRC stamps included.
+  - Change with unchanged text just closes, without writing or asking permission.
+  - After a save, the Lyrics page updates at once.
+  - Whitespace-only lyrics show a **blank page**, not the empty state.
+  - Long-pressing a lyrics line does nothing (no copy).
+  [shot lyr-editor-prefilled] [shot lyr-whitespace]
 
 ## TAG — Tag editor
 
@@ -752,10 +771,11 @@ apply, it also records:
   [shot L2 128-remove-genre]
 - **TAG-6** Cover → "Change cover": "Pick from gallery" (the system photo picker) or "Remove cover" (instant, no
   confirmation).
-  - A picked image is embedded **at full size, re-encoded as PNG** ("Cover (front)"). A 2400×1600 JPEG grew the file
-    from 83 KB to 345 KB; it isn't cropped or resized.
+  - A picked image is re-encoded as **PNG** ("Cover (front)") and **down-sampled by a whole-number factor
+    ⌊min(w, h) ÷ 1000⌋**: a 3000×3000 pick was embedded at 1000×1000, while a 2400×1600 pick stayed at full size (the
+    file grew from 83 KB to 345 KB).
   - Thumbnails show it centre-cropped.
-  [shot L2 133-cover-menu]
+  [shot L2 133-cover-menu] [shot cover-set] [research §10.3: confirmed]
 - **TAG-7** File name: the dialog shows the name without its extension, which can't be changed. Empty → Change
   disabled.
   - A "/" is **not rejected**: it creates subfolders and moves the file ("04 Aurora/x").
@@ -766,11 +786,12 @@ apply, it also records:
     in the field dialog, which stays open.
   - Later edits to the same file don't ask again.
   [shot L2 120-deny]
-- **TAG-9** Formats:
-  - MP3 (the ID3 version is kept, as are unknown frames and "4/5" track numbers), FLAC, M4A, OGG, Opus (cover as
-    METADATA_BLOCK_PICTURE) and WAV are all editable.
-  - **WAV shows fewer rows:** no Album artist and no Track/Disc number.
+- **TAG-9** Formats: MP3 (the ID3 version is kept, as are unknown frames and "4/5" track numbers), FLAC, M4A, OGG,
+  Opus (cover as METADATA_BLOCK_PICTURE) and WAV are all editable.
+  - **When the album is empty**, the Album artist and Track/Disc number rows are hidden, for any format. Clearing the
+    Album hides them at once. (The earlier "WAV shows fewer rows" note came from a WAV fixture with no album.)
   - The Album artist row shows the artist when the file has none, but writes nothing unless edited.
+  [shot tag-noalbum] [research §10.1: confirmed]
 - **TAG-10** Lists update immediately after an edit: titles everywhere; album order re-sorted after a disc/track change.
 - **TAG-11** Album › Edit (album row menu or album detail ✎) → "Edit album tags" with only "Name" and "Album artist".
   - A change rewrites **every song of the album**, after one system prompt ("Allow Music Player to modify 6 audio
@@ -788,6 +809,20 @@ apply, it also records:
   "Electronic": 8 → 9 tracks). [shot L2 165]
 - **TAG-14** There's no batch tag edit from a selection. Album, artist and genre renames are the only bulk edits.
 - **TAG-15** RTL text in the editor is left-aligned. An Arabic file name wraps badly ("ليل.mp" + "3"; a bidi quirk).
+- **TAG-16** Clearing **Album** takes the song out of its album ("Partial Album" 4 → 3 tracks). Clearing **Artist**
+  shows "Unknown author" in the editor and in rows.
+- **TAG-17** Values are **trimmed** on save ("  Trim Me  " → "Trim Me" in the file).
+- **TAG-18** Genres:
+  - Tapping a chip opens "Change track genre" to rename that genre on this song.
+  - Adding one the song already has fails with "Genre with this name already exists".
+  - A name containing "," fails with the raw inline error "Error: ,".
+  - The tag is written as "Alpha, Beta".
+  [shot genre-comma] [shot genre-chip-tap]
+- **TAG-19** **An artist rename also rewrites the album artist** where it equalled the old name. Renaming "Band B" to
+  "Band A" therefore merged the two "Greatest Hits" albums into one ("Band A • 2 tracks").
+- **TAG-20** **A file-name clash is resolved automatically:** renaming "Track 2" to "Track 1" next to an existing
+  "Track 1.mp3" produced "Track 1 (1).mp3", with no message. A renamed file keeps its playlist and queue entries (it
+  stayed in Favorites).
 
 ## FIL — Files and library changes
 
