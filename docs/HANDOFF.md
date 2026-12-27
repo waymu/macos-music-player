@@ -561,6 +561,7 @@ Android app (`docs/review/android-parity.md`, the deep-pass spec) unless a desig
 | Favorites | ♥ in every list, Favorites playlist (migration v4) | `docs/design/favorites.md` |
 | Open With | Several Finder files play in Finder order as their own sequence; queues untouched | `docs/design/open-with.md` |
 | Library safety | Filters hide, never delete; the scan's changed-while-reading check; playlist backups next to the database | `docs/design/playlist-safety.md` |
+| Reopen | The last section and its open album, artist or folder come back after a relaunch (part 1 of deep-pass T-L6) | `docs/review/android-parity.md` (T-L6) |
 | Layout and polish | Inspector beside the list under the toolbar (⌥⌘I), resizable panes, shared page and inspector headers, Add Folder… in the window | `docs/design/ui-polish.md` (punch list with status) |
 | Get Info | File rename, autocomplete, Year, Opus/Vorbis tags | `docs/design/get-info-editing.md` |
 

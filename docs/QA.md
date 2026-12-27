@@ -196,7 +196,7 @@ End-to-end check of every feature before a release. Each step has an expected re
     *Expected:* every format draws (the 60-minute song stays smooth at full zoom); the damaged file shows its waveform up
     to the damage and a message, and editing still works; Activity Monitor shows ~0% CPU while paused with the editor open.
 
-## Now Playing, folders, row states, the Song menu and updates (v1.1.0)
+## Now Playing, folders, row states, the Song menu, updates and reopening (v1.1.0)
 
 63. **Now Playing.** Play "Morning Light" and press ⌥⌘P. Click the artwork twice, click the heart, then open Sleep
     Timer, the Equalizer and the song menu from the tab's buttons.
@@ -219,6 +219,10 @@ End-to-end check of every feature before a release. Each step has an expected re
     update window (what's new; Download opens the release's DMG; Skip This Version; Remind Me Later). Offline: "Couldn't
     check for updates." with a reason. Settings shows both toggles (automatic on, pre-releases off), Check Now and "Last
     checked". (In test runs, launched with `-SMPEphemeralDefaults`, the automatic check never runs.)
+
+68. **Reopen where you left off.** (Non-ephemeral run.) Open Albums › "Desert Bloom", quit and relaunch.
+    *Expected:* the app opens on Albums with "Desert Bloom" open, once the library has loaded. Clicking another section
+    while it loads wins over the reopen.
 
 ## Stability spot checks (any step)
 
