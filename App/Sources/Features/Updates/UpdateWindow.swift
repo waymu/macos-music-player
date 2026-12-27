@@ -36,7 +36,7 @@ struct UpdateView: View {
         case .checking:
             headline("Checking for Updates…")
             ProgressView().progressViewStyle(.linear)
-            buttonRow { Button("Cancel") { checker.closeWindow() }.accessibilityIdentifier("update.cancel") }
+            buttonRow { Button("Cancel") { checker.cancelManualCheck() }.accessibilityIdentifier("update.cancel") }
         case .result(.updateAvailable(let release)):
             headline("A new version of Simple Music Player is available.")
             message(Text("Simple Music Player \(release.version.description) is available — you have \(currentVersion)."))

@@ -115,6 +115,12 @@ final class UpdateChecker {
         window?.close()
     }
 
+    /// Cancel while checking: the answer, when it comes, isn't shown (an update still is, unless it was skipped).
+    func cancelManualCheck() {
+        wantsAnswer = false
+        window?.close()
+    }
+
     private func showWindow(_ state: UpdateView.State) {
         let controller = window ?? UpdateWindowController(checker: self)
         window = controller
