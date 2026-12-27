@@ -18,6 +18,9 @@ struct LaunchEnvironment {
     }
     /// `-SMPFakeDownloader <scenario>`: a deterministic, offline download engine (UI tests).
     var fakeDownloader: String?
+    /// Files opened at launch as if from Finder's Open With, in this order (`-SMPOpenFiles path:path`; Debug only, for
+    /// UI tests: XCUITest can't open several files with the app at once).
+    var openFiles: [URL] = []
     /// Named scratch state for persistence tests: a database and a settings suite of their own that survive
     /// relaunches (unlike the in-memory/ephemeral ones) without touching the user's (`-SMPScratchState <name>`).
     var scratchStateName: String?
@@ -50,6 +53,9 @@ struct LaunchEnvironment {
         // files into its writable test folder: `-SMPWritableLibrary "<fixture folder>|<relative path>;<relative path>"`.
         if let spec = arguments.string(forKey: "SMPWritableLibrary"), let folder = Self.prepareWritableLibrary(spec) {
             environment.libraryFolderOverride = folder
+        }
+        if let paths = arguments.string(forKey: "SMPOpenFiles"), !paths.isEmpty {
+            environment.openFiles = paths.split(separator: ":").map { URL(fileURLWithPath: String($0)) }
         }
         #endif
         if let name = arguments.string(forKey: "SMPScratchState"), !name.isEmpty, !environment.isHostingUnitTests {
