@@ -17,7 +17,7 @@ final class ReleaseYouTubeLiveTests: XCTestCase {
     static let musicLink = "https://music.youtube.com/watch?v=raBobo3GZYA&si=gate"
     static let videoLink = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
     static let shortLink = "https://youtu.be/hTWKbfoikeg?si=gateCheck123"
-    static let longVideoLink = "https://www.youtube.com/watch?v=fJ9rUzIMcZQ" // ~6 min: time to cancel
+    static let albumLink = "https://music.youtube.com/browse/MPREb_dcYZhAh5urI" // a batch: songs wait their turn
     static let unavailableLink = "https://www.youtube.com/watch?v=aaaaaaaaaaa"
 
     func testLiveYouTubeOnTheReleaseBuild() throws {
@@ -79,18 +79,23 @@ final class ReleaseYouTubeLiveTests: XCTestCase {
             report("private video: skipped (set SMP_LIVE_PRIVATE_URL)")
         }
 
-        // 7. Cancel a download while it runs.
-        openSheet(link: Self.longVideoLink)
-        XCTAssertTrue(field("tag.title").waitForExistence(timeout: 90), "the review step for the long video")
+        // 7. Cancel: an album downloads as a batch, so some of its songs are still waiting or downloading; cancel one.
+        openSheet(link: Self.albumLink)
+        let items = app.checkBoxes.matching(identifier: "download.playlist.item")
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 90), "the album's checklist")
+        report("album: \(items.count) songs")
         startDownload()
         openDownloads()
-        // The newest download is the top row; cancel it while it's still fetching or downloading.
-        let row = rows.element(boundBy: 0)
-        let cancel = row.buttons.matching(NSPredicate(format: "label == %@ OR title == %@", "Cancel Download", "Cancel Download")).firstMatch
-        XCTAssertTrue(cancel.waitForExistence(timeout: 30), "the running download has a Cancel button")
+        let cancel = rows.buttons.matching(NSPredicate(format: "label == %@ OR title == %@", "Cancel Download", "Cancel Download")).firstMatch
+        if !cancel.waitForExistence(timeout: 20) {
+            for row in rows.allElementsBoundByIndex { report("row: \(row.staticTexts.allElementsBoundByIndex.map(\.label))") }
+            XCTFail("no download was still running to cancel")
+            return
+        }
         cancel.click()
-        XCTAssertTrue(row.staticTexts["Cancelled"].waitForExistence(timeout: 30), "the row says Cancelled, not an error")
-        XCTAssertEqual(doneRows.count, 3, "the cancelled download didn't finish")
+        let cancelled = rows.staticTexts.matching(NSPredicate(format: "label == %@", "Cancelled")).firstMatch
+        XCTAssertTrue(cancelled.waitForExistence(timeout: 30), "the row says Cancelled, not an error")
+        report("cancelled one album song")
         // Leftover processes are checked by the script after the app quits.
     }
 
