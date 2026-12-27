@@ -527,16 +527,20 @@ focus bridging.
 - During a live pinch, if an envelope draw exceeds 2 ms (signpost), switch to the fallback: scale the envelope layer around the
   anchor (GPU) and redraw at gesture end or when the scale passes ×1.5/÷1.5. Measure before building it.
 
-**Display link:** `NSView.displayLink(target:selector:)` (macOS 14+) on the lane view.
-- Runs only while `isPlaying` and the view is in a visible, non-occluded window
-  (`NSWindow.didChangeOcclusionStateNotification`), or while an animation runs (zoom steps, Follow paging, minimap jumps,
-  spring-back, autoscroll). Invalidated in `viewWillMove(toWindow: nil)`, which also breaks the retain cycle.
-- `preferredFrameRateRange` ≈ one frame per device pixel of playhead motion, clamped to 8–120 Hz (a 5-min song fitted in the
-  panel moves about 2 px/s); animations ask for 120.
-- Each tick: read `player.currentTime` (not observable) and extrapolate between engine updates by host time × rate, capped at
-  50 ms past the last reading, snapping to the reading when it jumps back (loop wrap, seek) or stops (pause, loop pause);
-  move the playhead layers and the pending band; update the active region's live text if it changed; apply Follow.
-- No SwiftUI on ticks: a SwiftUI clock tick re-renders the window (~25 ms, `PlaybackClockSchedule`); this path only moves
+**Motion (as built; it replaced a per-frame display link while playing, see §8 "Playback CPU"):**
+- **Plain playback:** a 4 Hz timer on the main run loop (`.common` mode, 30 ms tolerance) re-syncs the playhead with the
+  engine and gives Core Animation a linear move to where the playhead will be 0.5 s later (at the playback rate, stopping
+  at the active loop's end and the song's end). The render server animates the move smoothly at any zoom; the app wakes 4
+  times a second instead of once per frame. The same re-sync checks Follow (§4.6), the live label texts (the loop phase is
+  read at most every 0.25 s) and the pending band of a marked start.
+- **Animations** (zoom steps, Follow pages, minimap jumps, spring-back, autoscroll, a marked start's growing band):
+  `NSView.displayLink(target:selector:)` (macOS 14+) at up to 120 Hz, only while one runs; the playhead is placed frame by
+  frame then.
+- Both run only in a visible, non-occluded window (`NSWindow.didChangeOcclusionStateNotification`) and stop when nothing
+  moves; they're invalidated in `viewWillMove(toWindow: nil)`, which also breaks the link's retain cycle.
+- Readings: `player.currentTime` (not observable), extrapolated at most 50 ms past the last reading (`PlayheadClock`),
+  snapping to the reading when it jumps back (loop wrap, seek) or stops (pause, a loop's pause).
+- No SwiftUI on these paths: a SwiftUI clock tick re-renders the window (~25 ms, `PlaybackClockSchedule`); this only moves
   layers.
 
 ### 7.5 Data flow
@@ -590,11 +594,11 @@ Measured on mbp2 in a Release build. Record the results in the last column (comm
 |---|---|---|---|
 | Peaks, 5-min 44.1 kHz song, cold | ≤ 1 s | `SMP_PERF=1` test over MP3, M4A and FLAC 5-min fixtures (`make-perf-fixtures.sh`; AAC and FLAC can also be written in-test with `AVAudioFile`). Signpost interval "Waveform" (exists). | Met (mbp2, Release, 2026-12-27): fixtures M4A 0.18 s, MP3 0.32 s, FLAC 0.33 s, Vorbis 0.40 s, Opus 0.79 s (48 kHz); synthesized AAC 0.29 s, FLAC 0.28 s, WAV 0.07 s. First partial after 33–79 ms |
 | Peaks from cache | ≤ 50 ms | Same test, second call: cache read plus pyramid rebuild | Met: 0.6–0.8 ms (5 min), 3 ms (60 min) |
-| First visible paint | ≤ 150 ms from the panel or window appearing (or a song change) | Signpost event "Waveform first paint" (`Log.signposter`) from the strip's `viewDidMoveToWindow`/request to the first envelope draw with data; Instruments › Points of Interest; logged once at `.info` | TBD |
-| Gestures | 120 Hz with no dropped frames at any zoom; no main-thread work > 8 ms per frame | Instruments Animation Hitches plus the "Waveform draw" signpost interval during scripted manual pinch, momentum pan and smart zoom on the 60-min song. `-SMPHangWatchdog 8` during the session. | TBD |
+| First visible paint | ≤ 150 ms from the panel or window appearing (or a song change) | Signpost event "Waveform first paint" (`Log.signposter`) from the strip's `viewDidMoveToWindow`/request to the first envelope draw with data; Instruments › Points of Interest; logged once at `.info` | Met (Debug, mbp2, 30 s fixtures, the "Waveform first paint" log line): 31–57 ms cold (140 ms once, the first launch of a run), 5–9 ms from memory |
+| Gestures | 120 Hz with no dropped frames at any zoom; no main-thread work > 8 ms per frame | Instruments Animation Hitches plus the "Waveform draw" signpost interval during scripted manual pinch, momentum pan and smart zoom on the 60-min song. `-SMPHangWatchdog 8` during the session. | Not measured yet: needs the manual trackpad pass on mbp2 (QA 59). The envelope path is ≤ 1 column per device pixel from the level-0-capped pyramid (B2), and pinch redraws once per CA commit |
 | Memory | ≤ 5 MB of peaks per open song | `WaveformPeaks.byteCount` logged on completion; a unit test checks the bucket rule for a 3-hour frame count; Activity Monitor footprint delta on the 60-min song | Peaks met: 413 KB (5 min), 2.48 MB (60 min, 512-frame buckets by the 600 k cap); decoding footprint +2 MB on the 60-min song. App-side delta: with commit 9 |
-| Playback CPU (A1) | ≤ +0.5 percentage points over today's ~2% while playing (cad9907) | Waveform visible and playing: the panel at fit, then the window at a mid zoom; `soak.sh`-style CPU sample over 60 s against the same song with the waveform hidden | TBD |
-| Idle CPU | 0 when nothing moves | Paused with the window and panel open: the display link is stopped (debug assertion plus a `.debug` log on start/stop); `soak.sh` CPU sample with the editor open and paused ≤ 0.5% | TBD |
+| Playback CPU (A1) | ≤ +0.5 percentage points over today's ~2% while playing (cad9907) | Waveform visible and playing: the panel at fit, then the window at a mid zoom; `soak.sh`-style CPU sample over 60 s against the same song with the waveform hidden | Met after the change in §7.4 (Debug, XCTCPUMetric over 10 s, `LoopWaveformPerformanceTests`): playing with the waveform visible 0.368 s vs hidden 0.336 s, +0.32 pp. With a per-frame display link it was +1.5…+2.5 pp; the wake-ups, not the drawing, were the cost |
+| Idle CPU | 0 when nothing moves | Paused with the window and panel open: the display link is stopped (debug assertion plus a `.debug` log on start/stop); `soak.sh` CPU sample with the editor open and paused ≤ 0.5% | Met: paused with the waveform visible 0.136 s vs hidden 0.131 s per 10 s (noise); nothing runs while paused |
 
 **Logging:** `Log.waveform` (in `Support/Log.swift`, A2) logs analysis start and end (file name `.public`, "cache hit" /
 "decoded", buckets, audio duration, elapsed ms), errors (`.public`) and damaged cache entries. The App logs first-paint ms once per song

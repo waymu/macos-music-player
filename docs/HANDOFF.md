@@ -516,3 +516,29 @@ sudo log config --reset --subsystem dev.simplemusicplayer
 - **Release crash reports** are stripped (`STRIP_STYLE=non-global`; PlayerCore's public symbols remain).
   Symbolicate app frames with the release's `Simple-Music-Player-<version>.dSYM.zip`:
   `atos -o "Simple Music Player.app.dSYM/Contents/Resources/DWARF/Simple Music Player" -arch arm64 -l <load address> <address>…`.
+
+## 14. Loop editor (v1.1.0, branch `feature/loop-waveform`)
+
+Design and status: `docs/design/loop-waveform-editor.md` (approved by the reviewer, changes B1/B2/A1–A3 applied; §8 has
+the measured budgets). Release-note text: design §10 row 11.
+
+- **Where things are:** PlayerCore `Waveform/` (analyzer, peak pyramid, cache, viewport, ruler steps, Follow, snapping
+  and hit-testing helpers; pure and unit-tested) and App `Features/Loops/Waveform/` (`WaveformStore` shares one analysis
+  per song; `LoopWaveformController` is one surface's state with `+Pointer`, `+Navigation`, `+Keys`; the AppKit
+  `WaveformStripView` holds the ruler, lane and minimap; `LoopEditorWindow` is the Edit Loops… window).
+- **Rules:** every edit goes through `LoopActions` (one undo step per gesture, at mouse-up); drafts and drag previews
+  are view state only. The selected loop lives in `LoopsSession`, shared by the list, both waveforms and the Loops menu.
+  The window edited last owns loop undo (`LoopUndoCoordinator.claim`).
+- **Motion:** while playing, a 4 Hz timer re-syncs the playhead and Core Animation moves it in between (render server);
+  the display link runs only for animations. A per-frame link cost +1.5…+2.5 pp CPU (design §7.4, §8).
+- **Keys:** A, B, F, ⇥, ⌫, ←/→, Return and Esc are handled only in the lane's `keyDown`, never as menu key
+  equivalents, so they can't swallow typing elsewhere; the Loops menu items for them have no key equivalent.
+- **Gotchas:**
+  - the app target is MainActor by default, and Core Animation's and NSAccessibilityElement's methods are nonisolated:
+    don't subclass `CALayer` (the region "layer" is a class owning layers), and have accessibility elements hand plain
+    values to the main-actor `WaveformAccessibility` through `onMain`;
+  - the Edit menu's Undo item shows a plain "Undo" in this SwiftUI app; UI tests check what ⌘Z does instead;
+  - after a song's last loop finishes its plays, the next song starts: UI tests that watch loops need loops long
+    enough;
+  - opt-in CPU tests: `TEST_RUNNER_SMP_PERF=1 … -only-testing:SimpleMusicPlayerUITests/LoopWaveformPerformanceTests`;
+    waveform fixtures: `scripts/make-waveform-fixtures.sh`, perf: `SMP_PERF=1 swift test --filter WaveformPerformance`.
