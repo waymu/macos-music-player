@@ -16,7 +16,13 @@ struct MainWindow: View {
     @AppStorage("layout.inspectorShown") private var storedInspectorShown = true
     @AppStorage("layout.sidebarShown") private var sidebarShown = true
     @AppStorage("layout.inspectorWidth") private var inspectorWidth = 300.0
-    @SceneStorage("sidebarSelection") private var storedSelection = SidebarSelectionStorage()
+    // Where the user was (deep pass NAV-8, PER-7), in the defaults store like the collapsed states: the section, and
+    // the album or folder pages pushed in it, reopened once the library index is built.
+    @AppStorage("navigation.selection") private var storedSelection = SidebarSelectionStorage()
+    @AppStorage("navigation.path") private var storedPath = RouteStorage()
+    /// The stored path, until the first library index with songs can resolve it (an album route before that would
+    /// flash "Album Not Found"; the first index of a library still being scanned can be empty).
+    @State private var pathToRestore: Navigator.PendingPath?
 
     var body: some View {
         @Bindable var navigator = navigator
@@ -109,10 +115,18 @@ struct MainWindow: View {
             Text(notice.message)
         }
         .onChange(of: navigator.selection) { _, item in
-            if !app.environment.usesEphemeralDefaults { storedSelection = SidebarSelectionStorage(item) }
+            if !app.isQuitting { storedSelection = SidebarSelectionStorage(item) }
             // After this update's actions, which include the split view popping the detail stack for the new selection.
             Task { @MainActor in navigator.applyPendingPath() }
         }
+        .onChange(of: navigator.path) { _, path in
+            guard !app.isQuitting else { return }
+            if !path.isEmpty { pathToRestore = nil } // the user opened a page: nothing to reopen any more
+            guard pathToRestore == nil else { return }
+            storedPath = RouteStorage(routes: path)
+            Log.ui.info("Navigation: \(path.count, privacy: .public) pages open")
+        }
+        .onChange(of: library.index.buildID) { restorePath() }
         .onChange(of: navigator.inspectorTab) { _, tab in storedInspectorTab = tab }
         .onChange(of: navigator.isInspectorPresented) { _, shown in storedInspectorShown = shown }
     }
@@ -125,14 +139,47 @@ struct MainWindow: View {
     private func restoreSceneState() {
         navigator.inspectorTab = storedInspectorTab
         navigator.isInspectorPresented = storedInspectorShown
-        // Test and demo runs share the bundle's saved scene state with real runs; never restore it there.
-        guard !app.environment.usesEphemeralDefaults else { return }
+        Log.ui.notice("Reopening \(String(describing: storedSelection.item), privacy: .public) with \(storedPath.routes.count, privacy: .public) stored pages")
         // Downloads are per session: a restored Downloads selection falls back to Songs.
-        if let item = storedSelection.item, item != .downloads { navigator.selection = item }
+        if let item = storedSelection.item, item != .downloads {
+            navigator.selection = item
+            if !storedPath.routes.isEmpty { pathToRestore = Navigator.PendingPath(item: item, path: storedPath.routes) }
+        }
+        restorePath()
+    }
+
+    /// Pushes the stored album or folder pages, once the library index has songs, as far as they still resolve. Not if
+    /// the user went elsewhere first.
+    private func restorePath() {
+        guard let pending = pathToRestore, !library.index.tracks.isEmpty else { return }
+        pathToRestore = nil
+        let resolved = Navigator.resolved(pending.path, in: library.index)
+        Log.ui.notice("Reopened \(resolved.count, privacy: .public) of \(pending.path.count, privacy: .public) pages")
+        // One main-queue turn later, like applyPendingPath: the split view pops the detail stack after the restored
+        // selection change, and a push in the same turn was undone.
+        Task { @MainActor in
+            if navigator.selection == pending.item, navigator.path.isEmpty, !resolved.isEmpty { navigator.path = resolved }
+            storedPath = RouteStorage(routes: navigator.path)
+        }
     }
 }
 
-/// `@SceneStorage`-compatible wrapper for the sidebar selection.
+/// The pushed pages, storable in `@AppStorage` as JSON.
+struct RouteStorage: RawRepresentable {
+    var routes: [Route]
+
+    init(routes: [Route] = []) { self.routes = routes }
+
+    init?(rawValue: String) {
+        routes = rawValue.data(using: .utf8).flatMap { try? JSONDecoder().decode([Route].self, from: $0) } ?? []
+    }
+
+    var rawValue: String {
+        (try? JSONEncoder().encode(routes)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    }
+}
+
+/// `@AppStorage`-compatible wrapper for the sidebar selection.
 struct SidebarSelectionStorage: RawRepresentable {
     var item: SidebarItem?
 

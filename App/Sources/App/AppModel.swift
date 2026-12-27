@@ -29,6 +29,9 @@ final class AppModel {
 
     /// Set when the library database couldn't be opened and was moved aside (shown once after launch).
     var databaseRecoveryNote: String?
+    /// Set when the app starts quitting: the window's teardown then resets its navigation, which mustn't be saved
+    /// over where the user was (T-L6).
+    @ObservationIgnored var isQuitting = false
 
     /// Opens the library database. A damaged file is renamed (kept for recovery) and a fresh one created;
     /// any other failure (e.g. the file is locked or the disk is full) leaves the file alone for next time.
