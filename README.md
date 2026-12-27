@@ -100,6 +100,29 @@ make test       # package tests, app unit tests and UI smoke tests
 
 You can also run `make project` and open `SimpleMusicPlayer.xcodeproj` in Xcode.
 
+## Troubleshooting
+
+The app writes to the unified log under the subsystem `dev.simplemusicplayer`: launch phases, library scans,
+folder changes, playback, tag edits, playlist import/export and every error. To see the last hour:
+
+```sh
+log show --last 1h --info --debug --style compact --predicate 'subsystem == "dev.simplemusicplayer"'
+```
+
+- **Watch live** while you reproduce a problem: `log stream --level debug --predicate 'subsystem == "dev.simplemusicplayer"'`.
+- **One area:** add `&& category == "playback"`. The categories are `app`, `library`, `database`, `playback`, `tags`
+  and `ui`.
+- **Only errors:** `--predicate 'subsystem == "dev.simplemusicplayer" && (messageType == error || messageType == fault)'`.
+- **Keep the details:** macOS saves notices and errors, but keeps info and debug messages in memory only. To save them
+  too while you reproduce a problem, run
+  `sudo log config --subsystem dev.simplemusicplayer --mode "level:debug,persist:debug"`, and afterwards
+  `sudo log config --reset --subsystem dev.simplemusicplayer`.
+- **Launch time:** the `app` category logs "Main window shown … ms after launch" and "Ready … ms after launch".
+- **Crashes:** reports are in `~/Library/Logs/DiagnosticReports/Simple Music Player-*.ips`. Release builds are
+  stripped; each GitHub release has a `.dSYM.zip` for symbolicating them (`atos`).
+
+File names appear in the log; full paths don't.
+
 ## Architecture
 
 ```

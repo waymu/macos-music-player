@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 
-/// The app's SQLite database: library tracks, playlists, play queue and library folders.
+/// The app's SQLite database: library tracks, playlists, play queues and library folders.
 ///
 /// Thread-safe; all access goes through GRDB's `DatabaseWriter` (a `DatabasePool` on disk,
 /// a `DatabaseQueue` in memory for tests and UI-test runs).
@@ -172,6 +172,50 @@ extension AppDatabase {
                 /// entries and loops) is kept so including the folder again restores everything.
                 t.add(column: "excludedAt", .datetime)
             }
+        }
+
+        migrator.registerMigration("v3: multiple queues") { db in
+            // docs/design/queues.md. `queueItem` stays exactly as it was: it holds the ACTIVE queue, so builds
+            // from before multiple queues keep working on the same database and never see the others. Inactive
+            // queues live only in these new tables.
+            try db.create(table: "queue") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("name", .text).notNull()
+                t.column("dateCreated", .datetime).notNull()
+                /// When the queue was last active (list order; the fallback after deleting the active one).
+                t.column("dateUsed", .datetime).notNull()
+                /// The one queue whose items are in `queueItem`.
+                t.column("isActive", .boolean).notNull().defaults(to: false)
+                /// Where an inactive queue was left. The active queue's live state is in `PlayerStateStore`.
+                t.column("currentItemId", .integer)
+                t.column("isShuffled", .boolean).notNull().defaults(to: false)
+                t.column("resumePositions", .blob)
+                /// What the queue was started from (an opaque key the app defines, e.g. an album or folder);
+                /// replaying that source reuses the queue. `NULL` for queues not tied to a source.
+                t.column("source", .text)
+            }
+            try db.execute(sql: "CREATE UNIQUE INDEX queue_active ON queue(isActive) WHERE isActive")
+            let now = Date()
+            try db.execute(
+                sql: "INSERT INTO queue (id, name, dateCreated, dateUsed, isActive) VALUES (1, ?, ?, ?, 1)",
+                arguments: [QueueSummary.firstQueueName, now, now]
+            )
+            try db.create(table: "savedQueueItem") { t in
+                t.belongsTo("queue", onDelete: .cascade).notNull()
+                t.column("id", .integer).notNull()
+                t.belongsTo("track", onDelete: .cascade).notNull()
+                t.column("position", .integer).notNull()
+                t.column("shuffledPosition", .integer).notNull()
+                t.primaryKey(["queueId", "id"])
+            }
+        }
+
+        migrator.registerMigration("v4: favorites") { db in
+            // The Favorites playlist (parity FA-3) is an ordinary playlist with this flag; at most one has it.
+            try db.alter(table: "playlist") { t in
+                t.add(column: "isFavorites", .boolean).notNull().defaults(to: false)
+            }
+            try db.execute(sql: "CREATE UNIQUE INDEX playlist_favorites ON playlist(isFavorites) WHERE isFavorites")
         }
 
         return migrator

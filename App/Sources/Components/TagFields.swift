@@ -15,6 +15,8 @@ struct TagDraft: Equatable {
     var comment = ""
     var lyrics = ""
     var artwork: Data?
+    /// The file name without its extension (renaming happens in Get Info's File tab, not through `edit`).
+    var fileName = ""
 
     init() {}
 
@@ -31,6 +33,7 @@ struct TagDraft: Equatable {
         comment = m.comment ?? ""
         self.lyrics = lyrics ?? ""
         self.artwork = artwork
+        fileName = track.fileNameWithoutExtension
     }
 
     /// The changes from `original`, field by field; empty text removes a field.
@@ -68,12 +71,21 @@ struct TagFields: View {
     var placeholderTitle = ""
     var showsComment = false
     var showsTrackNumbers = true
+    /// Completes artist and album names from this library when set (parity T-3). Suggestion popups are hosted
+    /// separately, so they get plain values.
+    var index: LibraryIndex?
 
     var body: some View {
         TextField("Title", text: $draft.title, prompt: Text(placeholderTitle)).accessibilityIdentifier("tag.title")
-        TextField("Artist", text: $draft.artist).accessibilityIdentifier("tag.artist")
-        TextField("Album", text: $draft.album).accessibilityIdentifier("tag.album")
-        TextField("Album Artist", text: $draft.albumArtist).accessibilityIdentifier("tag.albumArtist")
+        TextField("Artist", text: $draft.artist)
+            .textInputSuggestions(artists(matching: draft.artist), id: \.self) { Text($0).textInputCompletion($0) }
+            .accessibilityIdentifier("tag.artist")
+        TextField("Album", text: $draft.album)
+            .textInputSuggestions(albums(matching: draft.album), id: \.self) { Text($0).textInputCompletion($0) }
+            .accessibilityIdentifier("tag.album")
+        TextField("Album Artist", text: $draft.albumArtist)
+            .textInputSuggestions(artists(matching: draft.albumArtist), id: \.self) { Text($0).textInputCompletion($0) }
+            .accessibilityIdentifier("tag.albumArtist")
         TextField("Genre", text: $draft.genres, prompt: Text("Rock, Indie")).accessibilityIdentifier("tag.genre")
         LabeledContent("Year") {
             HStack {
@@ -96,6 +108,14 @@ struct TagFields: View {
                     .background(.background, in: .rect(cornerRadius: 4))
             }
         }
+    }
+
+    private func artists(matching text: String) -> [String] {
+        index.map { EditAlbumInfoSheet.artistSuggestions(for: text, in: $0) } ?? []
+    }
+
+    private func albums(matching text: String) -> [String] {
+        index.map { EditAlbumInfoSheet.albumSuggestions(for: text, in: $0) } ?? []
     }
 
     private func digits(_ binding: Binding<String>) -> Binding<String> {

@@ -10,6 +10,8 @@ public struct Playlist: Identifiable, Hashable, Sendable {
     public var dateModified: Date
     public var trackCount: Int
     public var totalDuration: TimeInterval
+    /// The built-in Favorites playlist (liked songs).
+    public var isFavorites = false
 }
 
 /// One position in a playlist. The same track may appear more than once.
@@ -25,6 +27,7 @@ struct PlaylistRecord: Codable, FetchableRecord, MutablePersistableRecord, Senda
     var name: String
     var dateCreated: Date
     var dateModified: Date
+    var isFavorites = false
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
 
@@ -38,7 +41,7 @@ struct PlaylistEntryRecord: Codable, FetchableRecord, MutablePersistableRecord, 
 }
 
 public extension AppDatabase {
-    /// All playlists with entry counts and durations, sorted by name.
+    /// All playlists with entry counts and durations: Favorites first, then by name.
     func fetchPlaylists() async throws -> [Playlist] {
         try await writer.read(Self.fetchPlaylists)
     }
@@ -50,18 +53,18 @@ public extension AppDatabase {
 
     private static func fetchPlaylists(_ db: Database) throws -> [Playlist] {
         let sql = """
-            SELECT p.id, p.name, p.dateCreated, p.dateModified,
+            SELECT p.id, p.name, p.dateCreated, p.dateModified, p.isFavorites,
                    COUNT(t.id) AS trackCount, COALESCE(SUM(t.duration), 0) AS totalDuration
             FROM playlist p
             LEFT JOIN playlistEntry e ON e.playlistId = p.id
             LEFT JOIN track t ON t.id = e.trackId
             GROUP BY p.id
-            ORDER BY p.name COLLATE NOCASE, p.id
+            ORDER BY p.isFavorites DESC, p.name COLLATE NOCASE, p.id
             """
         return try Row.fetchAll(db, sql: sql).map { row in
             Playlist(
                 id: row["id"], name: row["name"], dateCreated: row["dateCreated"], dateModified: row["dateModified"],
-                trackCount: row["trackCount"], totalDuration: row["totalDuration"]
+                trackCount: row["trackCount"], totalDuration: row["totalDuration"], isFavorites: row["isFavorites"]
             )
         }
     }
@@ -98,7 +101,7 @@ public extension AppDatabase {
     }
 
     /// Bridges a GRDB observation to a plain async stream so callers don't depend on GRDB.
-    private static func stream<Value: Sendable>(
+    internal static func stream<Value: Sendable>(
         _ observation: ValueObservation<ValueReducers.Fetch<Value>>, in writer: any DatabaseWriter
     ) -> AsyncThrowingStream<Value, any Error> {
         AsyncThrowingStream { continuation in
@@ -173,7 +176,7 @@ public extension AppDatabase {
         }
     }
 
-    private static func append(_ trackIDs: [Track.ID], to playlistID: Playlist.ID, in db: Database) throws {
+    internal static func append(_ trackIDs: [Track.ID], to playlistID: Playlist.ID, in db: Database) throws {
         var position = try Int.fetchOne(db, sql: "SELECT COALESCE(MAX(position) + 1, 0) FROM playlistEntry WHERE playlistId = ?", arguments: [playlistID]) ?? 0
         for trackID in trackIDs {
             var entry = PlaylistEntryRecord(id: nil, playlistId: playlistID, trackId: trackID, position: position)
@@ -182,14 +185,14 @@ public extension AppDatabase {
         }
     }
 
-    private static func renumber(_ playlistID: Playlist.ID, in db: Database) throws {
+    internal static func renumber(_ playlistID: Playlist.ID, in db: Database) throws {
         let ids = try Int64.fetchAll(db, sql: "SELECT id FROM playlistEntry WHERE playlistId = ? ORDER BY position", arguments: [playlistID])
         for (position, id) in ids.enumerated() {
             try db.execute(sql: "UPDATE playlistEntry SET position = ? WHERE id = ?", arguments: [position, id])
         }
     }
 
-    private static func touch(_ playlistID: Playlist.ID, now: Date, in db: Database) throws {
+    internal static func touch(_ playlistID: Playlist.ID, now: Date, in db: Database) throws {
         try db.execute(sql: "UPDATE playlist SET dateModified = ? WHERE id = ?", arguments: [now, playlistID])
     }
 }

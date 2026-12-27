@@ -17,6 +17,7 @@ struct PlaylistDetailView: View {
     @State private var isConfirmingDelete = false
 
     private var playlist: Playlist? { playlists.playlist(playlistID) }
+    private var queueSource: QueueSource { .playlist(playlistID, name: playlist?.name ?? "") }
 
     /// Rebuilds the visible rows; runs only when entries, the search or the library change.
     private func rebuildRows() {
@@ -32,8 +33,8 @@ struct PlaylistDetailView: View {
             if let playlist {
                 PlaylistHeader(
                     playlist: playlist,
-                    onPlay: { app.play(entries.map(\.trackID), from: .playlist(playlistID)) },
-                    onShuffle: { app.shuffle(entries.map(\.trackID), from: .playlist(playlistID)) },
+                    onPlay: { app.play(entries.map(\.trackID), in: queueSource) },
+                    onShuffle: { app.shuffle(entries.map(\.trackID), in: queueSource) },
                     onSort: sort,
                     onDelete: { isConfirmingDelete = true }
                 )
@@ -58,7 +59,7 @@ struct PlaylistDetailView: View {
                     columns: .playlist,
                     viewID: "playlist",
                     menuContext: .playlist,
-                    onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .playlist(playlistID), togglesIfCurrent: $0.togglesIfCurrent) },
+                    onPlay: { app.play($0, in: queueSource) },
                     onDelete: { remove($0) },
                     onMove: searchText.isEmpty ? { move($0, $1) } : nil,
                     onInsert: searchText.isEmpty ? { ids, index in insert(ids, at: index) } : nil
@@ -92,7 +93,7 @@ struct PlaylistDetailView: View {
                 playlists.cachedEntries[playlistID] = latest
             }
         } catch {
-            Log.ui.error("Playlist entries observation failed: \(error)")
+            Log.ui.error("Playlist entries observation failed: \(error, privacy: .public)")
         }
     }
 
@@ -105,16 +106,28 @@ struct PlaylistDetailView: View {
         selection.subtract(ids)
     }
 
+    /// `source`/`destination` are row offsets; rows leave out entries of hidden songs, so they're mapped to
+    /// entry offsets first (parity PL-10: otherwise the wrong entries moved).
     private func move(_ source: IndexSet, _ destination: Int) {
         let previous = entries.map(\.trackID)
-        Task { await playlists.moveEntries(in: playlistID, fromOffsets: source, toOffset: destination) }
+        let rowIDs = rows.map(\.id), entryIDs = entries.map(\.id)
+        let entrySource = PlaylistRowMapping.entryOffsets(forRows: source, rows: rowIDs, entries: entryIDs)
+        let entryDestination = PlaylistRowMapping.entryOffset(forRowOffset: destination, rows: rowIDs, entries: entryIDs)
+        Task { await playlists.moveEntries(in: playlistID, fromOffsets: entrySource, toOffset: entryDestination) }
         registerUndo(restoring: previous, actionName: String(localized: "Move Songs"))
     }
 
     private func insert(_ trackIDs: [Track.ID], at index: Int) {
         guard !trackIDs.isEmpty else { return }
         let previous = entries.map(\.trackID)
-        Task { try? await app.database.insertTracks(trackIDs, intoPlaylist: playlistID, at: index) }
+        let entryIndex = PlaylistRowMapping.entryOffset(forRowOffset: index, rows: rows.map(\.id), entries: entries.map(\.id))
+        Task { [playlistID] in
+            do {
+                try await app.database.insertTracks(trackIDs, intoPlaylist: playlistID, at: entryIndex)
+            } catch {
+                Log.database.error("Couldn't add songs to playlist \(playlistID): \(error, privacy: .public)")
+            }
+        }
         registerUndo(restoring: previous, actionName: String(localized: "Add to Playlist"))
     }
 
@@ -123,7 +136,13 @@ struct PlaylistDetailView: View {
         let previous = entries.map(\.trackID)
         // Entries of hidden songs aren't in the index; they must survive the rewrite (parity PL-11).
         let sorted = library.index.sortedTrackIDsKeepingUnknown(previous, by: key, order: order)
-        Task { try? await app.database.replaceEntries(of: playlistID, with: sorted) }
+        Task { [playlistID] in
+            do {
+                try await app.database.replaceEntries(of: playlistID, with: sorted)
+            } catch {
+                Log.database.error("Couldn't sort playlist \(playlistID): \(error, privacy: .public)")
+            }
+        }
         registerUndo(restoring: previous, actionName: String(localized: "Sort Playlist"))
     }
 
@@ -181,5 +200,20 @@ private struct PlaylistHeader: View {
         .controlSize(.large)
         .disabled(false)
         .padding(20)
+    }
+}
+
+/// Maps positions among a playlist's visible rows to positions among all its entries. Rows leave out entries
+/// whose songs are hidden (excluded folder, below the minimum length).
+nonisolated enum PlaylistRowMapping {
+    /// "Before row i" becomes "before that row's entry"; past the last row becomes right after its entry.
+    static func entryOffset(forRowOffset offset: Int, rows: [PlaylistEntry.ID], entries: [PlaylistEntry.ID]) -> Int {
+        if rows.indices.contains(offset), let index = entries.firstIndex(of: rows[offset]) { return index }
+        if let last = rows.last, let index = entries.firstIndex(of: last) { return index + 1 }
+        return entries.count
+    }
+
+    static func entryOffsets(forRows rowOffsets: IndexSet, rows: [PlaylistEntry.ID], entries: [PlaylistEntry.ID]) -> IndexSet {
+        IndexSet(rowOffsets.compactMap { rows.indices.contains($0) ? entries.firstIndex(of: rows[$0]) : nil })
     }
 }

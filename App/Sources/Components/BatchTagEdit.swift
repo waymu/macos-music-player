@@ -69,20 +69,22 @@ nonisolated enum BatchTagEdit {
     }
 
     /// The inline error for a proposed artist/genre name, or `nil` if it's acceptable (or just unchanged/empty;
-    /// see ``canRename(original:proposed:)``). Renaming onto another existing name isn't allowed (B13).
+    /// see ``canRename(original:proposed:)``). Another existing name is acceptable: that's a merge.
     static func nameError(_ kind: NameKind, original: String, proposed: String, existing: [String]) -> String? {
         let name = trimmed(proposed)
         guard !name.isEmpty, name != original else { return nil }
         if kind == .genre, name.contains(where: { $0 == "," || $0 == ";" }) {
             return String(localized: "Genre names can’t contain commas or semicolons.")
         }
-        let isTaken = existing.contains { other in
-            other != original && other.compare(name, options: [.caseInsensitive]) == .orderedSame
-        }
-        guard isTaken else { return nil }
-        return kind == .artist
-            ? String(localized: "An artist with this name already exists.")
-            : String(localized: "A genre with this name already exists.")
+        return nil
+    }
+
+    /// The existing artist/genre a rename would combine with, spelled as it already is. Renaming onto another
+    /// name merges the two, as on Android (parity T-12); a case-only change of the same name is a plain rename.
+    static func mergeTarget(original: String, proposed: String, existing: [String]) -> String? {
+        let name = trimmed(proposed)
+        guard !name.isEmpty, name.compare(original, options: .caseInsensitive) != .orderedSame else { return nil }
+        return existing.first { $0 != original && $0.compare(name, options: .caseInsensitive) == .orderedSame }
     }
 
     static func canRename(original: String, proposed: String) -> Bool {

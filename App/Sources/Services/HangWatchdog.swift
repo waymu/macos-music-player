@@ -11,14 +11,14 @@ enum HangWatchdog {
         let thread = Thread {
             while true {
                 let sent = ContinuousClock.now
-                let answered = DispatchSemaphore(value: 0)
+                let answered = DispatchSemaphore(value: 0) // blocking-ok: on its own Thread, never the cooperative pool
                 DispatchQueue.main.async { answered.signal() }
                 if answered.wait(timeout: .now() + threshold) == .timedOut {
-                    answered.wait()
+                    answered.wait() // blocking-ok: on its own Thread, never the cooperative pool
                     let stalled = (ContinuousClock.now - sent) / .milliseconds(1)
                     Log.ui.error("Main thread hang: \(Int(stalled), privacy: .public) ms")
                 }
-                Thread.sleep(forTimeInterval: 0.1)
+                Thread.sleep(forTimeInterval: 0.1) // blocking-ok: on its own Thread, never the cooperative pool
             }
         }
         thread.name = "HangWatchdog"

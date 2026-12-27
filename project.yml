@@ -62,6 +62,10 @@ targets:
             UTTypeDescription: Simple Music Player Songs
             UTTypeConformsTo:
               - public.data
+          - UTTypeIdentifier: dev.simplemusicplayer.queue-id
+            UTTypeDescription: Simple Music Player Queue
+            UTTypeConformsTo:
+              - public.data
     settings:
       base:
         PRODUCT_NAME: Simple Music Player

@@ -96,7 +96,7 @@ struct AlbumTile: View {
         .buttonStyle(.plain)
         .overlay(alignment: .topLeading) {
             if isHovered, detail == .artist {
-                Button("Play", systemImage: "play.fill") { app.play(album.trackIDs, startingAt: 0) }
+                Button("Play", systemImage: "play.fill") { app.play(album.trackIDs, startingAt: 0, in: .album(album.id)) }
                     .labelStyle(.iconOnly)
                     .font(.system(size: 13, weight: .semibold))
                     .frame(width: 30, height: 30)

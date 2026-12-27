@@ -35,6 +35,8 @@ nonisolated struct SongTablePlayRequest: Sendable, Equatable {
     /// `true` only for a single-row activation (double-click/Return on one row): toggles play/pause when that
     /// row is already the current song. Menu and header Play never toggle.
     let togglesIfCurrent: Bool
+    /// Only the selected rows (several), not the whole list: they get a queue of their own.
+    var isSelection = false
 
     var trackIDs: [Track.ID] { rows.map(\.track.id) }
 }
@@ -105,7 +107,7 @@ nonisolated enum SongListLogic {
             return SongTablePlayRequest(rows: rows, start: index, togglesIfCurrent: true)
         }
         let chosen = rows.filter { selected.contains($0.id) }
-        return chosen.isEmpty ? nil : SongTablePlayRequest(rows: chosen, start: 0, togglesIfCurrent: false)
+        return chosen.isEmpty ? nil : SongTablePlayRequest(rows: chosen, start: 0, togglesIfCurrent: false, isSelection: true)
     }
 
     /// Whether songs dropped onto a table are that table's own drag coming back (a reorder): every dropped

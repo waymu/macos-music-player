@@ -34,6 +34,22 @@ public extension PlayerController {
         loopsByTrack[trackID]
     }
 
+    /// `false` while the current song can't reach its end by itself: the loop playing now, or a later one,
+    /// repeats forever (the song only "ends" after its last loop). The sleep timer pauses instead of
+    /// waiting for such a song to finish.
+    var currentSongCanEnd: Bool {
+        guard let loops = currentLoops, loops.isActive else { return true }
+        switch loopState {
+        case .playing(let id):
+            guard let index = loops.index(of: id) else { return true }
+            return !loops.sections[index...].contains { $0.repeatCount == nil }
+        case .inactive:
+            return !loops.sections.contains { $0.repeatCount == nil }
+        case .pastLastLoop, .marking:
+            return true
+        }
+    }
+
     /// Replaces the loops of a track, saves them, and applies them right away if it is playing.
     ///
     /// Editing the active loop keeps playing it without a jump when the playhead is still inside.

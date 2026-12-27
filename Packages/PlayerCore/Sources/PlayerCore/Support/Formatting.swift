@@ -49,6 +49,11 @@ public enum Formatting {
         String(AttributedString(localized: "^[\(count) artist](inflect: true)").characters)
     }
 
+    /// "1 queue", "4 queues".
+    public static func queueCount(_ count: Int) -> String {
+        String(AttributedString(localized: "^[\(count) queue](inflect: true)").characters)
+    }
+
     /// "1 genre", "38 genres".
     public static func genreCount(_ count: Int) -> String {
         String(AttributedString(localized: "^[\(count) genre](inflect: true)").characters)

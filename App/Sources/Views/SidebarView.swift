@@ -62,9 +62,9 @@ struct SidebarView: View {
     @ViewBuilder
     private func contextMenu(for playlist: Playlist) -> some View {
         let isEmpty = playlist.trackCount == 0
-        Button("Play") { Task { app.play(await trackIDs(playlist), from: .playlist(playlist.id)) } }
+        Button("Play") { Task { app.play(await trackIDs(playlist), in: .playlist(playlist.id, name: playlist.name)) } }
             .disabled(isEmpty)
-        Button("Shuffle") { Task { app.shuffle(await trackIDs(playlist), from: .playlist(playlist.id)) } }
+        Button("Shuffle") { Task { app.shuffle(await trackIDs(playlist), in: .playlist(playlist.id, name: playlist.name)) } }
             .disabled(isEmpty)
         Button("Play Next") { Task { app.playNext(await trackIDs(playlist)) } }
             .disabled(isEmpty)
@@ -109,7 +109,7 @@ private struct PlaylistSidebarRow: View {
                 Text(playlist.name)
             }
         } icon: {
-            Image(systemName: "music.note.list")
+            Image(systemName: playlist.isFavorites ? "heart" : "music.note.list")
         }
         .alert(isPresented: Binding(get: { renameError != nil }, set: { if !$0 { renameError = nil } }), error: renameError) {
             Button("OK") { isFocused = true }

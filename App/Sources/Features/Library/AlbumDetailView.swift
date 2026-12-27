@@ -21,7 +21,7 @@ struct AlbumDetailView: View {
                     title: album.name, subtitle: Formatting.artistName(album.artist),
                     subtitleAction: album.artist.flatMap(index.artist(named:)).map { artist in { showArtist(artist.name) } },
                     subtitleLine: Formatting.songsSummary(count: album.trackCount, duration: album.duration),
-                    play: { app.play(album.trackIDs, startingAt: 0) }, shuffle: { app.shuffle(album.trackIDs) }
+                    play: { app.play(album.trackIDs, startingAt: 0, in: .album(album.id)) }, shuffle: { app.shuffle(album.trackIDs, in: .album(album.id)) }
                 ) {
                     ArtworkView(track: album.artworkTrackID.flatMap(index.track), size: 180, cornerRadius: 8)
                         .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
@@ -42,7 +42,7 @@ struct AlbumDetailView: View {
                     rows: rows, selection: $selection,
                     columns: album.hasMultipleArtists ? [.number, .status, .title, .artist, .time] : [.number, .status, .title, .time],
                     viewID: "album", sectionsByDisc: true,
-                    onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .albums, togglesIfCurrent: $0.togglesIfCurrent) },
+                    onPlay: { app.play($0, in: .album(album.id)) },
                     scrollRequest: scrollRequest
                 )
             }

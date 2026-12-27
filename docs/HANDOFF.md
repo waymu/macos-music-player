@@ -36,7 +36,7 @@ once, then use it as a checklist.
 | `docs/research/android-ui.md` | Part A: Android UI inventory. **Part B: the macOS design spec** (B1–B18 screens, menus, shortcuts, states, P0/P1/P2 lists) |
 | `docs/design/ab-repeat.md` | Loops UX spec: mental model, entry points, seek-bar/timeline visuals (§4), panel (§5), transport (§7), edge cases (§8), visual specs (§9), a11y (§10), acceptance + UX test script (§11) |
 | `docs/design/youtube-download.md` | YouTube downloads (v1.1.0): spike results (runtime benchmark, sandbox exec, architecture B), UX spec, metadata rules, live-run results, size |
-| `docs/QA.md` | Manual 45-step QA script with expected results (39–45: YouTube downloads), plus stability spot checks |
+| `docs/QA.md` | Manual 57-step QA script with expected results (39–50: parity additions, 51–57: YouTube downloads), plus stability spot checks |
 | `docs/HANDOFF.md` | This file |
 
 The Android reference source was cloned read-only at `/tmp/ref-src/music-player` on the main Mac. Re-clone it if
@@ -443,3 +443,75 @@ Every item below caused real failures; the fixes are in the harness, so keep the
   (`gh run rerun <id>`). PlayerCore steps fail after 3 minutes without output and attach thread samples
   (`core-tests-hang.txt`); the `core-strict` step runs the suite on one cooperative thread to catch code that blocks
   a concurrency thread (a test stub spinning on `try? await Task.sleep` hung the 3-core runners).
+
+## 12. Android parity (branch `feature/parity`)
+
+From the parity review of 2026-12-26 (`docs/review/android-parity.md`).
+- **Upstream:** the public repo builds the "Offline" app. Its newest code is still `20811003` (2026-10-15). The
+  user's target is the full Play app (`com.github.anrimian.musicplayer`, updated 2026-12-18), whose newer features
+  were checked by black-box testing on an Android emulator on mbp2 (`/tmp/smp-scripts-parity/emu.sh`; AVD
+  `smp-play`).
+
+**In v1.0.0** (cherry-picked onto `main`):
+- Repeat mode 3 is labelled "Stop After Each Song".
+- Undo Exclude Folder shows the songs right away.
+- ⌘I / ⇧⌘R act on the selected songs.
+- Sort Playlist By keeps the entries of hidden songs.
+- Artwork from paste, drop or Choose is normalized.
+- Open With inserts files instead of replacing the queue.
+
+**In v1.1.0** (on `feature/parity`):
+
+| Feature | Design note | Key code |
+|---|---|---|
+| Multiple queues (user ask; user rules in `~/Developer/smp-team/parity-queues-requirements.md`) | `docs/design/queues.md` | `PlayerController+Queues.swift`, `+QueueEditing.swift`, `QueueStore.swift` (migration v3: `queue` + `savedQueueItem`; `queueItem` stays the active queue), `App/Sources/Features/Queue/QueueListView.swift`, `QueueSources.swift`, `QueueMenus.swift` |
+| Stop After Current Song; Sleep Timer › Finish Current Song (user ask) | `docs/design/sleep-timer.md` | `PlayerController.stopsAfterCurrentSong` / `stopsAtEndOfCurrentItem`, `SleepTimer.finishesCurrentSong`, `SleepTimerViews.swift` |
+| Finder files outside the library play on their own | `docs/design/open-with.md` | `PlayerController.playTransient` |
+| Playlist backup files and restore | `docs/design/playlist-safety.md` | `PlaylistBackup.swift`, `PlaylistBackupService.swift` |
+| Favorites | `docs/design/favorites.md` | `FavoritesStore.swift` (migration v4) |
+| Opus/Vorbis tag editing | — | `OggTagWriter.swift` |
+| Get Info: rename the file, autocomplete; merge on rename | `docs/design/get-info-editing.md` | `GetInfoView.swift`, `BatchTagEdit.mergeTarget` |
+| Pause when headphones/BT go away, whatever takes over | `docs/design/output-devices.md` | `AudioDevices.currentRoute`, `PlayerController.audioOutputDeviceDidChange` |
+
+- **Tests:**
+  - PlayerCore: `MultipleQueuesTests`, `QueueStoreTests` (migrations from v1/v2, older-build saves),
+    `TransientPlaybackTests`, `PlaylistBackupTests`, `FavoritesStoreTests`, `OggTagWriterTests`, plus additions to
+    `PlayerControllerTests` and `SleepTimerTests`.
+  - App: `ParityRegressionTests`.
+  - UI: `ParityTests`.
+  - Manual: QA steps 39–50.
+- **Needs hardware checks before release:** the headphone/Bluetooth pause rule (wired, AirPods, display or USB
+  fallback).
+
+## 13. Diagnosing from the log
+
+Everything the app logs uses `Log.<category>` (`Packages/PlayerCore/Sources/PlayerCore/Support/Log.swift`), subsystem
+`dev.simplemusicplayer`. The bar: a user-reported problem can be diagnosed from the log alone.
+
+```sh
+# Everything from the last hour (notices and errors are persisted; info/debug only if enabled, see below)
+log show --last 1h --info --debug --style compact --predicate 'subsystem == "dev.simplemusicplayer"'
+# Live, while reproducing
+log stream --level debug --predicate 'subsystem == "dev.simplemusicplayer"'
+# One category: app | library | database | playback | tags | ui
+log show --last 1h --info --predicate 'subsystem == "dev.simplemusicplayer" && category == "library"'
+# Errors and faults only
+log show --last 1d --predicate 'subsystem == "dev.simplemusicplayer" && (messageType == error || messageType == fault)'
+# Persist info + debug while reproducing (then reset)
+sudo log config --subsystem dev.simplemusicplayer --mode "level:debug,persist:debug"
+sudo log config --reset --subsystem dev.simplemusicplayer
+```
+
+- **What's logged and at which level:** see `docs/review/v1-review.md` §4. Notices cover the events needed after the
+  fact: launch phases, database open/migrations/recovery, scan start and summary, folder changes, each track loaded,
+  device-triggered pauses, tag writes, playlist import/export and quit. Info covers detail: play/pause, loop
+  activations, watcher batches, index build time. Every caught error is logged with its text (`.public`). File names
+  are public; full paths are private.
+- **Never log** from real-time audio callbacks or per-frame code.
+- **Launch timing from the log:** `category == "app"` prints "Models ready / Main window shown / Ready N ms after
+  launch", measured from the process start.
+- **Signposts** (Instruments › Points of Interest, or `xcrun xctrace record --template 'Time Profiler' --launch -- <app>`):
+  `Launch`, `Scan`, `Index build`, `Search`.
+- **Release crash reports** are stripped (`STRIP_STYLE=non-global`; PlayerCore's public symbols remain).
+  Symbolicate app frames with the release's `Simple-Music-Player-<version>.dSYM.zip`:
+  `atos -o "Simple Music Player.app.dSYM/Contents/Resources/DWARF/Simple Music Player" -arch arm64 -l <load address> <address>…`.

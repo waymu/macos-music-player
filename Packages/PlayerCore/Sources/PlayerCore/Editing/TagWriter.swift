@@ -20,7 +20,7 @@ public struct TagWriter: Sendable {
     }
 
     /// Lower-cased file extensions ``TagWriter`` can edit.
-    public static let editableExtensions: Set<String> = ["mp3", "flac", "m4a", "m4b"]
+    public static let editableExtensions: Set<String> = ["mp3", "flac", "m4a", "m4b", "opus", "ogg", "oga"]
 
     private let hooks: Hooks
 
@@ -98,13 +98,14 @@ public struct TagWriter: Sendable {
 
 /// The tag container of an editable file, chosen by extension.
 enum TagFileFormat: Sendable {
-    case mp3, flac, mp4
+    case mp3, flac, mp4, ogg
 
     init?(_ url: URL) {
         switch url.pathExtension.lowercased() {
         case "mp3": self = .mp3
         case "flac": self = .flac
         case "m4a", "m4b": self = .mp4
+        case "opus", "ogg", "oga": self = .ogg
         default: return nil
         }
     }
@@ -114,6 +115,7 @@ enum TagFileFormat: Sendable {
         case .mp3: MP3TagWriter()
         case .flac: FLACTagWriter()
         case .mp4: MP4TagWriter()
+        case .ogg: OggTagWriter()
         }
     }
 }

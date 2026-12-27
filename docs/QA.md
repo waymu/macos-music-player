@@ -1,7 +1,7 @@
 # Manual QA script
 
 End-to-end check of every feature before a release. Each step has an expected result; anything else is a bug
-(note the step number). Takes about 30–40 minutes.
+(note the step number). Takes about 40–50 minutes.
 
 ## Setup
 
@@ -101,7 +101,7 @@ End-to-end check of every feature before a release. Each step has an expected re
 
 ## Sleep timer
 
-33. **Timer.** While playing, choose Controls › Sleep Timer › 15 Minutes. Click the "⏲ 15:00" chip › "Change…" (or Controls › Custom Sleep Timer…), set 0 hr 1 min, Start.
+33. **Timer.** While playing, choose Controls › Sleep Timer › 15 Minutes. Click the "⏲ 15:00" chip › "Change…" (or Controls › Sleep Timer › Custom…), set 0 hr 1 min, Start.
     *Expected:* the chip shows "Playback stops in", "Turn Off" and "Change…"; after the change it counts down from 1:00, only while playing (pause freezes it); at zero playback pauses and the chip disappears; the menu then shows "Off" checked.
 
 ## Settings and missing files
@@ -110,8 +110,8 @@ End-to-end check of every feature before a release. Each step has an expected re
     *Expected:* thumbnails disappear from tables and the queue; songs shorter than the minimum disappear right away (nothing is deleted); lowering it again brings them back.
 35. **Missing files.** Move "Polar Drift.mp3" out of the library folder in Finder.
     *Expected:* after a few seconds the sidebar status row shows 1 missing file; "Review…" opens Missing Files listing it. Move the file back: it reappears with its playlists intact. (Repeat and choose "Remove from Library…" to delete it from the library after confirming.)
-36. **Headphones.** With "Pause when headphones are disconnected" on, play through headphones, then unplug them / disconnect Bluetooth.
-    *Expected:* playback pauses; with the setting off it continues on the speakers.
+36. **Headphones.** With "Pause when headphones are disconnected" on, play through headphones, then unplug them / disconnect Bluetooth. Repeat with AirPods while a display or USB speaker is connected.
+    *Expected:* playback pauses in both cases (whatever device takes over); with the setting off it continues. Switching from speakers to headphones keeps playing.
 
 ## Media keys and Now Playing
 
@@ -120,32 +120,59 @@ End-to-end check of every feature before a release. Each step has an expected re
 38. **Media keys.** Press the keyboard's play/pause, next and previous keys (or AirPods/headset buttons).
     *Expected:* they control the app even when it isn't frontmost; after a seek or speed change Now Playing's time stays in sync.
 
+## Parity additions (docs/review/android-parity.md)
+
+39. **Stop After Current Song.** While a song plays, choose Controls › Stop After Current Song (also in the Dock menu).
+    *Expected:* the player-bar chip shows "⏹ m:ss" (time left in the song); at the end playback stops on the *next* song at 0:00 and the chip disappears; Play continues from there. "Turn Off" in the chip's popover cancels it.
+40. **Finish Current Song.** Controls › Sleep Timer › check "Finish Current Song" (also a checkbox in Custom…), start a 1-minute timer.
+    *Expected:* at zero the current song keeps playing (the chip switches to "⏹ m:ss") and playback stops when it ends. With a loop set to repeat forever, the timer pauses at zero instead.
+41. **⌘I on the selection.** Play "Morning Light", click "Polar Drift" in Songs, press ⌘I; then ⇧⌘R.
+    *Expected:* Get Info opens for Polar Drift (not the playing song); Finder reveals Polar Drift.
+42. **Exclude and undo.** Folders › right-click a folder › Exclude from Library, then ⌘Z.
+    *Expected:* its songs disappear, then come back right away (no relaunch), with their playlists and loops.
+43. **Sort with hidden songs.** Put songs from two folders in a playlist, exclude one folder, Sort Playlist By › Title, then include the folder again (Settings › Library › Excluded Folders "−").
+    *Expected:* the hidden songs are still in the playlist afterwards (after the sorted ones).
+44. **Artwork formats.** Get Info › Artwork: paste a screenshot (TIFF) or drop a HEIC/GIF, OK.
+    *Expected:* saves; the cover shows everywhere; large pictures are stored at most 1400 px.
+45. **Open With.** With a queue playing, open two library songs from Finder (Open With › Simple Music Player).
+    *Expected:* they're inserted after the current song in Finder's order and the first plays; the rest of the queue is kept.
+46. **Rename the file.** Get Info › File: change the name (the extension stays), OK. Try a name that already exists, and one with "/".
+    *Expected:* the file is renamed in Finder; the song keeps its playlists and loops; the clashes show an alert. (Needs a writable library, not the read-only fixtures.)
+47. **Autocomplete and merge.** Get Info › Details: type "Mi" in Artist; then Rename Artist… "Night Owls" to "Glass Harbor".
+    *Expected:* library names are suggested; the rename sheet says "Songs will be combined with “Glass Harbor”." and the button reads Merge; afterwards one artist remains.
+48. **Queues: play from lists.** Double-click "Morning Light" in Songs; open the album "Desert Bloom" and press Play; click the stack button in the Queue inspector.
+    *Expected:* two queues, "Desert Bloom" (speaker glyph) and "Songs", each with its song count and length. Double-click "Songs": it resumes where it was. Playing "Desert Bloom" again from its page switches back to that queue instead of making a new one.
+49. **Queues: delete, merge, undo.** In the queue list, select a queue and press ⌫, then ⌘Z; select two queues (⌘-click) › Merge Queues; drag one queue onto another.
+    *Expected:* deleting the playing queue stops playback and selects the most recent queue; undo restores it exactly; a merge keeps the first-selected queue (its name, current song and position) and appends the other songs without duplicates; every edit undoes.
+50. **Playlist backup.** (Non-ephemeral run.) Quit, move `Library.sqlite` out of `~/Library/Containers/dev.simplemusicplayer.mac/Data/Library/Application Support/dev.simplemusicplayer.mac/`, relaunch and wait for the scan.
+    *Expected:* every playlist comes back from the `Playlists` folder next to the database, with its songs.
+
 ## YouTube downloads (docs/design/youtube-download.md)
 
-39. **First use.** Settings › Downloads shows "Not set up". ⇧⌘D, paste `https://youtu.be/dQw4w9WgXcQ?si=test`, Continue.
+51. **First use.** Settings › Downloads shows "Not set up". ⇧⌘D, paste `https://youtu.be/dQw4w9WgXcQ?si=test`, Continue.
     *Expected:* "Set Up YouTube Downloads" with the size; Set Up shows progress (about 40 MB) and Cancel; afterwards
     "Getting info…" and the review step. Settings › Downloads then shows the yt-dlp and QuickJS versions.
-40. **Review and save.** Check the inferred fields (Title "Never Gonna Give You Up", Artist "Rick Astley"), the source
+52. **Review and save.** Check the inferred fields (Title "Never Gonna Give You Up", Artist "Rick Astley"), the source
     line (original title, channel, duration, "AAC … kbps", size, Open on YouTube) and the artwork; change the year;
     pick a folder in Save to; Download.
     *Expected:* the sheet closes at once; a Downloads row appears in the sidebar with progress, then "Saved to …";
     the song appears in Songs with the edited year and artwork; Get Info edits round-trip.
-41. **YouTube Music and albums.** Download a music.youtube.com song link, then an album link
+53. **YouTube Music and albums.** Download a music.youtube.com song link, then an album link
     (`https://music.youtube.com/browse/MPREb_dcYZhAh5urI`); uncheck one song.
     *Expected:* the song has album and year from YouTube Music and square album art; the album shows the checklist,
     album fields and artwork; tracks get their album positions as track numbers.
-42. **Entry points.** Copy a YouTube link in Safari; in the app click a song row (no text field focused) and press ⌘V;
+54. **Entry points.** Copy a YouTube link in Safari; in the app click a song row (no text field focused) and press ⌘V;
     then drag a link from Safari onto the window; also try the toolbar's Download button.
     *Expected:* each opens the sheet prefilled. ⌘V in the search field still pastes text. The sheet never reads the
     pasteboard by itself: "Paste Link" only appears when a link is on the pasteboard.
-43. **Errors.** Try `https://www.youtube.com/watch?v=aaaaaaaaaaa`, `https://www.youtube.com/@apple` and a download
+55. **Errors.** Try `https://www.youtube.com/watch?v=aaaaaaaaaaa`, `https://www.youtube.com/@apple` and a download
     into a folder you delete before it finishes.
     *Expected:* "Video Unavailable"; "This Isn't a YouTube Link"; "Folder Unavailable" with Choose Folder…. Show
     Details lists the URL, versions, arguments and output; Copy Details copies it. No raw "ERROR: [youtube]" headline.
-44. **Cancel and quit.** Start a playlist download, cancel one row, then quit (⌘Q) with downloads running.
+56. **Cancel and quit.** Start a playlist download, cancel one row, then quit (⌘Q) with downloads running.
     *Expected:* the row shows "Cancelled" (not an error); quitting asks "Cancel N downloads and quit?"; afterwards
     `pgrep -fl 'yt-dlp|qjs'` prints nothing and no temporary files are left in the destination folder.
-45. **Remove components.** Settings › Downloads › Remove Downloader Components….
+57. **Remove components.** Settings › Downloads › Remove Downloader Components….
     *Expected:* confirmation; the size goes to 0 and the next download offers Set Up again.
 
 ## Stability spot checks (any step)

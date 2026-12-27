@@ -155,7 +155,7 @@ struct FolderTable: View {
         } else if folders.count == 1, ids.count == 1, let folder = folders.first {
             FolderMenu(path: folder.path, url: folder.url, undoManager: undoManager)
         } else if !ids.isEmpty {
-            ContainerPlayItems { trackIDs(for: ids) }
+            ContainerPlayItems(source: QueueSource(key: nil, name: String(localized: "Selected Folders"))) { trackIDs(for: ids) }
         }
     }
 

@@ -10,6 +10,7 @@ import SwiftUI
 struct PlayerBar: View {
     @Environment(SleepTimer.self) private var sleepTimer
     @Environment(Navigator.self) private var navigator
+    @Environment(PlayerController.self) private var player
 
     var body: some View {
         @Bindable var navigator = navigator
@@ -32,6 +33,8 @@ struct PlayerBar: View {
         .accessibilityIdentifier("player.bar")
         // One presentation path for the chip's "Change…" and Controls › Custom Sleep Timer….
         .sheet(isPresented: $navigator.isSleepTimerSheetPresented) { SleepTimerSheet().environment(sleepTimer) }
+        // Rename Queue… / Delete Queue… from the Queue inspector or Controls › Queues (always on screen here).
+        .queueManagementDialogs(player: player, navigator: navigator)
     }
 }
 
@@ -39,6 +42,7 @@ struct PlayerBar: View {
 private struct NowPlayingInfo: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppModel.self) private var app
+    @Environment(PlaylistsModel.self) private var playlists
     @State private var trashRequest: [Track.ID]?
 
     var body: some View {
@@ -53,17 +57,32 @@ private struct NowPlayingInfo: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 if let track {
-                    Button { app.goToCurrentSong() } label: {
-                        Text(track.displayTitle)
-                            .font(.headline)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                    HStack(spacing: 4) {
+                        Button { app.goToCurrentSong() } label: {
+                            Text(track.displayTitle)
+                                .font(.headline)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        .buttonStyle(.plain)
+                        .help(Formatting.subtitle(track.displayTitle, Formatting.artistName(track.artist)))
+                        .accessibilityLabel(track.displayTitle)
+                        .accessibilityHint("Go to Current Song")
+                        .accessibilityIdentifier("player.title")
+                        if player.transientTrack == nil {
+                            let isFavorite = playlists.favoriteTrackIDs.contains(track.id)
+                            Button { playlists.setFavorite([track.id], !isFavorite) } label: {
+                                Image(systemName: isFavorite ? "heart.fill" : "heart")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(isFavorite ? Color.accentColor : .secondary)
+                            }
+                            .buttonStyle(.borderless)
+                            .help(isFavorite ? "Remove from Favorites" : "Add to Favorites")
+                            .accessibilityLabel("Favorite")
+                            .accessibilityValue(isFavorite ? "On" : "Off")
+                            .accessibilityIdentifier("player.favorite")
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .help(Formatting.subtitle(track.displayTitle, Formatting.artistName(track.artist)))
-                    .accessibilityLabel(track.displayTitle)
-                    .accessibilityHint("Go to Current Song")
-                    .accessibilityIdentifier("player.title")
                     subtitle(for: track)
                 } else {
                     Text("Not Playing")
@@ -72,13 +91,31 @@ private struct NowPlayingInfo: View {
                 }
             }
         }
-        .modifier(CurrentSongMenu(trackID: track?.id, app: app, trash: TrashAction { trashRequest = $0 }))
+        .modifier(CurrentSongMenu(trackID: player.transientTrack == nil ? track?.id : nil, app: app, trash: TrashAction { trashRequest = $0 }))
         .trashConfirmation($trashRequest)
     }
 
     @ViewBuilder
     private func subtitle(for track: Track) -> some View {
-        if let failure = player.lastFailure, failure.trackID == track.id, player.unplayableTrackIDs.contains(track.id) {
+        if player.transientTrack != nil {
+            // A file from Finder that isn't in the library (docs/design/open-with.md).
+            HStack(spacing: 4) {
+                Text("From Finder · \(Formatting.artistName(track.artist))")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Button { player.endTransient() } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 11)) }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Back to the Queue")
+                    .accessibilityLabel("Back to the Queue")
+                    .accessibilityIdentifier("player.endFinderFile")
+            }
+            .contextMenu {
+                Button("Add Folder to Library…") { app.addFolder(containing: track.url) }
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([track.url]) }
+            }
+        } else if let failure = player.lastFailure, failure.trackID == track.id, player.unplayableTrackIDs.contains(track.id) {
             Label(failure.message, systemImage: "exclamationmark.triangle.fill")
                 .font(.subheadline)
                 .foregroundStyle(.red)
