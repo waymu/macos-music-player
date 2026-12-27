@@ -215,7 +215,9 @@ final class LoopWaveformTests: CoverageTestCase {
         } catch {
             print("SCREENSHOT \(name) not saved: \(error)")
         }
-        let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        let window = app.windows.firstMatch.screenshot()
+        try? window.pngRepresentation.write(to: url.deletingLastPathComponent().appending(path: "loop-waveform-window-\(name).png"))
+        let attachment = XCTAttachment(screenshot: window)
         attachment.name = "window-\(name)"
         attachment.lifetime = .keepAlways
         add(attachment)
