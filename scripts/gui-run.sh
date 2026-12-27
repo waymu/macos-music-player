@@ -44,8 +44,9 @@ if [ -n "$LOCK" ]; then
   waited=0
   until { [ "${SMP_UI_OWNER:-}" = lead ] || [ ! -f "$NEXT" ] || [ -n "$(find "$NEXT" -mmin +$((LOCK_WAIT / 60)) 2>/dev/null)" ]; } \
     && ( set -o noclobber; echo "${SMP_UI_OWNER:-$(whoami)} (pid $$, $(date +%H:%M:%S)): $*" > "$LOCK" ) 2>/dev/null; do
-    # A lock whose owner process is gone (a killed gui-run) is stale: remove it and try again.
-    owner="$(sed -n 's/.*(pid \([0-9]*\),.*/\1/p' "$LOCK" 2>/dev/null | head -1)"
+    # A lock whose owner process is gone (a killed gui-run) is stale: remove it and try again. The lock can vanish
+    # between the attempt above and this read (its owner just released it): that's not an error under pipefail.
+    owner="$( { sed -n 's/.*(pid \([0-9]*\),.*/\1/p' "$LOCK" 2>/dev/null || true; } | head -1)"
     if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
       echo "gui-run: removing a stale lock: $(cat "$LOCK" 2>/dev/null)"
       rm -f "$LOCK"
