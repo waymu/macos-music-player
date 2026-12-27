@@ -27,4 +27,12 @@ enum Metrics {
     static let playerGroupSpacing: CGFloat = 16
     /// Between buttons within a group on the right (their hit frames already leave room).
     static let playerItemSpacing: CGFloat = 4
+
+    // MARK: Inspector (docs/design/ui-polish.md #5, #34)
+
+    /// Leading and trailing inset of inspector headers and content; lyrics and queue rows start here too.
+    static let inspectorPadding: CGFloat = 12
+    /// Hit frame of inspector header buttons.
+    static let inspectorHitSize: CGFloat = 22
+    static let inspectorButtonSpacing: CGFloat = 4
 }

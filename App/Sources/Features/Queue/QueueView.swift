@@ -43,30 +43,22 @@ struct QueueView: View {
 
     private func header(_ items: [QueueItem]) -> some View {
         let showsList = navigator.showsQueueList
-        return HStack(spacing: 8) {
+        return InspectorHeader(
+            title: showsList ? String(localized: "Queues") : player.activeQueue?.name ?? QueueSummary.firstQueueName,
+            subtitle: showsList ? Formatting.queueCount(player.queues.count) : Formatting.songsSummary(count: items.count, duration: totalDuration),
+            titleIdentifier: "queue.name"
+        ) {
+            // Next to "…" rather than before the title, with its own symbol (square.stack is Albums in the sidebar).
             Button { navigator.showsQueueList.toggle() } label: {
-                Image(systemName: "square.stack")
-                    .foregroundStyle(showsList ? Color.accentColor : .secondary)
-                    .frame(width: 22, height: 22)
+                InspectorIcon(systemName: "list.bullet.rectangle.portrait", isHighlighted: showsList)
             }
             .buttonStyle(.borderless)
             .help(showsList ? "Show the Playing Queue" : "Show All Queues")
             .accessibilityLabel("All Queues")
             .accessibilityValue(showsList ? "Shown" : "Hidden")
             .accessibilityIdentifier("queue.showAll")
-            VStack(alignment: .leading, spacing: 2) {
-                Text(showsList ? String(localized: "Queues") : player.activeQueue?.name ?? QueueSummary.firstQueueName)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("queue.name")
-                Text(showsList ? Formatting.queueCount(player.queues.count) : Formatting.songsSummary(count: items.count, duration: totalDuration))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            Spacer()
             if showsList {
-                Button { Task { await player.newQueue() } } label: { Image(systemName: "plus") }
+                Button { Task { await player.newQueue() } } label: { InspectorIcon(systemName: "plus") }
                     .buttonStyle(.borderless)
                     .help("New Queue")
                     .accessibilityLabel("New Queue")
@@ -84,7 +76,7 @@ struct QueueView: View {
                     Button("Clear Queue", systemImage: "xmark.bin") { remove(Set(items.map(\.id)), actionName: "Clear Queue") }
                         .disabled(items.isEmpty)
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    InspectorIcon(systemName: "ellipsis.circle")
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -92,8 +84,6 @@ struct QueueView: View {
                 .accessibilityLabel("Queue Actions")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
         .task(id: SummaryKey(
             generation: player.queueGeneration, count: items.count, first: items.first?.id, last: items.last?.id,
             libraryCount: app.library.tracksByID.count
