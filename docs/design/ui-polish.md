@@ -25,6 +25,32 @@ and a designer review that added #22–#50. The forced-light set is being captur
   baseline).
 - Title text appears once per page.
 
+## Progress (2026-12-27)
+
+| Done | Items | Where |
+|---|---|---|
+| Headers | #1–#4, #8 (started), #25–#27, #49, #50 | fc66841 · 895800f, on main |
+| Visible actions (T-L1) | #9, plus ON-5, root-removal copy, ON-3, FIL-8, FIL-6 | bf3b5d3, on main |
+| Player bar | #6, #7, #23, #24 (glyph), #51 (mute) | 9d35e24 · e272384, on main |
+| Inspector headers | #5, #17 (header), #33, #34 (Queue, Lyrics) | 63e0ce5, on main |
+| Sheets and windows | #39, #40, #41 (Track/Disc), #42, #43, #44, #47 (scale), #53 | cf7d94a, on feature/ui-polish |
+| By the reviewer | #11, #13, #14 (review/layout), #12 (lead, f0c1b12) | main |
+
+**Assigned elsewhere:**
+
+- **Reviewer:** #22, #45, #20, #21, #28–#32.
+- **Youtube session** (loop editor): #35–#38 and #51's loop rows.
+
+**Open (helper):**
+
+- #10: menus vs visible actions.
+- #24: the seek thumb when disabled.
+- #41: one label column across forms.
+- #46: search counts.
+- #47: the initial focus ring.
+- #48: popover headers.
+- #18 and #19: re-checks after the reviewer's table items.
+
 ## Items
 
 | # | Area | Finding (before) | Fix | Convention | Tag | Status |
