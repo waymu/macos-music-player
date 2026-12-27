@@ -35,7 +35,7 @@ cd "$ROOT"
 PROJECT=SimpleMusicPlayer.xcodeproj
 SCHEME=SimpleMusicPlayer
 FIXTURES="${SMP_FIXTURES:-/private/tmp/SimpleMusicPlayerFixtures}"
-FIXTURE_AUDIO_COUNT=32 # Tests/PlayerCoreTests/Support/Fixtures.swift `audioFileCount`
+FIXTURE_AUDIO_COUNT=32 # the audio files scripts/make-fixtures.sh makes (without Big)
 RESULTS_DIR="${RESULTS_DIR:-$ROOT/build/ci-results}"
 DERIVED="${DERIVED:-$ROOT/build/ci/DerivedData}"
 JOBS="${JOBS:-8}"
