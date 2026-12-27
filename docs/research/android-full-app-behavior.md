@@ -14,7 +14,8 @@ natively on macOS. The gap matrix keyed on these IDs is in `docs/review/android-
   albums with covers, a multi-disc album, a compilation, "Rock;Pop;Jazz" / "Hip-Hop/Rap" / "Pop, Soul" genres,
   plain/synced/sidecar lyrics, untagged files, long and non-Latin names, nested folders, five formats, short,
   zero-length and corrupt files, 1,000 scale songs). The behaviors recorded don't depend on which set was used.
-- **Lanes:** two emulators (`smp-play` and its clone `smp-play-2`), explored in parallel by area.
+- **Lanes:** two emulators (`smp-play` and its clone `smp-play-2`), explored in parallel by area. Screenshots named
+  `L2 …` are in `~/Developer/smp-team/android-shots-lane2/`; the rest are in `~/Developer/smp-team/android-shots/`.
 - **Screenshots** are kept locally on mbp2 only and are never committed. `[shot ID]` refers to one.
 - **Out of scope** (user decisions): cloud sync; the confirmed drop list in `docs/review/android-parity.md`.
 
@@ -45,28 +46,28 @@ apply, it also records:
 | ON | First run, permissions, empty library | done |
 | NAV | Navigation and global patterns | done |
 | SO | Songs list | done |
-| FD | Folders | partial (lane 2: rename/hide/delete) |
+| FD | Folders | done |
 | AR | Artists (list and detail) | done |
-| AL | Albums (list and detail) | done (lane 2: Edit) |
+| AL | Albums (list and detail) | done |
 | GE | Genres (list and detail) | done |
-| SRC | Search | partial (lane 2: other tabs) |
-| SRT | Sorting and list display | partial (lane 2: Albums) |
-| MP | Mini player and Now Playing | partial (lane 2: Now Playing) |
+| SRC | Search | done |
+| SRT | Sorting and list display | done |
+| MP | Mini player and Now Playing | done |
 | QM | Queues | done |
-| PM | Playback modes (repeat, shuffle, stop-after, A-B, resume) | done (A-B: not in the app) |
+| PM | Playback modes (repeat, shuffle, stop-after, A-B, resume) | done (no A-B repeat in the app) |
 | SLP | Sleep timer | done |
-| SPD | Speed, pitch and playback options | lane 2 |
-| EQZ | Equalizer and effects | lane 2 |
+| SPD | Speed, pitch and playback options | done |
+| EQZ | Equalizer and effects | done |
 | PLS | Playlists | done |
 | FAV | Favorites | done |
-| LYR | Lyrics | lane 2 |
-| TAG | Tag editor | lane 2 |
+| LYR | Lyrics | done |
+| TAG | Tag editor | done |
 | FIL | Files and library changes | done |
-| SET | Settings | lane 2 |
-| SYS | System integration (each mapped to a Mac equivalent or dropped) | done |
+| SET | Settings | done |
+| SYS | System integration (each mapped to a Mac equivalent or dropped) | done (mapping in the gap matrix) |
 | PER | Persistence across relaunch | done |
 | EDG | Edge cases and stress | done |
-| ABT | About, help, misc | lane 2 |
+| ABT | About, help, misc | done |
 
 <!-- One "## CODE — Area" section per area below, in the order above. -->
 
@@ -137,6 +138,14 @@ apply, it also records:
   - the expanded play queue screen, if it was open. [research §1.3: confirmed]
 - **NAV-9** The play queue opens scrolled to the current song. Long lists show a fast-scroll thumb at the right edge
   while scrolling. There's no "scroll to current song" command in the library lists.
+- **NAV-10** Selection mode per list (long-press; tap rows to toggle; ← or Back exits). The bar shows "←" and the count,
+  then:
+  - Tracks: Play all, Select all, Play next, ⋮ Add to queue / Add to playlist / Send / Delete.
+  - Albums / Artists / Genres: Play all, Select all, Play next, ⋮ Add to queue / Add to playlist / Send (no Delete, no
+    Edit).
+  - Folders (folders and/or songs): the Tracks set plus the Move button (FD-9).
+  - Playlists: Select all, 🗑 Delete, ⋮ Save as .m3u file (no play actions).
+  [shot L2 202-204]
 
 ## SO — Songs list (Library › Tracks)
 
@@ -213,6 +222,27 @@ apply, it also records:
 - **FD-5** A folder renamed or moved outside the app is followed: the same entries appear under the new name, and
   playlists and queues keep them (FIL-2). If the folder you were browsing disappears, Folders falls back to the root.
   [research §2.5: confirmed; the fall-back to the root not in it]
+- **FD-6** Folder row › **Hide** (no confirmation):
+  - the folder disappears at once, and a snackbar says "Folder '<full path>' added to excluded folder list", with
+    "Cancel";
+  - hidden folders are listed in Settings › Library › Excluded folders, and in Folders ⋮ › Excluded folders (SET-4).
+  [shot L2 174-176]
+- **FD-7** Folder row › **Rename folder**: dialog "Rename folder" (prefilled; hint "Folder name"; Cancel / Change,
+  disabled when empty or unchanged).
+  - The files are moved into a new directory with that name, and the old empty directory stays on disk.
+  - The list updates in place.
+  [shot L2 171-173]
+- **FD-8** Folder row › **Delete folder**: dialog "Deleting" — 'Delete 1 track from folder "Aurora Moved"? This action
+  cannot be undone.' — with the checkbox "Don't show application confirm delete dialog", and Cancel / Delete. Then the
+  system delete prompt (FIL-9). Only audio files are deleted; empty directories remain. [shot L2 178-179]
+- **FD-9** **Move** (Folders only): in selection mode, a "Move" (✂) button appears bottom-left.
+  - Move greys the cut rows and shows a floating pill with ✕, "Paste" and "Paste in new folder".
+  - Browse to the target folder, then Paste moves the files there. "Paste in new folder" asks for a name ("New
+    folder", hint "Folder name", Cancel / Create).
+  - The files really move on disk, and counts update.
+  [shot L2 188-191]
+- **FD-10** The path header text is ellipsized at the **start** ("…lated/0/Music/Aurora Lane/Northern Lights (2019)").
+  The icon's label is "Go to root folder".
 
 ## AR — Artists
 
@@ -291,6 +321,20 @@ apply, it also records:
 - **SRC-3** No results: "No matching search results found". (Other tabs and the matching details: lane 2.)
   [research §3.3: confirmed]
 - **SRC-4** Albums search also matches the album artist: "Various" found Duets and Summer Mix.
+- **SRC-5** Search scope per list (all case-insensitive substring, live, ← closes):
+  - Folders: **recursive below the current folder**, as a flat list of matching folders (by name) and songs
+    (title/artist). Empty: "Tracks and folders matching search results not found".
+  - Albums: name + album artist.
+  - Artists: name.
+  - Genres: name.
+  - Playlists: playlist name (not the songs).
+  - Playlist detail: its entries, by title/artist.
+  - Album, artist and genre detail have no search.
+  [shot L2 200-folder-search]
+- **SRC-6** Cyrillic: "ёлка" finds "Ёлка" (case folding works), but "елка" doesn't (no е/ё folding). Together with
+  SRC-1 ("emile" ≠ "Émile"), search folds case but not diacritics.
+- **SRC-7** Opening an artist from filtered Artists results carries the search bar and query into the artist detail,
+  filtering its songs. Opening a playlist from filtered results doesn't.
 
 ## SRT — Sorting and list display
 
@@ -315,6 +359,8 @@ apply, it also records:
   - Artists, genres and albums sort the same way.
   - Every list keeps its own sort, and it survives relaunch. Scroll position is kept per list while navigating.
   [research §11.2: confirmed; research §3.2 (BINARY collation): confirmed]
+- **SRT-4** Album, artist and genre detail have no Sorting. Album detail is always disc → track (untagged first).
+  Genre detail looked like newest-added first.
 
 ## MP — Mini player and Now Playing
 
@@ -338,6 +384,26 @@ apply, it also records:
   - There's no A-B repeat or loop control here, or anywhere else in the app (PM-10). [shot current-track-menu]
 - **MP-5** The time labels are fixed, elapsed on the left and total on the right. Tapping them does nothing (there's
   no remaining-time toggle).
+- **MP-6** Volume chip ("🔈 33%") = the **system** media volume as a percentage. It follows the hardware keys live,
+  and shows "0%" with a muted icon. Tapping it opens a small vertical popup above the chip: "Volume up" (+), a
+  vertical slider, "Volume down" (−). Steps are the system's (1/15 ≈ 7%). [shot L2 01-volume]
+- **MP-7** Tapping anywhere on the seek bar jumps there; dragging works too. Accessibility label: "Current play
+  time: 00:13".
+- **MP-8** The panel's cover isn't tappable, and horizontal swipes on the panel do nothing (there's no
+  swipe-to-skip).
+- **MP-9** **Now playing screen** (Settings › Display › Show “Now playing” screen, off by default):
+  - Enabling it adds a page: **Lyrics | Now playing | Play queue**. The title dropdown lists all three; the toolbar
+    reads "Now playing ▾", with ⋮ = Sleep timer, Equalizer. It doesn't become the default page: the last page used
+    is reopened.
+  - Layout:
+    - a large square cover with rounded corners, about 90% of the width (placeholder: a big music note);
+    - under it, an action row: ☆/★ favorite (toggles silently), ⏱ Sleep timer, and Equalizer;
+    - then the usual panel without the small cover.
+  - **Tapping (or long-pressing) the big cover plays or pauses.** A fling pages between screens; there's no
+    swipe-to-skip.
+  [shot L2 57-np-screen] [shot L2 58-np-dropdown]
+- **MP-10** With an unplayable song current, the panel shows its name, "Unknown author" and 00:00 / 00:00, with
+  playback stopped. **No error text appears in the panel**; the row says "Unsupported format". [shot corrupt-panel]
 
 ## QM — Queues (multiple play queues)
 
@@ -441,6 +507,15 @@ apply, it also records:
   [research §4.8: confirmed; per-queue resume not in it]
 - **PM-10** No A-B repeat exists in the app (not found in any menu). (Lane 2 covers seeking and long-pressing
   ⏮/⏭.) [research: not in it]
+- **PM-11** **⏮ restarts the song when 15 s or more have played; under 15 s it goes to the previous song** (tested at 6,
+  10, 11, 13 and 14.x s → previous; at 15 and 16 s → restart). The same applies paused or playing, and the play/pause
+  state is kept.
+- **PM-12** **Holding ⏮/⏭ rewinds or fast-forwards** in 10 s steps (playing or paused): the first step comes at the
+  long-press threshold, then about two per second.
+  - Rewind stops at 00:00 on the same song.
+  - Fast-forward **never crosses the end**: a step that would pass it is ignored (stuck at 00:40 of 00:45; no skip).
+- **PM-13** The sleep timer firing with "Play last track to the end" **off** pauses at once, mid-song (01:09 of the
+  20-min song), and keeps the position. The chip disappears. [shot timer-off-fired]
 
 ## SLP — Sleep timer
 
@@ -472,6 +547,46 @@ apply, it also records:
   [research §7: confirmed; the dialog staying open not in it]
 - **SLP-7** The dialog remembers the last duration and the switch setting. A running timer does **not** survive a
   relaunch (PER-2). [research §7: confirmed; the switch not in it (its stored flag has no UI)]
+
+## SPD — Speed, pitch and playback options
+
+- **SPD-1** Speed chip ("1.00x") → dialog "Playback speed":
+  - labels "0.25x" on the left, the current value in the middle, "2.00x" on the right;
+  - a **linear** slider from 0.25 to 2.00 (1.00 sits at about 43%, not centred), adjustable in 0.01 steps;
+  - ⊖ "Decrease playback speed" and ⊕ "Increase playback speed", 0.01 per tap; ⊖ is disabled at 0.25;
+  - **no preset chips**;
+  - changes apply live.
+  [shot L2 04-speed] [shot speed-dialog]
+- **SPD-2** The switch "Preserve pitch" / "Keep the original tone when changing speed" is **on** by default.
+- **SPD-3** "Reset" is disabled at 1.00. It sets 1.00 **and closes the dialog**, and doesn't touch Preserve pitch. "Close"
+  closes the dialog.
+- **SPD-4** Speed is global: kept across songs and queues, and across relaunch. The chip shows the value ("1.11x"),
+  and the media session reports it.
+- **SPD-5** Settings › Player › Sound processing (SET-6): "Skip silence" (off) and "Sound balance". "Enabled media
+  players" chooses the playback engines; "Android media player" notes "Does not support skipping silence".
+
+## EQZ — Equalizer and effects
+
+- **EQZ-1** Where it opens:
+  - ⋮ › Equalizer on every list, the queue, Lyrics and Now playing;
+  - the Now playing action row;
+  - Settings › Player › "Equalizer", whose summary shows the mode ("None" / "App equalizer").
+  It's a bottom sheet with ✕ "Close" and the title "Equalizer". [shot L2 63-eq-from-np]
+- **EQZ-2** Mode radio group:
+  - "System equalizer", with the note "System equalizer work depends on external equalizer application and may not
+    work with some applications" and an outlined "Open" button;
+  - "App equalizer";
+  - "**None**" (the default).
+  "Open" launches the system effects screen and also selects System equalizer.
+- **EQZ-3** App equalizer:
+  - a "Presets" button: Normal, Classical, Dance, Flat, Folk, Heavy Metal, Hip Hop, Jazz, Pop, Rock (e.g. Normal =
+    +3/0/0/0/+3, Rock = +5/+3/−1/+3/+5);
+  - **5 bands**: 60.00 Hz, 230.00 Hz, 910.00 Hz, 3.60 kHz, 14.00 kHz, each a slider from −15.00 to +15.00 dB, continuous,
+    with its value label ("+3.00 dB");
+  - picking a preset sets the sliders; no current-preset name is shown, and there's no "Custom" state after an edit;
+  - outside App equalizer, the bands and Presets are disabled (greyed, showing the last values).
+  [shot L2 64-eq-app] [shot L2 65-eq-presets]
+- **EQZ-4** Band values persist across closing the sheet, mode switches and relaunch.
 
 ## PLS — Playlists
 
@@ -549,6 +664,102 @@ apply, it also records:
 - **FAV-6** Un-liking from inside Favorites (☆ in the entry menu) removes the row at once. The message 'Track
   "Afterglow" deleted from playlist "Favorites"' has no Undo or Cancel action. [shot unfav]
 
+## LYR — Lyrics
+
+- **LYR-1** Where: the queue screen's title dropdown → "Lyrics".
+  - Lyrics is the page to the **left** of Play queue (Lyrics | [Now playing] | Play queue). Horizontal swipes switch
+    pages when the swipe setting is on.
+  - Reopening the expanded player shows the last page used.
+  - Lyrics toolbar: "Lyrics ▾", with ⋮ = Edit lyrics, Sleep timer, Equalizer.
+  [shot L2 11-title-dropdown] [shot L2 13-lyrics-menu]
+- **LYR-2** Empty state: "No lyrics for current track", centred, with an "Edit lyrics" text button. [shot L2 12-lyrics-aurora]
+- **LYR-3** Source: **only lyrics embedded in the file** (ID3 USLT and its equivalents). A sidecar .lrc next to the song
+  is ignored, and .lrc files aren't listed as songs.
+- **LYR-4** Display:
+  - one centred line per row, with blank lines kept as gaps;
+  - LRC time tags are hidden; a malformed tag ("[00:35.00", no "]") shows verbatim.
+- **LYR-5** Synced (LRC) lyrics:
+  - the current line gets a rounded tinted highlight, with no size or weight change; nothing is highlighted before the
+    first time stamp;
+  - **tapping a line seeks there**, keeping the play/pause state;
+  - auto-scroll keeps the current line near the vertical middle, follows seeks (also while paused), and re-centres on
+    the next line change after a manual scroll.
+  - Plain lyrics are static: no highlight, and tapping does nothing.
+  [shot L2 36-synced-playing-9s] [shot L2 37-synced-tap-line]
+- **LYR-6** Editor "Edit lyrics" (from ⋮, the empty state, or Edit tags › Lyrics):
+  - a full-screen, multi-line, centred text field (hint "Lyrics") and a floating "Change" button;
+  - **no time-mark tools** (raw LRC is typed by hand);
+  - **Back with unsaved edits discards them silently.**
+  - Change writes an ID3v2.4 USLT frame (language "eng"), keeps the other frames, and returns. The first write to a
+    file asks the system permission "Allow Music Player to modify this audio file?".
+  [shot L2 26-edit-lyrics]
+
+## TAG — Tag editor
+
+- **TAG-1** Track menu › Edit tags → the screen "Edit tags". It has **no Save or Cancel**: every row opens its own small
+  dialog, and the value is **written to the file at once** on "Change"/"Add". So there's no discard prompt.
+  [shot L2 117-edit-tags-aurora]
+- **TAG-2** Rows, in order:
+  - "File name" (shown with its extension);
+  - "Cover", beside "Title" and "Artist";
+  - "Album";
+  - "Album artist";
+  - "Track number" | "Disc number";
+  - "Genres" (chips with ⊗ "Remove genre", plus an "Add genre" chip);
+  - "Comment";
+  - "Lyrics" (opens LYR-6).
+  **There's no Year field** (an existing year is kept but can't be edited), and no composer.
+- **TAG-3** Field dialogs ("Change title", "Change artist", …):
+  - one text field and Cancel / Change;
+  - **Change stays disabled until the text differs**; an **empty value is allowed**;
+  - Comment is multi-line;
+  - Track and disc numbers accept digits only; a 15+-digit number is silently not saved.
+- **TAG-4** Artist, album, album artist and genre fields suggest existing library values (case-insensitive, contains
+  match: "Mi" → "Mira Sol", "Mira Sol & Kai Tanaka", "Kai Tanaka feat. Mira Sol"). [shot L2 131-artist-suggest]
+- **TAG-5** Genres: "Add genre" → dialog "Add genre" (hint "Genre"; Cancel / Add).
+  - Several genres are written as **one string joined with ", "** ("Electronic, Ambient"), and read back split on
+    commas (GE-2).
+  - ⊗ removes a chip at once, with the snackbar 'Genre "Ambient" was removed' and "Cancel".
+  [shot L2 128-remove-genre]
+- **TAG-6** Cover → "Change cover": "Pick from gallery" (the system photo picker) or "Remove cover" (instant, no
+  confirmation).
+  - A picked image is embedded **at full size, re-encoded as PNG** ("Cover (front)"). A 2400×1600 JPEG grew the file
+    from 83 KB to 345 KB; it isn't cropped or resized.
+  - Thumbnails show it centre-cropped.
+  [shot L2 133-cover-menu]
+- **TAG-7** File name: the dialog shows the name without its extension, which can't be changed. Empty → Change
+  disabled.
+  - A "/" is **not rejected**: it creates subfolders and moves the file ("04 Aurora/x").
+  - ".." becomes a folder named "(invalid)".
+  [shot L2 141] [shot L2 142]
+- **TAG-8** The first write to a file asks the system "Allow Music Player to modify this audio file?" (Deny/Allow).
+  - Deny shows the red inline error "From Android 11 editing and deleting files requires explicit system permission"
+    in the field dialog, which stays open.
+  - Later edits to the same file don't ask again.
+  [shot L2 120-deny]
+- **TAG-9** Formats:
+  - MP3 (the ID3 version is kept, as are unknown frames and "4/5" track numbers), FLAC, M4A, OGG, Opus (cover as
+    METADATA_BLOCK_PICTURE) and WAV are all editable.
+  - **WAV shows fewer rows:** no Album artist and no Track/Disc number.
+  - The Album artist row shows the artist when the file has none, but writes nothing unless edited.
+- **TAG-10** Lists update immediately after an edit: titles everywhere; album order re-sorted after a disc/track change.
+- **TAG-11** Album › Edit (album row menu or album detail ✎) → "Edit album tags" with only "Name" and "Album artist".
+  - A change rewrites **every song of the album**, after one system prompt ("Allow Music Player to modify 6 audio
+    files?").
+  - Albums are keyed by name plus album artist, so renaming onto an existing album name of another album artist
+    doesn't merge (two "Materials").
+  [shot L2 153-album-edit] [shot L2 154]
+- **TAG-12** Artist detail ✎ "Rename" (the dialog is prefilled; Cancel / Change) rewrites the artist of each of the
+  artist's songs.
+  - **Renaming onto an existing artist merges silently** ("Nameless Artist" → "Lyricist" gave Lyricist 4 tracks),
+    with no warning.
+  - The detail screen closes back to Artists.
+  [shot L2 161-164]
+- **TAG-13** Genre detail ✎ "Rename" works the same way and **merges silently** onto an existing genre ("Arabic" →
+  "Electronic": 8 → 9 tracks). [shot L2 165]
+- **TAG-14** There's no batch tag edit from a selection. Album, artist and genre renames are the only bulk edits.
+- **TAG-15** RTL text in the editor is left-aligned. An Arabic file name wraps badly ("ليل.mp" + "3"; a bidi quirk).
+
 ## FIL — Files and library changes
 
 - **FIL-1** Songs are identified by their path (folder and file name). Moves and renames done outside the app are
@@ -590,6 +801,100 @@ apply, it also records:
   [research §12.3: confirmed]
 - **FIL-8** Settings › Rescan media storage: no progress UI. It updates the missing count.
   [research §11.1: differs — research: a "Scanning completed" snackbar when done; tag-scan status in drawer]
+- **FIL-9** Deleting songs (track menu › Delete):
+  - First the app's dialog: "Deleting" — 'Delete track "Corrupt"? This action cannot be undone.' — with the checkbox
+    "Don't show application confirm delete dialog", and Cancel / Delete.
+  - Then **the system's own prompt**, "Allow Music Player to delete this audio file?" (Deny/Allow).
+  - Afterwards the row is gone, with 'Track "Corrupt" deleted' and **no undo**.
+  - Several at once: "Delete 2 tracks? This action cannot be undone." / "Allow Music Player to delete 2 audio files?".
+  - If denied, nothing happens and selection mode stays.
+  [shot L2 181-187]
+- **FIL-10** Deleted songs leave every playlist and **every queue** (Favorites 1 → 0; "Search: aurora" 12 → 11). The
+  playlists list re-sorts, because the modified one moves to the top.
+- **FIL-11** Ticking the dialog's checkbox turns the Settings option on, even if the deletion is then denied. With the
+  option on, the dialog **still appeared**, just without the checkbox (it didn't skip the dialog in this build).
+
+## SET — Settings
+
+- **SET-1** Settings root:
+  - Display, Library, Player, Headset, Theme;
+  - then "Rescan media storage" with the explanation "Usually all changes with files on the device will appear
+    automatically. But on some devices or system builds it won't work. This button runs files scan manually." Tapping
+    it scans at once (no dialog), then shows "Scanning completed".
+  - When files are missing, a first row "ⓘ Missing audio files detected(N)" appears (FIL-4).
+  - Section pages title themselves "Settings" with the section as subtitle.
+- **SET-2** Display:
+  - "Language" opens the **system** per-app language screen.
+  - Interface:
+    - "Show “Now playing” screen": off;
+    - "Enable swipe gesture for switching between lyrics, “Now playing”, and play queue screens": on (off → swipes do
+      nothing; the title dropdown still works).
+  - Tracks:
+    - "Display track file name instead of title": off. On → every title becomes the file name **with its extension**
+      ("Synced Lyrics.mp3") in lists, the queue, the panel and the mini player.
+    - "Configure track details" (SET-3).
+  - Covers:
+    - "Show covers": on (off → placeholders everywhere, and the two below show unchecked and disabled);
+    - "Show covers in notification": on;
+    - "Show covers on lock screen and on android auto": on.
+  [shot L2 92-filename-queue]
+- **SET-3** "Configure track details" / "Album, comment, and genres in lists" opens a dialog:
+  - a **live preview row** (▶, "Title", "Artist • 04:05", ⋮);
+  - switches Album / Comment / Genres, all **off**;
+  - Reset / Close; changes apply at once.
+  Effects on the rows:
+  - Album on → the second line reads "Artist • Album • mm:ss";
+  - Comment on → an extra line with the comment;
+  - Genres on → an extra line with the genres.
+  These apply to song rows in lists and the queue. [shot trackdetails] [shot L2 93-96-td]
+- **SET-4** Library:
+  - "Excluded folders": a list of full paths, each with ⊗ "Remove excluded folder" (snackbar "Excluded folder removed" +
+    Cancel). The empty state is "Folders excluded from scanning will appear here". There's **no add button**: folders
+    are excluded only by Hide (FD-6).
+  - "Don't show application confirm delete dialog": off.
+  - "Exclude tracks from scanning" / "With duration less than 10 seconds": a 0…120 s wheel (wraps), Cancel / Ok.
+    - Lowering it applies silently: the 3 s and 8 s songs appeared.
+    - Raising it asks first: "Confirmation" / "This will remove 3 tracks from your library and may delete the
+      corresponding files from your cloud storage. Continue?" (Cancel / Continue).
+  - "Allowed file extensions" (the default list) opens an editable comma list, with the helper "Extensions are
+    separated by the symbol ','" and the buttons Restore default / Cancel / Change.
+    - Entries are normalized: dots added, lowercased, trimmed.
+    - Removing one asks "This will remove N tracks …". An **empty list is accepted**, and offers to remove every song.
+    - Adding only: no confirmation.
+  - Playlists: "Insert new tracks at the beginning of the playlist" off (on → added songs go to the top); "Check
+    playlist for duplicates before adding new tracks" on (PLS-8).
+  [shot L2 98-104] [shot L2 110-excluded]
+- **SET-5** Player › System interaction, all checkboxes **on**:
+  - "Decrease volume when notification is received";
+  - "Pause on calling, music/video playing, etc." (SYS-5);
+  - "Pause when volume level reaches zero";
+  - "Pause on audio output device disconnect".
+- **SET-6** Player › Sound processing:
+  - "Skip silence" / "Automatically skip silent parts longer than 2.0s": off; the 2.0 s is fixed.
+  - "Sound balance" / "Left: 100%, Right: 100%" → one centred slider under "100%" / "100%" labels, with Reset (also
+    closes) and Ok. **Moving the thumb right lowers the right channel**: far right = Left 100% / Right 0%. The summary
+    updates ("Left: 100%, Right: 37%").
+  - "Equalizer" (EQZ).
+  [shot L2 73-74-balance]
+- **SET-7** Player › Advanced:
+  - "Prevent player notification from auto-closing after pause" / "For at least 0 minutes": a 0…15 wheel.
+  - "Enabled media players" / "Google exo player, Android media player": a reorderable priority list (≡) with a switch
+    each. The last enabled one can't be switched off. Reset / Close / Apply.
+- **SET-8** Headset, all **off**:
+  - "Start playing when bluetooth device is connected" / "With 1.5s delay", plus a ⏱ button for a 0.1-s-step delay
+    picker;
+  - "Ignore 'Play' commands for 3 seconds after a Bluetooth device connects" / "May prevent unexpected playback when
+    connecting";
+  - "Treat any unrecognized media event as a play/pause command" / "May cause unexpected play/pause".
+  [shot L2 78-headset]
+- **SET-9** Theme:
+  - two rows of 9 colour cards, unlabelled: light, and dark (dark grey, AMOLED black, mid grey). The default is the
+    first light card;
+  - "Auto night mode": on;
+  - "Follow system theme": on (dynamic wallpaper colours);
+  - "Covers shape": rounded square (default) or circle, applied to all covers including the big Now playing cover;
+  - changes apply instantly (the activity is recreated).
+  [shot L2 83-follow-off] [shot L2 87-circle-covers]
 
 ## SYS — System integration (mapping for the Mac in the gap matrix)
 
@@ -651,6 +956,8 @@ apply, it also records:
   - search text;
   - the "Play queues" panel, which is closed after relaunch;
   - a running sleep timer (PER-2).
+- **PER-6** Also restored after relaunch (lane 2): the EQ band values and mode, and the last player page (Lyrics / Now
+  playing / Play queue).
 
 ## EDG — Edge cases and stress
 
@@ -666,3 +973,20 @@ apply, it also records:
   [research §4.7: confirmed; survival across navigation not in it]
 - **EDG-6** Hebrew and Arabic names are left-aligned like every other row, with no right alignment. CJK, Devanagari
   and Hangul render normally. [shot rtl-artists]
+
+## ABT — About, help, misc
+
+- **ABT-1** About:
+  - the toolbar shows "Music Player" / "Version 1.1.1(Build 240)";
+  - a checkbox "Show error report dialog on application start after app crashes", plus a log section ("Some non-fatal
+    errors occurred and info about them recorded into log file. … Current log file size: 1 kB") with Delete file /
+    View file / Send file;
+  - then help prose: "What is this app?", "Is this app completely free?", "Does this app collect analytics or data?"
+    (privacy link), "Translations" (Crowdin), "Source code", "Patch notes" (an external web page);
+  - FAQ: "Where is the big album cover screen typical for music players?" (→ enable Now playing), "Where are the
+    repeat/shuffle buttons?" ("The bottom player panel can be expanded by a click or a swipe gesture."), "Music pauses
+    by itself for no apparent reason" (→ the audio-focus setting).
+  [shot L2 19-20-about]
+- **ABT-2** The drawer header (cloud sync, out of scope) shows "No connected cloud storages" with a disabled "Run sync"
+  button. Tapping the header opens Cloud storages: "This is an early version of cloud sync", "About sync", and
+  "Available storages: Dropbox, Google Drive (Premium)". Recorded for completeness only; dropped by the user.
