@@ -80,6 +80,7 @@ public struct WaveformAnalyzer: Sendable {
         let interval = signposter.beginInterval("Waveform", id: signposter.makeSignpostID(), "\(name, privacy: .public)")
         let start = ContinuousClock.now
         let cancellation = WaveformCancellation()
+        Log.waveform.info("Waveform of \(name, privacy: .public): started")
         do throws(WaveformError) {
             let result = await withTaskCancellationHandler { () async -> Result<(WaveformPeaks, String), WaveformError> in
                 do throws(WaveformError) {
@@ -94,8 +95,9 @@ public struct WaveformAnalyzer: Sendable {
             let elapsed = ContinuousClock.now - start
             signposter.endInterval("Waveform", interval, "\(source, privacy: .public)")
             Log.waveform.info("""
-                Waveform of \(name, privacy: .public) (\(source, privacy: .public)): \(peaks.levels[0].count) buckets, \
-                \(peaks.duration, format: .fixed(precision: 1)) s of audio in \(elapsed.formatted(.units(allowed: [.milliseconds])), privacy: .public)
+                Waveform of \(name, privacy: .public) (\(source, privacy: .public)): \(peaks.levels[0].count) buckets of \
+                \(peaks.bucketSize) frames (\(peaks.byteCount / 1_024) KB), \(peaks.duration, format: .fixed(precision: 1)) s of audio \
+                in \(elapsed.formatted(.units(allowed: [.milliseconds])), privacy: .public)
                 """)
             return peaks
         } catch {
@@ -115,7 +117,7 @@ public struct WaveformAnalyzer: Sendable {
         let (cache, bucketSize) = (cache, bucketSize)
         let (stamp, cached) = try await analysisQueue.perform { () throws(WaveformError) -> (FileStamp, WaveformPeaks?) in
             guard !cancellation.isCancelled else { throw .cancelled }
-            guard let stamp = FileStamp.current(of: url) else { throw .fileNotFound } // blocking-ok: analysis queue
+            guard let stamp = FileStamp(contentsOf: url) else { throw .fileNotFound } // blocking-ok: analysis queue
             return (stamp, cache?.peaks(for: url, stamp: stamp, bucketSize: bucketSize))
         }
         if let cached {

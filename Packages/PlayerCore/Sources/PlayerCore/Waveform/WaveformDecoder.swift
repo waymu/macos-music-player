@@ -51,8 +51,8 @@ struct WaveformDecoder {
         let clock = ContinuousClock()
         // The first partial comes after half the interval: the editor's first paint has a 150 ms budget.
         var nextPartial = clock.now + partialInterval / 2
-        // blocking-ok: analysis queue (a dispatch thread); copyNextSampleBuffer waits for CoreMedia to read and decode.
-        while !cancellation.isCancelled, let buffer = output.copyNextSampleBuffer() {
+        // copyNextSampleBuffer waits for CoreMedia to read and decode.
+        while !cancellation.isCancelled, let buffer = output.copyNextSampleBuffer() { // blocking-ok: analysis queue
             guard let format = CMSampleBufferGetFormatDescription(buffer),
                   let description = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee,
                   description.mSampleRate > 0

@@ -170,14 +170,26 @@ struct WaveformCacheTests {
         let folder = try TemporaryFolder()
         defer { folder.remove() }
         let cache = WaveformCache(directory: folder.cacheDirectory)
-        let analyzer = WaveformAnalyzer.testing(cache: cache)
+        let buffers = Recorder<Int>()
+        var analyzer = WaveformAnalyzer.testing(cache: cache)
+        analyzer.afterEachBuffer = { buffers.record($0) }
         let url = folder.file("tone.caf")
         _ = try await WaveformTestAudio.write(to: url, frames: 30_000, sample: WaveformTestAudio.sine(frequency: 441, amplitude: 0.5))
+        // The same URL object throughout, with its resource values cached (as a library track's URL would be):
+        // the stamps must still come from disk.
+        let cached = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey])
         let first = try await analyzer.waveform(for: url)
+        let decodedFirst = buffers.values.count
         _ = try await WaveformTestAudio.write(to: url, frames: 40_000, sample: WaveformTestAudio.sine(frequency: 441, amplitude: 0.25))
+        let fresh = try #require(FileStamp(contentsOf: url))
+        #expect(fresh.size != Int64(try #require(cached.fileSize)), "rewritten with another size")
+        #expect(cache.peaks(for: url, stamp: fresh, bucketSize: 256) == nil, "a lookup with the fresh stamp misses")
+
         let second = try await analyzer.waveform(for: url)
         #expect(first.frameCount == 30_000 && second.frameCount == 40_000)
         #expect(abs(second.levels[0][0].max - 0.25) < 0.001)
+        #expect(buffers.values.count > decodedFirst, "decoded again")
+        #expect(try await analyzer.waveform(for: url) == second, "and cached again")
     }
 
     @Test func concurrentRequestsForATrackDecodeOnce() async throws {

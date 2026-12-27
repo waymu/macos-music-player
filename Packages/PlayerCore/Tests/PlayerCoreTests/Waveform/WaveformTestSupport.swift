@@ -165,7 +165,7 @@ final class Recorder<Value: Sendable>: Sendable {
 /// Holds an analyzer's queue inside its after-each-buffer hook until the test opens it, so a test can act at a
 /// known point of a decode, however busy the machine is.
 final class DecodeGate: Sendable {
-    private let semaphore = DispatchSemaphore(value: 0)
+    private let semaphore = DispatchSemaphore(value: 0) // blocking-ok: waited on only in the hook, on the analyzer's queue
     private let calls = Atomic<Int>(0)
     private let (started, startedContinuation) = AsyncStream.makeStream(of: Void.self)
 
