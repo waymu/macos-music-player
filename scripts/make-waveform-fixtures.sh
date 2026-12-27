@@ -3,7 +3,8 @@
 # structure to look at, in every format the waveform must draw (docs/design/loop-waveform-editor.md §8, §9.3, §9.4).
 #
 #   scripts/make-waveform-fixtures.sh [output-dir]   (default: /private/tmp/SimpleMusicPlayerWaveformFixtures,
-#                                                     readable by Debug builds; add it as a library folder for QA)
+#                                                     readable by Debug builds; open it with Open Folder… for the
+#                                                     manual checks in docs/v2-tests.md)
 #
 # Contents (44.1 kHz stereo, fictional titles, album "Waveform Fixtures"):
 #   five.mp3 · five.m4a · five.flac · five.ogg (Vorbis) · five.opus   the same 5-minute song in each format
