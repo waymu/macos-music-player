@@ -111,6 +111,13 @@ struct ToolStoreTests {
         #expect(FileManager.default.fileExists(atPath: inProgress.path))
     }
 
+    @Test func installRejectsAVersionThatIsntOne() async throws {
+        let store = try TemporaryStore()
+        defer { store.remove() }
+        await #expect(throws: ToolStore.StoreError.invalidVersion("../evil")) { try await store.install("../evil") }
+        #expect(store.store.currentVersion(.ytdlp) == nil)
+    }
+
     @Test func reinstallingTheSameVersionReplacesIt() async throws {
         let store = try TemporaryStore()
         defer { store.remove() }

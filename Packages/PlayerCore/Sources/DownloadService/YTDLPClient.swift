@@ -1,5 +1,6 @@
 import DownloadCore
 import Foundation
+import os
 
 /// How yt-dlp is run: arguments and environment (brief §5). Every flag was checked against the pinned version's
 /// `--help` (docs/design/youtube-download.md §2.5).
@@ -40,6 +41,8 @@ public struct YTDLPInvocation: Sendable {
             "-f", Self.formatSelector, "--fixup", "never", "--no-playlist",
             "-o", staging.appending(path: "%(id)s.%(ext)s").path,
             "--newline", "--progress-template", ProgressParser.template,
+            // At most two progress lines a second: each one is an XPC message and a UI update.
+            "--progress-delta", "0.5",
         ]
     }
 
@@ -124,27 +127,54 @@ public struct YTDLPClient: Sendable {
             executable: invocation.ytdlp, arguments: arguments, environment: invocation.environment,
             currentDirectory: invocation.temporaryFolder, timeout: timeout, stallTimeout: stallTimeout, stdoutLimit: stdoutLimit
         )
+        let kind = arguments.contains("-J") ? "info" : "download"
+        let video = Self.videoID(in: url ?? arguments.last ?? "")
+        downloadLog.notice("yt-dlp \(kind, privacy: .public) started (video \(video, privacy: .public), yt-dlp \(downloaderVersion ?? "?", privacy: .public))")
         let result: ProcessRunner.Result
         do {
             result = try await ProcessRunner.run(configuration, onLine: onLine)
         } catch {
+            downloadLog.error("yt-dlp couldn't be started: \(error.message, privacy: .public) (\(error.code, privacy: .public))")
             throw DownloadError(.toolDamaged, details: DownloadError.Details(
                 url: url, downloaderVersion: downloaderVersion, runtimeVersion: runtimeVersion,
                 arguments: YTDLPInvocation.sanitized(arguments), note: "Launch failed: \(error.message) (\(error.code))"
             ))
         }
+        downloadLog.notice("yt-dlp \(kind, privacy: .public) ended: \(String(describing: result.ending), privacy: .public) after \(result.duration.timeInterval, format: .fixed(precision: 1), privacy: .public) s")
+        let failure = classify(result, arguments: arguments, url: url)
+        if let failure, !failure.isCancellation {
+            downloadLog.error("yt-dlp \(kind, privacy: .public) failed: \(failure.kind.rawValue, privacy: .public), exit \(result.exitStatus.map(String.init) ?? "-", privacy: .public), \(YTDLPErrorClassifier.headline(result.stderrText) ?? "no message", privacy: .public)")
+        }
+        if let failure { throw failure }
+        return result
+    }
+
+    /// The error for a run that didn't succeed, or `nil` for a successful one.
+    private func classify(_ result: ProcessRunner.Result, arguments: [String], url: String?) -> DownloadError? {
         switch result.ending {
-        case .exited(0): return result
-        case .cancelled: throw DownloadError.cancelled
-        case .stalled: throw DownloadError(.stalled, details: details(arguments, url: url, result: result))
+        case .exited(0): return nil
+        case .cancelled: return DownloadError.cancelled
+        case .stalled: return DownloadError(.stalled, details: details(arguments, url: url, result: result))
         case .timedOut:
             // A timed-out info fetch is almost always the network (or YouTube not answering).
-            throw DownloadError(.network, detail: String(localized: "YouTube didn’t answer within a minute."), details: details(arguments, url: url, result: result))
+            return DownloadError(.network, detail: String(localized: "YouTube didn’t answer within a minute."), details: details(arguments, url: url, result: result))
+        case .signaled(let signal) where signal == SIGKILL && result.duration < Self.quickKill:
+            // Killed right away and not by us: a damaged binary, or one the system refused to run (code signing).
+            return DownloadError(.toolDamaged, details: details(arguments, url: url, result: result))
         case .signaled(let signal) where signal == SIGKILL || signal == SIGTERM:
-            throw DownloadError(.serviceInterrupted, details: details(arguments, url: url, result: result))
+            return DownloadError(.serviceInterrupted, details: details(arguments, url: url, result: result))
         case .signaled, .exited:
-            throw YTDLPErrorClassifier.error(stderr: result.stderrText, exitStatus: result.exitStatus, details: details(arguments, url: url, result: result))
+            return YTDLPErrorClassifier.error(stderr: result.stderrText, exitStatus: result.exitStatus, details: details(arguments, url: url, result: result))
         }
+    }
+
+    /// A SIGKILL this soon after launch (that we didn't send) means the binary itself is the problem.
+    static let quickKill: Duration = .seconds(5)
+
+    /// The 11-character video id in a link (for logs; links themselves stay private).
+    static func videoID(in text: String) -> String {
+        guard let range = text.range(of: #"(?<=[=/])[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])"#, options: .regularExpression) else { return "-" }
+        return String(text[range])
     }
 
     private func details(_ arguments: [String], url: String?, result: ProcessRunner.Result) -> DownloadError.Details {

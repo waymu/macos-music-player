@@ -230,6 +230,10 @@ actor ServiceEngine {
     }
 
     func fetchInfo(jobID: String, url: String, playlist: Bool) async throws(DownloadError) -> Data {
+        guard YouTubeHosts.isPage(url) else {
+            log.error("Refused a non-YouTube link")
+            throw DownloadError(.invalidLink, details: .init(note: "The downloader only accepts YouTube links."))
+        }
         let client = try client()
         return try await runJob(jobID) { () async throws(DownloadError) -> Data in
             try await client.fetchInfo(url: url, playlist: playlist)
@@ -237,6 +241,10 @@ actor ServiceEngine {
     }
 
     func download(jobID: String, infoJSON: Data, progress: @escaping @Sendable (DownloadProgress) -> Void) async throws(DownloadError) -> (URL, URL) {
+        guard YouTubeHosts.isYouTubeInfo(infoJSON) else {
+            log.error("Refused video info that isn't a YouTube video with YouTube streams")
+            throw DownloadError(.invalidLink, details: .init(note: "The downloader only downloads YouTube streams."))
+        }
         let client = try client()
         let staging = Self.stagingFolder.appending(path: jobID.filter { $0.isLetter || $0.isNumber || $0 == "-" }, directoryHint: .isDirectory)
         do {
@@ -281,6 +289,12 @@ actor ServiceEngine {
     /// Deletes staging left by a crash and kills tool processes a crashed service left behind.
     nonisolated static func sweepLeftovers() {
         try? FileManager.default.removeItem(at: stagingFolder)
+        // yt-dlp_macos (PyInstaller) unpacks itself into _MEI* folders in its TMPDIR and removes them when it exits;
+        // a killed run leaves them (~40 MB each). No tool runs yet at this point, so they're all stale.
+        let entries = (try? FileManager.default.contentsOfDirectory(at: temporaryFolder, includingPropertiesForKeys: nil)) ?? []
+        for entry in entries where entry.lastPathComponent.hasPrefix("_MEI") {
+            try? FileManager.default.removeItem(at: entry)
+        }
         let toolsRoot = supportFolder.appending(path: "Tools").path
         for pid in RunningTools.pids(under: toolsRoot) { kill(-pid, SIGKILL); kill(pid, SIGKILL) }
     }
@@ -292,7 +306,7 @@ actor ServiceEngine {
         source.setEventHandler {
             let toolsRoot = supportFolder.appending(path: "Tools").path
             for pid in RunningTools.pids(under: toolsRoot) { kill(-pid, SIGTERM) }
-            Thread.sleep(forTimeInterval: 0.5)
+            Thread.sleep(forTimeInterval: 0.5) // blocking-ok: SIGTERM handler on a GCD queue, right before exit
             for pid in RunningTools.pids(under: toolsRoot) { kill(-pid, SIGKILL); kill(pid, SIGKILL) }
             exit(0)
         }

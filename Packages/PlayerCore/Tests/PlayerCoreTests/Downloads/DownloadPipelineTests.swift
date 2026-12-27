@@ -125,11 +125,13 @@ struct DownloadPipelineTests {
         let queue = DownloadQueue(pipeline: pipeline)
         let first = DownloadRequest(url: "https://youtu.be/aaaaaaaaaa1", isMusicLink: false, tags: DownloadTags(title: "One"), destination: .url(destination))
         let second = DownloadRequest(url: "https://youtu.be/aaaaaaaaaa2", isMusicLink: false, tags: DownloadTags(title: "Two"), destination: .url(destination))
+        let firstIsDownloading = TestFlag()
         let collector = Task { () -> [DownloadQueue.Event] in
             var events: [DownloadQueue.Event] = []
             var finished: Set<UUID> = []
             for await event in queue.events {
                 events.append(event)
+                if event.id == first.id, case .downloading = event.phase { firstIsDownloading.set() }
                 if event.phase.isFinished { finished.insert(event.id) }
                 if finished.count == 2 { break }
             }
@@ -139,7 +141,9 @@ struct DownloadPipelineTests {
         await queue.enqueue(second)
         #expect(await queue.unfinishedCount == 2)
         await queue.cancel(second.id) // still queued
-        try await Task.sleep(for: .milliseconds(600))
+        // Wait for the first job to be downloading (no fixed delay: a starved pool can be slow to get there).
+        for _ in 0..<400 where !firstIsDownloading.isSet { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(firstIsDownloading.isSet)
         await queue.cancel(first.id) // running
         let events = await collector.value
         await queue.waitUntilIdle()
@@ -174,6 +178,9 @@ struct DownloadPipelineTests {
         #expect(metadata.title == "Remuxed" && metadata.year == 2020)
         // Validation rejects a duration that doesn't match YouTube's.
         await #expect(throws: DownloadError.self) { try await M4ARemuxer.validate(remuxed, expectedDuration: 60) }
+        // YouTube's durations are rounded: the tolerance is 2 s, or 2 % for long videos.
+        #expect(M4ARemuxer.durationTolerance(for: 60) == 2)
+        #expect(M4ARemuxer.durationTolerance(for: 600) == 12)
     }
 }
 
@@ -222,11 +229,9 @@ enum FragmentedFixture {
         writer.add(input)
         guard reader.startReading(), writer.startWriting() else { throw writer.error ?? CocoaError(.featureUnsupported) }
         writer.startSession(atSourceTime: .zero)
-        while let buffer = output.copyNextSampleBuffer() {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
-            input.append(buffer)
-        }
-        input.markAsFinished()
+        // Copy samples on a GCD queue, never on the cooperative pool: on macOS 26.7+ the reader can need a pool thread
+        // to produce the next sample, so copying from async code deadlocks a small pool (CI, core-strict).
+        await FixturePump(output: output, input: input).run()
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? CocoaError(.featureUnsupported) }
         try segments.data.write(to: destination)
@@ -246,6 +251,36 @@ enum FragmentedFixture {
     }
 }
 
+/// Feeds the reader's samples to the writer on the writer's callback queue.
+private final class FixturePump: @unchecked Sendable {
+    // Safe: `output`, `input` and `finished` are only touched on `queue` once `run` starts.
+    private let output: AVAssetReaderTrackOutput
+    private let input: AVAssetWriterInput
+    private let queue = DispatchQueue(label: "dev.simplemusicplayer.tests.fixture")
+    private var finished = false
+
+    init(output: AVAssetReaderTrackOutput, input: AVAssetWriterInput) {
+        self.output = output
+        self.input = input
+    }
+
+    func run() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            input.requestMediaDataWhenReady(on: queue) { [self] in
+                guard !finished else { return }
+                while input.isReadyForMoreMediaData {
+                    guard let buffer = output.copyNextSampleBuffer(), input.append(buffer) else { // blocking-ok: the pump's GCD queue
+                        finished = true
+                        input.markAsFinished()
+                        continuation.resume()
+                        return
+                    }
+                }
+            }
+        }
+    }
+}
+
 private final class SegmentCollector: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
     // Safe: only touched under `lock`.
     private let lock = NSLock()
@@ -255,5 +290,14 @@ private final class SegmentCollector: NSObject, AVAssetWriterDelegate, @unchecke
     func assetWriter(_ writer: AVAssetWriter, didOutputSegmentData segmentData: Data, segmentType: AVAssetSegmentType) {
         lock.withLock { collected.append(segmentData) }
     }
+}
+
+/// A thread-safe one-way flag.
+final class TestFlag: @unchecked Sendable {
+    // Safe: `value` is only touched under `lock`.
+    private let lock = NSLock()
+    private var value = false
+    func set() { lock.withLock { value = true } }
+    var isSet: Bool { lock.withLock { value } }
 }
 #endif

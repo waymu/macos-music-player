@@ -34,6 +34,7 @@ struct YTDLPClientTests {
         #expect(progress.values.last?.fraction == 1)
         let arguments = try fake.recordedArguments()
         #expect(arguments.contains("--load-info-json") && arguments.contains("--fixup") && arguments.contains(YTDLPInvocation.formatSelector))
+        #expect(arguments.contains("--progress-delta")) // progress lines are rate-limited
     }
 
     @Test(arguments: [
@@ -71,6 +72,22 @@ struct YTDLPClientTests {
         task.cancel()
         await #expect(throws: DownloadError.cancelled) { try await task.value }
         for pid in pids { #expect(await processIsGone(pid), "pid \(pid) survived") }
+    }
+
+    @Test func aToolKilledAtLaunchIsDamagedNotInterrupted() async throws {
+        let fake = try FakeYTDLP(scenario: "selfkill")
+        defer { fake.remove() }
+        do {
+            _ = try await fake.client.fetchInfo(url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", playlist: false)
+            Issue.record("expected a failure")
+        } catch {
+            #expect(error.kind == .toolDamaged)
+        }
+    }
+
+    @Test func videoIDsForLogs() {
+        #expect(YTDLPClient.videoID(in: "https://www.youtube.com/watch?v=dQw4w9WgXcQ") == "dQw4w9WgXcQ")
+        #expect(YTDLPClient.videoID(in: "/tmp/staging/info.json") == "-")
     }
 
     @Test func stallIsReported() async throws {
@@ -168,6 +185,7 @@ struct FakeYTDLP {
       hang) sleep 300 & echo $! > "$DIR/pids"; echo $$ >> "$DIR/pids"; echo "[smp] 1 100 NA NA NA"; wait ;;
       stall) echo "[smp] 1 100 NA NA NA"; sleep 300 ;;
       garbage) printf '\377\376{not json' ;;
+      selfkill) kill -9 $$ ;;
     esac
     """#
 }

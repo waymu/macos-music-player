@@ -127,13 +127,34 @@ QuickJS-NG version, URL, size and SHA-256 per architecture); yt-dlp is verified 
 `build-release.sh` checks the embedded service (present, same certificate, hardened runtime, no sandbox or debug
 entitlements) and prints its size; CI runs it on every push.
 
+### 2.4.1 Security trade-offs (reviewer findings, 2026-12-27)
+
+- **QuickJS has no permission model like Deno's.** yt-dlp runs it as `qjs --script <temp>.js` (seen in yt-dlp's
+  verbose log). In that mode QuickJS-NG doesn't expose its `std`/`os` modules: checked with the installed 0.19.0, a
+  script that tries `std.open(…, "w")` or `os.exec([…])` gets `ReferenceError`, and `import('os')` fails ("could not
+  load module"); only `qjs --std`, which yt-dlp doesn't pass, would allow file and process access. QuickJS has no
+  network API at all. So the YouTube-served challenge code can compute, but can't touch files, run programs or open
+  connections. The residual risk is a QuickJS engine bug (memory safety), in a process that isn't sandboxed. Deno
+  would add its permission sandbox at +83 MB per install; the user's footprint requirement chose QuickJS (§2.1).
+  A `sandbox-exec` wrapper around `qjs` was considered and not done (deprecated API, more moving parts).
+- **yt-dlp's provenance.** Installs and updates come over HTTPS from `github.com/yt-dlp/…/releases` and are checked
+  against that release's `SHA2-256SUMS` (integrity, not an independent signature). The release also publishes
+  `SHA2-256SUMS.sig` (yt-dlp's signing key); verifying it would add provenance and is a candidate for v1.2. The brief's
+  update policy is kept (§2 and §5: nightly by default, at most daily and only when the feature is used, Stable
+  selectable), because YouTube breaks older builds every few weeks and a compiled-in seed would fail fresh installs
+  soon after each release.
+- **The service re-checks its inputs** (defense in depth; it's only reachable by its own app): links must be https
+  YouTube pages, and the info handed to it for a download must describe a YouTube page whose stream URLs are on
+  `*.googlevideo.com` (or `*.ytimg.com` for storyboards). The link always comes after `--`, and no shell is involved.
+- **Previous version kept:** after an update the previous yt-dlp stays for rollback (brief §5), about +38 MB on disk.
+
 ### 2.5 yt-dlp invocation (flags checked against 2026.12.22's `--help`)
 
 Common: `--ignore-config --no-plugin-dirs --color never --no-js-runtimes --js-runtimes quickjs:<abs> --cache-dir <abs>
 --socket-timeout 30 --retries 10 --fragment-retries 10 --extractor-retries 3 --no-mtime`.
 Info: `-J --no-playlist -- <url>` (or `--flat-playlist`). Download: `--load-info-json <file>
 -f "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]" --fixup never --no-playlist -o <staging>/%(id)s.%(ext)s --newline
---progress-template "download:[smp] …"`. Environment: exactly `PATH=/usr/bin:/bin HOME TMPDIR LANG=LC_ALL=en_US.UTF-8
+--progress-template "download:[smp] …" --progress-delta 0.5`. Environment: exactly `PATH=/usr/bin:/bin HOME TMPDIR LANG=LC_ALL=en_US.UTF-8
 PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1 NO_COLOR=1`.
 
 ## 3. UX spec

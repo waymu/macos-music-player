@@ -33,6 +33,14 @@ public struct DownloadPipeline: Sendable {
         // A fresh id per attempt: a cancel that arrives late for one attempt can never hit a retry.
         let jobID = UUID().uuidString
 
+        let started = ContinuousClock.now
+        var mark = started
+        func lap(_ step: String) {
+            let now = ContinuousClock.now
+            Log.downloads.notice("Job \(request.id, privacy: .public): \(step, privacy: .public) took \((now - mark).components.seconds, privacy: .public) s")
+            mark = now
+        }
+        Log.downloads.notice("Job \(request.id, privacy: .public) started (\(request.infoJSON == nil ? "fetching info" : "info from the sheet", privacy: .public))")
         phase(.preparing)
         var infoJSON = request.infoJSON
         if infoJSON == nil || Date.now.timeIntervalSince(request.infoFetchedAt ?? .distantPast) > Self.infoLifetime {
@@ -63,12 +71,14 @@ public struct DownloadPipeline: Sendable {
             artwork = await bestArtwork(inferred.artworkURLs)
         }
 
+        lap("info")
         phase(.downloading(nil))
         let handle = try await engine.download(jobID: jobID, infoJSON: infoJSON) { phase(.downloading($0)) }
         let raw = staging.appending(path: "download.m4a")
         try copy(handle, to: raw, url: request.url)
         try checkCancellation()
 
+        lap("download")
         phase(.processing)
         let remuxed = staging.appending(path: "song.m4a")
         try await M4ARemuxer.remux(raw, to: remuxed)
@@ -83,6 +93,7 @@ public struct DownloadPipeline: Sendable {
         }
         try checkCancellation()
 
+        lap("remux and tags")
         phase(.saving)
         return try save(remuxed, tags: tags, to: request.destination, url: request.url)
     }
@@ -126,7 +137,8 @@ public struct DownloadPipeline: Sendable {
             folder = url
         case .bookmark(let bookmark):
             var stale = false
-            guard let resolved = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale) else {
+            // Never mount a volume or show UI from here (a pool thread): an unavailable folder is an error to show.
+            guard let resolved = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope, .withoutMounting, .withoutUI], bookmarkDataIsStale: &stale) else {
                 throw DownloadError(.folderUnavailable, details: .init(url: url, note: "The folder bookmark couldn’t be resolved."))
             }
             folder = resolved
@@ -146,7 +158,7 @@ public struct DownloadPipeline: Sendable {
                 let final = FilenameSanitizer.uniqueURL(in: folder, baseName: name)
                 do {
                     try FileManager.default.moveItem(at: temporary, to: final)
-                    Log.downloads.info("Saved \(final.lastPathComponent, privacy: .private)")
+                    Log.downloads.notice("Job \(url.suffix(11), privacy: .public): saved \(final.lastPathComponent, privacy: .public)")
                     return final
                 } catch CocoaError.fileWriteFileExists {
                     continue

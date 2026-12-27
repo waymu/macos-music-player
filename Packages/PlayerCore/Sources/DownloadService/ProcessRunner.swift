@@ -50,6 +50,8 @@ public enum ProcessRunner {
         public var stderrTail: [String]
         /// Whether stdout exceeded ``Configuration/stdoutLimit`` (and was truncated).
         public var stdoutTruncated: Bool
+        /// From spawn to the end of the run.
+        public var duration: Duration
 
         public var succeeded: Bool { ending == .exited(0) }
         public var exitStatus: Int32? {
@@ -177,8 +179,7 @@ private final class SpawnedProcess: Sendable {
         guard shouldSignal else { return }
         kill(-pid, SIGTERM)
         let pid = self.pid
-        Thread.detachNewThread { [self] in
-            Thread.sleep(forTimeInterval: ProcessRunner.killGrace.timeInterval)
+        DispatchQueue.global().asyncAfter(deadline: .now() + ProcessRunner.killGrace.timeInterval) { [self] in
             let stillRunning = state.withLock { $0.exitStatus == nil }
             if stillRunning { kill(-pid, SIGKILL) }
         }
@@ -187,7 +188,7 @@ private final class SpawnedProcess: Sendable {
     /// Enforces the timeout and the stall timeout until the process ends.
     func watch() async {
         while !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await Task.sleep(for: .seconds(1)) // the limits are a minute; a second is fine-grained enough
             let (done, lastActivity) = state.withLock { ($0.exitStatus != nil || $0.forcedEnding != nil, $0.lastActivity) }
             if done { return }
             let now = ContinuousClock.now
@@ -202,8 +203,11 @@ private final class SpawnedProcess: Sendable {
     // MARK: Threads
 
     private func startReader(fd: Int32, stream: ProcessRunner.Stream) {
+        // stdout is split into lines only for a listener (progress); `-J`'s one big JSON line is just kept.
+        let splitsLines = stream == .stderr || onLine != nil
         Thread.detachNewThread { [self] in
             var pending = Data()
+            var scanned = 0 // bytes of `pending` already searched for a line end
             var buffer = [UInt8](repeating: 0, count: 65_536)
             while true {
                 let count = read(fd, &buffer, buffer.count)
@@ -211,12 +215,16 @@ private final class SpawnedProcess: Sendable {
                 guard count > 0 else { break }
                 let chunk = Data(buffer[0..<count])
                 if stream == .stdout { keepStdout(chunk) }
+                state.withLock { $0.lastActivity = .now }
+                guard splitsLines else { continue }
                 pending.append(chunk)
-                while let newline = pending.firstIndex(where: { $0 == 0x0A || $0 == 0x0D }) {
+                while let newline = pending[pending.index(pending.startIndex, offsetBy: scanned)...].firstIndex(where: { $0 == 0x0A || $0 == 0x0D }) {
                     let line = pending[pending.startIndex..<newline]
-                    pending.removeSubrange(pending.startIndex...newline)
                     if !line.isEmpty { deliver(String(decoding: line, as: UTF8.self), stream: stream) }
+                    pending.removeSubrange(pending.startIndex...newline)
+                    scanned = 0
                 }
+                scanned = pending.count
             }
             if !pending.isEmpty { deliver(String(decoding: pending, as: UTF8.self), stream: stream) }
             close(fd)
@@ -235,8 +243,7 @@ private final class SpawnedProcess: Sendable {
             while waitpid(pid, &status, 0) == -1, errno == EINTR {}
             finish { $0.exitStatus = status }
             // A descendant that escaped the group could keep the pipes open; don't wait forever for EOF.
-            Thread.sleep(forTimeInterval: 2)
-            finish { $0.openStreams = 0 }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [self] in finish { $0.openStreams = 0 } }
         }
     }
 
@@ -273,7 +280,7 @@ private final class SpawnedProcess: Sendable {
             let natural: ProcessRunner.Ending = (status & 0x7F) == 0 ? .exited((status >> 8) & 0xFF) : .signaled(status & 0x7F)
             let result = ProcessRunner.Result(
                 ending: state.forcedEnding ?? natural, stdout: state.stdout, stderrTail: state.stderr,
-                stdoutTruncated: state.stdoutTruncated
+                stdoutTruncated: state.stdoutTruncated, duration: ContinuousClock.now - started
             )
             state.result = result
             let waiters = state.waiters

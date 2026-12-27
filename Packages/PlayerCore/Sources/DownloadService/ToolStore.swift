@@ -24,6 +24,7 @@ public struct ToolStore: Sendable {
         case checksumMismatch(expected: String, actual: String)
         case selfTestFailed(String)
         case noPreviousVersion
+        case invalidVersion(String)
     }
 
     public func folder(_ tool: DownloaderTool) -> URL { root.appending(path: tool.rawValue, directoryHint: .isDirectory) }
@@ -47,6 +48,8 @@ public struct ToolStore: Sendable {
         _ tool: DownloaderTool, version: String, from staged: URL,
         selfTest: (URL) async throws -> Void
     ) async throws {
+        // The version becomes a folder name (and an existing one is replaced): only accept real versions.
+        guard ToolVersion(version) != nil else { throw StoreError.invalidVersion(version) }
         let fileManager = FileManager.default
         let toolFolder = folder(tool)
         try fileManager.createDirectory(at: toolFolder, withIntermediateDirectories: true)

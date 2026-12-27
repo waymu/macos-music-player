@@ -12,8 +12,4 @@ public enum SHA256Digest {
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
-
-    public static func hex(of data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
 }

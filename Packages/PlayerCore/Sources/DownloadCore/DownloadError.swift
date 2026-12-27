@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// A download problem the user sees: a short title, a plain-language message, recovery actions and details
 /// (brief §6). Cancelling isn't an error.
@@ -172,3 +173,7 @@ extension DownloadError.Kind {
         }
     }
 }
+
+/// The downloader's log (same subsystem and category as the app's `Log.downloads`). Per the app's policy: errors,
+/// counts, durations, versions, video ids and file names are public; full paths, links and raw tool output are private.
+public let downloadLog = Logger(subsystem: "dev.simplemusicplayer", category: "downloads")

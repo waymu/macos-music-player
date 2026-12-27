@@ -49,6 +49,13 @@ struct ProcessRunnerTests {
         #expect(result.stdout.count == 1 << 20 && result.stdoutTruncated)
     }
 
+    @Test func bigStdoutWithoutAListenerIsKeptWhole() async throws {
+        // `-J` prints one long JSON line; nobody listens for lines, so it's just collected.
+        let result = try await ProcessRunner.run(shell("head -c 3000000 /dev/zero | tr '\\0' 'x'", stdoutLimit: 4 << 20))
+        #expect(result.stdout.count == 3_000_000 && !result.stdoutTruncated)
+        #expect(result.duration > .zero)
+    }
+
     @Test func nonUTF8OutputIsReplacedNotFatal() async throws {
         let result = try await ProcessRunner.run(shell("printf 'caf\\351 \\377\\376 ok\\n' >&2; exit 1"))
         #expect(result.stderrTail.count == 1)
