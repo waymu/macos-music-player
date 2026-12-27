@@ -404,6 +404,11 @@ apply, it also records:
   [shot L2 57-np-screen] [shot L2 58-np-dropdown]
 - **MP-10** With an unplayable song current, the panel shows its name, "Unknown author" and 00:00 / 00:00, with
   playback stopped. **No error text appears in the panel**; the row says "Unsupported format". [shot corrupt-panel]
+- **MP-11** The mini player and the panel show the title and artist on **one line, ellipsized** ("An Extraordinarily
+  Long Song Ti…"), unlike lists (NAV-4). [shot mini-long] [shot panel-long]
+- **MP-12** Show in folders from the panel's menu collapses the panel and opens Library › Folders at the song.
+- **MP-13** Back collapses the expanded panel. With nothing loaded, it shows "No current track", "Unknown author",
+  00:00 / 00:00, and disabled controls.
 
 ## QM — Queues (multiple play queues)
 
@@ -473,6 +478,21 @@ apply, it also records:
   [research §5.7: differs — research says "No current song"; queues surviving empty not in it]
 - **QM-17** Shuffle is per queue (PM-7). A newly created queue takes the shuffle mode of the queue that was active.
   [research §4.1: differs — research: one global shuffle flag; inheritance by new queues not in it]
+- **QM-18** Removing the **playing** song from the queue makes the next song current, and it keeps playing.
+- **QM-19** Removing a queue's **last** song leaves the queue in the list with "0 tracks" ("• modified"). The app
+  **switches to the most recently accessed other queue**, stopped. The "Queue item removed" Undo is offered.
+  [shot queue-emptied]
+- **QM-20** In a **shuffled** queue, Play next lands right after the current song in both the shuffled and the
+  original order, and Add to queue lands at the end of both (checked by turning shuffle off afterwards).
+- **QM-21** Undo keeps **only the last** removal: after removing two songs, Undo brings back only the second.
+- **QM-22** A song can be in a queue several times (Add to queue three times → three rows).
+- **QM-23** Messages: 'Track "X" will be played next', 'Track "X" added to end of play queue', "2 tracks will be
+  played next", "2 tracks added to end of play queue".
+- **QM-24** Into an **empty** active queue, Add to queue makes the song current **without playing it**. A swipe /
+  Play next with no queue at all creates a "Created HH:MM" queue (SO-14).
+- **QM-25** Save as playlist keeps the queue's **displayed (shuffled) order** and its duplicates.
+- **QM-26** The queue list follows the current song: after ⏭ it scrolls back to show the new current song, even after
+  you scrolled it away by hand.
 
 ## PM — Playback modes
 
@@ -516,6 +536,13 @@ apply, it also records:
   - Fast-forward **never crosses the end**: a step that would pass it is ignored (stuck at 00:40 of 00:45; no skip).
 - **PM-13** The sleep timer firing with "Play last track to the end" **off** pauses at once, mid-song (01:09 of the
   20-min song), and keeps the position. The chip disappears. [shot timer-off-fired]
+- **PM-14** **Per-song resume:** a song you leave and come back to resumes at its saved position (the 20-min song
+  resumed at 19.5 s). A position is saved only when **15 s or more** have played and it's **not within the last
+  10 s**; otherwise the song restarts at 0 (6 s, 14.6 s and 20.7 s of a 26 s song all restarted).
+- **PM-15** Every shuffle-on makes a **new random order**. The shuffled order survives relaunch.
+- **PM-16** ⏮ from the song after an unplayable one tries the unplayable song, which is skipped forward again, so
+  playback ends up back on the same song. ⏮ doesn't jump over error-marked songs.
+- **PM-17** A queue of only unplayable songs under Repeat play queue **stops**; it doesn't loop endlessly.
 
 ## SLP — Sleep timer
 
@@ -547,6 +574,8 @@ apply, it also records:
   [research §7: confirmed; the dialog staying open not in it]
 - **SLP-7** The dialog remembers the last duration and the switch setting. A running timer does **not** survive a
   relaunch (PER-2). [research §7: confirmed; the switch not in it (its stored flag has no UI)]
+- **SLP-8** The dialog keeps a chosen value even without Start (45 min chip, Close, reopen → 00:45:00). The last
+  duration survives relaunch (PER-3).
 
 ## SPD — Speed, pitch and playback options
 
@@ -799,8 +828,9 @@ apply, it also records:
   - at a different path (here: back in "Music" after the entries had been recorded under "MusicAway"): it's added as
     a new song next to the old "File not found" one.
   [research §12.3: confirmed]
-- **FIL-8** Settings › Rescan media storage: no progress UI. It updates the missing count.
-  [research §11.1: differs — research: a "Scanning completed" snackbar when done; tag-scan status in drawer]
+- **FIL-8** Settings › Rescan media storage starts a scan at once (no dialog or progress bar) and ends with the
+  snackbar "Scanning completed" (~1 s on this library). It also updates the missing count (FIL-4). (Corrected: the
+  first observation missed the snackbar.) [research §2.5: confirmed]
 - **FIL-9** Deleting songs (track menu › Delete):
   - First the app's dialog: "Deleting" — 'Delete track "Corrupt"? This action cannot be undone.' — with the checkbox
     "Don't show application confirm delete dialog", and Cancel / Delete.
@@ -958,6 +988,7 @@ apply, it also records:
   - a running sleep timer (PER-2).
 - **PER-6** Also restored after relaunch (lane 2): the EQ band values and mode, and the last player page (Lyrics / Now
   playing / Play queue).
+- **PER-7** An open detail screen (album "Desert Bloom") is restored after a force-stop and relaunch.
 
 ## EDG — Edge cases and stress
 
