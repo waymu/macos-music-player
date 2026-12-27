@@ -109,7 +109,7 @@ final class CoverageShellTests: CoverageTestCase {
             ("Controls", "Play"), ("Controls", "Next"), ("Controls", "Previous"),
             ("Controls", "Skip Forward 10 Seconds"), ("Controls", "Skip Back 10 Seconds"),
             ("Controls", "Go to Current Song"), ("Loops", "Set Loop Start"), ("Loops", "Add Loop"),
-            ("File", "Get Info"), ("File", "Show in Finder"),
+            ("Song", "Get Info"), ("Song", "Show in Finder"),
         ]
         for (menuTitle, item) in songItems {
             XCTAssertFalse(isMenuItemEnabled(menuTitle, item), "\(menuTitle) › \(item) is disabled with nothing loaded")

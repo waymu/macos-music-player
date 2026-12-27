@@ -193,7 +193,7 @@ final class CoveragePlaybackTests: CoverageTestCase {
         let actions = mainWindow.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Queue Actions")).firstMatch
         waitFor(actions, "the queue actions menu")
         actions.click()
-        let clear = app.menuItems["Clear Queue"]
+        let clear = actions.menuItems["Clear Queue"] // Controls › Queues has a Clear Queue too
         waitFor(clear, "Clear Queue")
         clear.click()
         waitFor(mainWindow.staticTexts["Queue Is Empty"], "the empty queue")

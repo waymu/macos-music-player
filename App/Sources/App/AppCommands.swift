@@ -10,6 +10,8 @@ struct AppCommands: Commands {
     @FocusedValue(\.selectedSongs) private var selectedSongs
     /// The waveform of the key window (Loops panel strip or Edit Loops window), for the Loops menu.
     @FocusedValue(\.loopWaveform) private var waveform
+    /// The focused list's Move to Trash confirmation (Song › Move to Trash…).
+    @FocusedValue(\.trashSongs) private var trashSongs
 
     private var player: PlayerController { model.player }
     private var navigator: Navigator { model.navigator }
@@ -41,13 +43,6 @@ struct AppCommands: Commands {
                 }
             }
             .disabled(selectedPlaylistID == nil)
-            Divider()
-            Button("Get Info") { if let id = infoTarget { model.getInfo(id) } }
-                .keyboardShortcut("i")
-                .disabled(infoTarget == nil)
-            Button("Show in Finder") { model.showInFinder(finderTargets) }
-                .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(finderTargets.isEmpty)
             Divider()
             Button("Rescan Library") { model.library.scan(announcing: true) }
         }
@@ -90,6 +85,14 @@ struct AppCommands: Commands {
         }
 
         // Controls
+        // Song: the focused list's selection, as in Music (UI polish #10). Play Next and Add to Queue moved here from
+        // Controls (theme T-L8; deep pass SO-9, SO-17), Get Info and Show in Finder from File, with their shortcuts.
+        CommandMenu("Song") {
+            SongCommands(
+                model: model, songs: selectedSongs ?? [], infoTarget: infoTarget, finderTargets: finderTargets,
+                isTyping: isTyping, trash: trashSongs
+            )
+        }
         CommandMenu("Controls") {
             Button(player.isPlaying ? "Pause" : "Play") { player.togglePlayPause() }
                 .keyboardShortcut(.space, modifiers: [])
@@ -106,15 +109,6 @@ struct AppCommands: Commands {
             Button("Skip Back 10 Seconds") { player.skipBackward() }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
                 .disabled(isTyping || !player.hasCurrentItem)
-            Divider()
-            // The focused list's selected songs, in list order (deep pass SO-9, SO-17; theme T-L8). Named apart from
-            // "Next" above and from the song menu's Play Next / Add to Queue.
-            Button("Play Selection Next") { if let selectedSongs { model.playNext(selectedSongs) } }
-                .keyboardShortcut(.return, modifiers: .option)
-                .disabled(isTyping || selectedSongs?.isEmpty != false)
-            Button("Add Selection to Queue") { if let selectedSongs { model.addToQueue(selectedSongs) } }
-                .keyboardShortcut(.return, modifiers: [.option, .shift])
-                .disabled(isTyping || selectedSongs?.isEmpty != false)
             Divider()
             Button("Increase Volume") { player.setVolume(player.volume + 0.1) }
                 .keyboardShortcut(.upArrow)
@@ -328,5 +322,46 @@ extension SidebarItem {
         case .playlist: "music.note.list"
         case .downloads: "arrow.down.circle"
         }
+    }
+}
+
+/// The Song menu: acts on the focused list's selected songs, in list order; Get Info and Show in Finder fall back to
+/// the current song, like their shortcuts in song context menus.
+private struct SongCommands: View {
+    let model: AppModel
+    let songs: [Track.ID]
+    let infoTarget: Track.ID?
+    let finderTargets: [Track.ID]
+    let isTyping: Bool
+    let trash: TrashAction?
+
+    var body: some View {
+        let none = songs.isEmpty
+        Button("Play Next") { model.playNext(songs) }
+            .keyboardShortcut(.return, modifiers: .option)
+            .disabled(isTyping || none)
+        Button("Add to Queue") { model.addToQueue(songs) }
+            .keyboardShortcut(.return, modifiers: [.option, .shift])
+            .disabled(isTyping || none)
+        AddToPlaylistMenu(trackIDs: songs)
+            .menuEnvironment(model)
+            .disabled(none)
+        FavoriteButton(trackIDs: songs)
+            .menuEnvironment(model)
+            .disabled(none)
+        Divider()
+        Button("Get Info") { if let id = infoTarget { model.getInfo(id) } }
+            .keyboardShortcut("i")
+            .disabled(infoTarget == nil)
+        Button("Show in Finder") { model.showInFinder(finderTargets) }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
+            .disabled(finderTargets.isEmpty)
+        Button("Show in Folders") { if let id = songs.first { model.showInFolders(id) } }
+            .disabled(songs.count != 1)
+        Divider()
+        // Disabled while typing, so ⌘⌫ still deletes to the start of the line in a text field.
+        Button("Move to Trash…") { trash?(songs) }
+            .keyboardShortcut(.delete, modifiers: .command)
+            .disabled(isTyping || none || trash == nil)
     }
 }
