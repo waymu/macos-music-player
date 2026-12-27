@@ -19,10 +19,18 @@ extension AudioEngine {
             Log.playback.error("Ignoring loops with an invalid region (\(sequence.regions.count) regions)")
             return
         }
+        let reported = loop == nil ? nil : loopIndex
         settleLoops(at: timelinePosition)
-        let plan = plans[sequence.index]
-        let following = Array(plans[(sequence.index + 1)...])
-        loopIndex = sequence.index
+        var index = sequence.index
+        if let reported, index == reported, loop == nil || loopIndex != reported {
+            // An update of the loop that was playing, but playback went on to the next one (or past the last) before
+            // the controller heard of it; it just has, through the delegate. The update applies from where playback is.
+            guard loop != nil else { return }
+            index = min(loopIndex, plans.count - 1)
+        }
+        let plan = plans[index]
+        let following = Array(plans[(index + 1)...])
+        loopIndex = index
         guard let loop, loop.plan.start == plan.start, loop.plan.end == plan.end else {
             followingLoops = following
             return startLoop(plan, at: LoopSchedule.entry(at: currentFrame, in: plan, repeatNumber: 1))

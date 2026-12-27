@@ -67,6 +67,20 @@ extension AudioEngine {
         return RenderedAudio(channels: channels)
     }
 
+    /// Renders `seconds` without letting the completion callbacks reach the main actor, as when it's busy for a moment
+    /// while the render thread goes on.
+    func renderWithoutCompletions(seconds: Double) throws {
+        let engine = graph.engine
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 1_024) else { throw RenderError.allocation }
+        var remaining = AVAudioFrameCount(seconds * engine.manualRenderingFormat.sampleRate)
+        while remaining > 0 {
+            let frames = min(remaining, 1_024)
+            let status = try engine.renderOffline(frames, to: buffer)
+            guard status == .success else { throw RenderError.status(status) }
+            remaining -= frames
+        }
+    }
+
     enum RenderError: Error {
         case allocation
         case status(AVAudioEngineManualRenderingStatus)

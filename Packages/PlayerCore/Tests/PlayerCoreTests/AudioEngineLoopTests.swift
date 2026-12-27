@@ -202,6 +202,25 @@ final class AudioEngineLoopTests {
         #expect(spy.loopFinishes == 1 && spy.finishes == [false])
     }
 
+    /// The controller's update for the loop it thinks is playing can come after playback went on to the next loop, or
+    /// past the last one, but before that news reached the main actor: playback stays where it is.
+    @Test func anUpdateAsPlaybackGoesOnAppliesFromWherePlaybackIs() async throws {
+        let x = LoopRegion(start: 0.5, end: 0.7, repeatCount: 1)
+        let y = LoopRegion(start: 1.0, end: 1.2, repeatCount: 1)
+        for (regions, after) in [([x, y], 1.0..<1.2), ([y], 1.2..<3.0)] {
+            let (engine, spy) = try TestAudio.makeEngine()
+            try engine.load(try tone(seconds: 3), at: regions[0].start)
+            engine.setLoops(LoopSequence(regions: regions, index: 0))
+            try engine.play()
+            try await engine.render(seconds: 0.15)
+            try engine.renderWithoutCompletions(seconds: 0.1)
+            engine.setLoops(LoopSequence(regions: regions, index: 0))
+            #expect(after.contains(engine.currentTime), "still 0.05 s into what follows, not back in the loop: \(engine.currentTime)")
+            try await engine.render(seconds: 3)
+            #expect(spy.startedLoops == (regions.count == 2 ? [1] : []) && spy.loopFinishes == 1 && spy.finishes == [false])
+        }
+    }
+
     // MARK: Changing the region
 
     @Test func resettingTheSameRegionKeepsTheCurrentRepeatWithoutInterruption() async throws {
