@@ -12,6 +12,11 @@ final class FavoritesTests: CoverageTestCase {
         let favoriteCell = element("songs.table").descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@", "\(readySong), Favorite")).firstMatch
         waitFor(favoriteCell, "the Songs row reading “\(readySong), Favorite”")
+        // For review (UI polish #22): the playing row, selected by the double-click, with its heart.
+        let shot = XCTAttachment(screenshot: element("songs.table").screenshot())
+        shot.name = "favorites-playing-row-selected"
+        shot.lifetime = .keepAlways
+        add(shot)
         showInspector(.queue)
         let queueRow = element("queue.list").descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@", "\(readySong), Favorite")).firstMatch

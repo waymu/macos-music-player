@@ -164,6 +164,8 @@ private struct SidebarFooter: View {
             }
             Menu {
                 Button("New Playlist") { Task { await app.newPlaylist() } }
+                Button("Import Playlist…") { PlaylistImporter.run(app: app) }
+                Divider()
                 Button("Add Folder…") { FolderPicker.addFolder(to: library) }
             } label: {
                 Image(systemName: "plus")
