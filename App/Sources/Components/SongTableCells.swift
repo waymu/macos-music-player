@@ -98,11 +98,14 @@ struct SongTitleCell: View {
             } else if showsStatus {
                 SongStatusGlyph(track: track, player: player).frame(width: 16) // reserved, so titles line up
             }
-            // The title (and heart) as one element; the status glyph is an element of its own beside it.
+            // The title (and heart) as one element; the status glyph is an element of its own beside it. The element
+            // spans the cell's height, as the whole cell did before the split: drag-and-drop targets the row's edges
+            // through it (CoveragePlaylistsTests' reorder drops on its top edge).
             HStack(spacing: 6) {
                 Text(title).lineLimit(1)
                 if isFavorite { FavoriteMark(isCurrent: player.currentTrack?.id == track.id) }
             }
+            .frame(maxHeight: .infinity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(isFavorite ? String(localized: "\(title), Favorite") : title)
         }
