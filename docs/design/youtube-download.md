@@ -374,7 +374,23 @@ DMGs from `scripts/make-dmg.sh` (UDZO, zlib 9).
    release.yml build, sign and publish. Then download the DMG, verify the checksum and signature, install it, and
    download one song end to end (first-use setup included).
 
-**Release notes:** the paste-ready YouTube section for the v1.1.0 release is in
-`~/Developer/smp-team/youtube-release-notes.md` (feature, editable tags, remembered save folder, no re-encoding, the
-~40 MB downloader component on first use, Year editing, and the personal-use / DRM note). The release's other features,
-the Open Anyway steps and the upgrade notes are written by the lead.
+**Release notes (YouTube section, paste-ready):**
+
+> ### Download from YouTube and YouTube Music
+>
+> - Paste a YouTube or YouTube Music link with **File › Download from YouTube…** (⇧⌘D), the **Download** toolbar button,
+>   ⌘V, or by dropping the link on the window. Playlists and albums download as a batch, with track numbers.
+> - Before saving, review and **edit the tags** (title, artist, album, album artist, year, genre, track and disc) and the
+>   artwork. They're filled in from YouTube's data as far as it allows, and stay editable later with Get Info like any
+>   other song.
+> - Choose where to save. The app **remembers the last folder**, and songs saved into a library folder appear in your
+>   library right away.
+> - Songs are saved as AAC (.m4a) in the best quality YouTube offers, **without re-encoding**.
+> - Errors say what happened and what you can do, with details you can copy.
+> - **First use downloads a ~40 MB downloader component** (yt-dlp and QuickJS) from their official GitHub releases and checks
+>   it before use. The app itself only grows by about 1 MB to download. The downloader updates itself; Settings › Downloads
+>   shows its version and can remove it.
+> - Also new: **Year** is editable in Get Info and Edit Album Info.
+>
+> **Please note:** download only content you have the right to download, for your own personal use. Copy-protected (DRM)
+> videos aren't supported, nor are private videos or videos that need you to sign in.
