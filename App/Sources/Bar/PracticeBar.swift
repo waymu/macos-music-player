@@ -34,7 +34,6 @@ struct PracticeBar: View {
             Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill") { player.togglePlayPause() }
                 .font(.title2)
                 .frame(width: 36, height: 36)
-                .accessibilityLabel("Play/Pause")
                 .accessibilityIdentifier("bar.playPause")
             Button("Next File", systemImage: "forward.fill") { player.next() }
                 .disabled(!player.hasNext)

@@ -239,7 +239,7 @@ number of seconds.
 | Back / path items | Back / the folder's name | "Goes to Japanese Course" |
 | Folder row | "Dialogues, folder, 8 files" | |
 | File row | "02 At the Station, 2 minutes 10 seconds, 3 loops" | ", playing" / ", can't play this file" |
-| Transport | Previous File · Play / Pause · Next File | |
+| Transport | Previous File · Play or Pause (what a press does) · Next File | |
 | Time | Elapsed · Remaining | "0:42" · "1:28" |
 | Speed | Speed (with Slower and Faster buttons) | "0.8 times" |
 | Volume | Volume | percent |
@@ -266,8 +266,9 @@ another loop (not every countdown tick).
 **Accessibility identifiers:**
 - Header: `header.back`, `header.path`, `header.openFolder`, `empty.openFolder`.
 - The list: `folder.list`. Its rows are found by name.
-- The bar: `bar.previous`, `bar.playPause` (label Play/Pause), `bar.next`, `bar.title`, `bar.elapsed`,
-  `bar.remaining`, `bar.slower`, `bar.speed` (value "0.8×"), `bar.faster`, `bar.volume`.
+- The bar: `bar.previous`, `bar.playPause` (labelled with what a press does: "Play" or "Pause"), `bar.next`,
+  `bar.title`, `bar.elapsed`, `bar.remaining`, `bar.slower`, `bar.speed` (value "0.8 times", as in §5), `bar.faster`,
+  `bar.volume`.
 - The waveform: `bar.waveform` (a group); `bar.playhead` (its adjustable child); `bar.waveform.loop.N` (one child per
   loop, N counted from 0 in time order; pressing it selects the loop).
 - Loops: `loops.toggle`, `loops.pauseBetween` (value "2 s"), `loops.status`.
