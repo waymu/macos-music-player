@@ -208,6 +208,8 @@ extension FolderWatcher {
             return roots.filter { dropped || $0.realPath.isWithin(libraryPath: path) }.map(\.url)
         }
         guard let url = roots.lazy.compactMap({ $0.url(forRealPath: path) }).first else { return [] }
+        // Music.app writes its library database inside ~/Music/Music/… .musiclibrary all the time; never a song.
+        if LibraryFileFinder.isInsideAppleMusicLibrary(path) { return [] }
         if has(kFSEventStreamEventFlagItemIsFile), let extensions, !extensions.contains(url.pathExtension.lowercased()) {
             return []
         }

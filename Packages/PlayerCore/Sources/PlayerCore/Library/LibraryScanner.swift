@@ -136,6 +136,7 @@ public struct LibraryScanner: Sendable {
                 let path = url.libraryPath
                 guard let root = availableRoots.first(where: { path.isWithin(libraryPath: $0) }),
                       !finder.isIgnored(path), !LibraryFileFinder.isHidden(path, below: root),
+                      !LibraryFileFinder.isInsideAppleMusicLibrary(path),
                       !LibraryFileFinder.isInsidePackage(path, below: root, cache: &packageCache)
                 else { return nil }
                 return (url, path)
