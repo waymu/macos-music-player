@@ -44,7 +44,7 @@ struct LoopsTrackPanel: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
-    /// The waveform strip's state (with `-SMPLoopWaveform YES`), made when the panel first appears.
+    /// The waveform's state, made when the panel first appears.
     @State private var waveform: LoopWaveformController?
     /// List order while an editor is open; the list re-sorts when it closes (spec §5.3).
     @State private var frozenOrder: [LoopSection.ID]?
@@ -122,21 +122,17 @@ struct LoopsTrackPanel: View {
 
     @ViewBuilder
     private var timeline: some View {
-        if app.environment.usesLoopWaveform {
-            if let waveform {
-                LoopWaveformStrip(
-                    controller: waveform, style: surface == .panel ? .panel : .window, track: track, duration: duration,
-                    content: .init(trackID: track.id, loops: loops, activeLoopID: player.activeLoopSectionID, selection: selection,
-                                   isInteractive: canCreate)
-                )
-                .focusedSceneValue(\.loopWaveform, waveform)
-            } else {
-                Color.clear
-                    .frame(height: WaveformStripView.Style.panelHeight)
-                    .onAppear { waveform = LoopWaveformController(player: player, store: app.waveforms) }
-            }
+        if let waveform {
+            LoopWaveformStrip(
+                controller: waveform, style: surface == .panel ? .panel : .window, track: track, duration: duration,
+                content: .init(trackID: track.id, loops: loops, activeLoopID: player.activeLoopSectionID, selection: selection,
+                               isInteractive: canCreate)
+            )
+            .focusedSceneValue(\.loopWaveform, waveform)
         } else {
-            LoopTimeline(loops: loops, duration: duration, selection: selectionBinding, isInteractive: canCreate, target: target)
+            Color.clear
+                .frame(height: WaveformStripView.Style.panelHeight)
+                .onAppear { waveform = LoopWaveformController(player: player, store: app.waveforms) }
         }
     }
 
@@ -169,21 +165,17 @@ struct LoopsTrackPanel: View {
                         .labelsHidden()
                         .accessibilityIdentifier("loops.enabledSwitch")
                 }
-                if app.environment.usesLoopWaveform {
-                    Button {
-                        openWindow(id: WindowID.loopEditor)
-                    } label: {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Open the loop editor")
-                    .accessibilityLabel("Edit Loops…")
-                    .accessibilityIdentifier("loops.openEditor")
+                Button {
+                    openWindow(id: WindowID.loopEditor)
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
                 }
+                .buttonStyle(.borderless)
+                .help("Open the loop editor")
+                .accessibilityLabel("Edit Loops…")
+                .accessibilityIdentifier("loops.openEditor")
                 Menu {
-                    if app.environment.usesLoopWaveform {
-                        Button("Edit Loops…") { openWindow(id: WindowID.loopEditor) }
-                    }
+                    Button("Edit Loops…") { openWindow(id: WindowID.loopEditor) }
                     Button("Delete All Loops…", role: .destructive) { isConfirmingDeleteAll = true }
                         .disabled(sections.isEmpty)
                 } label: {

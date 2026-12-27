@@ -51,6 +51,7 @@ struct LoopsEmptyState: View {
                         Text("2. Click **Set Start** when the part begins.")
                         Text("3. Click **Set End** when it ends.")
                     }
+                    Text("Or drag across the waveform, then click **Add Loop**.")
                     Text("Your loop starts playing right away. Want the chorus 3 times with a short break? Change it in the list.")
                 }
             }

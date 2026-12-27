@@ -138,8 +138,7 @@ struct AppCommands: Commands {
         }
         // Loops, between Controls and Window (docs/design/loop-waveform-editor.md §5.1).
         CommandMenu("Loops") {
-            LoopCommands(player: player, navigator: navigator, waveform: waveform, openEditor: { openWindow(id: WindowID.loopEditor) },
-                         showsEditor: model.environment.usesLoopWaveform)
+            LoopCommands(player: player, navigator: navigator, waveform: waveform, openEditor: { openWindow(id: WindowID.loopEditor) })
         }
     }
 }
@@ -216,8 +215,6 @@ private struct LoopCommands: View {
     let navigator: Navigator
     let waveform: LoopWaveformController?
     let openEditor: () -> Void
-    /// Edit Loops… exists with the waveform (`-SMPLoopWaveform` until it's the default).
-    let showsEditor: Bool
 
     var body: some View {
         let loops = player.currentLoops
@@ -229,10 +226,8 @@ private struct LoopCommands: View {
         Toggle("Loops", isOn: Binding(get: { hasLoops && loops?.isEnabled == true }, set: { LoopActions.forMenu(player).setEnabled($0) }))
             .keyboardShortcut("l", modifiers: [.command, .control])
             .disabled(!hasLoops)
-        if showsEditor {
-            Button("Edit Loops…", action: openEditor)
-                .disabled(player.currentTrack == nil)
-        }
+        Button("Edit Loops…", action: openEditor)
+            .disabled(player.currentTrack == nil)
         Divider()
         Button("Set Loop Start") { LoopActions.forMenu(player).markStart() }
             .keyboardShortcut("[", modifiers: [.command, .option])

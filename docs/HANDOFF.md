@@ -36,7 +36,8 @@ once, then use it as a checklist.
 | `docs/research/android-ui.md` | Part A: Android UI inventory. **Part B: the macOS design spec** (B1–B18 screens, menus, shortcuts, states, P0/P1/P2 lists) |
 | `docs/design/ab-repeat.md` | Loops UX spec: mental model, entry points, seek-bar/timeline visuals (§4), panel (§5), transport (§7), edge cases (§8), visual specs (§9), a11y (§10), acceptance + UX test script (§11) |
 | `docs/design/youtube-download.md` | YouTube downloads (v1.1.0): spike results (runtime benchmark, sandbox exec, architecture B), UX spec, metadata rules, live-run results, size |
-| `docs/QA.md` | Manual 57-step QA script with expected results (39–50: parity additions, 51–57: YouTube downloads), plus stability spot checks |
+| `docs/design/loop-waveform-editor.md` | Loop editor (v1.1.0): the waveform strip and Edit Loops window — UX, interaction, keyboard, accessibility, architecture, budgets (measured, §8), test plan, implementation plan |
+| `docs/QA.md` | Manual 62-step QA script with expected results (39–50: parity additions, 51–57: YouTube downloads, 58–62: loop editor), plus stability spot checks |
 | `docs/HANDOFF.md` | This file |
 
 The Android reference source was cloned read-only at `/tmp/ref-src/music-player` on the main Mac. Re-clone it if

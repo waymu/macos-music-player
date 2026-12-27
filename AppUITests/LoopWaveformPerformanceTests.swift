@@ -5,12 +5,6 @@ import XCTest
 /// `TEST_RUNNER_SMP_PERF=1 xcodebuild test-without-building … -only-testing:SimpleMusicPlayerUITests/LoopWaveformPerformanceTests`
 /// and compare the "CPU Time" lines (10 s windows: 0.05 s of CPU time is 0.5 pp of one core).
 final class LoopWaveformPerformanceTests: CoverageTestCase {
-    override func makeApp() -> XCUIApplication {
-        let app = UITest.makeApp()
-        app.launchArguments += ["-SMPLoopWaveform", "YES"]
-        return app
-    }
-
     override func setUp() async throws {
         guard ProcessInfo.processInfo.environment["SMP_PERF"] == "1" else { throw XCTSkip("opt-in: TEST_RUNNER_SMP_PERF=1") }
         try await super.setUp()
@@ -35,6 +29,13 @@ final class LoopWaveformPerformanceTests: CoverageTestCase {
         showInspector(.loops)
         waitFor(element("loops.waveform"), "the waveform")
         sleep(2)
+        app.typeKey(" ", modifierFlags: []) // pause
+        measureTenSeconds()
+    }
+
+    func testCPUPausedWithTheWaveformHidden() {
+        play("Polar Drift")
+        showInspector(.queue)
         app.typeKey(" ", modifierFlags: []) // pause
         measureTenSeconds()
     }

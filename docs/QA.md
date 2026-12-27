@@ -175,6 +175,27 @@ End-to-end check of every feature before a release. Each step has an expected re
 57. **Remove components.** Settings › Downloads › Remove Downloader Components….
     *Expected:* confirmation; the size goes to 0 and the next download offers Set Up again.
 
+## Loop editor (docs/design/loop-waveform-editor.md)
+
+58. **Make a loop by dragging.** Play a song, show Loops (⌥⌘O). Drag across the waveform, then click Add Loop.
+    *Expected:* the waveform loads progressively (no spinner-only wait); the draft shows a dashed outline and Add Loop
+    (red outline and a disabled button under half a second); the new loop plays at once and appears in the list.
+59. **Trackpad.** On a real trackpad: pinch over the waveform, scroll sideways (with momentum, past both ends), double-tap
+    with two fingers, ⌘-scroll with the trackpad and with a mouse wheel; scroll vertically over the waveform.
+    *Expected:* pinch keeps the time under the pointer in place; the view rubber-bands at the ends; smart zoom toggles fit
+    and the previous zoom; ⌘-scroll zooms; plain vertical scrolling scrolls the list, never zooms.
+60. **Edit and follow.** Drag a loop's edges and body, then ⌘Z; with a loop playing zoomed in, pan away, then click Follow.
+    *Expected:* one undo step per drag; the view holds still while a loop that fits repeats, pages for long loops, stops
+    following when you pan and comes back with Follow.
+61. **Edit Loops… window.** Loops › Edit Loops…, make a loop there, close and reopen the window.
+    *Expected:* the panel shows the loop at once; the window reopens with the same size; the main window stays usable.
+62. **Formats, long files, appearance.** Add `/private/tmp/SimpleMusicPlayerWaveformFixtures`
+    (`scripts/make-waveform-fixtures.sh`) as a library folder: open each five.* song, sixty.m4a, damaged.m4a and
+    not-audio.mp3; try Dark Mode, Increase Contrast, Reduce Motion, VoiceOver (VO-→ through the loops; VO-↑/↓ on an edge)
+    and the keys (A, B, ←/→ with ⌥/⇧, ⇥, Return, ⌫, F, Esc).
+    *Expected:* every format draws (the 60-minute song stays smooth at full zoom); the damaged file shows its waveform up
+    to the damage and a message, and editing still works; Activity Monitor shows ~0% CPU while paused with the editor open.
+
 ## Stability spot checks (any step)
 
 - Rapidly double-click songs, skip, seek and toggle Loops for 30 seconds: no crash, no stuck "playing" without sound.

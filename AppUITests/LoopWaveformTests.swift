@@ -1,14 +1,7 @@
 import XCTest
 
-/// The loop editor's waveform (docs/design/loop-waveform-editor.md §9.2). Runs with `-SMPLoopWaveform YES` until
-/// commit 9 makes the waveform the default. Fixture: "Snowfield", 30 s.
+/// The loop editor's waveform (docs/design/loop-waveform-editor.md §9.2). Fixture: "Snowfield", 30 s.
 final class LoopWaveformTests: CoverageTestCase {
-    override func makeApp() -> XCUIApplication {
-        let app = UITest.makeApp()
-        app.launchArguments += ["-SMPLoopWaveform", "YES"]
-        return app
-    }
-
     /// The waveform loads (its value drops "Loading") and shows the whole song; loops appear on it.
     func testWaveformAppears() {
         let lane = openLoadedWaveform()

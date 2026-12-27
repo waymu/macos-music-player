@@ -34,11 +34,11 @@ Unnamed loops are labelled **"Loop N"**, where N is the loop's position in time 
 | **Player bar, left zone subtitle** | Live status (§7) replaces "Artist — Album" while Loops are active, following the same pattern as B7's error state | Click opens the Loops tab. Help tag: "Artist — Album · Click to show Loops". |
 | **Inspector** | Third segment: "Queue \| Lyrics \| Loops" | §5 |
 | **View menu** | Show Loops ⌥⌘O | Below Show Lyrics. Opens or closes the inspector on Loops, like Show Queue/Show Lyrics. ("O" looks like a loop.) |
-| **Controls menu** | New group after Sleep Timer ▸ | See the table below |
+| **Loops menu** | A top-level menu between Controls and Window (v1.1.0; the group moved from Controls with the same shortcuts, plus the waveform items, loop-waveform-editor.md §5.1) | See the table below |
 | **Song context menu** (B6) | "Play with Loops", after "Add to Queue" | Plays the song (as Play does) and opens the Loops tab. If the song has loops, they are turned on. P1. |
 | **Song table** | The loop symbol (10 pt, `.secondary`) after the title of songs with saved loops | Help tag: "3 loops". P1. |
 
-**Controls menu group and shortcuts** (none of these clash with B16 or standard macOS shortcuts)
+**Loops menu: the loop group and its shortcuts** (none of these clash with B16 or standard macOS shortcuts)
 
 | Item | Shortcut | Enabled when |
 |---|---|---|
@@ -111,6 +111,18 @@ The UI passes these values explicitly; the model's init defaults (3, 0, 0) don't
 - The pause countdown is **text only** (§7). The bar stays still during pauses.
 
 ### 4.2 Panel timeline (direct manipulation)
+
+> **v1.1.0: replaced by the waveform** (docs/design/loop-waveform-editor.md). The panel shows the song's waveform with
+> the loops drawn on it, and the Edit Loops… window shows a larger one. What changed from the timeline below:
+> - dragging across empty space leaves a **draft**; **Add Loop** (the inline button, `+` in the menu, Return) creates
+>   the loop;
+> - double-clicking a loop selects it and focuses its Start field (Return, the row ▶ and the context menu play it);
+> - any loop's edges can be dragged, not only the selected loop's (ties go to the selected loop);
+> - the drag step depends on the zoom (0.1 s zoomed out, 0.01 s, then none); there's no zero-crossing snap;
+> - pinch or ⌘-scroll zooms, two-finger scroll pans, the overview minimap shows the visible part;
+> - each loop is an accessibility element with adjustable edges (§10); the identifier is `loops.waveform`.
+>
+> The timeline description below is kept for reference.
 
 ```
 ┌──────────────────────────────────────────┐
@@ -232,7 +244,7 @@ The UI passes these values explicitly; the model's init defaults (3, 0, 0) don't
 | State | Panel shows |
 |---|---|
 | No song loaded | `ContentUnavailableView("Not Playing", systemImage: <loop symbol>, description: "Play a song to add loops to it.")` |
-| Song has no loops | Header without the switch; timeline with its hint; the prominent **Set Start**; then the empty state below |
+| Song has no loops | Header without the switch; the waveform with its hint; the prominent **Set Start**; then the empty state below |
 | Song < 1 s long | "This song is too short for loops." Set Start and `+` are disabled |
 
 **Empty state** (in the list area; title `.headline`, body `.subheadline .secondary`, centred, max 240 pt wide):
@@ -241,6 +253,8 @@ The UI passes these values explicitly; the model's init defaults (3, 0, 0) don't
 > 1. Play the song.
 > 2. Click **Set Start** when the part begins.
 > 3. Click **Set End** when it ends.
+>
+> Or drag across the waveform, then click **Add Loop**.
 >
 > Your loop starts playing right away. Want the chorus 3 times with a short break? Change it in the list.
 
@@ -374,7 +388,7 @@ The UI passes these values explicitly; the model's init defaults (3, 0, 0) don't
 | Stepper fields | — | — | adjustable (VO-↑/↓ = ±) |
 | Flag buttons | "Set start to current position, 0:47.2" (and the end equivalent) | — | — |
 
-- **Timeline**: one element, label "Timeline", value "3 loops, playing Chorus", with children hidden. The list is the accessible editing surface.
+- **Waveform** (v1.1.0; it replaced the timeline): label "Waveform", value "Showing 0:00 to 3:25, 3 loops, playing Chorus"; a playhead slider, each loop a group with Start/End sliders and actions (loop-waveform-editor.md §6). The list stays an accessible editing surface too.
 - **Announcements** only for user actions: "Loop added, 0:42 to 1:05" · "Loop deleted" · "Start marked at 0:42". Never on every repeat.
 - **Keyboard**:
   - full Tab order: Picker → switch → `⋯` → Set Start → `+` → list → editor (name → Start → its flag → End → its flag → Play → Loop forever → Pause → Delete Loop) → footer stepper;
@@ -421,7 +435,7 @@ Engineers script the same flows as XCUITests and assert the state shown.
 - (i) Space types a space in the name field; ⇧⌘← selects text in a time field.
 
 **Accessibility identifiers**
-- `loops.barButton`, `loops.status`, `loops.enabledSwitch`, `loops.moreMenu`, `loops.timeline`, `loops.setStartEnd`, `loops.add`, `loops.cancelMark`
+- `loops.barButton`, `loops.status`, `loops.enabledSwitch`, `loops.moreMenu`, `loops.waveform` (and `loops.waveform.playhead`, `.loop.<i>`, `.loop.<i>.start/.end`, `.selection`, `.addSelection`, `.follow`, `.minimap`), `loops.setStartEnd`, `loops.add`, `loops.cancelMark`
 - `loops.row.<index>`, `loops.row.<index>.play`
 - `loops.editor.name`, `.start`, `.end`, `.startToNow`, `.endToNow`, `.plays`, `.forever`, `.pause`, `.delete`
 - `loops.pauseBetweenLoops`, `loops.footer`
