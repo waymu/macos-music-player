@@ -27,9 +27,11 @@ public final class PlayerController {
     public internal(set) var activeQueueID: QueueSummary.ID = 1
     /// The track of the current queue item (also set when it failed to load).
     public internal(set) var currentTrack: Track?
-    /// A file from outside the library playing on its own (Open With), leaving every queue as it was; the
-    /// queue's song comes back, paused, when it ends (docs/design/open-with.md).
-    public internal(set) var transientTrack: Track?
+    /// Files from outside the library playing on their own (Open With), in Finder's order, leaving every queue as
+    /// it was; the queue's song comes back, paused, after the last one (docs/design/open-with.md).
+    public internal(set) var transient: TransientTracks?
+    /// The file from outside the library playing now, if any (``transient``'s current file).
+    public var transientTrack: Track? { transient?.current }
     /// `true` while playing (or about to play).
     public private(set) var isPlaying = false
     public private(set) var repeatMode: RepeatMode = .off
@@ -53,8 +55,8 @@ public final class PlayerController {
     /// Pause when sound switches to the built-in speakers (headphones unplugged / Bluetooth gone).
     public var pausesWhenHeadphonesDisconnect = true
 
-    /// One-shot "Stop After Current Song": when the current song ends, move to the next one and pause there.
-    /// Clears itself when it fires; not persisted. Also set by the sleep timer's "Finish Current Song"
+    /// One-shot "Stop After Current Song": when the current song ends, playback stops on that song, paused at its
+    /// start. Clears itself when it fires; not persisted. Also set by the sleep timer's "Finish Current Song"
     /// (docs/design/sleep-timer.md).
     public var stopsAfterCurrentSong = false {
         didSet { if stopsAfterCurrentSong != oldValue { updateNextItem() } }
@@ -103,6 +105,8 @@ public final class PlayerController {
     @ObservationIgnored private var loadedStamp: FileStamp?
     /// The queue item handed to the output for a gapless transition.
     @ObservationIgnored private var scheduledNextItemID: QueueItem.ID?
+    /// The same for the files from Finder: the index in ``transient`` handed to the output.
+    @ObservationIgnored private var scheduledTransientIndex: Int?
     @ObservationIgnored var queueSaveTask: Task<Void, Never>?
     @ObservationIgnored var loopsSaveTask: Task<Void, Never>?
     @ObservationIgnored var loopsByTrack: [Track.ID: TrackLoops] = [:]
@@ -249,6 +253,19 @@ public final class PlayerController {
         prepareCurrent(autoplay: true, startAt: 0)
     }
 
+    /// Audio files opened from Finder (Open With, or dropped on the Dock icon), in Finder's order
+    /// (docs/design/open-with.md). If they're all library songs, they're inserted after the current song and the
+    /// first one plays, keeping the rest of the queue. Otherwise all of them, library songs included, play on their
+    /// own (``playTransient(_:)``): every queue stays as it was and none of the files is left out.
+    public func playFromFinder(_ urls: [URL], reader: LibraryScanner = LibraryScanner()) async {
+        guard !urls.isEmpty else { return }
+        let idsByPath = Dictionary(tracks.values.map { ($0.url.libraryPath, $0.id) }, uniquingKeysWith: { first, _ in first })
+        let ids = urls.compactMap { idsByPath[$0.libraryPath] }
+        Log.playback.notice("Opened \(urls.count) files from Finder; \(ids.count) are in the library")
+        if ids.count == urls.count { return insertAndPlay(ids) }
+        playTransient(await reader.tracksOutsideLibrary(urls))
+    }
+
     /// Appends tracks to the end of the queue.
     public func addToQueue(_ trackIDs: [Track.ID]) {
         let wasEmpty = queue.isEmpty
@@ -262,7 +279,8 @@ public final class PlayerController {
         isPlaying ? pause() : resume()
     }
 
-    /// Starts or resumes playback of the current item.
+    /// Starts or resumes playback of the current item. One that isn't loaded (it failed before) is loaded
+    /// again; if it still can't be played, the songs after it are tried (``prepareCurrent(autoplay:startAt:)``).
     public func resume() {
         if transientTrack != nil { return playOutput() }
         guard let current = queue.currentItemID else { return }
@@ -287,32 +305,63 @@ public final class PlayerController {
         }
     }
 
-    /// Plays a file that isn't in the library (Open With) without touching any queue. Next, Previous, playing
-    /// anything else, or the file's end bring the queue's song back (paused at the end). Not persisted.
-    public func playTransient(_ track: Track) {
+    /// Plays files that aren't in the library (Open With) in order, without touching any queue
+    /// (docs/design/open-with.md):
+    /// - Next and Previous step through them (Previous restarts a file played for more than 15 s); past either end,
+    ///   or playing anything else, the queue's song comes back, keeping the play state.
+    /// - When a file ends, Repeat One plays it again and Stop After (either kind) goes back to the queue, paused;
+    ///   otherwise the next file plays, and after the last one the queue's song comes back, paused.
+    /// - Files that can't be played are skipped (with their error in ``lastFailure``). Not persisted.
+    public func playTransient(_ tracks: [Track]) {
         if let id = loadedItemID { resumePositions.save(output.currentTime, for: id) }
-        do {
-            try output.load(track.url, at: 0)
-        } catch {
-            report(error, track: track)
-            return
-        }
-        loadedItemID = nil
-        loadedStamp = nil
-        scheduledNextItemID = nil
-        if loopState != .inactive { loopState = .inactive }
-        if currentLoops != nil { currentLoops = nil }
+        guard loadTransient(tracks, at: 0, step: 1) else { return }
         if stopsAfterCurrentSong { stopsAfterCurrentSong = false }
-        transientTrack = track
-        currentTrack = track
-        seekRevision += 1
         playOutput()
     }
 
-    /// Leaves the Finder file and goes back to the queue's song.
+    /// Plays one file that isn't in the library (see ``playTransient(_:)``).
+    public func playTransient(_ track: Track) { playTransient([track]) }
+
+    /// Leaves the Finder files and goes back to the queue's song.
     public func endTransient(autoplay: Bool = false) {
-        guard transientTrack != nil else { return }
+        guard transient != nil else { return }
         prepareCurrent(autoplay: autoplay)
+    }
+
+    /// Loads the Finder file at `index`, or else the nearest one in the direction of `step` that can be loaded.
+    /// `false` when none can (nothing changed then, apart from the errors reported).
+    private func loadTransient(_ tracks: [Track], at index: Int, step: Int) -> Bool {
+        var index = index
+        while tracks.indices.contains(index) {
+            let track = tracks[index]
+            do {
+                try output.load(track.url, at: 0)
+            } catch {
+                report(error, track: track)
+                index += step
+                continue
+            }
+            Log.playback.notice("Loaded file \(index + 1) of \(tracks.count) from Finder (\(track.url.lastPathComponent, privacy: .public))")
+            loadedItemID = nil
+            loadedStamp = nil
+            scheduledNextItemID = nil
+            if loopState != .inactive { loopState = .inactive }
+            if currentLoops != nil { currentLoops = nil }
+            transient = TransientTracks(tracks: tracks, index: index)
+            currentTrack = track
+            seekRevision += 1
+            updateNextItem()
+            return true
+        }
+        return false
+    }
+
+    /// Moves to another Finder file (see ``loadTransient(_:at:step:)``); `false`, with nothing changed, when there's
+    /// none to move to.
+    private func moveTransient(to index: Int, step: Int, autoplay: Bool) -> Bool {
+        guard let tracks = transient?.tracks, loadTransient(tracks, at: index, step: step) else { return false }
+        if autoplay { playOutput() } else { setPaused() }
+        return true
     }
 
     public func pause() {
@@ -327,7 +376,11 @@ public final class PlayerController {
 
     /// Goes to the next item (wrapping to the first), keeping the play/pause state.
     public func next() {
-        if transientTrack != nil { return endTransient(autoplay: isPlaying) }
+        if let transient {
+            let playing = isPlaying
+            if !moveTransient(to: transient.index + 1, step: 1, autoplay: playing) { endTransient(autoplay: playing) }
+            return
+        }
         guard let next = queue.itemAfterCurrent() else { return }
         saveCurrentPositionWhenSkipping()
         queue.select(next.item.id)
@@ -337,7 +390,12 @@ public final class PlayerController {
     /// Restarts the track if it played for more than 15 s; otherwise goes to the previous playable item.
     /// With loops active, "restart" means the first loop at play 1 (see ``restartLoopsInsteadOfGoingBack()``).
     public func previous() {
-        if transientTrack != nil { return endTransient(autoplay: isPlaying) }
+        if let transient {
+            if output.currentTime > Self.restartThreshold { return seek(to: 0) }
+            let playing = isPlaying
+            if !moveTransient(to: transient.index - 1, step: -1, autoplay: playing) { endTransient(autoplay: playing) }
+            return
+        }
         guard let current = queue.currentItemID else { return }
         if loadedItemID == current {
             if restartLoopsInsteadOfGoingBack() { return }
@@ -508,10 +566,11 @@ public final class PlayerController {
     }
 
     /// Loads the current item into the output. When an item can't be loaded it is marked unplayable and
-    /// the next item is tried; at the end of the queue playback stops (no wrap-around, so a queue of
-    /// broken files is walked once).
+    /// the next item is tried; at the end of the queue playback stops with the broken song current (no
+    /// wrap-around, so a queue of broken files is walked once). One rule for every start, as on Android
+    /// (parity PM-8): a song the user starts directly is skipped like one that playback reaches.
     func prepareCurrent(autoplay: Bool, startAt: TimeInterval? = nil) {
-        if transientTrack != nil { transientTrack = nil } // anything from a queue ends the Finder file
+        if transient != nil { transient = nil } // anything from a queue ends the Finder files
         var startAt = startAt
         var attempts = 0
         while let item = queue.currentItem {
@@ -546,13 +605,17 @@ public final class PlayerController {
     }
 
     private func unload(keepCurrentTrack: Bool = false) {
-        if transientTrack != nil { transientTrack = nil }
+        if transient != nil { transient = nil }
         output.stop()
         loadedItemID = nil
         loadedStamp = nil
         scheduledNextItemID = nil
         loopState = .inactive
-        if !keepCurrentTrack {
+        if keepCurrentTrack {
+            // The current song couldn't be played: show its own loops, not those of the song loaded before it.
+            let loops = currentTrack.flatMap { loopsByTrack[$0.id] }
+            if currentLoops != loops { currentLoops = loops }
+        } else {
             currentTrack = nil
             currentLoops = nil
             if stopsAfterCurrentSong { stopsAfterCurrentSong = false }
@@ -568,6 +631,20 @@ public final class PlayerController {
 
     /// Tells the output which item follows the current one, honoring the repeat mode.
     func updateNextItem() {
+        if let transient {
+            // Finder files: the next one in Finder's order, or the same one with Repeat One. Repeat All repeats the
+            // queue, which is what comes back after the last file.
+            let next: Int? = if stopsAtEndOfCurrentItem {
+                nil
+            } else if repeatMode == .one {
+                transient.index
+            } else {
+                transient.index + 1 < transient.tracks.count ? transient.index + 1 : nil
+            }
+            scheduledTransientIndex = next
+            output.setNext(next.map { transient.tracks[$0].url })
+            return
+        }
         guard loadedItemID != nil else { return }
         let next: QueueItem? = if stopsAtEndOfCurrentItem { nil } else {
             switch repeatMode {
@@ -641,7 +718,7 @@ public final class PlayerController {
 
 extension PlayerController: AudioOutputDelegate {
     public func audioOutputDidFinishItem(startedNext: Bool) {
-        if transientTrack != nil { return endTransient() }
+        if let transient { return finishTransientItem(transient, startedNext: startedNext) }
         guard let finished = queue.currentItem else { return }
         resumePositions.save(0, for: finished.id)
 
@@ -668,15 +745,12 @@ extension PlayerController: AudioOutputDelegate {
         if let finished = queue.currentItemID { resumePositions.save(0, for: finished) }
         loopState = .inactive
         if stopsAtEndOfCurrentItem {
-            // Stop, ready to continue with the following song, so the next Play carries on where the listener
-            // left off (with Repeat One: this song again). One rule for the one-shot and the repeat mode.
-            if repeatMode != .one, let next = queue.itemAfterCurrent() {
-                queue.select(next.item.id)
-                resumePositions.save(0, for: next.item.id)
-            }
+            // Stop on the song that just ended, paused at its start (Android's "Play once"); the next Play plays it
+            // again. One rule for Stop After Current Song, Stop After Each Song and the sleep timer's Finish Current
+            // Song, whatever the repeat mode and wherever the song is in the queue (docs/design/sleep-timer.md).
             prepareCurrent(autoplay: false, startAt: 0)
             if stopsAfterCurrentSong {
-                stopsAfterCurrentSong = false // after loading, so the new item's gapless successor gets planned
+                stopsAfterCurrentSong = false // after loading, so the song's gapless successor gets planned again
                 Log.playback.notice("Stopped after the current song")
             }
             return
@@ -698,9 +772,31 @@ extension PlayerController: AudioOutputDelegate {
         }
     }
 
+    /// A Finder file ended (``playTransient(_:)``).
+    private func finishTransientItem(_ finished: TransientTracks, startedNext: Bool) {
+        if startedNext, let next = scheduledTransientIndex, finished.tracks.indices.contains(next) {
+            // The output already moved on gaplessly.
+            Log.playback.notice("Continued gaplessly with file \(next + 1) of \(finished.tracks.count) from Finder")
+            transient?.index = next
+            currentTrack = finished.tracks[next]
+            updateNextItem()
+            return
+        }
+        if stopsAtEndOfCurrentItem {
+            endTransient()
+            if stopsAfterCurrentSong { stopsAfterCurrentSong = false }
+            return
+        }
+        let next = repeatMode == .one ? finished.index : finished.index + 1
+        if !moveTransient(to: next, step: 1, autoplay: true) { endTransient() }
+    }
+
     public func audioOutputDidFail(_ error: any Error) {
         report(error, track: currentTrack)
-        if transientTrack != nil { return endTransient() }
+        if let transient {
+            if !moveTransient(to: transient.index + 1, step: 1, autoplay: isPlaying) { endTransient() }
+            return
+        }
         if let track = currentTrack { unplayableTrackIDs.insert(track.id) }
         guard let next = queue.itemAfterCurrent(), !next.wrapped else {
             return unload(keepCurrentTrack: true)
@@ -722,6 +818,14 @@ extension PlayerController: AudioOutputDelegate {
 }
 
 // MARK: - Supporting types
+
+/// Files from outside the library playing on their own, in Finder's order (``PlayerController/transient``).
+public struct TransientTracks: Equatable, Sendable {
+    public let tracks: [Track]
+    /// The file playing.
+    public internal(set) var index: Int
+    public var current: Track { tracks[index] }
+}
 
 /// A playback problem to show to the user.
 public struct PlaybackFailure: Equatable, Sendable {

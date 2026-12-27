@@ -53,6 +53,44 @@ final class ParityTests: XCTestCase {
         waitForExpectations(timeout: 5)
     }
 
+    /// "Stop" means paused at 0:00 of the same song (deep pass T1; Android PM-5, SLP-5): the song that ended stays in
+    /// the player bar, and Play plays it again.
+    func testStopAfterCurrentSongEndsOnTheSameSongAtTheStart() {
+        play("Morning Light") // 25 s
+        clickMenu("Controls", "Stop After Current Song")
+        let chip = app.buttons["player.sleepTimer"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "the stop chip appears")
+        let seek = app.sliders["player.seek"]
+        XCTAssertTrue(seek.waitForExistence(timeout: 5), "seek slider")
+        seek.adjust(toNormalizedSliderPosition: 0.9)
+
+        let playPause = app.buttons["player.playPause"]
+        expectation(for: NSPredicate(format: "label == %@", "Play"), evaluatedWith: playPause)
+        waitForExpectations(timeout: 10) // the last ~2.5 s play out, then playback stops
+        XCTAssertEqual(app.element("player.title").label, "Morning Light", "the same song stays current")
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: chip)
+        waitForExpectations(timeout: 5) // the one-shot cleared itself
+        let deadline = Date().addingTimeInterval(5)
+        while (Self.elapsedSeconds(seek.value) ?? .infinity) >= 1, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        XCTAssertLessThan(Self.elapsedSeconds(seek.value) ?? .infinity, 1, "paused at 0:00 (position reads \(String(describing: seek.value)))")
+
+        playPause.click()
+        expectation(for: NSPredicate(format: "label == %@", "Pause"), evaluatedWith: playPause)
+        waitForExpectations(timeout: 5)
+        XCTAssertEqual(app.element("player.title").label, "Morning Light", "Play plays the same song again")
+    }
+
+    /// The seek slider's position in seconds: its numeric value, or "m:ss of m:ss" text.
+    nonisolated static func elapsedSeconds(_ value: Any?) -> TimeInterval? {
+        if let number = value as? NSNumber { return number.doubleValue }
+        guard let text = value as? String else { return nil }
+        if let seconds = Double(text) { return seconds }
+        let fields = text.split(separator: " ").first?.split(separator: ":").compactMap { Double($0) } ?? []
+        return fields.count == 2 ? fields[0] * 60 + fields[1] : nil
+    }
+
     func testFinishCurrentSongIsOfferedInTheMenuAndTheSheet() {
         clickMenu("Controls", "Sleep Timer", "Finish Current Song")
         clickMenu("Controls", "Sleep Timer", "Custom…")

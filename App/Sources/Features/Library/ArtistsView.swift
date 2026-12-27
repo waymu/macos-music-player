@@ -77,6 +77,11 @@ struct ArtistsView: View {
             selectedName = name
             revealTrackID = id
         }
+        .onChange(of: navigator.listSelection, initial: true) {
+            guard let name = navigator.takeListSelection(for: .artists) else { return }
+            if !artists.contains(where: { $0.name == name }) { search = "" }
+            selectedName = name
+        }
     }
 
     /// Keeps a valid selection: the restored one if it still exists, else the first artist. Skipped while the

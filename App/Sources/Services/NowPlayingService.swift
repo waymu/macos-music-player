@@ -14,7 +14,9 @@ final class NowPlayingService {
     private let artwork: ArtworkProvider
     private let center = MPNowPlayingInfoCenter.default()
     private var artworkTask: Task<Void, Never>?
-    private var artworkTrackID: Track.ID?
+    /// The file whose artwork is shown: artwork belongs to the file, and files from Finder have ids of their own
+    /// only within one open (each open numbers them -1, -2, …).
+    private var artworkURL: URL?
     private var loopResync: Task<Void, Never>?
 
     init(player: PlayerController, artwork: ArtworkProvider) {
@@ -59,7 +61,7 @@ final class NowPlayingService {
         ]
         if let artist = track.artist { info[MPMediaItemPropertyArtist] = artist }
         if let album = track.album { info[MPMediaItemPropertyAlbumTitle] = album }
-        if artworkTrackID == track.id, let existing = center.nowPlayingInfo?[MPMediaItemPropertyArtwork] {
+        if artworkURL == track.url, let existing = center.nowPlayingInfo?[MPMediaItemPropertyArtwork] {
             info[MPMediaItemPropertyArtwork] = existing
         } else {
             loadArtwork(for: track)
@@ -96,11 +98,11 @@ final class NowPlayingService {
 
     private func loadArtwork(for track: Track) {
         artworkTask?.cancel()
-        artworkTrackID = track.id
+        artworkURL = track.url
         guard track.metadata.hasArtwork else { return }
         artworkTask = Task { [weak self, artwork] in
             guard let image = await artwork.image(for: track.url, maxPixelSize: 600), !Task.isCancelled,
-                  let self, self.player.currentTrack?.id == track.id else { return }
+                  let self, self.player.currentTrack?.url == track.url else { return }
             let item = Self.makeArtwork(image)
             var info = self.center.nowPlayingInfo ?? [:]
             info[MPMediaItemPropertyArtwork] = item

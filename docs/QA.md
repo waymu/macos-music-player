@@ -37,13 +37,13 @@ End-to-end check of every feature before a release. Each step has an expected re
 10. **Gapless.** Play "Mirage", seek to ~3 s before its end, and listen into "Sandglass".
     *Expected:* no gap or click between the tracks; the bar switches to "Sandglass" as it starts.
 11. **Repeat / shuffle.** Click Repeat three times; right-click it and choose "Stop After Each Song"; toggle Shuffle.
-    *Expected:* Off → All (accent) → One (`repeat.1`) → Off; Stop After Each Song shows `arrow.right.to.line` and stops at the end of every song (it stays on until changed); Shuffle turns accent and the queue reorders.
+    *Expected:* Off → All (accent) → One (`repeat.1`) → Off; Stop After Each Song shows `arrow.right.to.line` and stops at the end of every song, staying on that song at 0:00 (it stays on until changed); Shuffle turns accent and the queue reorders.
 12. **Speed.** Click "1.00×", drag to 1.50×, press −/+ (hold to repeat), then Reset.
     *Expected:* tempo changes with pitch preserved; the button shows "1.50×" in accent; Reset returns to 1.00× (secondary). Pause and resume at 1.50×: playback continues and moves on to the next song at the end.
 13. **Volume.** Drag the volume slider, press ↑/↓, click the speaker icon twice.
     *Expected:* the icon reflects the level; the speaker mutes (slash icon) and unmutes to the previous level.
-14. **Unplayable file.** Rename one fixture mp3 to `.mp3.bak` in Finder while it is queued after the current song, then let playback reach it.
-    *Expected:* it is skipped, the queue row shows a yellow warning and the next song plays; no crash.
+14. **Unplayable file.** Rename one fixture mp3 to `.mp3.bak` in Finder while it is queued after the current song, then let playback reach it. Then double-click its queue row. Then drag it to the end of the queue and double-click it again.
+    *Expected:* it is skipped, the queue row shows a yellow warning and the next song plays; no crash. Double-clicked, it is skipped the same way and the song after it plays, with no dialog. As the last song, it stays current with playback stopped and its error in red under the title in the player bar (no wrap to the first song); Play tries it again.
 
 ## Queue
 
@@ -123,9 +123,9 @@ End-to-end check of every feature before a release. Each step has an expected re
 ## Parity additions (docs/review/android-parity.md)
 
 39. **Stop After Current Song.** While a song plays, choose Controls › Stop After Current Song (also in the Dock menu).
-    *Expected:* the player-bar chip shows "⏹ m:ss" (time left in the song); at the end playback stops on the *next* song at 0:00 and the chip disappears; Play continues from there. "Turn Off" in the chip's popover cancels it.
+    *Expected:* the player-bar chip shows "⏹ m:ss" (time left in the song); at the end playback stops on the *same* song at 0:00 (also on the last song of the queue) and the chip disappears; Play plays it again. "Turn Off" in the chip's popover cancels it.
 40. **Finish Current Song.** Controls › Sleep Timer › check "Finish Current Song" (also a checkbox in Custom…), start a 1-minute timer.
-    *Expected:* at zero the current song keeps playing (the chip switches to "⏹ m:ss") and playback stops when it ends. With a loop set to repeat forever, the timer pauses at zero instead.
+    *Expected:* at zero the current song keeps playing (the chip switches to "⏹ m:ss") and playback stops when it ends, on that song at 0:00. With a loop set to repeat forever, the timer pauses at zero instead.
 41. **⌘I on the selection.** Play "Morning Light", click "Polar Drift" in Songs, press ⌘I; then ⇧⌘R.
     *Expected:* Get Info opens for Polar Drift (not the playing song); Finder reveals Polar Drift.
 42. **Exclude and undo.** Folders › right-click a folder › Exclude from Library, then ⌘Z.
@@ -134,8 +134,8 @@ End-to-end check of every feature before a release. Each step has an expected re
     *Expected:* the hidden songs are still in the playlist afterwards (after the sorted ones).
 44. **Artwork formats.** Get Info › Artwork: paste a screenshot (TIFF) or drop a HEIC/GIF, OK.
     *Expected:* saves; the cover shows everywhere; large pictures are stored at most 1400 px.
-45. **Open With.** With a queue playing, open two library songs from Finder (Open With › Simple Music Player).
-    *Expected:* they're inserted after the current song in Finder's order and the first plays; the rest of the queue is kept.
+45. **Open With.** With a queue playing, open two library songs from Finder (Open With › Simple Music Player). Copy "01 Insomnia.mp3" and "03 Afterglow.mp3" (Night Owls) to the Desktop and open them with a library song between them, in one go: `open -a "…/Simple Music Player.app" ~/Desktop/"01 Insomnia.mp3" "/private/tmp/SimpleMusicPlayerFixtures/Aurora Fields/Northern Lights (2019)/02 Polar Drift.mp3" ~/Desktop/"03 Afterglow.mp3"`. Press Next, choose Controls › Repeat › One and drag the seek slider near the end; then choose Repeat › Off and press Next until the queue's song comes back. Finally select both Desktop files in Finder, Open With › Simple Music Player, and let the last one end.
+    *Expected:* the library songs are inserted after the current song in Finder's order and the first plays; the rest of the queue is kept. The three files play in that order, the player bar reading "From Finder · 1 of 3 · Night Owls", then "From Finder · 2 of 3 · Aurora Fields" for Polar Drift; the Queue inspector doesn't change. Repeat One plays the same file again at its end. Next on the last file brings the queue's song back, still playing. The Finder selection plays both Desktop files; after the last one ends, the queue's song is back, paused where it was.
 46. **Rename the file.** Get Info › File: change the name (the extension stays), OK. Try a name that already exists, and one with "/".
     *Expected:* the file is renamed in Finder; the song keeps its playlists and loops; the clashes show an alert. (Needs a writable library, not the read-only fixtures.)
 47. **Autocomplete and merge.** Get Info › Details: type "Mi" in Artist; then Rename Artist… "Night Owls" to "Glass Harbor".

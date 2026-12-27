@@ -5,8 +5,9 @@ import Observation
 ///
 /// As in the Android app, the countdown only runs while music is playing; pausing freezes it. When it
 /// reaches zero playback is paused and the timer turns off — or, with ``finishesCurrentSong``, the current
-/// song plays to its end first (via ``PlayerController/stopsAfterCurrentSong``). The timer is not persisted
-/// across launches, but the last chosen duration and the finish option are. See docs/design/sleep-timer.md.
+/// song plays to its end first and playback stops on it, at its start (via
+/// ``PlayerController/stopsAfterCurrentSong``). The timer is not persisted across launches, but the last chosen
+/// duration and the finish option are. See docs/design/sleep-timer.md.
 @MainActor
 @Observable
 public final class SleepTimer {
