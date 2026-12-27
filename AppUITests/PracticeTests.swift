@@ -150,7 +150,13 @@ final class PracticeTests: PracticeTestCase {
         waitForWaveform()
         dragLoop(from: 0.2, to: 0.4)
         waitFor(element("loops.row.0"), "a loop's line")
-        try app.performAccessibilityAudit(for: [.sufficientElementDescription])
+        // Collected rather than thrown, so the failure names every element (and the run isn't cut short).
+        var issues: [String] = []
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription]) { issue in
+            issues.append("\(issue.compactDescription): \(issue.element.map { "\($0.elementType.rawValue) “\($0.identifier)” \($0.frame)" } ?? "?")")
+            return true
+        }
+        XCTAssertTrue(issues.isEmpty, "every control has a description; missing: \(issues)")
     }
 }
 
