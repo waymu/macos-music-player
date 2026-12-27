@@ -13,7 +13,7 @@ are proposals; their owners fill in the final names.
 
 | Suite | Before (archive/v1.1-full) | After (v2.0.0) |
 |---|---|---|
-| UI (XCUITest) | 178 tests (about 166 in a gate run), about 75 min on the desktop | 8, plus 1 opt-in perf test. Runtime: measured at the gate (target under 6 min) |
+| UI (XCUITest) | 178 tests (about 166 in a gate run), about 75 min on the desktop | 8, plus 1 opt-in perf test: 100 s of test time in the VM, 8/8 green (0596dff) |
 | App unit | 110 | 45, 0.2 s (reviewer, ef1fb46) |
 | Core (PlayerCore + DownloadCore) | 762 (678 + 84), about 9 s | 239, 3.1 s (reviewer, ef1fb46; youtube's loop tests to add) |
 
