@@ -285,6 +285,13 @@ enum LibraryText {
         return String(localized: "Scanning Library… \(done) of \(total.formatted()) songs")
     }
 
+    /// A section's count for its toolbar subtitle: "25 songs", or "1 of 25 songs" while a search filters it
+    /// (UI polish #46).
+    static func count(shown: Int?, total: Int, searching: Bool, format: (Int) -> String) -> String {
+        guard searching, let shown, shown != total else { return format(total) }
+        return String(localized: "\(shown.formatted()) of \(format(total))")
+    }
+
     /// What a scan the user asked for found.
     static func scanSummary(_ summary: LibraryModel.ScanSummary) -> String {
         if summary.added > 0 { return String(localized: "Added \(Formatting.songCount(summary.added))") }

@@ -40,6 +40,17 @@ final class LibraryActionsTests: CoverageTestCase {
         XCTAssertTrue(root.exists, "Cancel keeps the folder")
     }
 
+    /// While a search filters Songs, the subtitle says how many match ("1 of 25 songs"), not the whole count.
+    func testSearchingSaysHowManySongsMatch() {
+        show(.songs)
+        app.typeKey("f", modifierFlags: .command)
+        app.typeText("ete")
+        waitFor(element("songs.table").item("Été Indien"), "the search result")
+        let count = app.staticTexts.matching(NSPredicate(format: "value == %@ OR label == %@", "1 of 25 songs", "1 of 25 songs")).firstMatch
+        waitFor(count, "“1 of 25 songs” in the toolbar")
+        app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
+    }
+
     func testRescanSaysTheLibraryIsUpToDate() {
         menu("File", "Rescan Library")
         let summary = element("sidebar.scanSummary")

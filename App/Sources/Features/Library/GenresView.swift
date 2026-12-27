@@ -40,7 +40,7 @@ struct GenresView: View {
             }
         }
         .navigationTitle("Genres")
-        .navigationSubtitle(Formatting.genreCount(library.index.genres.count))
+        .navigationSubtitle(LibraryText.count(shown: computedGenres?.count, total: library.index.genres.count, searching: !search.isEmpty, format: Formatting.genreCount))
         .searchable(text: $search, placement: .toolbar, prompt: "Search Genres")
         .toolbar {
             ToolbarItem { SortMenu(sort: $sort) { $0 == .name ? String(localized: "Name") : String(localized: "Song Count") } }
