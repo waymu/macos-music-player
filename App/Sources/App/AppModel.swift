@@ -64,6 +64,8 @@ final class AppModel {
     @ObservationIgnored private var playlistBackup: PlaylistBackupService?
     @ObservationIgnored private var pendingOpenURLs: [URL] = []
     @ObservationIgnored private var started = false
+    /// The library and the player's queue are loaded: files opened from Finder can be played.
+    @ObservationIgnored private var isReadyToOpenFiles = false
     @ObservationIgnored private let launchSignpost: OSSignpostIntervalState
 
     init(environment: LaunchEnvironment = .current) {
@@ -123,11 +125,10 @@ final class AppModel {
         Log.app.notice("Ready \(Self.sinceLaunch, privacy: .public): \(self.library.tracksByID.count) songs in \(self.library.folders.count) folders")
         library.startMonitoring()
         startPlaylistBackup()
-        if !pendingOpenURLs.isEmpty {
-            let urls = pendingOpenURLs
-            pendingOpenURLs = []
-            open(urls)
-        }
+        isReadyToOpenFiles = true
+        let urls = pendingOpenURLs + environment.openFiles
+        pendingOpenURLs = []
+        if !urls.isEmpty { open(urls) }
     }
 
     /// Playlist backup files next to the library database (not for in-memory test runs).
@@ -143,32 +144,16 @@ final class AppModel {
         playlistBackup?.start(restoresLostPlaylists: database.isNew)
     }
 
-    /// Audio files opened from Finder ("Open With"). Held until the library has loaded on a cold launch.
+    /// Audio files opened from Finder ("Open With", or dropped on the Dock icon), in Finder's order. Library songs
+    /// play next, keeping the queue the user built; if any file isn't in the library, all of them play on their own,
+    /// leaving every queue as it was (docs/design/open-with.md). Held until the library and the queue have loaded on
+    /// a cold launch.
     func open(_ urls: [URL]) {
-        guard library.isLoaded else {
+        guard isReadyToOpenFiles else {
             pendingOpenURLs.append(contentsOf: urls)
             return
         }
-        // Finder's order; the songs play next, so the queue the user built is kept (it used to be replaced).
-        let idsByPath = Dictionary(library.tracksByID.values.map { ($0.url.libraryPath, $0.id) }, uniquingKeysWith: { first, _ in first })
-        let ids = urls.compactMap { idsByPath[$0.libraryPath] }
-        Log.app.notice("Opened \(urls.count) files from Finder; \(ids.count) are in the library")
-        if !ids.isEmpty {
-            player.insertAndPlay(ids)
-        } else if let url = urls.first {
-            playFromFinder(url)
-        }
-    }
-
-    /// A file that isn't in the library plays on its own, leaving every queue as it was (parity M-9,
-    /// docs/design/open-with.md). The player bar offers to add its folder.
-    private func playFromFinder(_ url: URL) {
-        Task {
-            let metadata = (try? await MetadataReader().read(url)) ?? TrackMetadata(duration: 0)
-            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-            let stamp = FileStamp(size: Int64(values?.fileSize ?? 0), modifiedAt: values?.contentModificationDate ?? .now)
-            player.playTransient(Track(id: -1, url: url, metadata: metadata, stamp: stamp, dateAdded: .now, dateModified: .now))
-        }
+        Task { await player.playFromFinder(urls) }
     }
 
     /// "Add Folder to Library…" for the file playing from Finder: a folder picker opened on its folder.

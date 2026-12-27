@@ -198,7 +198,7 @@ public struct LibraryScanner: Sendable {
     }
 
     /// Reads tags for `urls`, at most ``maxConcurrentReads`` at a time. `nil` entries couldn't be read.
-    private func readMetadata(_ urls: [URL], onRead: () -> Void) async throws -> [TrackMetadata?] {
+    func readMetadata(_ urls: [URL], onRead: () -> Void = {}) async throws -> [TrackMetadata?] {
         var results = [TrackMetadata?](repeating: nil, count: urls.count)
         try await withThrowingTaskGroup(of: (Int, TrackMetadata?).self) { group in
             var next = 0
@@ -223,6 +223,20 @@ public struct LibraryScanner: Sendable {
 }
 
 extension LibraryScanner {
+    /// Tracks for audio files that aren't in the library (Open With), in the order given, read like a scan: at most
+    /// ``maxConcurrentReads`` at a time, each giving up after ``readTimeout``. Their ids are -1, -2, … so they never
+    /// match a library song. A file that can't be read gets no tags (its title falls back to the file name); playing
+    /// it then reports why.
+    public func tracksOutsideLibrary(_ urls: [URL]) async -> [Track] {
+        let metadata = (try? await readMetadata(urls)) ?? []
+        return urls.enumerated().map { index, url in
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            let stamp = FileStamp(size: Int64(values?.fileSize ?? 0), modifiedAt: values?.contentModificationDate ?? .now)
+            let tags = metadata.indices.contains(index) ? metadata[index] : nil
+            return Track(id: -Int64(index) - 1, url: url, metadata: tags ?? TrackMetadata(duration: 0), stamp: stamp, dateAdded: .now, dateModified: .now)
+        }
+    }
+
     /// Reads `url`, giving up after `timeout` (the abandoned read is cancelled and left to finish on its own,
     /// so a read that ignores cancellation can't hold up the scan). `nil` if it failed or timed out.
     static func read(
