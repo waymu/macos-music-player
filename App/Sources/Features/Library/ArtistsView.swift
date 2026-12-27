@@ -8,6 +8,8 @@ struct ArtistsView: View {
     @Environment(Navigator.self) private var navigator
     @AppStorage("artists.sort") private var sort = GroupSort(LibraryDefaults.artistSort.key, LibraryDefaults.artistSort.order)
     @SceneStorage("artists.selection") private var selectedName: String?
+    /// The list's width, as the user dragged it (in the app's defaults store; a throwaway suite in tests).
+    @AppStorage("artists.listWidth") private var listWidth = 240.0
     @State private var search = SearchMemory.query(for: "artists")
     @State private var revealTrackID: Track.ID?
     @State private var tagEdit: TagEditRequest?
@@ -22,26 +24,20 @@ struct ArtistsView: View {
             emptyTitle: "No Artists", emptySymbol: "music.mic",
             emptyDescription: "They appear here once your songs have artist tags.", isEmpty: library.index.artists.isEmpty
         ) {
-            // List + detail side by side. The HStack's minimum width (240 pt list + the detail's own
-            // minimum) must not become the split-view column minimum: with the sidebar and inspector it
-            // exceeds the window width at narrow sizes, the split view can't satisfy its constraints and
-            // re-lays out until AppKit throws. Hence `minWidth: 0` below (and no HSplitView, which loops
-            // on its own inside NavigationSplitView).
-            HStack(spacing: 0) {
+            // List + detail side by side, the list resizable. Never an HSplitView (it loops inside NavigationSplitView),
+            // and the pair reports a zero minimum width: with the sidebar and inspector, the list plus the detail's
+            // minimum can exceed the window, and the split view would re-lay out until AppKit throws.
+            ResizableSplit(paneWidth: $listWidth, defaultWidth: 240, dividerLabel: String(localized: "List Width"),
+                           dividerIdentifier: "artists.divider") {
                 list(artists)
-                    .frame(width: 240)
-                Divider()
-                Group {
-                    if let name = selectedName, let artist = library.index.artist(named: name) {
-                        ArtistDetailView(artist: artist, revealTrackID: $revealTrackID)
-                            .id(artist.name)
-                    } else {
-                        ContentUnavailableView("No Artist Selected", systemImage: "music.mic")
-                    }
+            } content: {
+                if let name = selectedName, let artist = library.index.artist(named: name) {
+                    ArtistDetailView(artist: artist, revealTrackID: $revealTrackID)
+                        .id(artist.name)
+                } else {
+                    ContentUnavailableView("No Artist Selected", systemImage: "music.mic")
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("Artists")
         .navigationSubtitle(Formatting.artistCount(library.index.artists.count))

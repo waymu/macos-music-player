@@ -21,6 +21,13 @@ struct LibraryFileFinder {
         ignoredPaths.contains { path.isWithin(libraryPath: $0) }
     }
 
+    /// Whether `path` is an Apple Music library package (`… .musiclibrary`) or inside one. macOS guards it with the
+    /// Media & Apple Music privacy permission: touching it shows "would like to access Apple Music" (the app only
+    /// plays files from folders), and its contents are never songs to add. Checked by name, before any file access.
+    static func isInsideAppleMusicLibrary(_ path: String) -> Bool {
+        path.split(separator: "/").contains { $0.lowercased().hasSuffix(".musiclibrary") }
+    }
+
     /// Whether `path` has a hidden component (`.name`) below `root`.
     static func isHidden(_ path: String, below root: String) -> Bool {
         path.dropFirst(root.count).split(separator: "/").contains { $0.hasPrefix(".") }
@@ -65,7 +72,8 @@ struct LibraryFileFinder {
     /// Checks for cancellation periodically.
     /// - Parameter isRoot: Follow `url` if it is a symbolic link to a folder (library roots only).
     func collect(_ url: URL, isRoot: Bool, into files: inout [String: Found], onFound: (Int) -> Void) throws {
-        guard let values = try? url.resourceValues(forKeys: Self.keySet.union([.isSymbolicLinkKey, .isHiddenKey, .isPackageKey])),
+        guard !Self.isInsideAppleMusicLibrary(url.path),
+              let values = try? url.resourceValues(forKeys: Self.keySet.union([.isSymbolicLinkKey, .isHiddenKey, .isPackageKey])),
               values.isHidden != true, !isIgnored(url.libraryPath),
               isRoot || values.isPackage != true // like full walks, never descend into a package (H8)
         else { return }
@@ -101,6 +109,10 @@ struct LibraryFileFinder {
         while let item = enumerator.nextObject() as? URL {
             visited += 1
             if visited.isMultiple(of: 256) { try Task.checkCancellation() }
+            if item.pathExtension.lowercased() == "musiclibrary" { // before reading anything of it
+                enumerator.skipDescendants()
+                continue
+            }
             guard let values = try? item.resourceValues(forKeys: Self.keySet) else { continue }
             if values.isDirectory == true {
                 if !ignoredPaths.isEmpty, isIgnored(rebased(item).libraryPath) { enumerator.skipDescendants() }

@@ -170,6 +170,22 @@ struct LibraryScannerTests {
         #expect(result.added.map(\.url.lastPathComponent) == ["visible.mp3"])
     }
 
+    /// An Apple Music library package (`~/Music/Music/Music Library.musiclibrary`) is never walked or scanned, not
+    /// even by a scan of paths inside it: macOS asks for the Apple Music permission when an app touches it.
+    @Test func appleMusicLibraryPackagesAreSkipped() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        try folder.copyFixture("Unsorted/untitled jam.mp3", to: "Music/kept.mp3")
+        let inside = try folder.copyFixture("Unsorted/untitled jam.mp3", to: "Music/Music Library.musiclibrary/inside.mp3")
+        let full = try await scanner.scan(ScanRequest(roots: [folder.url]))
+        #expect(full.added.map(\.url.lastPathComponent) == ["kept.mp3"])
+        let scoped = try await scanner.scan(ScanRequest(roots: [folder.url], paths: [inside, inside.deletingLastPathComponent()]))
+        #expect(scoped.added.isEmpty)
+        #expect(LibraryFileFinder.isInsideAppleMusicLibrary("/Users/u/Music/Music/Music Library.musiclibrary"))
+        #expect(LibraryFileFinder.isInsideAppleMusicLibrary("/Users/u/Music/Old.MusicLibrary/Media/a.m4a"))
+        #expect(!LibraryFileFinder.isInsideAppleMusicLibrary("/Users/u/Music/musiclibrary fans/a.mp3"))
+    }
+
     @Test func ignoredFoldersMatchWholeComponents() async throws {
         let folder = try TemporaryFolder()
         defer { folder.remove() }
@@ -461,5 +477,9 @@ struct ScannerTimeoutAndWatcherEventTests {
         #expect(urls("/Volumes/Drive", FSEventStreamEventFlags(kFSEventStreamEventFlagUnmount)) == ["/Volumes/Drive/Songs"])
         #expect(urls("/Volumes/Other", FSEventStreamEventFlags(kFSEventStreamEventFlagMount)).isEmpty)
         #expect(urls("/private/Music", FSEventStreamEventFlags(kFSEventStreamEventFlagRootChanged)) == ["/Music"])
+        // Music.app's own writes inside its library package never start a scan (Apple Music privacy prompt).
+        #expect(urls("/private/Music/Music/Music Library.musiclibrary/Library.musicdb", file).isEmpty)
+        #expect(urls("/private/Music/Music/Music Library.musiclibrary", 0).isEmpty)
+        #expect(urls("/private/Music/Music/Music Library.musiclibrary/x.mp3", file).isEmpty)
     }
 }

@@ -42,7 +42,12 @@ struct ArtworkView: View {
             RoundedRectangle(cornerRadius: cornerRadius)
                 .strokeBorder(.separator, lineWidth: 0.5)
         }
-        .task(id: LoadKey(trackID: track?.id, stamp: track?.stamp, hasArtwork: track?.metadata.hasArtwork ?? false, pixels: Int(size * displayScale))) {
+        // Keyed on the provider's size bucket, not the exact size: album tiles change width with every step of a
+        // window resize, and each new key restarts the load.
+        .task(id: LoadKey(
+            trackID: track?.id, stamp: track?.stamp, hasArtwork: track?.metadata.hasArtwork ?? false,
+            pixels: ArtworkProvider.sizeBucket(for: Int(size * displayScale))
+        )) {
             await load()
         }
         .accessibilityHidden(true)

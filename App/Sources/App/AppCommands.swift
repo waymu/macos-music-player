@@ -57,12 +57,17 @@ struct AppCommands: Commands {
         }
 
         // View
+        SidebarCommands() // Show/Hide Sidebar, ⌃⌘S (without it there was neither)
         CommandGroup(before: .sidebar) {
             ForEach(Array(SidebarItem.libraryItems.enumerated()), id: \.offset) { offset, item in
                 Button(item.title) { navigator.show(item) }
                     .keyboardShortcut(KeyEquivalent(Character("\(offset + 1)")))
             }
             Divider()
+            Button(navigator.isInspectorPresented ? "Hide Inspector" : "Show Inspector") {
+                navigator.isInspectorPresented.toggle()
+            }
+            .keyboardShortcut("i", modifiers: [.command, .option])
             Button(navigator.isInspectorPresented && navigator.inspectorTab == .queue ? "Hide Queue" : "Show Queue") {
                 navigator.toggleInspector(.queue)
             }
