@@ -39,8 +39,12 @@ public final class PlayerController {
     public private(set) var balance: Float = 0
     public private(set) var volume: Float = 1
     public private(set) var equalizer: EqualizerSettings = .flat
-    /// Tracks that failed to play this session (shown with an error badge; skipped by "previous").
-    public private(set) var unplayableTrackIDs: Set<Track.ID> = []
+    /// Songs that can't be played, and why (shown on their rows; skipped by "previous"): files the library couldn't
+    /// read, and files that failed to load. A format failure is saved, so it survives a relaunch and a rescan
+    /// (Android, deep pass SO-5, SO-15); a successful load or a changed file clears it.
+    public private(set) var fileErrors: [Track.ID: TrackFileError] = [:]
+    /// The songs in ``fileErrors``.
+    public var unplayableTrackIDs: Set<Track.ID> { Set(fileErrors.keys) }
     /// The most recent playback problem, for display.
     public private(set) var lastFailure: PlaybackFailure?
     /// A queue action's outcome the user needs to know that no song shows (a full queue, a failed save), for an
@@ -112,6 +116,7 @@ public final class PlayerController {
     @ObservationIgnored private var scheduledTransientIndex: Int?
     @ObservationIgnored var queueSaveTask: Task<Void, Never>?
     @ObservationIgnored var loopsSaveTask: Task<Void, Never>?
+    @ObservationIgnored var fileErrorSaveTask: Task<Void, Never>?
     @ObservationIgnored var loopsByTrack: [Track.ID: TrackLoops] = [:]
     @ObservationIgnored private var positionSaveTask: Task<Void, Never>?
     @ObservationIgnored private var equalizerSaveTask: Task<Void, Never>?
@@ -135,6 +140,7 @@ public final class PlayerController {
     /// Restores the persisted queue and settings and prepares the current item, paused.
     public func restore(library: [Track.ID: Track]) async {
         tracks = library
+        fileErrors = library.compactMapValues(\.fileError)
         repeatMode = state.repeatMode
         rate = state.rate.clamped(to: Self.rateRange)
         balance = state.balance.clamped(to: -1...1)
@@ -173,6 +179,7 @@ public final class PlayerController {
 
     /// Call when the library changes: drops queue items whose tracks are gone and refreshes metadata.
     public func setLibrary(_ library: [Track.ID: Track]) {
+        updateFileErrors(from: library)
         tracks = library
         let gone = Self.missingTracks(of: queue, in: library)
         if !gone.isEmpty {
@@ -419,7 +426,7 @@ public final class PlayerController {
             }
         }
         resumePositions.save(0, for: current)
-        guard let previous = queue.itemBeforeCurrent(where: { !unplayableTrackIDs.contains($0.trackID) }) else { return }
+        guard let previous = queue.itemBeforeCurrent(where: { fileErrors[$0.trackID] == nil }) else { return }
         queue.select(previous.id)
         prepareCurrent(autoplay: isPlaying)
     }
@@ -617,7 +624,7 @@ public final class PlayerController {
                 loadedItemID = item.id
                 loadedStamp = track.stamp
                 // Observable writes only when something changes: every visible song row reads these.
-                if unplayableTrackIDs.contains(track.id) { unplayableTrackIDs.remove(track.id) }
+                if fileErrors[track.id] != nil { clearFileError(of: track) }
                 if currentLoops != loopsByTrack[track.id] { currentLoops = loopsByTrack[track.id] }
                 if loopState != .inactive { loopState = .inactive }
                 startLoopsAfterLoad(from: position)
@@ -626,7 +633,7 @@ public final class PlayerController {
                 if autoplay { resume() } else { setPaused() }
                 return
             } catch {
-                if let track, !unplayableTrackIDs.contains(track.id) { unplayableTrackIDs.insert(track.id) }
+                if let track { setFileError(for: track, after: error) }
                 report(error, track: track)
                 attempts += 1
                 guard attempts < queue.count, let next = queue.itemAfterCurrent(), !next.wrapped else { break }
@@ -688,7 +695,7 @@ public final class PlayerController {
         }
         let url = next.flatMap { item -> URL? in
             // Tracks with active loops must start through `prepareCurrent` so their first section applies.
-            guard !unplayableTrackIDs.contains(item.trackID), loopsByTrack[item.trackID]?.isActive != true else { return nil }
+            guard fileErrors[item.trackID] == nil, loopsByTrack[item.trackID]?.isActive != true else { return nil }
             return tracks[item.trackID]?.url
         }
         scheduledNextItemID = url == nil ? nil : next?.id
@@ -703,6 +710,60 @@ public final class PlayerController {
     func report(_ error: any Error, track: Track?) {
         Log.playback.error("Playback error for \(track?.url.lastPathComponent ?? "-", privacy: .public): \(error, privacy: .public)")
         lastFailure = PlaybackFailure(trackID: track?.id, message: error.localizedDescription)
+    }
+
+    // MARK: File errors
+
+    /// A song failed to load or play. A decoding failure of a file that's there is saved as "Unsupported format";
+    /// anything else (the file vanished, no output device) is for this session only.
+    func setFileError(for track: Track, after error: any Error) {
+        let kind: TrackFileError = switch error as? AudioEngineError {
+        case .unsupportedFormat, .unreadableFile: .unsupportedFormat
+        default: .playbackFailed
+        }
+        guard fileErrors[track.id] != kind else { return }
+        if kind == .playbackFailed, fileErrors[track.id] != nil { return } // keep the more specific saved reason
+        fileErrors[track.id] = kind
+        saveFileError(kind, for: track.id)
+    }
+
+    /// The song loaded after all. A saved "Unsupported format" is cleared; an unreadable file keeps its saved mark,
+    /// so the next scan reads its tags again.
+    private func clearFileError(of track: Track) {
+        let previous = fileErrors.removeValue(forKey: track.id)
+        if previous == .unsupportedFormat { saveFileError(nil, for: track.id) }
+    }
+
+    private func saveFileError(_ error: TrackFileError?, for trackID: Track.ID) {
+        guard error != .playbackFailed else { return }
+        let previous = fileErrorSaveTask
+        fileErrorSaveTask = Task { [database] in
+            await previous?.value // keep writes ordered
+            do {
+                try await database.setFileError(error, for: trackID)
+            } catch {
+                Log.playback.error("Failed to save a song's file error: \(error, privacy: .public)")
+            }
+        }
+    }
+
+    /// Waits for saved file errors to be written (tests).
+    func flushFileErrorSaves() async {
+        await fileErrorSaveTask?.value
+    }
+
+    /// Takes the library's word for songs whose saved mark or file changed (a scan listed an unreadable file, read
+    /// one again, or saw it change); keeps this session's own findings for the rest.
+    private func updateFileErrors(from library: [Track.ID: Track]) {
+        var errors = fileErrors.filter { library[$0.key] != nil }
+        for (id, track) in library where track.fileError != nil || errors[id] != nil {
+            guard let old = tracks[id] else {
+                errors[id] = track.fileError
+                continue
+            }
+            if old.fileError != track.fileError || old.stamp != track.stamp { errors[id] = track.fileError }
+        }
+        if errors != fileErrors { fileErrors = errors }
     }
 
     /// A queue action failed, changing nothing. No song can show the error, so it goes to ``queueNotice``.
@@ -846,7 +907,7 @@ extension PlayerController: AudioOutputDelegate {
             if !moveTransient(to: transient.index + 1, step: 1, autoplay: isPlaying) { endTransient() }
             return
         }
-        if let track = currentTrack { unplayableTrackIDs.insert(track.id) }
+        if let track = currentTrack { setFileError(for: track, after: error) }
         guard let next = queue.itemAfterCurrent(), !next.wrapped else {
             return unload(keepCurrentTrack: true)
         }

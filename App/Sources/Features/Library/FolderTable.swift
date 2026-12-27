@@ -95,10 +95,7 @@ struct FolderTable: View {
         let showsArtwork = settings.showsArtworkInLists
         let showsFileNames = settings.showsFileNames
         return Table(of: FolderItem.self, selection: $selection, sortOrder: sortOrder) {
-            TableColumn("") { item in
-                if let track = item.track { SongStatusCell(track: track, player: player) }
-            }
-            .width(22)
+            // No separate status column: a song's status shows over its artwork or in its title's leading slot (#21, #30).
             TableColumn("Name", value: \.sortName) { item in
                 switch item {
                 case .folder(let node):
@@ -108,18 +105,18 @@ struct FolderTable: View {
                     SongTitleCell(track: row.track, showsArtwork: showsArtwork, showsFileName: showsFileNames, player: player, playlists: playlists)
                 }
             }
-            .width(min: 180, ideal: 320)
+            .width(min: 120, ideal: 320) // minimums that fit a narrow window (#28)
             TableColumn("Artist", value: \.sortArtist) { item in
                 switch item {
                 case .folder(let node): Text(Formatting.songCount(node.recursiveTrackCount)).foregroundStyle(.secondary)
                 case .song(let row): SongCellText(text: Formatting.artistName(row.track.artist), track: row.track, player: player, secondary: row.track.artist == nil)
                 }
             }
-            .width(min: 100, ideal: 180)
+            .width(min: 72, ideal: 180)
             TableColumn("Album", value: \.sortAlbum) { item in
                 if let track = item.track { SongCellText(text: track.album ?? "", track: track, player: player) }
             }
-            .width(min: 100, ideal: 180)
+            .width(min: 72, ideal: 180)
             TableColumn("Time", value: \.sortDuration) { item in
                 if case .song(let row) = item { SongCellText(text: row.time, track: row.track, player: player, secondary: true, monospaced: true) }
             }
@@ -194,7 +191,7 @@ struct FolderTable: View {
     private func dragPayload(for item: FolderItem) -> TrackDragPayload {
         switch item {
         case .song(let row): TrackDragPayload(trackIDs: [row.track.id], fileURL: row.track.url)
-        case .folder(let node): TrackDragPayload(trackIDs: library.index.allTrackIDs(inFolder: node.path))
+        case .folder(let node): TrackDragPayload(trackIDs: library.index.folderTrackIDs(node.path, sort: sort))
         }
     }
 
@@ -207,7 +204,7 @@ struct FolderTable: View {
         let index = library.index
         return items.filter { ids.contains($0.id) }.flatMap { item -> [Track.ID] in
             switch item {
-            case .folder(let node): index.allTrackIDs(inFolder: node.path)
+            case .folder(let node): index.folderTrackIDs(node.path, sort: sort)
             case .song(let row): [row.track.id]
             }
         }

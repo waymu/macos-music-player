@@ -7,7 +7,8 @@ import Synchronization
 /// `AppDatabase.applyScan`), so cancelling it never leaves partial state behind. Tags are read only for
 /// new and changed files, with bounded concurrency. Behavior follows the Android app: files shorter than
 /// the minimum duration are skipped (unknown durations are kept), ignored folders exclude their whole
-/// subtree, empty files are skipped, and untagged files are kept with `nil` tags (the UI shows the file name).
+/// subtree, empty files are skipped, untagged files are kept with `nil` tags (the UI shows the file name), and new
+/// files whose tags can't be read at all are listed, flagged unreadable.
 public struct LibraryScanner: Sendable {
     /// Maximum number of files whose tags are read at the same time.
     public var maxConcurrentReads: Int
@@ -73,7 +74,11 @@ public struct LibraryScanner: Sendable {
         for (path, stamp) in request.knownFiles {
             if let scopePaths, !scopePaths.covers(path) { continue }
             if let found = disk[path] {
-                if found.stamp.isEquivalent(to: stamp) { result.unchangedCount += 1 } else { changed.append(found) }
+                if found.stamp.isEquivalent(to: stamp), !request.unreadableFiles.contains(path) {
+                    result.unchangedCount += 1
+                } else {
+                    changed.append(found)
+                }
                 continue
             }
             if unavailablePaths.contains(where: { path.isWithin(libraryPath: $0) }) { continue }
@@ -97,7 +102,12 @@ public struct LibraryScanner: Sendable {
         // 5. Classify.
         for (index, job) in jobs.enumerated() {
             guard let tags = metadata[index] else {
-                result.unreadable.append(job.url)
+                if index < new.count {
+                    // Listed anyway, under its file name, so the user can see and trash it (Android, deep pass SO-5).
+                    result.added.append(ScannedFile(url: job.url, stamp: job.stamp, metadata: TrackMetadata(), fileID: job.fileID, isUnreadable: true))
+                } else {
+                    result.unreadable.append(job.url) // a known file keeps its entry: maybe it's being rewritten
+                }
                 continue
             }
             let file = ScannedFile(url: job.url, stamp: job.stamp, metadata: tags, fileID: job.fileID)

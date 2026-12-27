@@ -40,7 +40,7 @@ struct ArtistsView: View {
             }
         }
         .navigationTitle("Artists")
-        .navigationSubtitle(Formatting.artistCount(library.index.artists.count))
+        .navigationSubtitle(LibraryText.count(shown: computedArtists?.count, total: library.index.artists.count, searching: !search.isEmpty, format: Formatting.artistCount))
         .searchable(text: $search, placement: .toolbar, prompt: "Search Artists")
         .toolbar {
             ToolbarItem { SortMenu(sort: $sort) { $0 == .name ? String(localized: "Name") : String(localized: "Song Count") } }
@@ -160,7 +160,7 @@ struct ArtistDetailView: View {
             } else {
                 SongTable(
                     rows: rows, selection: $selection, sort: $sort, columns: [.status, .title, .album, .time, .dateAdded, .size, .fileName],
-                    viewID: "artistSongs", onPlay: { app.play($0, in: .artist(artist.name)) },
+                    viewID: "artistSongs", stripesRows: false, onPlay: { app.play($0, in: .artist(artist.name)) },
                     scrollRequest: scrollRequest
                 )
                 .rebuiltWhenResorted(rowsSort)

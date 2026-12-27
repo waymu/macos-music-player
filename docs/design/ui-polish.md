@@ -119,6 +119,27 @@ found #22, #23 and #40 hold in light (§(e) in the notes) (2026-12-27; full note
 | 52 | Warning glyphs: unplayable queue row, missing folder in Settings › Library, loop past the song's end, download error callout (code; no captured state) | `exclamationmark.triangle.fill` in plain `.yellow` is about 1.5:1 on white (fine in dark). The callout's `.yellow.opacity(0.35)` border nearly vanishes too. Song tables draw the same warning `.secondary` (`SongTableCells.swift:19`), so the app has two warning styles. | `QueueView.swift:278`, `SettingsView.swift:62`, `LoopRow.swift:55`, `ErrorCallout.swift:16`: replace `.foregroundStyle(.yellow)` with `.symbolRenderingMode(.multicolor)` (yellow triangle with a dark "!", readable in both appearances). `ErrorCallout.swift:43`: stroke `.orange.opacity(0.5)`. Use the same glyph style in `SongTableCells.swift:18-19`. | System multicolor warning glyph; status readable in both appearances | polish · coord (loop editor, downloads) | medium |
 | 53 | Get Info › Lyrics (code; `typical-35` not opened, so verify) | A plain `TextEditor` with its default white text background on the white sheet (#FFF, measured in `-33`), with no border. In light, the 280 pt editor is very likely as invisible as Comment (#40), leaving only the tertiary "Lyrics" placeholder. Dark was fine (darker text background). | `GetInfoView.swift:185-192`: give it #40's treatment through one shared modifier (`.scrollContentBackground(.hidden)`, `.padding(4)`, `.background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 5))`, `.overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))`) and use it at `TagFields.swift:104-108` too. | Editable areas look editable | polish | medium |
 
+## #10 audit: menu bar vs visible actions (2026-12-27)
+
+The menu bar covers almost everything:
+
+- **File:** New Playlist ⌘N, Add Folder ⌘O, Import ⇧⌘O, Download ⇧⌘D, Export, Get Info ⌘I, Show in Finder ⇧⌘R,
+  Rescan.
+- **View:** Sidebar ⌃⌘S, sections ⌘1–5, inspector ⌥⌘I and its tabs.
+- **Controls:** transport, ±10 s, volume, Shuffle, Repeat ▸, Stop After Current Song, Favorite, Speed ▸,
+  Sleep Timer ▸, Queues ▸, Go to Current Song ⌘L, Equalizer ⌥⌘E.
+- **Loops**, with the editor.
+
+**Gaps:**
+
+| Gap | Kind | Proposal | Tag |
+|---|---|---|---|
+| Play Next, Add to Queue, Add to Playlist ▸ and Move to Trash (⌘⌫ works in tables) are only in song context menus. Music.app has them in a **Song** menu. | Visible, not in the menu bar | A **Song** menu acting on the focused selection (`FocusedValue(\.selectedSongs)` already exists): Play Next, Add to Queue, Add to Playlist ▸, Favorite, Get Info, Show in Finder, Show in Folders, Move to Trash… ⌘⌫. Needs the lead's OK, since it adds a top-level menu. | polish (proposal) |
+| The queue's Save as Playlist… and Clear Queue are only in the queue header's "…". | Visible, not in the menu bar | Add them to Controls › Queues ▸. Clear Queue's undo lives in `QueueView`, so move it into `QueueEdits` first. | polish |
+| Import Playlist… was menu-only. | Menu-only | **Done:** it's in the sidebar's "+" menu (with New Playlist and Add Folder…). | polish |
+| Equalizer and Sleep Timer are menu-only (plus the sleep chip once a timer runs). | Menu-only | The Now Playing tab's action row (T-P1). | T-P1 |
+| A page's Play and Shuffle have no menu item. | Visible, not in the menu bar | Fine: Space plays and the toolbar has Shuffle All. No change. | — |
+
 ## Order (proposed)
 
 1. **#22:** keep the playing row readable when selected (polish, coord tables; a two-line fix).

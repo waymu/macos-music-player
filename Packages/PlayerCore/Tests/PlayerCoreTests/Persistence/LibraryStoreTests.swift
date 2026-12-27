@@ -27,6 +27,55 @@ struct LibraryStoreTests {
         #expect(track.stamp.size == 100)
     }
 
+    // MARK: File errors (v6; deep pass SO-5, SO-15)
+
+    static func unreadable(_ path: String, size: Int64 = 100, modified: TimeInterval = 1_000) -> ScannedFile {
+        ScannedFile(url: URL(fileURLWithPath: path), stamp: FileStamp(size: size, modifiedAt: Date(timeIntervalSince1970: modified)),
+                    metadata: TrackMetadata(), isUnreadable: true)
+    }
+
+    @Test func anUnreadableFileIsSavedFlaggedAndAGoodReadClearsIt() async throws {
+        try await db.applyScan(added: [Self.unreadable("/m/broken.mp3")], updated: [], removed: [])
+        let track = try #require(try await db.fetchAllTracks().first)
+        #expect(track.fileError == .unreadable)
+        #expect(track.displayTitle == "broken", "listed under its file name")
+        #expect(track.duration == 0)
+        #expect(try await db.fetchUnreadablePaths() == ["/m/broken.mp3"])
+        try await db.applyScan(added: [], updated: [Self.file("/m/broken.mp3", title: "Fixed")], removed: [])
+        let read = try #require(try await db.fetchAllTracks().first)
+        #expect(read.id == track.id)
+        #expect(read.fileError == nil)
+        #expect(read.displayTitle == "Fixed")
+        #expect(try await db.fetchUnreadablePaths().isEmpty)
+    }
+
+    @Test func aMissingSongWhoseFileComesBackUnreadableKeepsItsTags() async throws {
+        try await db.applyScan(added: [Self.file("/m/a.mp3", title: "A", trackNumber: 3)], updated: [], removed: [])
+        try await db.applyScan(added: [], updated: [], removed: ["/m/a.mp3"])
+        try await db.applyScan(added: [Self.unreadable("/m/a.mp3", size: 50)], updated: [], removed: [])
+        let track = try #require(try await db.fetchAllTracks().first)
+        #expect(!track.isMissing)
+        #expect(track.fileError == .unreadable)
+        #expect(track.displayTitle == "A")
+        #expect(track.metadata.trackNumber == 3)
+        #expect(track.duration == 180)
+    }
+
+    @Test func theUnsupportedFormatMarkIsSavedUntilTheFileChanges() async throws {
+        try await db.applyScan(added: [Self.file("/m/a.mp3")], updated: [], removed: [])
+        let id = try #require(try await db.fetchAllTracks().first?.id)
+        try await db.setFileError(.unsupportedFormat, for: id)
+        #expect(try await db.fetchAllTracks().first?.fileError == .unsupportedFormat)
+        #expect(try await db.fetchUnreadablePaths().isEmpty, "not read again by scans")
+        try await db.setFileError(.playbackFailed, for: id)
+        #expect(try await db.fetchAllTracks().first?.fileError == .unsupportedFormat, "session-only errors aren't saved")
+        try await db.applyScan(added: [], updated: [Self.file("/m/a.mp3", size: 200, modified: 2_000)], removed: [])
+        #expect(try await db.fetchAllTracks().first?.fileError == nil, "a changed file clears it")
+        try await db.setFileError(.unsupportedFormat, for: id)
+        try await db.setFileError(nil, for: id)
+        #expect(try await db.fetchAllTracks().first?.fileError == nil)
+    }
+
     @Test func moveTrackKeepsTheIdAndItsPlaylistEntries() async throws {
         try await db.applyScan(added: [Self.file("/m/a.mp3", title: "A")], updated: [], removed: [])
         let track = try #require(try await db.fetchAllTracks().first)

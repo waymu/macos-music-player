@@ -31,12 +31,14 @@ struct TrackRecord: Codable, FetchableRecord, MutablePersistableRecord, Sendable
     var missingSince: Date?
     var fileID: Int64?
     var excludedAt: Date?
+    /// A ``TrackFileError`` raw value (v6): `unreadable` or `unsupportedFormat`; NULL when the file is fine.
+    var fileError: String?
 
     enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
         case id, path, title, artist, album, albumArtist, genres
         case trackNumber, trackCount, discNumber, discCount, year, comment, lyrics
         case duration, hasArtwork, bitRate, sampleRate, channelCount
-        case fileSize, fileModifiedAt, dateAdded, dateModified, missingSince, fileID, excludedAt
+        case fileSize, fileModifiedAt, dateAdded, dateModified, missingSince, fileID, excludedAt, fileError
     }
 
     /// Every column except `lyrics`, which can be large and is loaded on demand.
@@ -85,14 +87,25 @@ extension TrackRecord {
         missingSince = nil
         fileID = file.fileID.map { Int64(bitPattern: $0) }
         excludedAt = nil
+        fileError = file.isUnreadable ? TrackFileError.unreadable.rawValue : nil
     }
 
     /// Applies a rescan of the same file, following the library's merge rules: text tags are only
     /// overwritten by non-empty values (clearing a tag elsewhere keeps the library value), while
-    /// track/disc numbers, genres and audio properties always follow the file.
+    /// track/disc numbers, genres and audio properties always follow the file. A file read again was changed (or was
+    /// unreadable), so its error mark goes (SO-15); an unreadable read keeps the library's tags.
     mutating func merge(_ file: ScannedFile) {
         let m = file.metadata
         path = file.url.libraryPath
+        fileError = file.isUnreadable ? TrackFileError.unreadable.rawValue : nil
+        if file.isUnreadable { // e.g. a missing song's file came back damaged: keep what the library knew
+            fileSize = file.stamp.size
+            fileModifiedAt = file.stamp.modifiedAt
+            dateModified = max(dateModified, file.stamp.modifiedAt)
+            missingSince = nil
+            if let id = file.fileID { fileID = Int64(bitPattern: id) }
+            return
+        }
         if let v = m.title { title = v }
         if let v = m.artist { artist = v }
         if let v = m.album { album = v }
@@ -136,7 +149,8 @@ extension TrackRecord {
             dateAdded: dateAdded,
             dateModified: dateModified,
             missingSince: missingSince,
-            excludedAt: excludedAt
+            excludedAt: excludedAt,
+            fileError: fileError.flatMap(TrackFileError.init(rawValue:))
         )
     }
 }

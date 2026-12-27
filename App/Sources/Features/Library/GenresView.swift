@@ -40,7 +40,7 @@ struct GenresView: View {
             }
         }
         .navigationTitle("Genres")
-        .navigationSubtitle(Formatting.genreCount(library.index.genres.count))
+        .navigationSubtitle(LibraryText.count(shown: computedGenres?.count, total: library.index.genres.count, searching: !search.isEmpty, format: Formatting.genreCount))
         .searchable(text: $search, placement: .toolbar, prompt: "Search Genres")
         .toolbar {
             ToolbarItem { SortMenu(sort: $sort) { $0 == .name ? String(localized: "Name") : String(localized: "Song Count") } }
@@ -139,7 +139,7 @@ struct GenreDetailView: View {
                 ContentUnavailableView("No Songs", systemImage: "music.note")
             } else {
                 SongTable(
-                    rows: rows, selection: $selection, sort: $sort, viewID: "genreSongs",
+                    rows: rows, selection: $selection, sort: $sort, viewID: "genreSongs", stripesRows: false,
                     onPlay: { app.play($0, in: .genre(genre.name)) },
                     scrollRequest: scrollRequest
                 )

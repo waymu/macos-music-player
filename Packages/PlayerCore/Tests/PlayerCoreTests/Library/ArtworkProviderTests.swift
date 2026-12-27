@@ -125,7 +125,7 @@ struct ArtworkProviderTests {
     @Test func loadsAreCappedAndCancelledWhenNobodyWaits() async throws {
         let (provider, cache) = try makeProvider()
         defer { cache.remove() }
-        let files = try FileManager.default.subpathsOfDirectory(atPath: Fixtures.root.path)
+        let files = try Fixtures.libraryPaths()
             .filter { ["mp3", "m4a", "flac"].contains(($0 as NSString).pathExtension) }
             .map(Fixtures.url)
         await withTaskGroup(of: Void.self) { group in

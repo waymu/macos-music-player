@@ -172,7 +172,8 @@ final class LibraryModel {
                 ignoredFolders: ignoredFolders,
                 knownFiles: try await database.fetchFileStamps(),
                 minimumDuration: TimeInterval(settings.minimumSongDuration),
-                paths: paths.map { Array($0) }
+                paths: paths.map { Array($0) },
+                unreadableFiles: try await database.fetchUnreadablePaths()
             )
             let result = try await scanner.scan(request) { [weak self] progress in
                 Task { @MainActor in

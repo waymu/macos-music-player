@@ -16,11 +16,14 @@ public struct ScanRequest: Sendable {
     /// Restricts the scan to these files/folders (e.g. paths from ``FolderWatcher``); `nil` scans all roots.
     /// Known files outside these paths are left untouched and not counted.
     public var paths: [URL]?
+    /// Known files whose tags couldn't be read when they were added (see `AppDatabase.fetchUnreadablePaths()`): read
+    /// again even when unchanged, so a file that was busy or on a slow volume gets its tags.
+    public var unreadableFiles: Set<String>
 
     public init(
         roots: [URL], ignoredFolders: [URL] = [], knownFiles: [String: FileStamp] = [:],
         minimumDuration: TimeInterval = 10, extensions: Set<String> = AudioFileTypes.defaultExtensions,
-        paths: [URL]? = nil
+        paths: [URL]? = nil, unreadableFiles: Set<String> = []
     ) {
         self.roots = roots
         self.ignoredFolders = ignoredFolders
@@ -28,6 +31,7 @@ public struct ScanRequest: Sendable {
         self.minimumDuration = minimumDuration
         self.extensions = extensions
         self.paths = paths
+        self.unreadableFiles = unreadableFiles
     }
 }
 
@@ -37,7 +41,7 @@ public struct ScanRequest: Sendable {
 /// `unchangedCount` (known files under an unavailable root are not counted at all).
 public struct ScanResult: Sendable, Equatable {
     /// New audio files, with metadata and file identity (moved files are matched by ``ScannedFile/fileID``).
-    /// Sorted by path.
+    /// A new file whose tags can't be read is here too, flagged ``ScannedFile/isUnreadable``. Sorted by path.
     public var added: [ScannedFile] = []
     /// Known files whose size or modification date changed, with fresh metadata. Sorted by path.
     public var updated: [ScannedFile] = []
@@ -48,9 +52,8 @@ public struct ScanResult: Sendable, Equatable {
     /// no longer a supported type, or — read reliably — now shorter than the minimum duration.
     /// Never inferred from transient states (empty, unreadable, still changing) or from being outside the roots.
     public var excluded: [String] = []
-    /// Files that couldn't be read reliably: corrupt/unsupported, or — for known files — read with an unknown
-    /// duration or changed while being read. Not in `added`/`updated`; known ones keep their library entry
-    /// (and are retried when they change again).
+    /// Known files that couldn't be read reliably: unreadable, read with an unknown duration, or changed while being
+    /// read. Not in `updated`; they keep their library entry as it was (and are retried when they change again).
     public var unreadable: [URL] = []
     /// Known files left as they are: present and unchanged, temporarily not audio (e.g. empty while being
     /// rewritten), in a folder that couldn't be listed, or outside every root (removing a root is explicit).

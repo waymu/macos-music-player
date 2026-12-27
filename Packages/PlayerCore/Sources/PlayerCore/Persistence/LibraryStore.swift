@@ -31,6 +31,23 @@ public extension AppDatabase {
         }
     }
 
+    /// Paths of available tracks whose tags couldn't be read when they were added (``ScanRequest/unreadableFiles``).
+    func fetchUnreadablePaths() async throws -> Set<String> {
+        try await writer.read { db in
+            Set(try String.fetchAll(db, sql: "SELECT path FROM track WHERE fileError = ? AND missingSince IS NULL AND excludedAt IS NULL",
+                                    arguments: [TrackFileError.unreadable.rawValue]))
+        }
+    }
+
+    /// Saves why a track can't be played (`nil` clears it). ``TrackFileError/playbackFailed`` is for the session only
+    /// and isn't saved.
+    func setFileError(_ error: TrackFileError?, for trackID: Track.ID) async throws {
+        guard error != .playbackFailed else { return }
+        try await writer.write { db in
+            try db.execute(sql: "UPDATE track SET fileError = ? WHERE id = ?", arguments: [error?.rawValue, trackID])
+        }
+    }
+
     /// Applies the result of a library scan in a single transaction.
     ///
     /// - Parameters:

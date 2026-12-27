@@ -102,6 +102,11 @@ track "$F/Étude No. 2.flac"         330 etude "Étude No. 2 in E"   "Clara Weis
 track "Unsorted/voice memo 2024-03-02.wav"  300 - "" "" "" "" "" "" "" ""
 track "Unsorted/untitled jam.mp3"           360 - "" "" "" "" "" "" "" ""
 
+# Row states (AppUITests/RowStatesTests): in a hidden folder, so the main library skips them; the tests copy them into
+# a library of their own (-SMPWritableLibrary). A song with only an album artist, and a file that isn't audio.
+track ".rowstates/lone song.mp3"            370 - "Lone Song" "" "Solo" "Only Album Artist" "" "" "" ""
+printf 'not audio %.0s' $(seq 500) > "$OUT/.rowstates/broken.mp3"
+
 # Not audio: must be ignored by the scanner.
 echo "not audio" > "$OUT/Unsorted/notes.txt"
 cp "$WORK/north.png" "$OUT/$A/cover.png"

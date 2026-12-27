@@ -23,7 +23,26 @@ enum Route: Hashable, Codable, Sendable {
 enum GetInfoTab: Hashable, Sendable { case details, artwork, lyrics, file }
 
 enum InspectorTab: String, Hashable, Codable, CaseIterable, Sendable {
-    case queue, lyrics, loops
+    case nowPlaying, queue, lyrics, loops
+
+    var title: String {
+        switch self {
+        case .nowPlaying: String(localized: "Now Playing")
+        case .queue: String(localized: "Queue")
+        case .lyrics: String(localized: "Lyrics")
+        case .loops: String(localized: "Loops")
+        }
+    }
+
+    /// The tab's symbol: the inspector's segments and the player bar's toggles.
+    var symbol: String {
+        switch self {
+        case .nowPlaying: "play.circle"
+        case .queue: "list.bullet"
+        case .lyrics: "quote.bubble"
+        case .loops: "point.forward.to.point.capsulepath"
+        }
+    }
 }
 
 /// Window navigation state: sidebar selection, pushed routes, inspector, and one-off requests.
