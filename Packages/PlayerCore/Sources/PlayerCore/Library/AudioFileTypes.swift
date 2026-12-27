@@ -60,8 +60,16 @@ extension URL {
 }
 
 extension FileStamp {
-    /// Reads the stamp of a regular file, or `nil` if it doesn't exist or isn't a regular file.
+    /// Reads the stamp of a regular file as it is on disk now, or `nil` if it doesn't exist or isn't a regular file.
+    ///
+    /// Always fresh: `URL` caches resource values per instance (its copies share them) until a run-loop pass on the
+    /// reading thread, and Swift's concurrency threads never get one. A reused URL (a scan walk's, with its values
+    /// prefetched, or a library track's) would keep reporting the size and date it had first, so the scanner's
+    /// "changed while reading" check passed for a file being rewritten, and a short reading of it could exclude
+    /// (delete) a known track. Clearing the cache costs one `stat`.
     init?(contentsOf url: URL) {
+        var url = url
+        url.removeAllCachedResourceValues()
         guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]),
               values.isRegularFile == true, let size = values.fileSize, let date = values.contentModificationDate
         else { return nil }

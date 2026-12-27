@@ -315,6 +315,23 @@ struct LibraryScannerClassificationTests {
         #expect(LibraryScanner.classify(file(duration: 30), isNew: false, minimumDuration: 10, currentStamp: changing) == .transient)
     }
 
+    /// The real stamp check, through a URL whose values the walk already fetched (and cached): a known file that
+    /// another app rewrites while its tags are read is transient, never excluded, because excluding a file for being
+    /// short deletes the track with its playlist entries and loops.
+    @Test func aFileRewrittenWhileReadIsTransientEvenThroughTheWalksURL() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let url = folder.url.appending(path: "song.mp3")
+        try Data(count: 100).write(to: url)
+        // Like the walk: the enumerator's URL with these values prefetched.
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey])
+        let walked = FileStamp(size: Int64(try #require(values.fileSize)), modifiedAt: try #require(values.contentModificationDate))
+        try Data(count: 2_000).write(to: url) // rewritten meanwhile; a partial file read as 3 s long
+        let read = ScannedFile(url: url, stamp: walked, metadata: TrackMetadata(duration: 3), fileID: nil)
+        #expect(LibraryScanner.classify(read, isNew: false, minimumDuration: 10) == .transient)
+        #expect(FileStamp(contentsOf: url)?.size == 2_000, "the stamp is read from disk, not the URL's cache")
+    }
+
     @Test func dispositionOfKnownFilesTheWalkDidNotFind() throws {
         let folder = try TemporaryFolder()
         defer { folder.remove() }
