@@ -470,6 +470,9 @@ struct InspectorTabTests {
         navigator.toggleInspector(.queue)
         navigator.toggleInspector(.nowPlaying) // from another tab: switches, stays shown
         #expect(navigator.isInspectorPresented && navigator.inspectorTab == .nowPlaying)
+    }
+}
+
 @Suite("Reopening where the user was")
 @MainActor
 struct ReopenPathTests {
