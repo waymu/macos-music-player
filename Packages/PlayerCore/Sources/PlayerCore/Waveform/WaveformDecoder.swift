@@ -3,7 +3,9 @@ import AVFoundation
 /// Decodes a track with `AVAssetReader` and reduces it to peaks. Every call here blocks: it runs only on the
 /// analyzer's analysis queue (``DispatchQueue/perform(_:)``), never on Swift's cooperative pool.
 struct WaveformDecoder {
+    /// Frames per level-0 bucket, doubled for tracks that would have more than ``maximumBucketCount`` buckets.
     let bucketSize: Int
+    let maximumBucketCount: Int
     /// Minimum time between partial results.
     let partialInterval: Duration
     let cancellation: WaveformCancellation
@@ -61,7 +63,9 @@ struct WaveformDecoder {
                 sampleRate = description.mSampleRate
                 let length = playable.flatMap { $0.processingFormat.sampleRate == sampleRate ? Int($0.length) : nil }
                 expectedFrames = length.flatMap { $0 > 0 ? $0 : nil }
-                accumulator = WaveformPeakAccumulator(bucketSize: bucketSize, frameLimit: expectedFrames)
+                accumulator = WaveformPeakAccumulator(
+                    bucketSize: levelZeroBucketSize(forFrameCount: expectedFrames), frameLimit: expectedFrames
+                )
             }
             let mapped = Self.withSamples(of: buffer) { samples, frames, channels in
                 accumulator?.append(interleaved: samples, frames: frames, channels: channels)
@@ -90,6 +94,11 @@ struct WaveformDecoder {
         guard var accumulator, accumulator.frameCount > 0 else { throw .unreadableFile }
         accumulator.finish()
         return Self.peaks(of: accumulator, sampleRate: sampleRate, frameCount: accumulator.frameCount)
+    }
+
+    /// The level-0 bucket size for a track of `frameCount` frames (base size when unknown).
+    func levelZeroBucketSize(forFrameCount frameCount: Int?) -> Int {
+        WaveformPeaks.bucketSize(forFrameCount: frameCount ?? 0, base: bucketSize, maximumBuckets: maximumBucketCount)
     }
 
     private static func peaks(of accumulator: WaveformPeakAccumulator, sampleRate: Double, frameCount: Int) -> WaveformPeaks {

@@ -196,8 +196,11 @@ final class DecodeGate: Sendable {
 
 extension WaveformAnalyzer {
     /// An analyzer for tests: partial updates after every buffer unless an interval is given.
-    static func testing(cache: WaveformCache? = nil, partialInterval: Duration = .zero) -> WaveformAnalyzer {
-        WaveformAnalyzer(cache: cache, bucketSize: WaveformPeaks.defaultBucketSize, partialInterval: partialInterval)
+    static func testing(
+        cache: WaveformCache? = nil, bucketSize: Int = WaveformPeaks.defaultBucketSize,
+        maximumBucketCount: Int = WaveformPeaks.maximumBucketCount, partialInterval: Duration = .zero
+    ) -> WaveformAnalyzer {
+        WaveformAnalyzer(cache: cache, bucketSize: bucketSize, maximumBucketCount: maximumBucketCount, partialInterval: partialInterval)
     }
 }
 

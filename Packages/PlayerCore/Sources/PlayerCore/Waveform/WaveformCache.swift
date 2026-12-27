@@ -30,8 +30,9 @@ public struct WaveformCache: Sendable {
 
     // MARK: Blocking file I/O: call only on a dispatch queue (WaveformAnalyzer's), never on the cooperative pool.
 
-    /// The cached peaks of the track at `url`, if its entry matches `stamp` and `bucketSize`. Marks the entry
-    /// as recently used (``markUsed(_:now:)``). Stale or damaged entries are deleted.
+    /// The cached peaks of the track at `url`, if its entry matches `stamp` and was made with `bucketSize` as the
+    /// base (its level 0 may be coarser for a long track). Marks the entry as recently used (``markUsed(_:now:)``).
+    /// Stale or damaged entries are deleted.
     func peaks(for url: URL, stamp: FileStamp, bucketSize: Int) -> WaveformPeaks? {
         let file = entryURL(for: url)
         // blocking-ok: analyzer queue; a ~200 KB read. A missing entry (the common miss) fails fast.

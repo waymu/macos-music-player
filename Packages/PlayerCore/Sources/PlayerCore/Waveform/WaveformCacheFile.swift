@@ -28,7 +28,7 @@ enum WaveformCacheFile {
         case stale
         /// Not a waveform of this format version, truncated, or damaged.
         case corrupt
-        /// Valid, but with another bucket size than the analyzer's.
+        /// Valid, but made with another base bucket size than the analyzer's.
         case otherBucketSize
     }
 
@@ -51,7 +51,13 @@ enum WaveformCacheFile {
         return data
     }
 
-    /// The peaks in `data`, if it's a valid file for the track as `stamp` describes it.
+    /// The peaks in `data`, if it's a valid file for the track as `stamp` describes it, made with the analyzer's
+    /// `bucketSize` as the base.
+    ///
+    /// The stored bucket size may be the base doubled any number of times: long tracks get coarser level-0 buckets
+    /// (``WaveformPeaks/bucketSize(forFrameCount:base:maximumBuckets:)``), and the lookup happens before decoding,
+    /// when the track's frame count isn't known (reading it would mean opening the audio file on every hit).
+    /// Any such size is a valid pyramid of the track; other sizes come from an analyzer with another base.
     static func decode(_ data: Data, stamp: FileStamp, bucketSize: Int) throws(Invalid) -> WaveformPeaks {
         guard data.count >= headerSize, data.prefix(4).elementsEqual(magic), read(UInt32.self, at: 4, in: data) == version
         else { throw .corrupt }
@@ -67,11 +73,18 @@ enum WaveformCacheFile {
         guard hash(data.prefix(48), payload) == read(UInt64.self, at: 48, in: data) else { throw .corrupt }
         guard read(Int64.self, at: 32, in: data) == stamp.size, read(Int64.self, at: 40, in: data) == milliseconds(stamp.modifiedAt)
         else { throw .stale }
-        guard framesPerBucket == bucketSize else { throw .otherBucketSize }
+        guard isPyramidMultiple(framesPerBucket, of: bucketSize) else { throw .otherBucketSize }
         return WaveformPeaks(
             sampleRate: sampleRate, frameCount: Int(frameCount), bucketSize: framesPerBucket,
             quantizedMinimums: values(in: payload.prefix(2 * count)), quantizedMaximums: values(in: payload.suffix(2 * count))
         )
+    }
+
+    /// Whether `stored` is `base` × 2^k for some k ≥ 0.
+    static func isPyramidMultiple(_ stored: Int, of base: Int) -> Bool {
+        guard base > 0, stored >= base, stored % base == 0 else { return false }
+        let ratio = stored / base
+        return ratio & (ratio - 1) == 0
     }
 
     /// Milliseconds since 1970, the precision of the database's stamps (see `ArtworkDiskCache.key`).

@@ -10,8 +10,8 @@ public enum WaveformUpdate: Sendable {
 }
 
 /// Makes the waveform (``WaveformPeaks``) of an audio file: decodes it with AVAssetReader into a mono mix and
-/// reduces it to min/max peaks per bucket with vDSP, streaming, so memory stays bounded for any length (a few
-/// MB of peaks for an hour). Uses and fills a ``WaveformCache`` when given one.
+/// reduces it to min/max peaks per bucket with vDSP, streaming, so memory stays bounded for any length (under 5 MB
+/// of peaks; long tracks get coarser buckets). Uses and fills a ``WaveformCache`` when given one.
 ///
 /// Decoding blocks, so it never runs on Swift's cooperative pool: each analyzer has a serial dispatch queue
 /// (utility QoS) that runs one analysis at a time, plus one for short ``samples(of:in:)`` reads so zero-crossing
@@ -20,7 +20,10 @@ public enum WaveformUpdate: Sendable {
 /// stops decoding within one sample buffer.
 public struct WaveformAnalyzer: Sendable {
     let cache: WaveformCache?
+    /// Frames per level-0 bucket (the base: doubled for long tracks, see ``maximumBucketCount``).
     let bucketSize: Int
+    /// The most buckets level 0 may have (``WaveformPeaks/maximumBucketCount``; tests lower it).
+    let maximumBucketCount: Int
     /// Minimum time between partial updates.
     let partialInterval: Duration
     /// Test hook, called on the analysis queue after each decoded sample buffer with the frames so far.
@@ -33,9 +36,10 @@ public struct WaveformAnalyzer: Sendable {
         self.init(cache: cache, bucketSize: WaveformPeaks.defaultBucketSize, partialInterval: .milliseconds(100))
     }
 
-    init(cache: WaveformCache?, bucketSize: Int, partialInterval: Duration) {
+    init(cache: WaveformCache?, bucketSize: Int, maximumBucketCount: Int = WaveformPeaks.maximumBucketCount, partialInterval: Duration) {
         self.cache = cache
         self.bucketSize = max(1, bucketSize)
+        self.maximumBucketCount = max(1, maximumBucketCount)
         self.partialInterval = partialInterval
     }
 
@@ -142,7 +146,8 @@ public struct WaveformAnalyzer: Sendable {
         guard !cancellation.isCancelled else { throw .cancelled }
 
         let decoder = WaveformDecoder(
-            bucketSize: bucketSize, partialInterval: partialInterval, cancellation: cancellation, afterEachBuffer: afterEachBuffer
+            bucketSize: bucketSize, maximumBucketCount: maximumBucketCount, partialInterval: partialInterval,
+            cancellation: cancellation, afterEachBuffer: afterEachBuffer
         )
         return try await analysisQueue.perform { () throws(WaveformError) -> (WaveformPeaks, String) in
             // A request queued behind an analysis of the same track finds its result here.
