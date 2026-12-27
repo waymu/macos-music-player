@@ -14,6 +14,8 @@ struct LaunchEnvironment {
     /// `-SMPTestFolder <path>`: the folder is copied into the app's container and opened as if the user had chosen
     /// it (the UI-test runner can't write fixtures).
     var testFolder: URL?
+    /// `-SMPPlayOnLaunch <file name>`: plays that file of the opened folder once it's listed (scripts/soak.sh).
+    var playOnLaunch: String?
     /// `-SMPUpdateFeedURL <url>`: a local releases JSON (`file:` or `data:` only) instead of GitHub.
     var updateFeedURL: URL?
     /// `-SMPUpdateAutoCheck YES` runs the automatic update check a second after launch even in a test run;
@@ -50,6 +52,7 @@ struct LaunchEnvironment {
         if let path = arguments.string(forKey: "SMPTestFolder"), !path.isEmpty {
             environment.testFolder = Self.copyTestFolder(URL(fileURLWithPath: path, isDirectory: true))
         }
+        environment.playOnLaunch = arguments.string(forKey: "SMPPlayOnLaunch")
         #else
         environment.usesEphemeralState = environment.isHostingUnitTests
         #endif

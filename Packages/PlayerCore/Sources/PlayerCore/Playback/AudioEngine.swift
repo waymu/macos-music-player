@@ -32,7 +32,7 @@ public final class AudioEngine: AudioOutput {
     public var volume: Float = 1 {
         didSet {
             volume = Self.sanitize(volume, in: 0...1, default: oldValue)
-            graph.setVolume(volume)
+            builtGraph?.setVolume(volume)
         }
     }
 
@@ -41,7 +41,7 @@ public final class AudioEngine: AudioOutput {
     public var rate: Float = 1 {
         didSet {
             rate = Self.sanitize(rate, in: Self.rateRange, default: oldValue)
-            guard rate != oldValue else { return }
+            guard rate != oldValue, let graph = builtGraph else { return }
             if graph.requiresReconnect(forRate: rate) {
                 restartPlayback { graph.setRate(rate) }
             } else {
@@ -55,7 +55,20 @@ public final class AudioEngine: AudioOutput {
     /// How long before the end of the current item its successor is scheduled.
     var preloadLeadTime: TimeInterval = 5
 
-    let graph: AudioEngineGraph
+    /// The node graph, made on first use (the first file loaded): creating and connecting AVAudioEngine takes about
+    /// 90 ms, which launch doesn't wait for. Volume and rate set before then are applied when it's made.
+    var graph: AudioEngineGraph {
+        if let builtGraph { return builtGraph }
+        let graph = AudioEngineGraph()
+        builtGraph = graph
+        graph.setVolume(volume)
+        if rate != 1 { graph.setRate(rate) }
+        observeConfigurationChanges(of: graph)
+        deviceMonitor = OutputDeviceMonitor { [weak self] in self?.outputRouteDidChange() }
+        Log.playback.info("Audio graph made")
+        return graph
+    }
+    private var builtGraph: AudioEngineGraph?
     private var anchor = Anchor(sampleTime: 0, rate: 1)
     /// The player's render time when it last (re)started. Until a newer render, its timeline still
     /// refers to the previous run and the position is estimated instead.
@@ -86,16 +99,18 @@ public final class AudioEngine: AudioOutput {
     var lastToken = 0
     var preloadTask: Task<Void, Never>?
 
-    public init() {
-        graph = AudioEngineGraph()
-        observeConfigurationChanges()
-        deviceMonitor = OutputDeviceMonitor { [weak self] in self?.outputRouteDidChange() }
+    public init() {}
+
+    /// Makes the node graph now (after launch, before anything plays), so the first Play doesn't wait for it.
+    public func prepare() {
+        _ = graph
     }
 
     /// Renders offline instead of to the audio device. Tests drive rendering through `graph.engine`.
     init(offlineFormat: AVAudioFormat) throws {
-        graph = try AudioEngineGraph(offlineFormat: offlineFormat)
-        observeConfigurationChanges()
+        let graph = try AudioEngineGraph(offlineFormat: offlineFormat)
+        builtGraph = graph
+        observeConfigurationChanges(of: graph)
     }
 
     isolated deinit {
@@ -103,7 +118,7 @@ public final class AudioEngine: AudioOutput {
         resumeRetryTask?.cancel()
         loopFinishTask?.cancel()
         if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
-        graph.stop()
+        builtGraph?.stop()
     }
 
     // MARK: Transport
@@ -327,7 +342,7 @@ public final class AudioEngine: AudioOutput {
 
     // MARK: Device changes
 
-    private func observeConfigurationChanges() {
+    private func observeConfigurationChanges(of graph: AudioEngineGraph) {
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: graph.engine, queue: .main
         ) { [weak self] _ in

@@ -11,6 +11,7 @@ final class AppModel {
     /// The update notifier's settings (a throwaway suite in test runs).
     let defaults: UserDefaults
     @ObservationIgnored let store: StateStore
+    @ObservationIgnored private let engine = AudioEngine()
     let player: PlayerController
     let browser: FolderBrowser
     let updates: UpdateChecker
@@ -32,10 +33,9 @@ final class AppModel {
             \(environment.usesEphemeralState), scratch state: \(environment.scratchStateName != nil), test folder: \(environment.testFolder != nil)
             """)
         self.environment = environment
-        HangWatchdog.start(thresholdMilliseconds: environment.hangWatchdogMilliseconds)
         defaults = environment.makeDefaults()
         store = StateStore(fileURL: environment.stateFileURL())
-        player = PlayerController(output: AudioEngine(), store: store)
+        player = PlayerController(output: engine, store: store)
         browser = FolderBrowser(store: store)
         updates = UpdateChecker(environment: environment, defaults: defaults)
         waveforms = WaveformStore(cacheDirectory: WaveformStore.cacheDirectory(for: environment))
@@ -52,9 +52,13 @@ final class AppModel {
             browser.restore()
         }
         await restoreLastFile()
+        if let name = environment.playOnLaunch { await play(named: name) }
+        engine.prepare() // the audio graph (about 90 ms), once the window is up and before anything can be played
         nowPlaying = NowPlayingService(player: player)
         Log.signposter.endInterval("Launch", launchSignpost)
         Log.app.notice("Ready: \(self.browser.contents.files.count) files shown, last file \(self.player.currentTrack == nil ? "none" : "loaded", privacy: .public)")
+        // From here on, not during launch: launch has a budget of its own (§8).
+        HangWatchdog.start(thresholdMilliseconds: environment.hangWatchdogMilliseconds)
         updates.scheduleAutomaticCheck()
     }
 
@@ -84,6 +88,15 @@ final class AppModel {
     func saveState() {
         player.saveState()
         store.flush()
+    }
+
+    /// `-SMPPlayOnLaunch` (Debug, the soak): plays the file named `name` once the folder shown lists it.
+    private func play(named name: String) async {
+        for _ in 0..<100 {
+            if let file = browser.contents.files.first(where: { $0.fileName == name }) { return play(file) }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        Log.app.error("-SMPPlayOnLaunch: no file named \(name, privacy: .public) in the folder")
     }
 
     /// The last file, paused at its place, with its folder as the queue: inside the opened folder only.
