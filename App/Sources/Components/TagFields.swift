@@ -91,9 +91,9 @@ struct TagFields: View {
             HStack {
                 TextField("Year", text: digits($draft.year)).labelsHidden().frame(width: 56).accessibilityIdentifier("tag.year")
                 if showsTrackNumbers {
-                    Text("Track").foregroundStyle(.secondary)
+                    Text("Track")
                     TextField("Track", text: digits($draft.trackNumber)).labelsHidden().frame(width: 56)
-                    Text("Disc").foregroundStyle(.secondary)
+                    Text("Disc")
                     TextField("Disc", text: digits($draft.discNumber)).labelsHidden().frame(width: 56)
                 }
                 Spacer()
@@ -103,9 +103,8 @@ struct TagFields: View {
             LabeledContent("Comment") {
                 TextEditor(text: $draft.comment)
                     .font(.body)
+                    .editableTextArea()
                     .frame(height: 54)
-                    .scrollContentBackground(.hidden)
-                    .background(.background, in: .rect(cornerRadius: 4))
             }
         }
     }
@@ -120,5 +119,16 @@ struct TagFields: View {
 
     private func digits(_ binding: Binding<String>) -> Binding<String> {
         Binding(get: { binding.wrappedValue }, set: { binding.wrappedValue = String($0.filter(\.isNumber).prefix(4)) })
+    }
+}
+
+extension View {
+    /// A multi-line text editor that looks editable like a text field: the text background and a hairline border.
+    /// Without them it was the sheet's own color with no edge, invisible in light and dark (UI polish #40, #53).
+    func editableTextArea() -> some View {
+        scrollContentBackground(.hidden)
+            .padding(4)
+            .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))
     }
 }

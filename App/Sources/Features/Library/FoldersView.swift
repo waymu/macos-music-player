@@ -250,12 +250,10 @@ enum FolderPath {
     }
 
     /// "~/Music" for folders in the user's home, otherwise the full path.
+    /// The same text as Settings › Library shows for the folder (one helper: they used to differ, e.g. /private/tmp
+    /// vs /tmp).
     static func displayPath(_ url: URL) -> String {
-        let path = url.path
-        guard let home = getpwuid(getuid())?.pointee.pw_dir.map({ String(cString: $0) }), path.hasPrefix(home + "/") || path == home else {
-            return path
-        }
-        return "~" + path.dropFirst(home.count)
+        FolderAccess.displayPath(url)
     }
 }
 

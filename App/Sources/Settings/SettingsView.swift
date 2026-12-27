@@ -34,6 +34,8 @@ private struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollDisabled(true)
+        .fixedSize(horizontal: false, vertical: true) // the window fits each pane: nothing cut off at the bottom
     }
 }
 
@@ -70,9 +72,9 @@ private struct LibrarySettingsView: View {
                 }
                 .frame(minHeight: 90)
                 HStack(spacing: 4) {
-                    Button { FolderPicker.addFolder(to: library) } label: { Image(systemName: "plus") }
+                    Button { FolderPicker.addFolder(to: library) } label: { Image(systemName: "plus").frame(width: 16, height: 16) }
                         .accessibilityLabel("Add Folder")
-                    Button { folderToRemove = library.folders.first { $0.id == selectedFolder } } label: { Image(systemName: "minus") }
+                    Button { folderToRemove = library.folders.first { $0.id == selectedFolder } } label: { Image(systemName: "minus").frame(width: 16, height: 16) }
                         .accessibilityLabel("Remove Folder")
                         .disabled(selectedFolder == nil)
                     Spacer()
@@ -135,6 +137,8 @@ private struct LibrarySettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollDisabled(true)
+        .fixedSize(horizontal: false, vertical: true) // the window fits each pane: nothing cut off at the bottom
         .confirmationDialog(
             folderToRemove.map { LibraryText.removeFolderTitle($0.url.lastPathComponent) } ?? "",
             isPresented: Binding(get: { folderToRemove != nil }, set: { if !$0 { folderToRemove = nil } }),
