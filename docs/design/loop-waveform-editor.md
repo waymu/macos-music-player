@@ -307,6 +307,11 @@ always moves through time, and pinch is the modifier-free zoom on trackpads. ⌃
    Loop), page so it sits at 10%: animated 0.3 s, instant under Reduce Motion.
 3. When fitted, nothing moves.
 
+As built in `WaveformFollow` (commit 2): an active loop that's out of view pages so it starts at 10% (where a Next Loop
+jump lands anyway); a playhead past the active loop's end counts as at its end, so the display's extrapolation just before
+the wrap never moves the view; the lead-in stays in view with the loop when both fit in 90%; moves under half a point
+are skipped.
+
 - **Turns off** with two-finger or wheel pan, pinch, ⌘-scroll, minimap pan or jump, drag autoscroll, and revealing an
   off-screen loop (Tab, VoiceOver focus). **Stays on** for keyboard or menu zoom (anchored at the playhead), ⌘0 and
   click-to-seek.
@@ -462,8 +467,11 @@ public enum WaveformError: LocalizedError { case fileNotFound, unsupportedFormat
 | `Log.waveform` moves to `Support/Log.swift` with the other categories | One log facade (A2) |
 
 The decode is already bounded by `AVAudioFile.length`, with alignment tests for AAC, FLAC and WAV. Add MP3 and Ogg when the
-fixture library is present (`scripts/make-waveform-fixtures.sh`). For Ogg, the AVAssetReader decoder (drawing) and
-AVAudioFile (playback) differ by 128 frames, 2.9 ms: invisible at ≤ 690 pt/s, so it stays as is.
+fixture library is present (`scripts/make-waveform-fixtures.sh`). As built (commit 2): on macOS 26 AVAssetReader reads
+every library type (only Ogg FLAC fails, which the engine refuses too), so the AVAudioFile fallback is insurance. **Ogg
+Vorbis always decodes with AVAudioFile**: AVAssetReader starts it 128 frames (2.9 ms) later than the engine plays it, so
+loop edges would be drawn off by that much; AVAudioFile is about as fast. MP3, AAC, FLAC and Opus give identical peaks
+either way (`WaveformDecoder.audioFileFormats`).
 
 ### 7.2 Threading rules for the analyzer (already followed; keep them)
 
