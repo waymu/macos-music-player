@@ -102,6 +102,11 @@ final class LibraryModel {
 
     // MARK: Scanning
 
+    /// Returns once no scan is running or queued (e.g. after the launch scan).
+    func waitUntilIdle() async {
+        while let task = scanTask { await task.value }
+    }
+
     /// Scans all music folders, or only `paths` (e.g. reported by the folder watcher).
     /// Requests made while a scan runs are coalesced into one follow-up scan.
     func scan(paths: Set<URL>? = nil) {

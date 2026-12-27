@@ -1,20 +1,37 @@
 import CoreAudio
 import Foundation
 
+/// Where sound goes: the default output device, and whether it's personal listening (the headphone jack,
+/// AirPods or other Bluetooth audio), which pauses when it goes away (docs/design/output-devices.md).
+public struct OutputRoute: Equatable, Sendable {
+    public var deviceID: UInt32?
+    public var isPersonal: Bool
+
+    public init(deviceID: UInt32?, isPersonal: Bool) {
+        self.deviceID = deviceID
+        self.isPersonal = isPersonal
+    }
+
+    /// The route a controller assumes when it can't query devices (tests): nothing personal.
+    public static let unknown = OutputRoute(deviceID: nil, isPersonal: false)
+}
+
 /// Queries about the system's audio output devices.
 public enum AudioDevices {
-    /// `true` when sound currently goes to the Mac's built-in speakers (not headphones, AirPods,
-    /// displays or other external devices). Used to pause when headphones are disconnected.
-    public static func isOutputBuiltInSpeaker() -> Bool {
-        guard let device = defaultOutputDevice(),
-              let transport: UInt32 = property(kAudioDevicePropertyTransportType, of: device, scope: kAudioObjectPropertyScopeGlobal),
-              transport == kAudioDeviceTransportTypeBuiltIn
-        else { return false }
-        // The built-in device also drives the headphone jack; its data source tells them apart.
-        guard let source: UInt32 = property(kAudioDevicePropertyDataSource, of: device, scope: kAudioDevicePropertyScopeOutput) else {
-            return true
+    /// The current default output and whether it's headphones or Bluetooth audio.
+    public static func currentRoute() -> OutputRoute {
+        guard let device = defaultOutputDevice() else { return .unknown }
+        let transport: UInt32? = property(kAudioDevicePropertyTransportType, of: device, scope: kAudioObjectPropertyScopeGlobal)
+        let isPersonal: Bool = switch transport {
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE:
+            true
+        case kAudioDeviceTransportTypeBuiltIn:
+            // The built-in device also drives the headphone jack; its data source tells them apart.
+            property(kAudioDevicePropertyDataSource, of: device, scope: kAudioDevicePropertyScopeOutput) == fourCharCode("hdpn")
+        default:
+            false
         }
-        return source == fourCharCode("ispk")
+        return OutputRoute(deviceID: device, isPersonal: isPersonal)
     }
 
     static func defaultOutputDevice() -> AudioDeviceID? {

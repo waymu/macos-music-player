@@ -6,7 +6,8 @@ import PlayerCore
 /// headset buttons through `MPRemoteCommandCenter` (docs/research/android-ui.md B17).
 ///
 /// Info is refreshed on song, play/pause, seek and rate changes — never per tick; the system
-/// extrapolates the elapsed time from the playback rate.
+/// extrapolates the elapsed time from the playback rate. A-B loops jump back inside the engine without a
+/// seek, so while they play the elapsed time is resynced once a second (parity M-3).
 @MainActor
 final class NowPlayingService {
     private let player: PlayerController
@@ -14,6 +15,7 @@ final class NowPlayingService {
     private let center = MPNowPlayingInfoCenter.default()
     private var artworkTask: Task<Void, Never>?
     private var artworkTrackID: Track.ID?
+    private var loopResync: Task<Void, Never>?
 
     init(player: PlayerController, artwork: ArtworkProvider) {
         self.player = player
@@ -40,6 +42,7 @@ final class NowPlayingService {
         _ = player.seekRevision
         _ = player.repeatMode
         _ = player.isShuffled
+        resyncWhileLooping(isPlaying && player.loopState != .inactive)
 
         guard let track else {
             center.nowPlayingInfo = nil
@@ -71,6 +74,24 @@ final class NowPlayingService {
         case .one: .one
         }
         commands.changeShuffleModeCommand.currentShuffleType = player.isShuffled ? .items : .off
+    }
+
+    private func resyncWhileLooping(_ isLooping: Bool) {
+        guard isLooping else {
+            loopResync?.cancel()
+            loopResync = nil
+            return
+        }
+        guard loopResync == nil else { return }
+        loopResync = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, !Task.isCancelled else { return }
+                guard var info = self.center.nowPlayingInfo else { continue }
+                info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = self.player.currentTime
+                self.center.nowPlayingInfo = info
+            }
+        }
     }
 
     private func loadArtwork(for track: Track) {

@@ -20,9 +20,16 @@ public final class PlayerController {
 
     // MARK: Observable state
 
-    public private(set) var queue = PlayQueue()
+    public internal(set) var queue = PlayQueue()
+    /// Every queue, most recently used first, with counts as last saved; ``activeQueueID`` is the one playing
+    /// (docs/design/queues.md).
+    public internal(set) var queues: [QueueSummary] = []
+    public internal(set) var activeQueueID: QueueSummary.ID = 1
     /// The track of the current queue item (also set when it failed to load).
-    public private(set) var currentTrack: Track?
+    public internal(set) var currentTrack: Track?
+    /// A file from outside the library playing on its own (Open With), leaving every queue as it was; the
+    /// queue's song comes back, paused, when it ends (docs/design/open-with.md).
+    public internal(set) var transientTrack: Track?
     /// `true` while playing (or about to play).
     public private(set) var isPlaying = false
     public private(set) var repeatMode: RepeatMode = .off
@@ -35,7 +42,7 @@ public final class PlayerController {
     /// The most recent playback problem, for display.
     public private(set) var lastFailure: PlaybackFailure?
     /// Incremented whenever a new queue starts, so queue views can scroll to the current item.
-    public private(set) var queueGeneration = 0
+    public internal(set) var queueGeneration = 0
     /// Incremented on every explicit seek, so observers (e.g. Now Playing) can resync the elapsed time.
     public private(set) var seekRevision = 0
     /// A-B repeat loops of the current track, if it has any.
@@ -46,12 +53,23 @@ public final class PlayerController {
     /// Pause when sound switches to the built-in speakers (headphones unplugged / Bluetooth gone).
     public var pausesWhenHeadphonesDisconnect = true
 
+    /// One-shot "Stop After Current Song": when the current song ends, move to the next one and pause there.
+    /// Clears itself when it fires; not persisted. Also set by the sleep timer's "Finish Current Song"
+    /// (docs/design/sleep-timer.md).
+    public var stopsAfterCurrentSong = false {
+        didSet { if stopsAfterCurrentSong != oldValue { updateNextItem() } }
+    }
+
+    /// Playback stops when the current song ends: the one-shot flag or the "Stop After Each Song" repeat mode.
+    /// Both end the same way (``finishCurrentItem()``).
+    var stopsAtEndOfCurrentItem: Bool { stopsAfterCurrentSong || repeatMode == .stopAfterCurrent }
+
     public var isShuffled: Bool { queue.isShuffled }
     public var currentItem: QueueItem? { queue.currentItem }
-    public var hasCurrentItem: Bool { queue.currentItemID != nil }
+    public var hasCurrentItem: Bool { queue.currentItemID != nil || transientTrack != nil }
 
     /// Position in the current track, in seconds. Not observable.
-    public var currentTime: TimeInterval { loadedItemID == nil ? 0 : output.currentTime }
+    public var currentTime: TimeInterval { loadedItemID == nil && transientTrack == nil ? 0 : output.currentTime }
 
     /// The loop playing now (also during its lead-in), while the current track's loops are active.
     public var activeLoopSectionID: LoopSection.ID? {
@@ -63,7 +81,7 @@ public final class PlayerController {
 
     /// Duration of the current track, in seconds.
     public var duration: TimeInterval {
-        if loadedItemID != nil, output.duration > 0 { return output.duration }
+        if loadedItemID != nil || transientTrack != nil, output.duration > 0 { return output.duration }
         return currentTrack?.duration ?? 0
     }
 
@@ -73,15 +91,19 @@ public final class PlayerController {
     @ObservationIgnored let output: any AudioOutput
     @ObservationIgnored let database: AppDatabase
     @ObservationIgnored let state: PlayerStateStore
-    @ObservationIgnored private let isOutputBuiltInSpeaker: @MainActor () -> Bool
+    @ObservationIgnored private let currentOutputRoute: @MainActor () -> OutputRoute
+    /// The route before the latest device change, to tell "headphones went away" from other changes.
+    @ObservationIgnored private var lastOutputRoute: OutputRoute
     @ObservationIgnored var tracks: [Track.ID: Track] = [:]
     @ObservationIgnored var resumePositions = ResumePositions()
+    /// Serializes queue switches (each one awaits the previous).
+    @ObservationIgnored var queueSwitchTask: Task<Void, Never>?
     /// The queue item currently loaded into the output.
     @ObservationIgnored var loadedItemID: QueueItem.ID?
     @ObservationIgnored private var loadedStamp: FileStamp?
     /// The queue item handed to the output for a gapless transition.
     @ObservationIgnored private var scheduledNextItemID: QueueItem.ID?
-    @ObservationIgnored private var queueSaveTask: Task<Void, Never>?
+    @ObservationIgnored var queueSaveTask: Task<Void, Never>?
     @ObservationIgnored var loopsSaveTask: Task<Void, Never>?
     @ObservationIgnored var loopsByTrack: [Track.ID: TrackLoops] = [:]
     @ObservationIgnored private var positionSaveTask: Task<Void, Never>?
@@ -91,12 +113,13 @@ public final class PlayerController {
         output: any AudioOutput,
         database: AppDatabase,
         state: PlayerStateStore,
-        isOutputBuiltInSpeaker: @escaping @MainActor () -> Bool = AudioDevices.isOutputBuiltInSpeaker
+        outputRoute: @escaping @MainActor () -> OutputRoute = AudioDevices.currentRoute
     ) {
         self.output = output
         self.database = database
         self.state = state
-        self.isOutputBuiltInSpeaker = isOutputBuiltInSpeaker
+        self.currentOutputRoute = outputRoute
+        self.lastOutputRoute = outputRoute()
         output.delegate = self
     }
 
@@ -122,17 +145,21 @@ public final class PlayerController {
             Log.playback.error("Failed to load loops: \(error, privacy: .public)")
         }
         do {
-            let stored = try await database.loadQueue()
-            queue = PlayQueue(items: stored.items, shuffledItems: stored.shuffledItems, currentItemID: state.currentItemID, isShuffled: state.isShuffled)
+            queues = try await database.fetchQueues()
+            activeQueueID = try await database.activeQueueID()
+            let stored = try await database.loadQueue(id: activeQueueID)
+            // The saved current item, shuffle and resume points belong to the queue that was active when they
+            // were written; after a database swap (e.g. damaged-library recovery) they don't apply.
+            let saved = state.activeQueueID == activeQueueID
+                ? SavedQueueState(currentItemID: state.currentItemID, isShuffled: state.isShuffled, resumePositions: state.resumePositions)
+                : (try await database.loadQueueSnapshot(activeQueueID))?.state
+            queue = PlayQueue(items: stored.items, shuffledItems: stored.shuffledItems, currentItemID: saved?.currentItemID, isShuffled: saved?.isShuffled ?? false)
+            resumePositions = saved?.resumePositions ?? ResumePositions()
         } catch {
             Log.playback.error("Failed to load the play queue: \(error, privacy: .public)")
         }
-        let unknown = Set(queue.items.map(\.trackID)).filter { library[$0] == nil }
-        if !unknown.isEmpty {
-            Log.playback.notice("Dropped \(unknown.count) queued songs that are no longer in the library")
-            queue.removeTracks(unknown)
-            scheduleQueueSave()
-        }
+        state.activeQueueID = activeQueueID
+        dropUnknownTracksFromQueue()
         Log.playback.notice("Restored the queue: \(self.queue.count) songs, \(self.loopsByTrack.count) songs with loops")
         prepareCurrent(autoplay: false)
     }
@@ -145,12 +172,12 @@ public final class PlayerController {
             let currentGone = queue.currentItem.map { gone.contains($0.trackID) } ?? false
             queue.removeTracks(gone)
             scheduleQueueSave()
-            if currentGone {
+            if currentGone, transientTrack == nil {
                 prepareCurrent(autoplay: isPlaying)
                 return
             }
         }
-        if let item = queue.currentItem, let track = library[item.trackID] {
+        if transientTrack == nil, let item = queue.currentItem, let track = library[item.trackID] {
             if loadedItemID == item.id, let loadedStamp, loadedStamp != track.stamp {
                 // The file itself changed: reload it at the same position.
                 prepareCurrent(autoplay: isPlaying, startAt: output.currentTime)
@@ -237,11 +264,16 @@ public final class PlayerController {
 
     /// Starts or resumes playback of the current item.
     public func resume() {
+        if transientTrack != nil { return playOutput() }
         guard let current = queue.currentItemID else { return }
         guard loadedItemID == current else {
             prepareCurrent(autoplay: true)
             return
         }
+        playOutput()
+    }
+
+    private func playOutput() {
         do {
             try output.play()
             if !isPlaying {
@@ -253,6 +285,34 @@ public final class PlayerController {
             report(error, track: currentTrack)
             isPlaying = false
         }
+    }
+
+    /// Plays a file that isn't in the library (Open With) without touching any queue. Next, Previous, playing
+    /// anything else, or the file's end bring the queue's song back (paused at the end). Not persisted.
+    public func playTransient(_ track: Track) {
+        if let id = loadedItemID { resumePositions.save(output.currentTime, for: id) }
+        do {
+            try output.load(track.url, at: 0)
+        } catch {
+            report(error, track: track)
+            return
+        }
+        loadedItemID = nil
+        loadedStamp = nil
+        scheduledNextItemID = nil
+        if loopState != .inactive { loopState = .inactive }
+        if currentLoops != nil { currentLoops = nil }
+        if stopsAfterCurrentSong { stopsAfterCurrentSong = false }
+        transientTrack = track
+        currentTrack = track
+        seekRevision += 1
+        playOutput()
+    }
+
+    /// Leaves the Finder file and goes back to the queue's song.
+    public func endTransient(autoplay: Bool = false) {
+        guard transientTrack != nil else { return }
+        prepareCurrent(autoplay: autoplay)
     }
 
     public func pause() {
@@ -267,6 +327,7 @@ public final class PlayerController {
 
     /// Goes to the next item (wrapping to the first), keeping the play/pause state.
     public func next() {
+        if transientTrack != nil { return endTransient(autoplay: isPlaying) }
         guard let next = queue.itemAfterCurrent() else { return }
         saveCurrentPositionWhenSkipping()
         queue.select(next.item.id)
@@ -276,6 +337,7 @@ public final class PlayerController {
     /// Restarts the track if it played for more than 15 s; otherwise goes to the previous playable item.
     /// With loops active, "restart" means the first loop at play 1 (see ``restartLoopsInsteadOfGoingBack()``).
     public func previous() {
+        if transientTrack != nil { return endTransient(autoplay: isPlaying) }
         guard let current = queue.currentItemID else { return }
         if loadedItemID == current {
             if restartLoopsInsteadOfGoingBack() { return }
@@ -302,8 +364,13 @@ public final class PlayerController {
     /// (keeping the count if it already was), seeking outside all loops plays from there into the next
     /// loop, and past the last loop the song plays to its end.
     public func seek(to time: TimeInterval) {
-        guard let id = loadedItemID else { return }
         let target = min(max(0, time), duration)
+        if transientTrack != nil {
+            output.seek(to: target)
+            seekRevision += 1
+            return
+        }
+        guard let id = loadedItemID else { return }
         prepareLoops(forSeekTo: target)
         output.seek(to: target)
         resumePositions.save(target, for: id)
@@ -381,7 +448,7 @@ public final class PlayerController {
         let removed = queue.remove(itemIDs)
         resumePositions.retain(only: Set(queue.items.map(\.id)))
         scheduleQueueSave()
-        if currentRemoved {
+        if currentRemoved, transientTrack == nil {
             prepareCurrent(autoplay: isPlaying)
         } else {
             updateNextItem()
@@ -417,8 +484,17 @@ public final class PlayerController {
 
     // MARK: - Internals
 
+    /// Removes items whose tracks aren't in the library (deleted, or hidden by an excluded folder).
+    func dropUnknownTracksFromQueue() {
+        let unknown = Set(queue.items.map(\.trackID)).filter { tracks[$0] == nil }
+        guard !unknown.isEmpty else { return }
+        Log.playback.notice("Dropped \(unknown.count) queued songs that are no longer in the library")
+        queue.removeTracks(unknown)
+        scheduleQueueSave()
+    }
+
     /// `trackIDs` without ids that are no longer in the library (order and duplicates kept).
-    private func knownTracks(_ trackIDs: [Track.ID]) -> [Track.ID] {
+    func knownTracks(_ trackIDs: [Track.ID]) -> [Track.ID] {
         trackIDs.filter { tracks[$0] != nil }
     }
 
@@ -434,7 +510,8 @@ public final class PlayerController {
     /// Loads the current item into the output. When an item can't be loaded it is marked unplayable and
     /// the next item is tried; at the end of the queue playback stops (no wrap-around, so a queue of
     /// broken files is walked once).
-    private func prepareCurrent(autoplay: Bool, startAt: TimeInterval? = nil) {
+    func prepareCurrent(autoplay: Bool, startAt: TimeInterval? = nil) {
+        if transientTrack != nil { transientTrack = nil } // anything from a queue ends the Finder file
         var startAt = startAt
         var attempts = 0
         while let item = queue.currentItem {
@@ -469,6 +546,7 @@ public final class PlayerController {
     }
 
     private func unload(keepCurrentTrack: Bool = false) {
+        if transientTrack != nil { transientTrack = nil }
         output.stop()
         loadedItemID = nil
         loadedStamp = nil
@@ -477,6 +555,7 @@ public final class PlayerController {
         if !keepCurrentTrack {
             currentTrack = nil
             currentLoops = nil
+            if stopsAfterCurrentSong { stopsAfterCurrentSong = false }
         }
         setPaused()
         persistPlayerState()
@@ -490,11 +569,12 @@ public final class PlayerController {
     /// Tells the output which item follows the current one, honoring the repeat mode.
     func updateNextItem() {
         guard loadedItemID != nil else { return }
-        let next: QueueItem? = switch repeatMode {
-        case .one: queue.currentItem
-        case .stopAfterCurrent: nil
-        case .off: queue.itemAfterCurrent().flatMap { $0.wrapped ? nil : $0.item }
-        case .all: queue.itemAfterCurrent()?.item
+        let next: QueueItem? = if stopsAtEndOfCurrentItem { nil } else {
+            switch repeatMode {
+            case .one: queue.currentItem
+            case .off, .stopAfterCurrent: queue.itemAfterCurrent().flatMap { $0.wrapped ? nil : $0.item }
+            case .all: queue.itemAfterCurrent()?.item
+            }
         }
         let url = next.flatMap { item -> URL? in
             // Tracks with active loops must start through `prepareCurrent` so their first section applies.
@@ -510,22 +590,22 @@ public final class PlayerController {
         resumePositions.saveSkipping(output.currentTime, duration: duration, for: id)
     }
 
-    private func report(_ error: any Error, track: Track?) {
+    func report(_ error: any Error, track: Track?) {
         Log.playback.error("Playback error for \(track?.url.lastPathComponent ?? "-", privacy: .public): \(error, privacy: .public)")
         lastFailure = PlaybackFailure(trackID: track?.id, message: error.localizedDescription)
     }
 
     // MARK: Persistence
 
-    private func persistPlayerState() {
+    func persistPlayerState() {
         state.currentItemID = queue.currentItemID
         state.isShuffled = queue.isShuffled
         state.resumePositions = resumePositions
     }
 
-    private func scheduleQueueSave() {
+    func scheduleQueueSave() {
         persistPlayerState()
-        let snapshot = StoredQueue(items: queue.items, shuffledItems: queue.shuffledItems)
+        let snapshot = StoredQueue(queueID: activeQueueID, items: queue.items, shuffledItems: queue.shuffledItems)
         let previous = queueSaveTask
         previous?.cancel()
         queueSaveTask = Task { [database] in
@@ -561,6 +641,7 @@ public final class PlayerController {
 
 extension PlayerController: AudioOutputDelegate {
     public func audioOutputDidFinishItem(startedNext: Bool) {
+        if transientTrack != nil { return endTransient() }
         guard let finished = queue.currentItem else { return }
         resumePositions.save(0, for: finished.id)
 
@@ -586,9 +667,23 @@ extension PlayerController: AudioOutputDelegate {
     func finishCurrentItem() {
         if let finished = queue.currentItemID { resumePositions.save(0, for: finished) }
         loopState = .inactive
+        if stopsAtEndOfCurrentItem {
+            // Stop, ready to continue with the following song, so the next Play carries on where the listener
+            // left off (with Repeat One: this song again). One rule for the one-shot and the repeat mode.
+            if repeatMode != .one, let next = queue.itemAfterCurrent() {
+                queue.select(next.item.id)
+                resumePositions.save(0, for: next.item.id)
+            }
+            prepareCurrent(autoplay: false, startAt: 0)
+            if stopsAfterCurrentSong {
+                stopsAfterCurrentSong = false // after loading, so the new item's gapless successor gets planned
+                Log.playback.notice("Stopped after the current song")
+            }
+            return
+        }
         switch repeatMode {
         case .stopAfterCurrent:
-            prepareCurrent(autoplay: false, startAt: 0)
+            break // handled above
         case .one:
             prepareCurrent(autoplay: true, startAt: 0)
         case .off, .all:
@@ -605,6 +700,7 @@ extension PlayerController: AudioOutputDelegate {
 
     public func audioOutputDidFail(_ error: any Error) {
         report(error, track: currentTrack)
+        if transientTrack != nil { return endTransient() }
         if let track = currentTrack { unplayableTrackIDs.insert(track.id) }
         guard let next = queue.itemAfterCurrent(), !next.wrapped else {
             return unload(keepCurrentTrack: true)
@@ -613,9 +709,13 @@ extension PlayerController: AudioOutputDelegate {
         prepareCurrent(autoplay: isPlaying, startAt: 0)
     }
 
+    /// Pauses when personal listening ends — headphones unplugged, AirPods or Bluetooth gone — whatever takes
+    /// over (speakers, a display, USB). Other route changes, like a sample-rate change, keep playing.
     public func audioOutputDeviceDidChange() {
-        if isPlaying, pausesWhenHeadphonesDisconnect, isOutputBuiltInSpeaker() {
-            Log.playback.notice("Output switched to the built-in speakers; pausing")
+        let route = currentOutputRoute()
+        defer { lastOutputRoute = route }
+        if isPlaying, pausesWhenHeadphonesDisconnect, lastOutputRoute.isPersonal, route != lastOutputRoute {
+            Log.playback.notice("Personal listening ended (output route changed); pausing")
             pause()
         }
     }

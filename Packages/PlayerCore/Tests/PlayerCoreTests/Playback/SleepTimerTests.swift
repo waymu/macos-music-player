@@ -32,6 +32,39 @@ struct SleepTimerTests {
         #expect(!h.player.isPlaying)
     }
 
+    @Test func finishCurrentSongLetsTheSongEndInsteadOfPausing() async throws {
+        let (timer, h) = try await makeTimer()
+        timer.finishesCurrentSong = true
+        h.player.play(h.ids, startingAt: 1)
+        timer.start(duration: 3)
+        timer.advance(by: .seconds(3))
+        #expect(!timer.isRunning)
+        #expect(h.player.isPlaying, "keeps playing to the end of the song")
+        #expect(h.player.stopsAfterCurrentSong)
+        h.fake.finishItem()
+        #expect(!h.player.isPlaying)
+        #expect(h.player.currentTrack?.id == h.ids[2])
+    }
+
+    @Test func finishCurrentSongDoesNotWaitForAForeverLoop() async throws {
+        let (timer, h) = try await makeTimer()
+        timer.finishesCurrentSong = true
+        h.player.play(h.ids)
+        h.player.setLoops(TrackLoops(isEnabled: true, sections: [LoopSection(start: 10, end: 20, repeatCount: nil)]), for: h.ids[0])
+        timer.start(duration: 3)
+        timer.advance(by: .seconds(3))
+        #expect(!h.player.isPlaying, "a forever loop never ends, so the timer pauses right away")
+        #expect(!h.player.stopsAfterCurrentSong)
+    }
+
+    @Test func finishCurrentSongIsRemembered() async throws {
+        let defaults = UserDefaults(suiteName: "SleepTimer-\(UUID().uuidString)")!
+        let h = try await PlayerHarness.make()
+        #expect(!SleepTimer(player: h.player, defaults: defaults).finishesCurrentSong, "off by default, like Android")
+        SleepTimer(player: h.player, defaults: defaults).finishesCurrentSong = true
+        #expect(SleepTimer(player: h.player, defaults: defaults).finishesCurrentSong)
+    }
+
     @Test func durationIsRememberedAndStopClears() async throws {
         let (timer, _) = try await makeTimer()
         #expect(timer.duration == SleepTimer.defaultDuration)

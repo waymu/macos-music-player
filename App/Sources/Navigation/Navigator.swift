@@ -46,6 +46,10 @@ final class Navigator {
     var isMissingFilesPresented = false
     /// Controls › Sleep Timer › Custom… (the sheet is hosted by the player bar).
     var isSleepTimerSheetPresented = false
+    /// Queue to rename (Rename Queue…; the sheet is hosted by the player bar).
+    var queueToRename: QueueSummary?
+    /// The Queue inspector shows all queues instead of the active queue's songs (docs/design/queues.md).
+    var showsQueueList = false
 
     struct RevealRequest: Equatable {
         let trackID: Track.ID
@@ -59,6 +63,13 @@ final class Navigator {
 
     func reveal(_ trackID: Track.ID) {
         revealRequest = RevealRequest(trackID: trackID)
+    }
+
+    /// Opens the inspector on the list of queues.
+    func showQueueList() {
+        inspectorTab = .queue
+        isInspectorPresented = true
+        showsQueueList = true
     }
 
     func toggleInspector(_ tab: InspectorTab) {

@@ -4,8 +4,9 @@ import Observation
 /// Pauses playback after a chosen amount of *listening* time.
 ///
 /// As in the Android app, the countdown only runs while music is playing; pausing freezes it. When it
-/// reaches zero playback is paused and the timer turns off. The timer is not persisted across launches,
-/// but the last chosen duration is (see ``duration``).
+/// reaches zero playback is paused and the timer turns off — or, with ``finishesCurrentSong``, the current
+/// song plays to its end first (via ``PlayerController/stopsAfterCurrentSong``). The timer is not persisted
+/// across launches, but the last chosen duration and the finish option are. See docs/design/sleep-timer.md.
 @MainActor
 @Observable
 public final class SleepTimer {
@@ -16,6 +17,10 @@ public final class SleepTimer {
     /// The duration used by ``start()``; remembered across launches.
     public var duration: TimeInterval {
         didSet { defaults.set(duration, forKey: Self.durationKey) }
+    }
+    /// When the time is up, let the current song finish instead of pausing mid-song; remembered.
+    public var finishesCurrentSong: Bool {
+        didSet { defaults.set(finishesCurrentSong, forKey: Self.finishesSongKey) }
     }
 
     /// Whether the countdown runs. Stored, not derived from ``remaining``: views that only need on/off (the Controls
@@ -28,6 +33,7 @@ public final class SleepTimer {
     @ObservationIgnored private let tick: Duration
     @ObservationIgnored private var task: Task<Void, Never>?
     private static let durationKey = "sleepTimer.duration"
+    private static let finishesSongKey = "sleepTimer.finishesCurrentSong"
 
     public init(player: PlayerController, defaults: UserDefaults = .standard, tick: Duration = .seconds(1)) {
         self.player = player
@@ -35,6 +41,7 @@ public final class SleepTimer {
         self.tick = tick
         let saved = defaults.double(forKey: Self.durationKey)
         duration = saved > 0 ? saved : Self.defaultDuration
+        finishesCurrentSong = defaults.bool(forKey: Self.finishesSongKey)
     }
 
     /// Starts (or restarts) the countdown with `duration`.
@@ -65,9 +72,17 @@ public final class SleepTimer {
         let left = current - elapsed.timeInterval
         if left <= 0 {
             stop()
-            player.pause()
+            fire()
         } else {
             remaining = left
+        }
+    }
+
+    private func fire() {
+        if finishesCurrentSong, player.hasCurrentItem, player.currentSongCanEnd {
+            player.stopsAfterCurrentSong = true
+        } else {
+            player.pause()
         }
     }
 }

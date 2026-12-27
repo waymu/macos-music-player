@@ -127,14 +127,15 @@ struct GenreDetailView: View {
         VStack(alignment: .leading, spacing: 0) {
             DetailHeader(
                 title: genre.name, subtitleLine: Formatting.songsSummary(count: genre.trackCount, duration: genre.duration),
-                isEmpty: genre.trackIDs.isEmpty, play: { app.play(trackIDs, startingAt: 0) }, shuffle: { app.shuffle(trackIDs) }
+                isEmpty: genre.trackIDs.isEmpty, play: { app.play(trackIDs, startingAt: 0, in: .genre(genre.name)) },
+                shuffle: { app.shuffle(trackIDs, in: .genre(genre.name)) }
             )
             if computedRows?.isEmpty == true {
                 ContentUnavailableView("No Songs", systemImage: "music.note")
             } else {
                 SongTable(
                     rows: rows, selection: $selection, sort: $sort, viewID: "genreSongs",
-                    onPlay: { app.play($0.trackIDs, startingAt: $0.start, togglesIfCurrent: $0.togglesIfCurrent) },
+                    onPlay: { app.play($0, in: .genre(genre.name)) },
                     scrollRequest: scrollRequest
                 )
                 .rebuiltWhenResorted(rowsSort)

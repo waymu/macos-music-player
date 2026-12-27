@@ -429,3 +429,42 @@ Every item below caused real failures; the fixes are in the harness, so keep the
   (`gh run rerun <id>`). PlayerCore steps fail after 3 minutes without output and attach thread samples
   (`core-tests-hang.txt`); the `core-strict` step runs the suite on one cooperative thread to catch code that blocks
   a concurrency thread (a test stub spinning on `try? await Task.sleep` hung the 3-core runners).
+
+## 12. Android parity (branch `feature/parity`)
+
+From the parity review of 2026-12-26 (`docs/review/android-parity.md`).
+- **Upstream:** the public repo builds the "Offline" app. Its newest code is still `20811003` (2026-10-15). The
+  user's target is the full Play app (`com.github.anrimian.musicplayer`, updated 2026-12-18), whose newer features
+  were checked by black-box testing on an Android emulator on mbp2 (`/tmp/smp-scripts-parity/emu.sh`; AVD
+  `smp-play`).
+
+**In v1.0.0** (cherry-picked onto `main`):
+- Repeat mode 3 is labelled "Stop After Each Song".
+- Undo Exclude Folder shows the songs right away.
+- ⌘I / ⇧⌘R act on the selected songs.
+- Sort Playlist By keeps the entries of hidden songs.
+- Artwork from paste, drop or Choose is normalized.
+- Open With inserts files instead of replacing the queue.
+
+**In v1.1.0** (on `feature/parity`):
+
+| Feature | Design note | Key code |
+|---|---|---|
+| Multiple queues (user ask; user rules in `~/Developer/smp-team/parity-queues-requirements.md`) | `docs/design/queues.md` | `PlayerController+Queues.swift`, `+QueueEditing.swift`, `QueueStore.swift` (migration v3: `queue` + `savedQueueItem`; `queueItem` stays the active queue), `App/Sources/Features/Queue/QueueListView.swift`, `QueueSources.swift`, `QueueMenus.swift` |
+| Stop After Current Song; Sleep Timer › Finish Current Song (user ask) | `docs/design/sleep-timer.md` | `PlayerController.stopsAfterCurrentSong` / `stopsAtEndOfCurrentItem`, `SleepTimer.finishesCurrentSong`, `SleepTimerViews.swift` |
+| Finder files outside the library play on their own | `docs/design/open-with.md` | `PlayerController.playTransient` |
+| Playlist backup files and restore | `docs/design/playlist-safety.md` | `PlaylistBackup.swift`, `PlaylistBackupService.swift` |
+| Favorites | `docs/design/favorites.md` | `FavoritesStore.swift` (migration v4) |
+| Opus/Vorbis tag editing | — | `OggTagWriter.swift` |
+| Get Info: rename the file, autocomplete; merge on rename | `docs/design/get-info-editing.md` | `GetInfoView.swift`, `BatchTagEdit.mergeTarget` |
+| Pause when headphones/BT go away, whatever takes over | `docs/design/output-devices.md` | `AudioDevices.currentRoute`, `PlayerController.audioOutputDeviceDidChange` |
+
+- **Tests:**
+  - PlayerCore: `MultipleQueuesTests`, `QueueStoreTests` (migrations from v1/v2, older-build saves),
+    `TransientPlaybackTests`, `PlaylistBackupTests`, `FavoritesStoreTests`, `OggTagWriterTests`, plus additions to
+    `PlayerControllerTests` and `SleepTimerTests`.
+  - App: `ParityRegressionTests`.
+  - UI: `ParityTests`.
+  - Manual: QA steps 39–50.
+- **Needs hardware checks before release:** the headphone/Bluetooth pause rule (wired, AirPods, display or USB
+  fallback).

@@ -7,7 +7,7 @@ final class CoverageShellTests: CoverageTestCase {
 
     func testCustomSleepTimerSheetStartsACountdownAndTurnOffEndsIt() {
         play("Snowfield")
-        menu("Controls", "Custom Sleep Timer…")
+        menu("Controls", "Sleep Timer", "Custom…")
         let sheet = app.sheets.firstMatch
         waitFor(sheet, "the Sleep Timer sheet")
         let hours = sheet.textFields.element(boundBy: 0)

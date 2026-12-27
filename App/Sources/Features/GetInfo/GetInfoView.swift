@@ -34,10 +34,10 @@ struct GetInfoView: View {
 
             Group {
                 switch tab {
-                case .details: DetailsTab(draft: $draft, placeholderTitle: track?.fileNameWithoutExtension ?? "")
+                case .details: DetailsTab(draft: $draft, placeholderTitle: track?.fileNameWithoutExtension ?? "", index: app.library.index)
                 case .artwork: ArtworkTab(draft: $draft)
                 case .lyrics: LyricsTab(lyrics: $draft.lyrics)
-                case .file: if let track { FileTab(track: track) }
+                case .file: if let track { FileTab(track: track, baseName: $draft.fileName) }
                 }
             }
             .disabled(isSaving || (!canEdit && tab != .file))
@@ -105,17 +105,23 @@ struct GetInfoView: View {
     private func save() async {
         guard let track, let original else { return dismiss() }
         let edit = draft.edit(comparedTo: original)
-        guard !edit.isEmpty else { return dismiss() }
-        guard canEdit else {
+        let renamesFile = draft.fileName != original.fileName
+        guard !edit.isEmpty || renamesFile else { return dismiss() }
+        guard canEdit || edit.isEmpty else {
             saveError = String(localized: "This file format doesn’t support editing tags.")
             return
         }
         isSaving = true
         defer { isSaving = false }
         do {
-            try await TagWriter().write(edit, to: track.url)
-            // Re-read the file and store its tags exactly (so cleared fields are cleared in the library too).
-            try await LibraryEntryRefresh.refresh(track, in: app)
+            if !edit.isEmpty {
+                try await TagWriter().write(edit, to: track.url)
+                // Re-read the file and store its tags exactly (so cleared fields are cleared in the library too).
+                try await LibraryEntryRefresh.refresh(track, in: app)
+            }
+            if renamesFile {
+                try await TrackFileRename.rename(track, to: draft.fileName, in: app)
+            }
             dismiss()
         } catch {
             saveError = error.localizedDescription
@@ -136,6 +142,8 @@ struct TagDraft: Equatable {
     var comment = ""
     var lyrics = ""
     var artwork: Data?
+    /// The file name without its extension (renaming happens in the File tab).
+    var fileName = ""
 
     init() {}
 
@@ -151,6 +159,7 @@ struct TagDraft: Equatable {
         comment = m.comment ?? ""
         self.lyrics = lyrics ?? ""
         self.artwork = artwork
+        fileName = track.fileNameWithoutExtension
     }
 
     /// The changes from `original`, field by field; empty text removes a field.
@@ -179,13 +188,19 @@ struct TagDraft: Equatable {
 private struct DetailsTab: View {
     @Binding var draft: TagDraft
     let placeholderTitle: String
+    /// For completing artist and album names from the library (parity T-3). Suggestion popups are hosted
+    /// separately, so they get plain values.
+    let index: LibraryIndex
 
     var body: some View {
         Form {
             TextField("Title", text: $draft.title, prompt: Text(placeholderTitle))
             TextField("Artist", text: $draft.artist)
+                .textInputSuggestions(EditAlbumInfoSheet.artistSuggestions(for: draft.artist, in: index), id: \.self) { Text($0).textInputCompletion($0) }
             TextField("Album", text: $draft.album)
+                .textInputSuggestions(EditAlbumInfoSheet.albumSuggestions(for: draft.album, in: index), id: \.self) { Text($0).textInputCompletion($0) }
             TextField("Album Artist", text: $draft.albumArtist)
+                .textInputSuggestions(EditAlbumInfoSheet.artistSuggestions(for: draft.albumArtist, in: index), id: \.self) { Text($0).textInputCompletion($0) }
             TextField("Genre", text: $draft.genres, prompt: Text("Rock, Indie"))
             LabeledContent("Track") {
                 HStack {
@@ -280,11 +295,22 @@ private struct LyricsTab: View {
 
 private struct FileTab: View {
     let track: Track
+    /// Editable name without the extension, which is kept (parity T-7).
+    @Binding var baseName: String
     @Environment(AppModel.self) private var app
 
     var body: some View {
         Form {
-            LabeledContent("File Name", value: track.fileName)
+            LabeledContent("File Name") {
+                HStack(spacing: 2) {
+                    TextField("File Name", text: $baseName)
+                        .labelsHidden()
+                        .accessibilityIdentifier("getInfo.fileName")
+                    if !track.url.pathExtension.isEmpty {
+                        Text(".\(track.url.pathExtension)").foregroundStyle(.secondary)
+                    }
+                }
+            }
             LabeledContent("Location") {
                 HStack(spacing: 4) {
                     Text(FolderAccess.displayPath(track.folderURL)).lineLimit(1).truncationMode(.middle)
@@ -311,5 +337,46 @@ private struct FileTab: View {
         .formStyle(.columns)
         .padding(.horizontal, 20)
         .textSelection(.enabled)
+    }
+}
+
+/// Renames a song's file from Get Info › File: same folder and extension, the library entry keeps its id.
+enum TrackFileRename {
+    nonisolated enum RenameError: LocalizedError, Equatable {
+        case empty
+        case invalidCharacter
+        case exists(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .empty: String(localized: "The file name can’t be empty.")
+            case .invalidCharacter: String(localized: "File names can’t contain “/” or “:”.")
+            case .exists(let name): String(localized: "A file named “\(name)” already exists in this folder.")
+            }
+        }
+    }
+
+    /// The renamed file's URL, or `nil` when the name doesn't change.
+    nonisolated static func destination(for url: URL, baseName: String) throws(RenameError) -> URL? {
+        let name = baseName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw .empty }
+        guard !name.contains("/"), !name.contains(":") else { throw .invalidCharacter }
+        let ext = url.pathExtension
+        let destination = url.deletingLastPathComponent().appending(path: ext.isEmpty ? name : "\(name).\(ext)")
+        return destination.lastPathComponent == url.lastPathComponent ? nil : destination
+    }
+
+    @MainActor
+    static func rename(_ track: Track, to baseName: String, in app: AppModel) async throws {
+        guard let destination = try destination(for: track.url, baseName: baseName) else { return }
+        // A case-only change names the same file on a case-insensitive volume.
+        let isCaseOnly = destination.path.lowercased() == track.url.path.lowercased()
+        if !isCaseOnly, FileManager.default.fileExists(atPath: destination.path) {
+            throw RenameError.exists(destination.lastPathComponent)
+        }
+        try FileManager.default.moveItem(at: track.url, to: destination)
+        try await app.database.moveTrack(track.id, to: destination)
+        await app.artwork.invalidate(track.url)
+        await app.library.reloadTracks()
     }
 }

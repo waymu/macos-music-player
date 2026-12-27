@@ -61,6 +61,14 @@ public extension AppDatabase {
     }
 
     /// Number of tracks in the library.
+    /// Points a track at its file's new location after the app renamed it, keeping its id (and with it its
+    /// playlist entries, queue items and loops).
+    func moveTrack(_ id: Track.ID, to url: URL, now: Date = .now) async throws {
+        try await writer.write { db in
+            try db.execute(sql: "UPDATE track SET path = ?, dateModified = ? WHERE id = ?", arguments: [url.libraryPath, now, id])
+        }
+    }
+
     func trackCount() async throws -> Int {
         try await writer.read { db in try TrackRecord.fetchCount(db) }
     }

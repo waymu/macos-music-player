@@ -93,6 +93,11 @@ enum ByteEncoding {
     static func uint32Value(_ bytes: Data) -> UInt32 {
         bytes.reduce(0) { $0 << 8 | UInt32($1) }
     }
+
+    /// A little-endian 32-bit value from 4 bytes.
+    static func uint32LEValue(_ bytes: some Collection<UInt8>) -> UInt32 {
+        bytes.reversed().reduce(0) { $0 << 8 | UInt32($1) }
+    }
 }
 
 extension Data {

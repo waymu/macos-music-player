@@ -16,6 +16,9 @@ struct SongsView: View {
     @State private var scrollRequest: ScrollRequest?
     @State private var pendingReveal: Track.ID?
 
+    /// Search results get a queue of their own ("Search: …").
+    private var queueSource: QueueSource { search.isEmpty ? .songs : .search(search) }
+
     private var query: SongListQuery {
         SongListQuery(sort: sort, search: search, matchesFileNames: settings.showsFileNames)
     }
@@ -28,7 +31,7 @@ struct SongsView: View {
                 } else {
                     SongTable(
                         rows: rows, selection: $selection, sort: $sort, viewID: "songs",
-                        onPlay: { app.play($0.trackIDs, startingAt: $0.start, from: .songs, togglesIfCurrent: $0.togglesIfCurrent) },
+                        onPlay: { app.play($0, in: queueSource) },
                         scrollRequest: scrollRequest
                     )
                     .rebuiltWhenResorted(rowsSort)
@@ -43,7 +46,7 @@ struct SongsView: View {
         .toolbar {
             ToolbarItem {
                 Button("Shuffle All", systemImage: "shuffle") {
-                    app.shuffle(rows?.map(\.track.id) ?? [], from: .songs)
+                    app.shuffle(rows?.map(\.track.id) ?? [], in: queueSource)
                 }
                 .help("Shuffle All")
                 .disabled(rows?.isEmpty ?? true)
