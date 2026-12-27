@@ -24,7 +24,7 @@ struct LaunchEnvironment {
     var forcesAutomaticUpdateCheck = false
     var updateCurrentVersion: String?
     var isUpdateDryRun = false
-    /// Log main-thread stalls longer than this many milliseconds (``HangWatchdog``); soak and performance runs.
+    /// Log main-thread stalls longer than this many milliseconds (``HangWatchdog``); soak, performance and gate runs.
     var hangWatchdogMilliseconds = 0
     /// `true` when hosting unit tests: never touch the user's state then.
     var isHostingUnitTests = false
@@ -39,9 +39,12 @@ struct LaunchEnvironment {
         var environment = LaunchEnvironment()
         environment.isHostingUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         environment.updateFeedURL = Self.updateFeedURL(arguments.string(forKey: "SMPUpdateFeedURL"))
+        // A diagnostic, not a test hook: Release has it too, so the gate measures stalls on what ships. Only from the
+        // launch arguments, never a stored default, so it can't stay on (its pings would keep an idle app awake).
+        let launchArguments = arguments.volatileDomain(forName: UserDefaults.argumentDomain)
+        environment.hangWatchdogMilliseconds = (launchArguments["SMPHangWatchdog"] as? String).flatMap { Int($0) } ?? 0
         #if DEBUG
         environment.usesEphemeralState = arguments.bool(forKey: "SMPEphemeralDefaults") || environment.isHostingUnitTests
-        environment.hangWatchdogMilliseconds = arguments.integer(forKey: "SMPHangWatchdog")
         environment.forcesAutomaticUpdateCheck = arguments.bool(forKey: "SMPUpdateAutoCheck")
         environment.updateCurrentVersion = arguments.string(forKey: "SMPUpdateCurrentVersion")
         environment.isUpdateDryRun = arguments.bool(forKey: "SMPUpdateDryRun")

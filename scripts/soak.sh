@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The v2 soak (docs/design/v2-simple.md §8): the Debug app plays the Course fixture with the user's loops for MINUTES,
 # with the hang watchdog at 16 ms, while this script samples CPU and memory every 30 s. Then it checks the budgets and
-# exits non-zero if one fails. No XCTest: the app is launched directly, so run it in the GUI session, on mbp2 through
-# the desktop lock:
+# exits non-zero if one fails. Stalls count from the first idle after launch: the first layout belongs to the cold-launch
+# budget. Debug (and the VM) overstate stalls; the gate measures them on the Release app on the desktop. No XCTest: the
+# app is launched directly, so run it in the GUI session, on mbp2 through the desktop lock:
 #
 #   scripts/gui-run.sh -t 1800 -- scripts/soak.sh 20
 #
@@ -75,13 +76,14 @@ done
 # The budgets.
 log show --start "$START" --style compact --predicate 'subsystem == "dev.simplemusicplayer"' > "$OUT/app.log" 2>/dev/null || true
 stalls="$(grep -c 'Main thread hang' "$OUT/app.log" || true)"
+watching="$(grep -c 'Hang watchdog on' "$OUT/app.log" || true)"
 loaded="$(grep -c 'Loaded ' "$OUT/app.log" || true)"
 crashes="$(find "$HOME/Library/Logs/DiagnosticReports" -name 'Simple Music Player*' -newer "$OUT/started" 2>/dev/null | wc -l | tr -d ' ')"
 alive=$(kill -0 "$PID" 2>/dev/null && echo yes || echo no)
-python3 -I - "$OUT" "$WARMUP_MINUTES" "$MAX_CPU" "$MAX_MB" "$MAX_GROWTH_MB" "$stalls" "$crashes" "$alive" "$loaded" <<'PY' | tee -a "$OUT/summary.txt"
+python3 -I - "$OUT" "$WARMUP_MINUTES" "$MAX_CPU" "$MAX_MB" "$MAX_GROWTH_MB" "$stalls" "$crashes" "$alive" "$loaded" "$watching" <<'PY' | tee -a "$OUT/summary.txt"
 import csv, statistics, sys
 out, warmup, max_cpu, max_mb, max_growth = sys.argv[1], float(sys.argv[2]) * 60, *map(float, sys.argv[3:6])
-stalls, crashes, alive, loaded = int(sys.argv[6]), int(sys.argv[7]), sys.argv[8] == "yes", int(sys.argv[9])
+stalls, crashes, alive, loaded, watching = int(sys.argv[6]), int(sys.argv[7]), sys.argv[8] == "yes", int(sys.argv[9]), int(sys.argv[10])
 rows = [(float(r["seconds"]), float(r["cpu_percent"] or 0), float(r["footprint_mb"] or 0)) for r in csv.DictReader(open(f"{out}/samples.csv"))]
 steady = [r for r in rows if r[0] > warmup] or rows
 cpu = statistics.median(r[1] for r in steady) if steady else float("nan")
@@ -90,7 +92,8 @@ growth = steady[-1][2] - steady[0][2] if steady else float("nan")
 checks = [
     ("still running, no crash report", alive and crashes == 0, f"running: {alive}, crash reports: {crashes}"),
     ("files loaded (it played)", loaded >= 2, f"{loaded} files loaded"),
-    ("no main-thread stall over 16 ms", stalls == 0, f"{stalls} stalls"),
+    ("no main-thread stall over 16 ms, from the first idle after launch", watching > 0 and stalls == 0,
+     f"{stalls} stalls" if watching else "the watchdog never started"),
     (f"CPU median ≤ {max_cpu:g}% after the warm-up", cpu <= max_cpu, f"{cpu:.1f}%"),
     (f"footprint < {max_mb:g} MB", peak < max_mb, f"peak {peak:.1f} MB"),
     (f"memory flat (growth ≤ {max_growth:g} MB after the warm-up)", growth <= max_growth, f"{growth:+.1f} MB"),

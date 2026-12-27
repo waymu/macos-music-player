@@ -60,7 +60,7 @@ final class AppModel {
         nowPlaying = NowPlayingService(player: player)
         Log.signposter.endInterval("Launch", launchSignpost)
         Log.app.notice("Ready: \(self.browser.contents.files.count) files shown, last file \(self.player.currentTrack == nil ? "none" : "loaded", privacy: .public)")
-        // From here on, not during launch: launch has a budget of its own (§8).
+        // Stalls count from the first idle after this; the first layout is launch's, which has a budget of its own (§8).
         HangWatchdog.start(thresholdMilliseconds: environment.hangWatchdogMilliseconds)
         updates.scheduleAutomaticCheck()
     }

@@ -322,7 +322,7 @@ on mbp2. The lead measures them at the gate and records before and after.
 | Idle CPU 0% (paused: no timers, polling or animation) | Gate step: a file paused for 60 s, `top -l 60 -s 1 -pid <pid>`. Mean ≤ 0.1% |
 | Playing ≤ 2% CPU, playhead included | Same, while playing with loops on (the playhead's display link runs only while playing) |
 | Memory < 60 MB | Gate step: `footprint <pid>` after a minute of playing with loops |
-| No main-thread stall > 16 ms | The app's hang watchdog (`-SMPHangWatchdog 16`, a log line per stall) during the full UI suite and the soak. Zero lines |
+| No main-thread stall > 16 ms, from the first idle after launch (the first layout counts toward launch) | The app's hang watchdog (`-SMPHangWatchdog 16`, in Release too; a log line per stall). Gate step: the Release app on the desktop, playing with loops through file changes and edits. Zero lines. The Debug soak (`scripts/soak.sh`) and the UI suite log them too, overstated |
 
 How the app keeps to them:
 - the folder is read off the main thread;
