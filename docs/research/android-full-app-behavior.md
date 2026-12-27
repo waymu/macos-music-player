@@ -91,6 +91,10 @@ apply, it also records:
   - Search: "No matching search results found".
   - An empty playlist: "Playlist is empty. Tracks can be added to playlists on library screens."
   [research §3.4: differs — research says "songs" where the app says "tracks"; other strings match]
+- **ON-6** The library takes **every audio file on shared storage**, whatever the system's category: a file in
+  Ringtones, one in Podcasts and one in Download were all listed (Folders root: "Ringtones", "Podcasts",
+  "Download", "Music"). Hidden (dot) folders and folders with a .nomedia file are not included (FD-1).
+  [research §2.1: confirmed]
 
 ## NAV — Navigation and global patterns
 
@@ -131,6 +135,8 @@ apply, it also records:
   - the last library tab;
   - the folder being browsed;
   - the expanded play queue screen, if it was open. [research §1.3: confirmed]
+- **NAV-9** The play queue opens scrolled to the current song. Long lists show a fast-scroll thumb at the right edge
+  while scrolling. There's no "scroll to current song" command in the library lists.
 
 ## SO — Songs list (Library › Tracks)
 
@@ -177,6 +183,14 @@ apply, it also records:
   - zero-length files and files shorter than 10 s are not listed (0.5 s, 3 s and 9 s absent; 11 s present).
 - **SO-12** Cover art comes only from tags. A "folder.jpg" next to an untagged song is **not** used (placeholder
   shown). A 3000×3000 embedded cover displays normally. [shot covers-folder] [shot covers-huge]
+- **SO-13** Selection mode, in detail:
+  - long-press a row to start it with that row selected;
+  - long-press or tap more rows to add them; tapping a selected row deselects it;
+  - deselecting the last selected row exits the mode, and so does Back;
+  - "Select all" selects every row in the list ("698"); pressing it again keeps them all selected (it isn't a toggle).
+- **SO-14** Selection › Play all → a **new** queue named "**Created HH:MM**" ("Created 11:37"), the time it was
+  created, holding the selected songs. A single song's menu › Play uses the list's queue instead (QM-15).
+  [shot sel-play] [research: not in it]
 
 ## FD — Folders
 
@@ -220,6 +234,9 @@ apply, it also records:
   - the floating button plays all → "Artist: <name>".
   [shot artist-detail] [research ui §A4.4: differs — research: section "Songs" and "N songs", not "Tracks" / "N tracks"]
 - **AR-4** Artist row menu: Play, Play next, Add to queue, Add to playlist, Rename, Send. [research ui §A5.1: confirmed]
+- **AR-5** Artist rows have no picture, just the name and the counts. An artist that exists only as an album artist
+  ("Various Artists") opens to the Albums carousel ("2 albums": Duets, Summer Mix), with no Tracks section.
+  [shot va-artist]
 
 ## AL — Albums
 
@@ -242,6 +259,9 @@ apply, it also records:
 - **AL-4** Album row menu: Play, Play next, Add to queue, Add to playlist, Edit, Send. [shot album-menu]
   [research ui §A5.1: confirmed]
 - **AL-5** Playing an album → the queue "Album: <album>". [research: not in it]
+- **AL-6** A compilation's rows show each song's own artist ("Track 1 • Sunset Club • 00:27"). Multi-disc rows read
+  "Disc 1 • Track 1 • Mira Solano • 00:29" … "Disc 2 • Track 1 …", with no disc headers. [shot compilation]
+  [shot desert-bloom]
 
 ## GE — Genres
 
@@ -270,6 +290,7 @@ apply, it also records:
   [research §3.5: confirmed; the "Search:" queue name not in it]
 - **SRC-3** No results: "No matching search results found". (Other tabs and the matching details: lane 2.)
   [research §3.3: confirmed]
+- **SRC-4** Albums search also matches the album artist: "Various" found Duets and Summer Mix.
 
 ## SRT — Sorting and list display
 
@@ -311,6 +332,12 @@ apply, it also records:
 - **MP-3** The queue screen's toolbar title "Play queue ▾" switches between "Lyrics" and "Play queue" ("Now playing"
   is added when enabled; lane 2). The subtitle is "N tracks".
   [research ui §A6.3: differs — research subtitle "N songs"; no "Now playing" page]
+- **MP-4** Current-track menu (⋮ in the player panel):
+  - the header shows the name, "artist   mm:ss   size", and ☆;
+  - the items are Add to playlist, Edit tags, Show in folders, Send, Delete.
+  - There's no A-B repeat or loop control here, or anywhere else in the app (PM-10). [shot current-track-menu]
+- **MP-5** The time labels are fixed, elapsed on the left and total on the right. Tapping them does nothing (there's
+  no remaining-time toggle).
 
 ## QM — Queues (multiple play queues)
 
@@ -518,6 +545,9 @@ apply, it also records:
   - playing it uses "Playlist: Favorites".
   [shot playlists-fav] [research: not in it]
 - **FAV-4** Liked songs show ★ after their title in every list. [shot fav-detail] [research: not in it]
+- **FAV-5** Liked songs are appended to Favorites in the order they were liked, the first at the top.
+- **FAV-6** Un-liking from inside Favorites (☆ in the entry menu) removes the row at once. The message 'Track
+  "Afterglow" deleted from playlist "Favorites"' has no Undo or Cancel action. [shot unfav]
 
 ## FIL — Files and library changes
 
@@ -576,6 +606,29 @@ apply, it also records:
 - **SYS-4** *(Android only)* Playlist files the system media index knows about (.m3u/.m3u8) are imported **once per
   install**: after a data reset, the fixture's "Road Trip.m3u8" showed up as a playlist. One added later did not
   appear. [research §8.6: confirmed]
+- **SYS-5** An incoming call (emulator gsm call) pauses playback while it rings. When the call ends, playback resumes
+  by itself.
+- **SYS-6** Headset hook button: one press = play/pause; two quick presses = next track. `not reproduced:` three
+  presses (an adb key sequence isn't a reliable triple press).
+- **SYS-7** What the app registers with the system (`dumpsys package`):
+  - 3 home-screen widget providers;
+  - "Open with" for audio types;
+  - voice "play …" (MEDIA_PLAY_FROM_SEARCH);
+  - a media browser service (Android Auto);
+  - media-button and Bluetooth-connect receivers (the auto-play-on-connect setting);
+  - a boot receiver.
+  It does **not** offer itself as a share target.
+- **SYS-8** **Open with** (an audio file opened from another app) shows a **separate compact player sheet** over the
+  app. It has:
+  - the cover, title and artist;
+  - a seek bar with elapsed and total time;
+  - a volume chip and a speed chip;
+  - ⏪, ▶/❚❚ and ⏩;
+  - its own repeat button;
+  - the checkbox "**Keep playing after window closing**", checked by default.
+  The main queue is untouched. Closing the sheet keeps the file playing, while the main app still shows its own
+  queue's song. Pressing ▶ in the main app goes back to the queue, and the external file stops. [shot open-with]
+  [research §12.5: confirmed]
 
 ## PER — Persistence across relaunch (force-stop, then launch)
 
@@ -591,6 +644,13 @@ apply, it also records:
 - **PER-2** Not restored: a running sleep timer, which is gone after relaunch. [research §7: confirmed]
 - **PER-3** The sleep-timer dialog's last duration and the "Play last track to the end" switch are remembered.
   [research §7: confirmed; the switch not in it (its stored flag has no UI)]
+- **PER-4** The sort of each list persists (Albums By name A–Z kept), and so do the playback speed (1.03x kept) and
+  the repeat mode.
+- **PER-5** Not restored:
+  - the scroll position (lists open at the top);
+  - search text;
+  - the "Play queues" panel, which is closed after relaunch;
+  - a running sleep timer (PER-2).
 
 ## EDG — Edge cases and stress
 
@@ -604,3 +664,5 @@ apply, it also records:
 - **EDG-5** Undo after navigation: the "Queue item removed" snackbar survives collapsing and reopening the queue panel
   within its lifetime (~4–5 s). After that, the removal is final.
   [research §4.7: confirmed; survival across navigation not in it]
+- **EDG-6** Hebrew and Arabic names are left-aligned like every other row, with no right alignment. CJK, Devanagari
+  and Hangul render normally. [shot rtl-artists]
