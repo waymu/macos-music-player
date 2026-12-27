@@ -1,8 +1,8 @@
 import AppKit
 import PlayerCore
 
-/// Pointer handling on a waveform surface (docs/design/loop-waveform-editor.md §4.2–4.4, §4.7, §7.6): clicks seek or
-/// select, drags draw a draft or move and resize loops, the ruler scrubs. The rules live in ``WaveformGesture``; this
+/// Pointer handling on the waveform (docs/design/v2-simple.md §2.2): clicks seek or select, a drag makes a loop or
+/// moves and resizes one. The rules live in ``WaveformGesture``; this
 /// applies them. Every edit goes through ``LoopActions`` (one write and one undo step per gesture, at release).
 extension LoopWaveformController {
     /// The time at `x` in the lane's time area, clamped to the song.
@@ -18,21 +18,19 @@ extension LoopWaveformController {
     /// The zoom's drag step (§4.4).
     var dragStep: TimeInterval? { WaveformSnap.dragStep(pointsPerSecond: viewport.pointsPerSecond) }
 
-    /// The range a drag draws now, and whether it's a draft (new or dragged) rather than a loop.
+    /// The range a drag draws now: a new loop (`loopID` nil) or the dragged loop.
     var dragPreview: (range: ClosedRange<TimeInterval>, loopID: LoopSection.ID?)? {
-        guard let gesture, let range = gesture.preview(sections: playableSections, selected: content.selection, draft: draft,
+        guard let gesture, let range = gesture.preview(sections: playableSections, selected: content.selection,
                                                          duration: viewport.duration, step: dragStep) else { return nil }
-        if gesture.drawsNewDraft(selected: content.selection) { return (range, nil) }
-        switch gesture.target {
-        case .loop(let hit): return (range, hit.sectionID)
-        case .empty, .draft: return (range, nil)
-        }
+        if gesture.makesNewLoop(selected: content.selection) { return (range, nil) }
+        guard case .loop(let hit) = gesture.target else { return (range, nil) }
+        return (range, hit.sectionID)
     }
 
-    /// The draft as drawn now (with a drag's preview applied).
-    var shownDraft: ClosedRange<TimeInterval>? {
-        if let preview = dragPreview, preview.loopID == nil { return preview.range }
-        return draft
+    /// The new loop being dragged out, while the drag lasts.
+    var newLoopPreview: ClosedRange<TimeInterval>? {
+        guard let preview = dragPreview, preview.loopID == nil else { return nil }
+        return preview.range
     }
 
     // MARK: Pressing and dragging
@@ -40,7 +38,7 @@ extension LoopWaveformController {
     func press(atLaneX x: Double) {
         guard content.isInteractive, viewport.duration > 0 else { return }
         gesture = WaveformGesture(x: x, time: time(atLaneX: x), viewport: viewport, sections: playableSections,
-                                  selected: content.selection, draft: draft)
+                                  selected: content.selection)
         gestureTrackID = content.trackID
     }
 
@@ -61,20 +59,16 @@ extension LoopWaveformController {
         defer { onChange?(.pointer) }
         // The song changed or the dragged loop went away meanwhile: nothing to write (TEAM rule 4).
         guard let trackID = gestureTrackID, trackID == content.trackID else { return }
-        let outcome = gesture.outcome(sections: playableSections, selected: content.selection, draft: draft,
-                                      duration: viewport.duration, step: dragStep)
+        let outcome = gesture.outcome(sections: playableSections, selected: content.selection, duration: viewport.duration, step: dragStep)
         switch outcome {
         case .seek(let time):
-            draft = nil
             player.seek(to: time)
         case .select(let id, let edge):
-            draft = nil
             LoopsSession.shared.select(id, in: trackID)
             selectedEdge = edge
-        case .draft(let range):
-            draft = range
-            LoopsSession.shared.select(nil, in: trackID) // one selection at a time: the draft
+        case .create(let range):
             selectedEdge = nil
+            actions(undoManager).createLoop(from: range.lowerBound, to: range.upperBound)
         case .update(let id, let range, let action):
             if case .loop(let hit) = gesture.target, hit.part != .body { selectedEdge = hit.part }
             LoopsSession.shared.select(id, in: trackID)
@@ -93,7 +87,6 @@ extension LoopWaveformController {
         guard content.isInteractive, let trackID = content.trackID,
               let hit = viewport.hitTest(x: x, sections: playableSections, selected: content.selection, edgeTolerance: WaveformGesture.edgeTolerance)
         else { return }
-        draft = nil
         LoopsSession.shared.select(hit.sectionID, in: trackID)
         player.playLoopSection(hit.sectionID)
         onChange?(.pointer)
@@ -110,17 +103,13 @@ extension LoopWaveformController {
         return wasDragging
     }
 
-    /// Esc (§5.2): cancel a drag → clear the selected edge → clear the draft → deselect the loop. `false` when there was
-    /// nothing to back out of, so Esc goes on (cancel a marked start, close the editor).
+    /// Esc: cancel a drag → clear the selected edge → deselect the loop. `false` when there was nothing to back out of,
+    /// so Esc goes on (e.g. cancel a marked start).
     func escape() -> Bool {
         if cancelGesture() { return true }
         if selectedEdge != nil {
             selectedEdge = nil
             onChange?(.pointer)
-            return true
-        }
-        if draft != nil {
-            clearDraft()
             return true
         }
         if let trackID = content.trackID, content.selection != nil {
@@ -133,40 +122,8 @@ extension LoopWaveformController {
     func resetPointer() {
         gesture = nil
         gestureTrackID = nil
-        draft = nil
         selectedEdge = nil
         scrubTime = nil
-    }
-
-    // MARK: The draft
-
-    /// Whether the draft can become a loop (at least half a second, §4.4).
-    var canAddDraft: Bool {
-        guard let draft else { return false }
-        return draft.upperBound - draft.lowerBound >= LoopSection.minimumLength
-    }
-
-    /// Add Loop (the inline button, Return, the menu): the draft becomes a loop, which starts playing (ab-repeat §3).
-    @discardableResult
-    func addDraft(undoManager: UndoManager?) -> LoopSection.ID? {
-        guard let draft, canAddDraft else { return nil }
-        let id = actions(undoManager).createLoop(from: draft.lowerBound, to: draft.upperBound)
-        if id != nil { clearDraft() }
-        return id
-    }
-
-    func clearDraft() {
-        guard draft != nil else { return }
-        draft = nil
-        onChange?(.pointer)
-    }
-
-    /// "Add Loop Here" (§4.7): a 10 s loop from `time`, clamped like `+`.
-    func addLoop(at time: TimeInterval, undoManager: UndoManager?) {
-        let length = PlayerController.defaultLoopLength
-        let duration = viewport.duration
-        let start = duration > 0 && time + length > duration ? max(0, duration - length) : time
-        actions(undoManager).createLoop(from: start, to: min(duration > 0 ? duration : .infinity, start + length))
     }
 
     // MARK: The ruler
@@ -195,7 +152,7 @@ extension LoopWaveformController {
     /// The chip text while dragging (§4.2): "Start 0:42.31", "End 1:05.50" or "0:42.3 – 1:05.5 · 23.2 sec".
     var dragChipText: String? {
         guard let gesture, gesture.isDragging, let preview = dragPreview else { return nil }
-        if case .loop(let hit) = gesture.target, !gesture.drawsNewDraft(selected: content.selection) {
+        if case .loop(let hit) = gesture.target, !gesture.makesNewLoop(selected: content.selection) {
             switch hit.part {
             case .start: return String(localized: "Start \(LoopText.preciseTime(preview.range.lowerBound))", comment: "Waveform drag chip")
             case .end: return String(localized: "End \(LoopText.preciseTime(preview.range.upperBound))", comment: "Waveform drag chip")

@@ -26,7 +26,7 @@ extension WaveformLaneView {
             let left = max(x0, 0) + 3
             let available = Double(min(x1, bounds.width) - left - 3) - 6
             let label = WaveformLoopLabel.fitting(candidates, width: available) { WaveformPalette.width(of: $0, font: WaveformPalette.chipFont) }
-            let isSelected = section.id == content.selection && controller.draft == nil
+            let isSelected = section.id == content.selection
             visible.append((section.id, .init(x0: x0, x1: x1, band: band, isActive: isActive, isSelected: isSelected,
                                               selectedEdge: isSelected ? controller.selectedEdge : nil,
                                               label: label, labelOrigin: CGPoint(x: left, y: 3))))

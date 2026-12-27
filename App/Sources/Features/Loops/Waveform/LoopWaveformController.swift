@@ -23,7 +23,7 @@ final class LoopWaveformController {
         static let loops = Changes(rawValue: 1 << 2)
         /// Playing/paused, a seek, the loop state or the rate (start/stop the display link, resync the playhead).
         static let playback = Changes(rawValue: 1 << 3)
-        /// The draft, a drag's preview, the selected edge or a ruler scrub.
+        /// A drag's preview, the selected edge or a ruler scrub.
         static let pointer = Changes(rawValue: 1 << 4)
         /// An animation, a rubber band or an autoscroll started: the display link must run (nothing to redraw yet).
         static let motion = Changes(rawValue: 1 << 5)
@@ -42,8 +42,6 @@ final class LoopWaveformController {
 
     /// Whether the whole song is visible (menu state, §5.1).
     private(set) var isFitted = true
-    /// Whether there's a draft to add (menu state).
-    private(set) var hasDraft = false
     /// Whether the zoom is at its limit (menu state).
     private(set) var isAtMaximumZoom = false
     /// Whether the lane has keyboard focus: the waveform's menu items and keys apply then (§5.1, §7.4).
@@ -75,10 +73,6 @@ final class LoopWaveformController {
     @ObservationIgnored private var requestedAt: ContinuousClock.Instant?
 
     // Pointer state (view state only, never saved; see LoopWaveformController+Pointer.swift).
-    /// A dragged range that isn't a loop yet (§4.2).
-    @ObservationIgnored var draft: ClosedRange<TimeInterval>? {
-        didSet { if hasDraft != (draft != nil) { hasDraft = draft != nil } }
-    }
     /// The press or drag in progress on the lane.
     @ObservationIgnored var gesture: WaveformGesture?
     /// The song the gesture started on: a song change cancels it (§4.2).

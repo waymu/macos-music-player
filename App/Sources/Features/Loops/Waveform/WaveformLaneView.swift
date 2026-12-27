@@ -26,14 +26,11 @@ final class WaveformLaneView: NSView {
     let message = makeStillLayer(CATextLayer.self)
     let pending = makeStillLayer(CAShapeLayer.self)
     let playhead = makeStillLayer()
-    /// The draft: pending fill, dashed outline and handles (§3.5).
+    /// A new loop being dragged out: pending fill, dashed outline and handles.
     let draftLayer = makeStillLayer(CAShapeLayer.self)
     let draftHandles = makeStillLayer(CAShapeLayer.self)
     /// The ruler scrub's ghost playhead (accent, 50%).
     let ghostPlayhead = makeStillLayer()
-    /// The inline Add Loop button over the draft.
-    let addButton = NSButton(title: String(localized: "Add Loop", comment: "Inline button over a waveform selection"),
-                             image: NSImage(systemSymbolName: "plus", accessibilityDescription: nil) ?? NSImage(), target: nil, action: nil)
     var trackingArea: NSTrackingArea?
     /// The time under the pointer while it hovers (`nil` when it leaves), for the ruler's time chip.
     var hoverChanged: ((TimeInterval?) -> Void)?
@@ -43,7 +40,7 @@ final class WaveformLaneView: NSView {
     let followButton = NSButton(title: String(localized: "Follow", comment: "Waveform button: follow the playhead again"), target: nil, action: nil)
     /// The scroll gesture's axis, decided at its `.began` and kept through its momentum (§4.1).
     var scrollAxis: ScrollAxis?
-    /// The loops, the playhead and the draft as accessibility elements (§6).
+    /// The playhead and the loops as accessibility elements.
     lazy var accessibilityTree = WaveformAccessibility(lane: self)
 
     enum ScrollAxis {
@@ -100,14 +97,6 @@ final class WaveformLaneView: NSView {
                          message, ghostPlayhead, playhead] {
             root.addSublayer(sublayer)
         }
-        addButton.controlSize = .small
-        addButton.bezelStyle = .push
-        addButton.imagePosition = .imageLeading
-        addButton.isHidden = true
-        addButton.target = self
-        addButton.action = #selector(addDraftClicked(_:))
-        addButton.setAccessibilityIdentifier("loops.waveform.addSelection")
-        addSubview(addButton)
         followButton.controlSize = .mini
         followButton.bezelStyle = .push
         followButton.isHidden = true

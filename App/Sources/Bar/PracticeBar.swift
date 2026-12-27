@@ -8,7 +8,6 @@ struct PracticeBar: View {
     @Environment(PlayerController.self) private var player
     @Environment(FolderBrowser.self) private var browser
     @Environment(\.undoManager) private var undoManager
-    @State private var waveform: LoopWaveformController?
     /// The loop list's height set with the divider; 0 fits the loops (remembered; double-click the divider to fit).
     @AppStorage("practiceBar.listHeight") private var customListHeight: Double = 0
     @State private var dragStartHeight: CGFloat?
@@ -48,9 +47,9 @@ struct PracticeBar: View {
     @ViewBuilder
     private func waveformRow(_ track: Track?) -> some View {
         Group {
-            if let waveform, let track {
+            if let track {
                 LoopWaveformStrip(
-                    controller: waveform, style: .panel, track: track, duration: player.duration,
+                    controller: app.waveform, style: .panel, track: track, duration: player.duration,
                     content: .init(trackID: track.id, loops: player.currentLoops, activeLoopID: player.activeLoopSectionID,
                                    selection: LoopsSession.shared.selection(in: track.id), isInteractive: player.duration >= 1)
                 )
@@ -62,7 +61,6 @@ struct PracticeBar: View {
             }
         }
         .padding(.horizontal, 16)
-        .onAppear { if waveform == nil { waveform = LoopWaveformController(player: player, store: app.waveforms) } }
     }
 
     /// Above the bar: drag to set the loop list's height, double-click to fit the loops again (§1.3).

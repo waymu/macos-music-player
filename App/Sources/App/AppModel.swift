@@ -15,6 +15,8 @@ final class AppModel {
     let browser: FolderBrowser
     let updates: UpdateChecker
     @ObservationIgnored let waveforms: WaveformStore
+    /// The practice bar's waveform (one window, one bar): its zoom and selected loop, for the menus too.
+    @ObservationIgnored let waveform: LoopWaveformController
     /// Set when the app starts quitting: nothing is saved over the state written then.
     var isQuitting = false
 
@@ -39,6 +41,7 @@ final class AppModel {
         browser = FolderBrowser(store: store)
         updates = UpdateChecker(environment: environment, defaults: defaults)
         waveforms = WaveformStore(cacheDirectory: WaveformStore.cacheDirectory(for: environment))
+        waveform = LoopWaveformController(player: player, store: waveforms)
     }
 
     /// Reopens the folder and the last file (paused), or opens `folder` (dropped on the Dock icon at launch), and starts

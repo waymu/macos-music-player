@@ -161,10 +161,8 @@ struct LoopActions {
 
     private func didCreate(_ id: LoopSection.ID, in trackID: Track.ID, before: TrackLoops?) {
         register(before, trackID, .add)
-        session.createdLoop = .init(trackID: trackID, loopID: id)
-        if let section = player.loops(for: trackID)?.sections.first(where: { $0.id == id }) {
-            announce(LoopText.announcementAdded(section))
-        }
+        session.select(id, in: trackID) // the new loop is selected (spec §2.2)
+        announce(String(localized: "\(LoopPhase.name(id, player.loops(for: trackID))) made"))
     }
 
     private func register(_ before: TrackLoops?, _ trackID: Track.ID, _ action: LoopUndoAction, coalescingKey: String? = nil) {

@@ -52,17 +52,21 @@ struct AppCommands: Commands {
             Divider()
             Menu("Loops") {
                 Button(player.currentLoops?.isEnabled == true ? "Turn Loops Off" : "Turn Loops On") {
-                    player.setLoopsEnabled(player.currentLoops?.isEnabled != true)
+                    LoopActions.forMenu(player).setEnabled(player.currentLoops?.isEnabled != true)
                 }
                 .keyboardShortcut("l", modifiers: [.command, .control])
-                Button("Start Loop Here") { player.markLoopStart() }
+                Button("Start Loop Here") { LoopActions.forMenu(player).markStart() }
                     .keyboardShortcut("[", modifiers: [.command, .option])
-                Button("End Loop Here") { player.markLoopEnd() }
+                Button("End Loop Here") { LoopActions.forMenu(player).markEnd() }
                     .keyboardShortcut("]", modifiers: [.command, .option])
                 Button("Next Loop") { player.nextLoopSection() }
                     .keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
                 Button("Previous Loop") { player.previousLoopSection() }
                     .keyboardShortcut(.leftArrow, modifiers: [.command, .shift])
+                Divider()
+                Button("Delete Loop") { model.waveform.deleteSelectedLoop(undoManager: NSApp.keyWindow?.undoManager) }
+                    .keyboardShortcut(.delete, modifiers: [])
+                    .disabled(player.currentTrack.flatMap { LoopsSession.shared.selection(in: $0.id) } == nil)
             }
             .disabled(isTyping || !hasFile)
             Menu("Speed") {
@@ -77,6 +81,14 @@ struct AppCommands: Commands {
                     Toggle(SpeedText.label(speed), isOn: Binding(get: { player.rate == speed }, set: { _ in player.setRate(speed) }))
                 }
             }
+            Divider()
+            // The waveform's zoom: no shortcuts (⌘−, ⌘= and ⌘0 are speed), pinch and ⌘-scroll do it (v2-simple.md §4).
+            Button("Zoom In") { model.waveform.zoomStep(in: true, around: player.currentTime) }
+                .disabled(!hasFile || !model.waveform.canZoomIn)
+            Button("Zoom Out") { model.waveform.zoomStep(in: false, around: player.currentTime) }
+                .disabled(!hasFile || !model.waveform.canZoomOut)
+            Button("Zoom to Fit") { model.waveform.zoomToFit() }
+                .disabled(!hasFile || model.waveform.isFitted)
         }
     }
 }
