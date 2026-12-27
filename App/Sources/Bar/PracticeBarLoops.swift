@@ -40,17 +40,18 @@ struct PracticeBarLoops: View {
             switchRow
                 .padding(.horizontal, 16)
                 .frame(height: 34)
-            Group {
-                if sections.isEmpty {
-                    Text("Drag across the waveform to make a loop")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .accessibilityIdentifier("loops.hint")
-                } else {
-                    list
+            // The list stays when a file has no loops (the hint covers it), so the next file's loops don't build it anew.
+            list
+                .opacity(sections.isEmpty ? 0 : 1)
+                .accessibilityHidden(sections.isEmpty)
+                .overlay {
+                    if sections.isEmpty {
+                        Text("Drag across the waveform to make a loop")
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("loops.hint")
+                    }
                 }
-            }
-            .frame(height: listHeight ?? Self.fittedListHeight(count: sections.count))
+                .frame(height: listHeight ?? Self.fittedListHeight(count: sections.count))
         }
     }
 
@@ -150,8 +151,7 @@ struct PracticeBarLoops: View {
                 get: { section.isEnabled },
                 set: { actions.setLoop(section.id, enabled: $0, in: track.id, duration: duration) }
             ))
-            .toggleStyle(.checkbox)
-            .labelsHidden()
+            .toggleStyle(LoopCheckboxStyle(showsLabel: false))
             .frame(width: Column.on)
             .accessibilityIdentifier("loops.row.\(index).enabled")
             Group {
@@ -169,7 +169,7 @@ struct PracticeBarLoops: View {
                     get: { section.repeatCount == nil },
                     set: { forever in update(section, .changePlays) { $0.repeatCount = forever ? nil : player.loopDefaults.repeatCount ?? 3 } }
                 ))
-                .toggleStyle(.checkbox)
+                .toggleStyle(LoopCheckboxStyle())
                 .frame(width: Column.forever, alignment: .leading)
                 .accessibilityLabel(String(localized: "\(name), play forever"))
                 .accessibilityIdentifier("loops.row.\(index).forever")
@@ -180,7 +180,8 @@ struct PracticeBarLoops: View {
             Spacer(minLength: 0)
             Button(String(localized: "Delete \(name)"), systemImage: "trash") { delete(section.id) }
                 .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain) // drawn by SwiftUI: no AppKit button to make for each line
+                .foregroundStyle(.secondary)
                 .help(String(localized: "Delete \(name)"))
                 .accessibilityIdentifier("loops.row.\(index).delete")
         }
@@ -258,6 +259,24 @@ struct PracticeBarLoops: View {
     private func delete(_ id: LoopSection.ID) {
         if selection == id { LoopsSession.shared.select(nil, in: track.id) }
         actions.delete(id)
+    }
+}
+
+/// A checkbox drawn by SwiftUI: no AppKit button to make for each loop line.
+private struct LoopCheckboxStyle: ToggleStyle {
+    var showsLabel = true
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
+                .font(.system(size: 14))
+                .foregroundStyle(configuration.isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            if showsLabel { configuration.label }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { configuration.isOn.toggle() }
+        .opacity(isEnabled ? 1 : 0.4)
     }
 }
 
