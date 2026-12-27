@@ -255,7 +255,8 @@ another loop (not every countdown tick).
 
 ## 6. What's remembered
 - **The folder, and which subfolder you were in.** It's saved as a security-scoped bookmark.
-- **The last file and the place in it.** The app reopens there, paused; it never starts playing by itself.
+- **The last file and the place in it.** The app reopens there, paused; it never starts playing by itself. With
+  Loops on, it reopens at the loop you were in (or the file's first loop), ready to practise.
 - **Each file's loops and loop settings, and its Loops switch.** Saved in one small file in the app's own folder. If
   the course folder is moved, a file's loops follow it by file name and size.
 - **Speed, volume and window size.**
