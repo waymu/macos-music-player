@@ -50,14 +50,24 @@ public protocol AudioOutput: AnyObject {
     ///   ends with its last region then ends as usual (``AudioOutputDelegate/audioOutputDidFinishItem(startedNext:)``).
     /// - While loops are set, gapless "next" scheduling waits for the rest of the item after the last region.
     /// - `nil` returns to normal playback from the current position. ``load(_:at:)`` and ``stop()`` clear it.
-    func setLoops(_ sequence: LoopSequence?)
+    /// - With `time`, playback also jumps there, in the same reschedule (a ``seek(to:)`` after it would be another): to
+    ///   play 1 of the sequence's region (a lead-in when `time` is before it, its start when at or after its end), or
+    ///   without loops to that point of the item.
+    func setLoops(_ sequence: LoopSequence?, from time: TimeInterval?)
     /// Progress through the region playing now, or `nil` when no loops are set (or past the last one). Not observable;
     /// poll it.
     var loopStatus: LoopStatus? { get }
 }
 
-/// The loops of the current item as the output plays them (``AudioOutput/setLoops(_:)``): the regions in item order
-/// and the one to play now.
+public extension AudioOutput {
+    /// Sets the loops without moving playback (``setLoops(_:from:)``).
+    func setLoops(_ sequence: LoopSequence?) {
+        setLoops(sequence, from: nil)
+    }
+}
+
+/// The loops of the current item as the output plays them (``AudioOutput/setLoops(_:from:)``): the regions in item
+/// order and the one to play now.
 public struct LoopSequence: Equatable, Sendable {
     public var regions: [LoopRegion]
     /// The region to play now.
