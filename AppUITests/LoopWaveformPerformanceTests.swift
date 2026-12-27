@@ -33,6 +33,16 @@ final class LoopWaveformPerformanceTests: CoverageTestCase {
         measureTenSeconds()
     }
 
+    /// Set Start pressed, Set End not yet: the growing band moves like the playhead (no display link; review P1-2).
+    func testCPUPlayingWhileAStartIsMarked() {
+        play("Polar Drift")
+        showInspector(.loops)
+        waitFor(element("loops.waveform"), "the waveform")
+        sleep(2)
+        element("loops.setStartEnd").click() // Set Start
+        measureTenSeconds()
+    }
+
     func testCPUPausedWithTheWaveformHidden() {
         play("Polar Drift")
         showInspector(.queue)

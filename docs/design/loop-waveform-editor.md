@@ -130,7 +130,7 @@ chip, inline Add Loop button, Follow button).
   picks (the coarsest level whose buckets are ≤ 1 px), as one filled path: maxima left → right, then minima right → left.
   It's always at least 1 device pixel thick, so silence reads as a line, not a gap.
 - **No sample-level drawing** (B2): the zoom stops where a level-0 bucket is about 4 pt wide (§4.5), so the envelope
-  always comes from the pyramid, one data source. `WaveformAnalyzer.samples(of:in:)` stays in PlayerCore, unused.
+  always comes from the pyramid, one data source.
 - **Scale and colour:** linear, normalized to the song's absolute peak (the max |value| of the coarsest level), so quiet
   recordings still fill the lane; while loading, to the peak so far. `secondaryLabelColor`, or `labelColor` with Increase
   Contrast. The undecoded part shows the placeholder (§3.7).
@@ -438,8 +438,7 @@ public struct WaveformAnalyzer: Sendable {                   // one shared insta
     public init(cache: WaveformCache? = nil)
     public func updates(for url: URL) -> AsyncThrowingStream<WaveformUpdate, any Error> // .partial(peaks, fraction) ~100 ms, then .complete
     public func waveform(for url: URL) async throws(WaveformError) -> WaveformPeaks
-    public func samples(of url: URL, in range: ClosedRange<TimeInterval>) async throws(WaveformError) -> WaveformSamples // ≤ 10 s; unused in v1.1.0 (B2)
-    public func zeroCrossing(near: TimeInterval, in url: URL, within: TimeInterval = 0.01) async throws(WaveformError) -> TimeInterval // unused in v1.1.0 (B1)
+    // samples(of:in:) and zeroCrossing(near:in:within:) were removed after B1/B2 left them unused (review P2-10).
 }
 public struct WaveformPeaks   // Int16 min/max pyramid; levels[0] = 256-frame buckets; byteCount; levels[i].peak(in:) per pixel column
 public struct WaveformCache   // init(directory:sizeLimit: 100 MB); one entry per library path; stamp in the header; LRU trim
@@ -518,7 +517,7 @@ focus bridging.
 
 | Layer | Redraw when | Cost target |
 |---|---|---|
-| Envelope (`drawsAsynchronously = true`, so rasterization is off main) | Viewport change (coalesced to one draw per CA commit), new peaks, appearance | Path build ≤ 1 ms at 2000 pt wide |
+| Envelope (a `CAShapeLayer` path; the render server rasterizes it; a "Waveform draw" signpost interval wraps each build) | Viewport change, new peaks, appearance | Path build ≤ 1 ms at the widest window |
 | Ruler | Viewport change | ≤ 0.3 ms |
 | Region layers (fill, edges, chip `CATextLayer`; pooled, visible loops only) | Loops, selection or viewport change: frames only | ≤ 0.5 ms for 50 loops |
 | Playhead | Display-link tick: `position.x` only | ≈ commit only |
@@ -594,14 +593,14 @@ Measured on mbp2 in a Release build. Record the results in the last column (comm
 |---|---|---|---|
 | Peaks, 5-min 44.1 kHz song, cold | ≤ 1 s | `SMP_PERF=1` test over MP3, M4A and FLAC 5-min fixtures (`make-perf-fixtures.sh`; AAC and FLAC can also be written in-test with `AVAudioFile`). Signpost interval "Waveform" (exists). | Met (mbp2, Release, 2026-12-27): fixtures M4A 0.18 s, MP3 0.32 s, FLAC 0.33 s, Vorbis 0.40 s, Opus 0.79 s (48 kHz); synthesized AAC 0.29 s, FLAC 0.28 s, WAV 0.07 s. First partial after 33–79 ms |
 | Peaks from cache | ≤ 50 ms | Same test, second call: cache read plus pyramid rebuild | Met: 0.6–0.8 ms (5 min), 3 ms (60 min) |
-| First visible paint | ≤ 150 ms from the panel or window appearing (or a song change) | Signpost event "Waveform first paint" (`Log.signposter`) from the strip's `viewDidMoveToWindow`/request to the first envelope draw with data; Instruments › Points of Interest; logged once at `.info` | Met (Debug, mbp2, 30 s fixtures, the "Waveform first paint" log line): 31–57 ms cold (140 ms once, the first launch of a run), 5–9 ms from memory |
+| First visible paint | ≤ 150 ms from the panel or window appearing (or a song change) | Signpost event "Waveform first paint" (`Log.signposter`) from the strip's `viewDidMoveToWindow`/request to the first envelope draw with data; Instruments › Points of Interest; logged once at `.notice` (so `log show` keeps it) | Met (Debug, mbp2, 30 s fixtures, the "Waveform first paint" log line): 31–57 ms cold (140 ms once, the first launch of a run), 5–9 ms from memory |
 | Gestures | 120 Hz with no dropped frames at any zoom; no main-thread work > 8 ms per frame | Instruments Animation Hitches plus the "Waveform draw" signpost interval during scripted manual pinch, momentum pan and smart zoom on the 60-min song. `-SMPHangWatchdog 8` during the session. | Not measured yet: needs the manual trackpad pass on mbp2 (QA 59). The envelope path is ≤ 1 column per device pixel from the level-0-capped pyramid (B2), and pinch redraws once per CA commit |
 | Memory | ≤ 5 MB of peaks per open song | `WaveformPeaks.byteCount` logged on completion; a unit test checks the bucket rule for a 3-hour frame count; Activity Monitor footprint delta on the 60-min song | Peaks met: 413 KB (5 min), 2.48 MB (60 min, 512-frame buckets by the 600 k cap); decoding footprint +2 MB on the 60-min song. App-side delta: with commit 9 |
 | Playback CPU (A1) | ≤ +0.5 percentage points over today's ~2% while playing (cad9907) | Waveform visible and playing: the panel at fit, then the window at a mid zoom; `soak.sh`-style CPU sample over 60 s against the same song with the waveform hidden | Met after the change in §7.4 (Debug, XCTCPUMetric over 10 s, `LoopWaveformPerformanceTests`): playing with the waveform visible 0.368 s vs hidden 0.336 s, +0.32 pp. With a per-frame display link it was +1.5…+2.5 pp; the wake-ups, not the drawing, were the cost |
-| Idle CPU | 0 when nothing moves | Paused with the window and panel open: the display link is stopped (debug assertion plus a `.debug` log on start/stop); `soak.sh` CPU sample with the editor open and paused ≤ 0.5% | Met: paused with the waveform visible 0.136 s vs hidden 0.131 s per 10 s (noise); nothing runs while paused |
+| Idle CPU | 0 when nothing moves | Paused with the window and panel open: the display link and the re-sync timer are stopped (`.debug` log on link start/stop); `soak.sh` CPU sample with the editor open and paused ≤ 0.5% | Met: paused with the waveform visible 0.136 s vs hidden 0.131 s per 10 s (noise); nothing runs while paused |
 
 **Logging:** `Log.waveform` (in `Support/Log.swift`, A2) logs analysis start and end (file name `.public`, "cache hit" /
-"decoded", buckets, audio duration, elapsed ms), errors (`.public`) and damaged cache entries. The App logs first-paint ms once per song
+"decoded", buckets, audio duration, elapsed ms), errors (`.public`) and damaged cache entries. The App logs first-paint ms once per song (`.notice`)
 and display-link start/stop at `.debug` (`Log.ui`). Nothing logs per frame (Log.swift rule).
 
 ## 9. Test plan

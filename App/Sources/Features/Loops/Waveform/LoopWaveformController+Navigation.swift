@@ -165,16 +165,20 @@ extension LoopWaveformController {
     }
 
     /// Animates to `target` (instantly with Reduce Motion, §3.8).
-    func animate(to target: WaveformViewport, duration: TimeInterval, at now: TimeInterval) {
+    /// - Returns: `true` when it was applied at once (and already redrawn).
+    @discardableResult
+    func animate(to target: WaveformViewport, duration: TimeInterval, at now: TimeInterval) -> Bool {
         overscroll = 0
         springBack = nil
         if reduceMotion || duration <= 0 {
             animation = nil
             viewport = target
             viewportChanged()
+            return true
         } else {
             animation = ViewportAnimation(from: viewport, to: target, start: now, duration: duration)
             onChange?(.motion)
+            return false
         }
     }
 
@@ -236,6 +240,15 @@ extension LoopWaveformController {
         return playhead - WaveformFollow.pagePosition * viewport.visibleDuration
     }
 
+    /// Seconds until the playing playhead reaches Follow's paging mark (90% of the width), if it's ahead and
+    /// Follow would page then (§4.6); `nil` otherwise.
+    func timeUntilFollowPage(from playhead: TimeInterval) -> TimeInterval? {
+        guard isFollowing, isPlaying, !viewport.isZoomedToFit, player.rate > 0, viewport.visibleDuration > 0 else { return nil }
+        let mark = viewport.startTime + WaveformFollow.playheadRange.upperBound * viewport.visibleDuration
+        guard playhead < mark else { return nil }
+        return (mark - playhead) / Double(player.rate)
+    }
+
     /// Whether the Follow button shows: Follow is off and either playing or the playhead is off-screen (§4.6).
     func showsFollowButton(playhead: TimeInterval) -> Bool {
         !isFollowing && !viewport.isZoomedToFit && (isPlaying || !(viewport.startTime...viewport.endTime).contains(playhead))
@@ -282,8 +295,7 @@ extension LoopWaveformController {
            let start = WaveformFollow.startTime(playhead: playhead, activeLoop: activeLoop, viewport: viewport) {
             var target = viewport
             target.scroll(toStartTime: start)
-            animate(to: target, duration: Self.pageDuration, at: now)
-            changed = changed || animation == nil
+            animate(to: target, duration: Self.pageDuration, at: now) // applied at once under Reduce Motion: redrawn there
         }
         if changed { viewportChanged() }
         return changed

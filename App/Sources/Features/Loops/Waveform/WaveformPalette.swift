@@ -62,9 +62,17 @@ struct WaveformPalette {
     static let rulerFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .regular)
 
     /// The width of `text` in `font`, in points.
+    /// Cached: drags and animations lay the loops out every frame, and the same few label texts come back.
     static func width(of text: String, font: NSFont) -> Double {
-        Double(ceil((text as NSString).size(withAttributes: [.font: font]).width))
+        let key = "\(font.pointSize)|\(font.fontName)|\(text)"
+        if let width = widthCache[key] { return width }
+        let width = Double(ceil((text as NSString).size(withAttributes: [.font: font]).width))
+        if widthCache.count > 500 { widthCache.removeAll(keepingCapacity: true) }
+        widthCache[key] = width
+        return width
     }
+
+    private static var widthCache: [String: Double] = [:]
 }
 
 /// Layers with implicit animations turned off: every change is drawn at once, as the spec's layers need (§7.4).

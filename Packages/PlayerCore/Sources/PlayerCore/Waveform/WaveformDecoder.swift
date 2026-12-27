@@ -16,6 +16,8 @@ struct WaveformDecoder {
     let afterEachBuffer: (@Sendable (Int) -> Void)?
     /// Test hook: decode with AVAudioFile whenever the engine could play the file, as if AVAssetReader couldn't.
     let alwaysUsesAudioFile: Bool
+    /// The asset's duration, for sizing the buckets when the engine's frame count is unknown.
+    var estimatedDuration: TimeInterval? = nil
 
     /// Output: interleaved native-endian Float32 at the file's own sample rate and channel count.
     private static var outputSettings: [String: Any] { [
@@ -119,8 +121,11 @@ struct WaveformDecoder {
                 sampleRate = description.mSampleRate
                 let length = playable.flatMap { $0.processingFormat.sampleRate == sampleRate ? Int($0.length) : nil }
                 expectedFrames = length.flatMap { $0 > 0 ? $0 : nil }
+                // Without the engine's length (it can't open the file, or the rates differ), the asset's duration still
+                // sizes the buckets, so a long track stays under the bucket cap (≤ 5 MB of peaks).
+                let estimatedFrames = estimatedDuration.flatMap { $0 > 0 && $0.isFinite ? Int(($0 * sampleRate).rounded(.up)) : nil }
                 accumulator = WaveformPeakAccumulator(
-                    bucketSize: levelZeroBucketSize(forFrameCount: expectedFrames), frameLimit: expectedFrames
+                    bucketSize: levelZeroBucketSize(forFrameCount: expectedFrames ?? estimatedFrames), frameLimit: expectedFrames
                 )
             }
             let mapped = Self.withSamples(of: buffer) { samples, frames, channels in

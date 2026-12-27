@@ -48,7 +48,7 @@ enum WaveformMenus {
         })
         menu.addItem(ClosureMenuItem(String(localized: "Rename", comment: "Waveform loop menu")) {
             LoopsSession.shared.select(id, in: trackID)
-            LoopsSession.shared.focusRequest = .name(id)
+            LoopsSession.shared.focusRequest = .init(field: .name(id), surface: controller.surface)
         })
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(String(localized: "Delete Loop", comment: "Waveform loop menu")) { actions.delete(id) })

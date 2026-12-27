@@ -36,7 +36,8 @@ extension WaveformLaneView {
         ]
     }
 
-    func updateAccessibilityValue() {
+    /// Computed when asked, not on every viewport change (§6).
+    override func accessibilityValue() -> Any? {
         let viewport = controller.viewport
         let count = controller.content.loops?.sections.count ?? 0
         let sections = controller.content.loops?.sections ?? []
@@ -50,6 +51,6 @@ extension WaveformLaneView {
         case .failed: value = String(localized: "Waveform not available, \(value)", comment: "Accessibility value prefix when there's no waveform")
         case .complete: break
         }
-        setAccessibilityValue(value)
+        return value
     }
 }

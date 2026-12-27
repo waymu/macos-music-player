@@ -20,8 +20,6 @@ struct LoopEditorWindow: View {
         .frame(minWidth: 680, minHeight: 460)
         .navigationTitle("Loops")
         .navigationSubtitle(player.currentTrack?.displayTitle ?? "")
-        .onChange(of: player.currentTrack?.id) { _, trackID in
-            if let selected = LoopsSession.shared.selection, selected.trackID != trackID { LoopsSession.shared.clearSelection() }
-        }
+        .onChange(of: player.currentTrack?.id) { _, trackID in LoopsSession.shared.songChanged(to: trackID) }
     }
 }

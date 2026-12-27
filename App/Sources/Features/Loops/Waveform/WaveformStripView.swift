@@ -30,6 +30,8 @@ final class WaveformStripView: NSView {
     let minimap: WaveformMinimapView
     private var displayLink: CADisplayLink?
     private var syncTimer: Timer?
+    /// A one-off re-sync just before a Follow page is due, when that's sooner than the next timer fire.
+    private var followTimer: Timer?
     private var observers: [(center: NotificationCenter, token: any NSObjectProtocol)] = []
 
     init(controller: LoopWaveformController, style: Style) {
@@ -69,7 +71,7 @@ final class WaveformStripView: NSView {
         lane.frame = CGRect(x: 0, y: style.rulerHeight + gap, width: width, height: laneHeight)
         minimap.frame = CGRect(x: 0, y: lane.frame.maxY + gap, width: width, height: style.overviewHeight)
         updateMinimapVisibility()
-        showPlayhead()
+        if syncTimer != nil { sync() } else { showPlayhead() } // playing: keep the playhead moving
     }
 
     // MARK: Changes
@@ -101,6 +103,8 @@ final class WaveformStripView: NSView {
         stopDisplayLink()
         syncTimer?.invalidate()
         syncTimer = nil
+        followTimer?.invalidate()
+        followTimer = nil
         for observer in observers { observer.center.removeObserver(observer.token) }
         observers = []
     }
@@ -123,11 +127,23 @@ final class WaveformStripView: NSView {
         updateDisplayLink()
     }
 
+    override func viewDidHide() {
+        super.viewDidHide()
+        updateDisplayLink() // also when an ancestor is hidden
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        updateDisplayLink()
+    }
+
     /// The surface is going away for good.
     func tearDown() {
         stopDisplayLink()
         syncTimer?.invalidate()
         syncTimer = nil
+        followTimer?.invalidate()
+        followTimer = nil
         controller.tearDown()
     }
 
@@ -143,8 +159,8 @@ final class WaveformStripView: NSView {
     /// visible window. Nothing runs when nothing moves (§7.4, §8).
     private func updateDisplayLink() {
         let isVisible = window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor
+        // (A marked start's growing band moves like the playhead, on the re-sync: no display link for it.)
         let isAnimating = controller.animation != nil || controller.springBack != nil || controller.autoscrollDepth != 0
-            || (controller.isPlaying && controller.markedStart != nil)
         let needsLink = isVisible && isAnimating
         let needsSync = isVisible && controller.isPlaying && !needsLink
         if needsLink, displayLink == nil {
@@ -167,6 +183,8 @@ final class WaveformStripView: NSView {
         } else if !needsSync, let syncTimer {
             syncTimer.invalidate()
             self.syncTimer = nil
+            followTimer?.invalidate()
+            followTimer = nil
         }
     }
 
@@ -181,8 +199,9 @@ final class WaveformStripView: NSView {
     @objc private func tick(_ link: CADisplayLink) {
         let now = CACurrentMediaTime()
         let time = controller.playheadTime(at: now)
-        _ = controller.advance(at: now, playhead: time) // redraws through onChange
-        showPlayhead(at: time)
+        // When advance changed the viewport, controllerChanged already placed the playhead (and, once the animation
+        // ended, handed it to the re-sync's render-server move, which a static placement here would cancel).
+        if !controller.advance(at: now, playhead: time) { showPlayhead(at: time) }
         if !controller.wantsDisplayLink || controller.animation == nil && controller.springBack == nil && controller.autoscrollDepth == 0 {
             updateDisplayLink()
         }
@@ -195,6 +214,19 @@ final class WaveformStripView: NSView {
         let time = controller.playheadTime(at: now)
         _ = controller.advance(at: now, playhead: time) // Follow may start a page animation (then the link takes over)
         showPlayhead(at: time, movingTo: controller.playheadTarget(from: time, after: Self.syncLead), over: Self.syncLead)
+        scheduleFollowCheck(after: time)
+    }
+
+    /// Zoomed in, the playhead can cross Follow's 90% mark between two re-syncs; re-sync again right then (§4.6).
+    private func scheduleFollowCheck(after time: TimeInterval) {
+        followTimer?.invalidate()
+        followTimer = nil
+        guard let delay = controller.timeUntilFollowPage(from: time), delay < Self.syncInterval else { return }
+        let timer = Timer(timeInterval: max(0.01, delay), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.syncTimer != nil { self?.sync() } }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        followTimer = timer
     }
 
     private func showPlayhead() {

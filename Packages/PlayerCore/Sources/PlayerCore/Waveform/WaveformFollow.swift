@@ -32,7 +32,7 @@ public enum WaveformFollow {
     ///     in ``loopFitFraction`` of the width; from further away, rule 2 applies until they do.
     ///   - viewport: The view's current viewport.
     public static func startTime(playhead: TimeInterval, activeLoop: LoopSection?, viewport: WaveformViewport) -> TimeInterval? {
-        guard playhead.isFinite, viewport.pointsPerSecond > 0, viewport.duration > 0, !viewport.isZoomedToFit else { return nil }
+        guard playhead.isFinite, viewport.width > 0, viewport.pointsPerSecond > 0, viewport.duration > 0, !viewport.isZoomedToFit else { return nil }
         let playhead = min(max(playhead, 0), viewport.duration)
         let visible = viewport.visibleDuration
         let target: TimeInterval

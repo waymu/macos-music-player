@@ -19,9 +19,7 @@ struct LoopsPanel: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
         // A song change clears the selection (spec §8); a loop created for the new song selects itself afterwards.
-        .onChange(of: player.currentTrack?.id) { _, trackID in
-            if let selected = LoopsSession.shared.selection, selected.trackID != trackID { LoopsSession.shared.clearSelection() }
-        }
+        .onChange(of: player.currentTrack?.id) { _, trackID in LoopsSession.shared.songChanged(to: trackID) }
     }
 }
 
@@ -73,10 +71,10 @@ struct LoopsTrackPanel: View {
             .onChange(of: session.createdLoop) { _, _ in selectCreatedLoop() }
             .onAppear(perform: selectCreatedLoop)
             .onChange(of: session.focusRequest) { _, request in
-                guard let request else { return }
+                guard let request, request.surface == surface else { return }
                 session.focusRequest = nil
                 // The editor opens with the selection; focus its field once it's there.
-                Task { @MainActor in focus = request }
+                Task { @MainActor in focus = request.field }
             }
             .alert(LoopText.deleteAllTitle(songTitle: track.displayTitle), isPresented: $isConfirmingDeleteAll) {
                 Button("Delete All", role: .destructive, action: deleteAll)

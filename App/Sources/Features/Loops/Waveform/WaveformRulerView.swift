@@ -69,6 +69,11 @@ final class WaveformRulerView: NSView {
         redraw([.viewport])
     }
 
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true // a move between 1x and 2x displays: redraw at the new scale
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         applyPalette()

@@ -35,7 +35,7 @@ extension LoopWaveformController {
         case .nudgeEdge(let id, let edge, let delta):
             nudge(edge, of: id, by: delta, actions: actions)
         case .seek(let delta):
-            seek(to: playhead + delta)
+            seek(to: (pendingSeek ?? playhead) + delta) // repeats within the throttle add up
         case .selectNext, .selectPrevious:
             selectNeighbour(forward: action == .selectNext)
         case .addDraft:

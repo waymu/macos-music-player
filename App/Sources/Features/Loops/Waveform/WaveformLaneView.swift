@@ -130,7 +130,10 @@ final class WaveformLaneView: NSView {
         if !changes.isDisjoint(with: [.viewport, .loops, .pointer]) { drawDraft() }
         if changes.contains(.pointer) || changes.contains(.viewport) { showGhostPlayhead(at: controller.scrubTime) }
         if changes.contains(.viewport) { applyRubberBand() }
-        if !changes.isDisjoint(with: [.peaks, .viewport, .loops]) { updateAccessibilityValue() }
+        // VoiceOver hears about loading, edits and zooms, but not every frame of an animation.
+        if !changes.isDisjoint(with: [.peaks, .viewport, .loops]), controller.animation == nil, controller.gesture?.isDragging != true {
+            NSAccessibility.post(element: self, notification: .valueChanged)
+        }
         alphaValue = controller.content.isInteractive ? 1 : 0.5
     }
 
@@ -146,8 +149,8 @@ final class WaveformLaneView: NSView {
         }
         playhead.bounds = CGRect(x: 0, y: 0, width: 2, height: bounds.height)
         playhead.position.y = bounds.height / 2
-        controller.resize(width: timeWidth)
-        redraw([.peaks, .viewport, .loops])
+        // A new width redraws everything through the controller's change; otherwise draw here (once either way).
+        if !controller.resize(width: timeWidth) { redraw([.peaks, .viewport, .loops]) }
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -183,6 +186,10 @@ final class WaveformLaneView: NSView {
     // MARK: Envelope and placeholder
 
     private func drawEnvelope() {
+        // Instruments › Points of Interest: the gesture budget's "Waveform draw" interval (§8).
+        let signposter = Log.signposter
+        let interval = signposter.beginInterval("Waveform draw")
+        defer { signposter.endInterval("Waveform draw", interval) }
         let height = bounds.height
         let timeArea = CGRect(x: Self.timeInset, y: 0, width: CGFloat(timeWidth), height: height)
         var decodedEndX = timeArea.minX
@@ -260,12 +267,27 @@ final class WaveformLaneView: NSView {
         playhead.movePlayhead(x: x.rounded(toScale: scale), to: target.map { Self.timeInset + CGFloat(viewport.x(for: $0)) },
                               over: duration)
 
+        // A marked start's band grows with the playhead, moved the same way (render server between re-syncs).
         if let start = controller.markedStart {
-            let a = Self.timeInset + CGFloat(viewport.x(for: min(start, time)))
-            let b = Self.timeInset + CGFloat(viewport.x(for: max(start, time)))
-            let band = CGRect(x: a, y: 1, width: max(3, b - a), height: bounds.height - 2)
-            pending.path = CGPath(roundedRect: band, cornerWidth: 4, cornerHeight: 4, transform: nil)
+            func band(to end: TimeInterval) -> CGPath {
+                let a = Self.timeInset + CGFloat(viewport.x(for: min(start, end)))
+                let b = Self.timeInset + CGFloat(viewport.x(for: max(start, end)))
+                return CGPath(roundedRect: CGRect(x: a, y: 1, width: max(3, b - a), height: bounds.height - 2),
+                              cornerWidth: 4, cornerHeight: 4, transform: nil)
+            }
+            pending.removeAnimation(forKey: "grow")
             pending.isHidden = false
+            if let target, duration > 0, target != time {
+                pending.path = band(to: target)
+                let grow = CABasicAnimation(keyPath: "path")
+                grow.fromValue = band(to: time)
+                grow.toValue = pending.path
+                grow.duration = duration
+                grow.timingFunction = CAMediaTimingFunction(name: .linear)
+                pending.add(grow, forKey: "grow")
+            } else {
+                pending.path = band(to: time)
+            }
         } else {
             pending.isHidden = true
         }

@@ -72,27 +72,27 @@ extension WaveformLaneView {
         }
         // Trackpad: the axis is decided at .began and holds for the whole gesture, momentum included. A vertical
         // gesture goes to the next responder (the list below) untouched. A gesture first seen at .changed is a pan.
+        // The axis is decided when the fingers start (.began) and kept through the momentum that follows them, so a
+        // vertical flick's momentum never pans; a gesture first seen mid-way (.changed, or momentum) decides then.
         if event.phase == .mayBegin { return }
-        if event.phase == .began || (scrollAxis == nil && event.phase == .changed) {
+        if event.phase == .began || (scrollAxis == nil && (event.phase == .changed || event.momentumPhase == .began)) {
             scrollAxis = abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) ? .vertical : .horizontal
         }
+        let momentumEnded = event.momentumPhase == .ended || event.momentumPhase == .cancelled
         if scrollAxis == .vertical {
             nextResponder?.scrollWheel(with: event)
-            if event.momentumPhase == .ended || event.momentumPhase == .cancelled || (event.phase == .ended && event.momentumPhase == []) {
-                scrollAxis = nil
-            }
+            if momentumEnded { scrollAxis = nil }
             return
         }
         if event.scrollingDeltaX != 0 {
             controller.pan(by: -Double(event.scrollingDeltaX), elastic: true)
         }
-        // The gesture is over when its momentum ends, or when it ends without momentum (.cancelled counts as .ended).
-        let momentumEnded = event.momentumPhase == .ended || event.momentumPhase == .cancelled
-        let gestureEnded = (event.phase == .ended || event.phase == .cancelled) && event.momentumPhase == []
-        if momentumEnded || gestureEnded {
-            scrollAxis = nil
+        // The rubber band springs back when the fingers lift (.cancelled counts as .ended), and again if momentum
+        // stretched it further.
+        if event.phase == .ended || event.phase == .cancelled || momentumEnded {
             controller.endPan(at: CACurrentMediaTime())
         }
+        if momentumEnded { scrollAxis = nil }
     }
 
     /// ⌘-scroll zooms around the pointer: exp(Δ × 0.01) per precise point, ×1.25 per wheel notch; pushing the fingers

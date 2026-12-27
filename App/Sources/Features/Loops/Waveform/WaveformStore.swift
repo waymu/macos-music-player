@@ -95,13 +95,28 @@ final class WaveformStore {
         let throwaway = environment.usesEphemeralDefaults || environment.usesInMemoryDatabase
             || environment.scratchStateName != nil || environment.isHostingUnitTests
         if throwaway {
-            return URL(fileURLWithPath: NSTemporaryDirectory())
+            let temporary = URL(fileURLWithPath: NSTemporaryDirectory())
+            removeOldThrowawayCaches(in: temporary)
+            return temporary
                 .appending(path: "SimpleMusicPlayer-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
                 .appending(path: "Waveforms", directoryHint: .isDirectory)
         }
         return URL.cachesDirectory
             .appending(path: Bundle.main.bundleIdentifier ?? Log.subsystem, directoryHint: .isDirectory)
             .appending(path: "Waveforms", directoryHint: .isDirectory)
+    }
+
+    /// Earlier test and demo runs' folders (`SimpleMusicPlayer-<pid>`), older than a day, in the background.
+    private static func removeOldThrowawayCaches(in temporary: URL) {
+        let current = "SimpleMusicPlayer-\(ProcessInfo.processInfo.processIdentifier)"
+        DispatchQueue.global(qos: .utility).async {
+            let files = FileManager.default
+            let folders = (try? files.contentsOfDirectory(at: temporary, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            for folder in folders where folder.lastPathComponent.hasPrefix("SimpleMusicPlayer-") && folder.lastPathComponent != current {
+                let modified = (try? folder.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                if modified < Date.now.addingTimeInterval(-86_400) { try? files.removeItem(at: folder) }
+            }
+        }
     }
 
     /// The waveform of `key` as far as it's known, without loading it.

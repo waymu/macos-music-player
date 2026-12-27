@@ -95,7 +95,7 @@ extension LoopWaveformController {
         else { return }
         draft = nil
         LoopsSession.shared.select(hit.sectionID, in: trackID)
-        LoopsSession.shared.focusRequest = .start(hit.sectionID)
+        LoopsSession.shared.focusRequest = .init(field: .start(hit.sectionID), surface: surface)
         onChange?(.pointer)
     }
 

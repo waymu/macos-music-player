@@ -35,7 +35,7 @@ final class WaveformRegionLayer {
     private let startHandle = makeStillLayer()
     private let endHandle = makeStillLayer()
     private let chip = makeStillLayer(CATextLayer.self)
-    private var shown: (Appearance, CGFloat)?
+    private var shown: (appearance: Appearance, height: CGFloat, scale: CGFloat)?
 
     init() {
         for sublayer in [outline, startEdge, endEdge, startTick, endTick, chip, startHandle, endHandle] {
@@ -54,8 +54,8 @@ final class WaveformRegionLayer {
 
     /// Lays the loop out in a lane of `height` points (its own coordinate space starts at the lane's top-left).
     func apply(_ appearance: Appearance, height: CGFloat, palette: WaveformPalette, scale: CGFloat) {
-        if let shown, shown.0 == appearance, shown.1 == height { return }
-        shown = (appearance, height)
+        if let shown, shown.appearance == appearance, shown.height == height, shown.scale == scale { return }
+        shown = (appearance, height, scale)
         for sublayer in [layer, tint, outline, startEdge, endEdge, startTick, endTick, startHandle, endHandle] {
             sublayer.contentsScale = scale
         }

@@ -15,8 +15,7 @@ public enum WaveformUpdate: Sendable {
 /// ``WaveformCache`` when given one.
 ///
 /// Decoding blocks, so it never runs on Swift's cooperative pool: each analyzer has a serial dispatch queue
-/// (utility QoS) that runs one analysis at a time, plus one for short ``samples(of:in:)`` reads so zero-crossing
-/// snaps don't wait behind a long analysis. Share one analyzer: a second request for a track that is being
+/// (utility QoS) that runs one analysis at a time. Share one analyzer: a second request for a track that is being
 /// analyzed queues behind it and then hits the cache. Cancelling (the consuming task, or dropping the stream)
 /// stops decoding within one sample buffer.
 public struct WaveformAnalyzer: Sendable {
@@ -39,7 +38,6 @@ public struct WaveformAnalyzer: Sendable {
     /// Test hook: decode with AVAudioFile whenever the engine could play the file, as if AVAssetReader couldn't.
     var alwaysUsesAudioFile = false
     private let analysisQueue = DispatchQueue(label: "dev.simplemusicplayer.waveform.analysis", qos: .utility)
-    let sampleQueue = DispatchQueue(label: "dev.simplemusicplayer.waveform.samples", qos: .userInitiated)
 
     /// - Parameter cache: Where finished waveforms are saved and looked up; `nil` to always decode.
     public init(cache: WaveformCache? = nil) {
@@ -159,11 +157,12 @@ public struct WaveformAnalyzer: Sendable {
             (track, loadError) = (nil, WaveformError.from(avFoundation: error))
         }
         guard !cancellation.isCancelled else { throw .cancelled }
+        let estimatedDuration = track == nil ? nil : (try? await asset.load(.duration)).map(CMTimeGetSeconds)
 
         let decoder = WaveformDecoder(
             bucketSize: bucketSize, maximumBucketCount: maximumBucketCount, partialInterval: partialInterval,
             firstPartialDelay: firstPartialDelay, cancellation: cancellation, afterEachBuffer: afterEachBuffer,
-            alwaysUsesAudioFile: alwaysUsesAudioFile
+            alwaysUsesAudioFile: alwaysUsesAudioFile, estimatedDuration: estimatedDuration
         )
         return try await analysisQueue.perform { () throws(WaveformError) -> (WaveformPeaks, String) in
             // A request queued behind an analysis of the same track finds its result here.

@@ -46,6 +46,8 @@ final class LoopWaveformController {
     private(set) var hasDraft = false
     /// Whether the zoom is at its limit (menu state).
     private(set) var isAtMaximumZoom = false
+    /// Which surface this is (focus requests go back to it).
+    @ObservationIgnored var surface: LoopsSurface = .panel
     /// Whether the lane has keyboard focus: the waveform's menu items and keys apply then (§5.1, §7.4).
     var hasKeyboardFocus = false
     /// Follow playhead (§4.6): on by default and for each new song; panning or zooming by hand turns it off.
@@ -135,10 +137,13 @@ final class LoopWaveformController {
     }
 
     /// The width of the lane's time area changed.
-    func resize(width: Double) {
-        guard width != viewport.width else { return }
+    /// - Returns: whether the width changed (the change already redrew the surface).
+    @discardableResult
+    func resize(width: Double) -> Bool {
+        guard width != viewport.width else { return false }
         viewport.resize(width: width)
         viewportChanged()
+        return true
     }
 
     /// The surface went away: stop loading and observing.
@@ -147,6 +152,7 @@ final class LoopWaveformController {
         subscription = nil
         key = nil
         onChange = nil
+        isObservingPlayer = false
     }
 
     // MARK: Peaks
@@ -183,7 +189,13 @@ final class LoopWaveformController {
             normalization = WaveformEnvelopePath.normalization(of: peaks)
             let limit = Self.maximumZoom(for: peaks)
             if limit != viewport.maximumPointsPerSecond {
-                viewport = WaveformViewport(duration: viewport.duration, width: viewport.width, maximumPointsPerSecond: limit)
+                // The song's real limit (689 pt/s at 44.1 kHz, not the default 690): keep the zoom and start.
+                let old = viewport
+                viewport = WaveformViewport(duration: old.duration, width: old.width, maximumPointsPerSecond: limit)
+                if !old.isZoomedToFit {
+                    viewport.zoom(toPointsPerSecond: old.pointsPerSecond, around: 0)
+                    viewport.scroll(toStartTime: old.startTime)
+                }
                 viewportChanged()
             }
         }
