@@ -362,6 +362,22 @@ final class AudioEngineLoopTests {
         #expect(abs(total - (2 * repeatDuration + 1)) < 0.2)
     }
 
+    /// A speed change in the middle of a loop keeps its count and pauses: the rest of the current play and the later
+    /// plays are time-stretched, the pauses stay wall-clock, and it still finishes after the 3rd play (v2 amendment 2).
+    @Test func aSpeedChangeMidLoopKeepsTheCountAndPauses() async throws {
+        let (engine, spy) = try TestAudio.makeEngine()
+        try engine.load(try tone(), at: region.start)
+        engine.setLoopRegion(loop(count: 3, between: 0.5))
+        try engine.play()
+        try await engine.render(seconds: 0.25) // halfway through play 1 at 1×
+        engine.rate = 2
+        let rest = try await engine.render(seconds: 5)
+        #expect(spy.loopFinishes == 1, "finishes once, after play 3")
+        // 0.25 s left of play 1 → 0.125 s; plays 2–3 → 0.25 s each; two 0.5 s pauses.
+        let total = 0.25 + Double(rest.channels[0].count) / sampleRate
+        #expect(abs(total - (0.25 + 0.125 + 0.5 + 0.25 + 0.5 + 0.25)) < 0.2)
+    }
+
     // MARK: Real time
 
     /// Short muted run on the audio device: render callbacks drive the steps, and the finish is
