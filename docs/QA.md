@@ -196,7 +196,7 @@ End-to-end check of every feature before a release. Each step has an expected re
     *Expected:* every format draws (the 60-minute song stays smooth at full zoom); the damaged file shows its waveform up
     to the damage and a message, and editing still works; Activity Monitor shows ~0% CPU while paused with the editor open.
 
-## Now Playing, folders, row states and the Song menu (v1.1.0)
+## Now Playing, folders, row states, the Song menu and updates (v1.1.0)
 
 63. **Now Playing.** Play "Morning Light" and press ⌥⌘P. Click the artwork twice, click the heart, then open Sleep
     Timer, the Equalizer and the song menu from the tab's buttons.
@@ -213,6 +213,12 @@ End-to-end check of every feature before a release. Each step has an expected re
     Get Info and Show in Finder from it; then deselect (click below the last row) and open the menu again.
     *Expected:* the songs are queued next and last; Get Info and Finder act on the selection; with nothing selected the
     items are disabled.
+
+67. **Check for Updates.** Simple Music Player › Check for Updates…; then Settings › General › Updates.
+    *Expected:* "Checking for Updates…", then the answer from GitHub: "You're up to date." on the latest release, or the
+    update window (what's new; Download opens the release's DMG; Skip This Version; Remind Me Later). Offline: "Couldn't
+    check for updates." with a reason. Settings shows both toggles (automatic on, pre-releases off), Check Now and "Last
+    checked". (In test runs, launched with `-SMPEphemeralDefaults`, the automatic check never runs.)
 
 ## Stability spot checks (any step)
 
