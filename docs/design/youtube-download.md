@@ -374,21 +374,7 @@ DMGs from `scripts/make-dmg.sh` (UDZO, zlib 9).
    release.yml build, sign and publish. Then download the DMG, verify the checksum and signature, install it, and
    download one song end to end (first-use setup included).
 
-**Release notes (draft):**
-
-> **Simple Music Player 1.1.0**
->
-> - **Download from YouTube and YouTube Music.** File › Download from YouTube… (⇧⌘D), the toolbar's Download
->   button, ⌘V of a link, or drop a link on the window. Review and edit the title, artist, album, year, genre and
->   artwork before saving; songs are saved as AAC (.m4a) in the best quality YouTube offers, without re-encoding,
->   and appear in your library right away. Playlists and albums download as a batch, with track numbers. Errors
->   explain what happened and what you can do, with details you can copy.
-> - The first download offers to set up two free components, yt-dlp and QuickJS (about 40 MB, downloaded once from
->   their official GitHub pages and checked before use); the app download itself grows by only about 1 MB. yt-dlp
->   keeps itself up to date; Settings › Downloads has the details and can remove the components.
-> - Get Info and Edit Album Info can now edit the year.
-> - Please download only content you have the right to download, for personal use. Copy-protected (DRM) videos
->   aren't supported.
-> - Install or update as before: the app isn't notarized, so the first launch needs **System Settings › Privacy &
->   Security › Open Anyway** (see the README).
-
+**Release notes:** the paste-ready YouTube section for the v1.1.0 release is in
+`~/Developer/smp-team/youtube-release-notes.md` (feature, editable tags, remembered save folder, no re-encoding, the
+~40 MB downloader component on first use, Year editing, and the personal-use / DRM note). The release's other features,
+the Open Anyway steps and the upgrade notes are written by the lead.
