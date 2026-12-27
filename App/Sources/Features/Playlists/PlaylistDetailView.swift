@@ -12,6 +12,8 @@ struct PlaylistDetailView: View {
     @Environment(\.undoManager) private var undoManager
     @State private var entries: [PlaylistEntry] = []
     @State private var rows: [SongTableRow] = []
+    /// What the header counts: the visible songs, and how many are hidden (OUR-FIL-13).
+    @State private var counts = PlaylistCounts()
     @State private var selection: Set<SongTableRow.ID> = []
     @State private var searchText = ""
     @State private var isConfirmingDelete = false
@@ -24,6 +26,7 @@ struct PlaylistDetailView: View {
         let all = entries.enumerated().compactMap { offset, entry in
             library.tracksByID[entry.trackID].map { SongTableRow(id: entry.id, track: $0, number: offset + 1) }
         }
+        counts = PlaylistCounts(entries: entries, tracksByID: library.tracksByID)
         let query = SearchQuery(searchText)
         rows = query.isEmpty ? all : all.filter { query.matches($0.track.displayTitle, $0.track.artist, $0.track.album) }
     }
@@ -33,7 +36,8 @@ struct PlaylistDetailView: View {
             if let playlist {
                 DetailHeader(
                     title: playlist.name,
-                    subtitleLine: Formatting.songsSummary(count: playlist.trackCount, duration: playlist.totalDuration),
+                    subtitleLine: counts.summary,
+                    subtitleLineHelp: counts.hidden > 0 ? String(localized: "Hidden by an excluded folder or the minimum length", comment: "Help tag of a playlist's hidden-song count") : nil,
                     isEmpty: entries.isEmpty,
                     play: { app.play(entries.map(\.trackID), in: queueSource) },
                     shuffle: { app.shuffle(entries.map(\.trackID), in: queueSource) }
@@ -74,7 +78,7 @@ struct PlaylistDetailView: View {
             }
         }
         .navigationTitle(playlist?.name ?? "")
-        .navigationSubtitle(playlist.map { Formatting.songsSummary(count: $0.trackCount, duration: $0.totalDuration) } ?? "")
+        .navigationSubtitle(playlist == nil ? "" : counts.summary)
         .toolbar(removing: .title) // the header shows them (window title and Window menu keep them)
         .searchable(text: $searchText, placement: .toolbar, prompt: "Search Playlist")
         .task(id: playlistID) { await observeEntries() }
@@ -196,5 +200,33 @@ nonisolated enum PlaylistRowMapping {
 
     static func entryOffsets(forRows rowOffsets: IndexSet, rows: [PlaylistEntry.ID], entries: [PlaylistEntry.ID]) -> IndexSet {
         IndexSet(rowOffsets.compactMap { rows.indices.contains($0) ? entries.firstIndex(of: rows[$0]) : nil })
+    }
+}
+
+/// A playlist's header numbers (OUR-FIL-13): only the songs it shows, as the rows do, plus how many it hides. Hidden
+/// songs (in an excluded folder, or shorter than the minimum length) stay in the playlist so they come back.
+struct PlaylistCounts: Equatable {
+    var visible = 0
+    var duration: TimeInterval = 0
+    var hidden = 0
+
+    init() {}
+
+    init(entries: [PlaylistEntry], tracksByID: [Track.ID: Track]) {
+        for entry in entries {
+            if let track = tracksByID[entry.trackID] {
+                visible += 1
+                duration += track.duration
+            } else {
+                hidden += 1
+            }
+        }
+    }
+
+    /// "20 songs · 1 hr, 12 min · 4 hidden".
+    var summary: String {
+        let shown = Formatting.songsSummary(count: visible, duration: duration)
+        guard hidden > 0 else { return shown }
+        return String(localized: "\(shown) · \(hidden) hidden", comment: "Playlist header: visible songs · how many are hidden")
     }
 }

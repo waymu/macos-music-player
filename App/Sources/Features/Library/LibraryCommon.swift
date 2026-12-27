@@ -141,6 +141,8 @@ struct DetailHeader<Leading: View, Extra: View>: View {
     /// Makes the subtitle a link (album artist → artist).
     var subtitleAction: (() -> Void)?
     var subtitleLine: String
+    /// A help tag on the subtitle line (e.g. what a playlist's hidden-song count means).
+    var subtitleLineHelp: String?
     let play: () -> Void
     let shuffle: () -> Void
     var isEmpty = false
@@ -166,6 +168,7 @@ struct DetailHeader<Leading: View, Extra: View>: View {
                     }
                 }
                 Text(subtitleLine).font(.callout).foregroundStyle(.secondary)
+                    .help(subtitleLineHelp ?? "")
                 // Labels while they fit; icons only in a narrow page, rather than truncated labels ("▶ P").
                 ViewThatFits(in: .horizontal) {
                     buttons(iconOnly: false)
@@ -238,12 +241,12 @@ struct HeaderMoreMenu<Content: View>: View {
 extension DetailHeader where Leading == EmptyView {
     /// A header without artwork (artist, genre and playlist pages).
     init(
-        title: String, subtitleLine: String, isEmpty: Bool, play: @escaping () -> Void, shuffle: @escaping () -> Void,
-        @ViewBuilder extra: () -> Extra
+        title: String, subtitleLine: String, subtitleLineHelp: String? = nil, isEmpty: Bool,
+        play: @escaping () -> Void, shuffle: @escaping () -> Void, @ViewBuilder extra: () -> Extra
     ) {
         self.init(
-            title: title, subtitleLine: subtitleLine, play: play, shuffle: shuffle, isEmpty: isEmpty,
-            leading: { EmptyView() }, extra: extra
+            title: title, subtitleLine: subtitleLine, subtitleLineHelp: subtitleLineHelp, play: play, shuffle: shuffle,
+            isEmpty: isEmpty, leading: { EmptyView() }, extra: extra
         )
     }
 }
