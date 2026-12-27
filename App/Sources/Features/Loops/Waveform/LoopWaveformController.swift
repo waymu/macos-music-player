@@ -23,7 +23,7 @@ final class LoopWaveformController {
         static let loops = Changes(rawValue: 1 << 2)
         /// Playing/paused, a seek, the loop state or the rate (start/stop the display link, resync the playhead).
         static let playback = Changes(rawValue: 1 << 3)
-        /// A drag's preview, the selected edge or a ruler scrub.
+        /// A drag's preview or the selected edge.
         static let pointer = Changes(rawValue: 1 << 4)
         /// An animation, a rubber band or an autoscroll started: the display link must run (nothing to redraw yet).
         static let motion = Changes(rawValue: 1 << 5)
@@ -79,8 +79,6 @@ final class LoopWaveformController {
     @ObservationIgnored var gestureTrackID: Track.ID?
     /// The selected loop's selected edge (set by clicking or dragging a handle), for the arrow keys (§5.2).
     @ObservationIgnored var selectedEdge: LoopHit.Part?
-    /// Where a scrub in the ruler is (the ghost playhead), seeking on release.
-    @ObservationIgnored var scrubTime: TimeInterval?
 
     // Navigation state (see LoopWaveformController+Navigation.swift).
     /// A running zoom or pan animation (§4.5, §4.6).

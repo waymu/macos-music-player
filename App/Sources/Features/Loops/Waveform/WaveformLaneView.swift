@@ -29,11 +29,7 @@ final class WaveformLaneView: NSView {
     /// A new loop being dragged out: pending fill, dashed outline and handles.
     let draftLayer = makeStillLayer(CAShapeLayer.self)
     let draftHandles = makeStillLayer(CAShapeLayer.self)
-    /// The ruler scrub's ghost playhead (accent, 50%).
-    let ghostPlayhead = makeStillLayer()
     var trackingArea: NSTrackingArea?
-    /// The time under the pointer while it hovers (`nil` when it leaves), for the ruler's time chip.
-    var hoverChanged: ((TimeInterval?) -> Void)?
     /// Keyboard focus gained or lost.
     var focusChanged: ((Bool) -> Void)?
     /// The Follow button, shown when Follow is off while playing or with the playhead off-screen (§4.6).
@@ -94,7 +90,7 @@ final class WaveformLaneView: NSView {
         draftLayer.lineWidth = 1
         draftLayer.lineDashPattern = [3, 2]
         for sublayer in [background, tintContainer, placeholderLine, shimmerClip, envelope, regionContainer, draftLayer, draftHandles, pending,
-                         message, ghostPlayhead, playhead] {
+                         message, playhead] {
             root.addSublayer(sublayer)
         }
         followButton.controlSize = .mini
@@ -115,7 +111,6 @@ final class WaveformLaneView: NSView {
         if changes.contains(.peaks) || changes.contains(.viewport) { drawEnvelope() }
         if !changes.isDisjoint(with: [.peaks, .viewport, .loops, .playback, .pointer]) { layoutRegions() }
         if !changes.isDisjoint(with: [.viewport, .loops, .pointer]) { drawDraft() }
-        if changes.contains(.pointer) || changes.contains(.viewport) { showGhostPlayhead(at: controller.scrubTime) }
         if changes.contains(.viewport) { applyRubberBand() }
         // VoiceOver hears about loading, edits and zooms, but not every frame of an animation.
         if !changes.isDisjoint(with: [.peaks, .viewport, .loops]), controller.animation == nil, controller.gesture?.isDragging != true {
@@ -128,7 +123,7 @@ final class WaveformLaneView: NSView {
         super.layout()
         let scale = scale
         for sublayer in [background, tintContainer, regionContainer, envelope, placeholderLine, shimmerClip, shimmer, message, pending, playhead,
-                         draftLayer, draftHandles, ghostPlayhead] {
+                         draftLayer, draftHandles] {
             sublayer.contentsScale = scale
         }
         for sublayer in [background, tintContainer, regionContainer, envelope, pending, draftLayer, draftHandles] {
@@ -162,7 +157,6 @@ final class WaveformLaneView: NSView {
         playhead.backgroundColor = palette.accent
         playhead.borderColor = palette.background
         playhead.borderWidth = palette.increasedContrast ? 1 : 0
-        ghostPlayhead.backgroundColor = palette.accent(alpha: 0.5)
         draftHandles.fillColor = palette.accent
         draftHandles.strokeColor = palette.background
         shimmer.colors = [NSColor.clear.cgColor, palette.shimmer, NSColor.clear.cgColor]

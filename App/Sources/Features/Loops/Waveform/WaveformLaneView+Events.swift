@@ -118,12 +118,10 @@ extension WaveformLaneView {
 
     override func mouseMoved(with event: NSEvent) {
         updateCursor(for: event)
-        hoverChanged?(controller.time(atLaneX: laneX(event)))
     }
 
     override func mouseExited(with event: NSEvent) {
         NSCursor.arrow.set()
-        hoverChanged?(nil)
     }
 
     override func cursorUpdate(with event: NSEvent) {

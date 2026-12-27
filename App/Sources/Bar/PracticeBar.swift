@@ -49,7 +49,7 @@ struct PracticeBar: View {
         Group {
             if let track {
                 LoopWaveformStrip(
-                    controller: app.waveform, style: .panel, track: track, duration: player.duration,
+                    controller: app.waveform, track: track, duration: player.duration,
                     content: .init(trackID: track.id, loops: player.currentLoops, activeLoopID: player.activeLoopSectionID,
                                    selection: LoopsSession.shared.selection(in: track.id), isInteractive: player.duration >= 1)
                 )
@@ -57,7 +57,7 @@ struct PracticeBar: View {
                 Text("Double-click a file to play it")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: WaveformStripView.Style.panelHeight)
+                    .frame(height: WaveformStripView.height)
             }
         }
         .padding(.horizontal, 16)

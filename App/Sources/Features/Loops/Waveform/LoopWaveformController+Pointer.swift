@@ -95,10 +95,9 @@ extension LoopWaveformController {
     /// Cancels a drag without writing (Esc, a song change, the loop deleted elsewhere). `true` if there was one.
     @discardableResult
     func cancelGesture() -> Bool {
-        let wasDragging = gesture?.isDragging == true || scrubTime != nil
+        let wasDragging = gesture?.isDragging == true
         gesture = nil
         dragX = nil
-        scrubTime = nil
         if wasDragging { onChange?(.pointer) }
         return wasDragging
     }
@@ -123,23 +122,6 @@ extension LoopWaveformController {
         gesture = nil
         gestureTrackID = nil
         selectedEdge = nil
-        scrubTime = nil
-    }
-
-    // MARK: The ruler
-
-    /// Scrubbing in the ruler: the ghost playhead follows; the seek happens at ``endScrub()``.
-    func scrub(toLaneX x: Double) {
-        guard viewport.duration > 0 else { return }
-        scrubTime = time(atLaneX: x)
-        onChange?(.pointer)
-    }
-
-    func endScrub() {
-        guard let time = scrubTime else { return }
-        scrubTime = nil
-        player.seek(to: time)
-        onChange?(.pointer)
     }
 
     // MARK: Helpers
