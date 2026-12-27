@@ -46,9 +46,8 @@ final class FolderPlaybackTests: CoverageTestCase {
             let trash = app.contextMenuItem("Move to Trash…")
             waitFor(trash, "Move to Trash… in the song menu")
             trash.click()
-            let confirm = app.buttons["Move to Trash"]
-            waitFor(confirm, "the Move to Trash confirmation")
-            confirm.click()
+            // In the alert only: on a Mac with a Touch Bar its buttons are mirrored there too.
+            alertButton("Move to Trash").click()
             waitForDisappearance(row, "“\(title)” leaving the folder", timeout: 15)
         }
         waitFor(element("folders.table").item("Night Owls"), "the library folder's contents", timeout: 20)
