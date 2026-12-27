@@ -73,6 +73,8 @@ struct DownloadsSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollDisabled(true)
+        .fixedSize(horizontal: false, vertical: true) // the window fits the pane (see SettingsView)
         .task { await downloads.refreshStatus() }
         .confirmationDialog(String(localized: "Remove the downloader components?"), isPresented: $confirmsRemove) {
             Button("Remove", role: .destructive) { Task { await downloads.removeComponents() } }

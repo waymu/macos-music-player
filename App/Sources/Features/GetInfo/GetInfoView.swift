@@ -44,7 +44,7 @@ struct GetInfoView: View {
                 }
             }
             .disabled(isSaving || (!canEdit && tab != .file))
-            .frame(height: 330)
+            .frame(height: 330, alignment: .top) // every tab starts under the tabs, so switching doesn't jump
 
             if !canEdit, tab != .file {
                 Text("This file format doesn’t support editing tags.")
@@ -184,10 +184,11 @@ private struct LyricsTab: View {
         VStack(alignment: .leading, spacing: 6) {
             TextEditor(text: $lyrics)
                 .font(.body)
+                .editableTextArea()
                 .frame(height: 280)
                 .overlay(alignment: .topLeading) {
                     if lyrics.isEmpty {
-                        Text("Lyrics").foregroundStyle(.tertiary).padding(.leading, 5).allowsHitTesting(false)
+                        Text("Lyrics").foregroundStyle(.tertiary).padding(.leading, 9).padding(.top, 4).allowsHitTesting(false)
                     }
                 }
             Text("Plain text or synced LRC ([mm:ss.xx] per line).")

@@ -64,6 +64,7 @@ struct EqualizerView: View {
         .foregroundStyle(.secondary)
         .frame(height: 150)
         .padding(.top, 20)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func band(label: String, value: Float, range: ClosedRange<Float>, set: @escaping (Float) -> Void) -> some View {
@@ -71,7 +72,7 @@ struct EqualizerView: View {
             Text(Self.decibels(value))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .frame(width: 44)
+                .frame(width: 36) // 11 bands at 44 pt squeezed the dB scale out of the window
             EqualizerSlider(axis: .vertical, value: value, range: range, format: Self.decibels, onChange: set)
                 .frame(width: 22, height: 150)
                 .accessibilityLabel(label == "Preamp" ? String(localized: "Preamp") : String(localized: "\(label) Hz band"))
