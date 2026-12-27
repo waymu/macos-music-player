@@ -25,12 +25,12 @@ DERIVED="${DERIVED:-$ROOT/build/DerivedData}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="${OUT:-$ROOT/build/soak/$STAMP}"
 mkdir -p "$OUT"
-APP_PATTERN='Simple Music Player.app/Contents/MacOS/Simple Music Player'
+# Only this build's app: other sessions may run their own builds of the same app on this Mac.
+APP_PATTERN="^$DERIVED/Build/Products/Debug/Simple Music Player.app/Contents/MacOS/Simple Music Player"
 
 [[ -d "$PERF_LIBRARY" ]] || scripts/make-perf-fixtures.sh 10000 "$PERF_LIBRARY"
 crash_stamp="$(date +%Y-%m-%d-%H%M%S)"
 log_start="$(date '+%Y-%m-%d %H:%M:%S')"
-started=$(date +%s)
 
 echo "soak: ${MINUTES} min (last ${IDLE_MINUTES} idle) on $PERF_LIBRARY; output $OUT"
 scripts/gui-run.sh -t $(( (MINUTES + 20) * 60 )) -l "$OUT/test.log" -- env \
@@ -42,6 +42,9 @@ scripts/gui-run.sh -t $(( (MINUTES + 20) * 60 )) -l "$OUT/test.log" -- env \
 runner=$!
 
 echo "time,elapsed_s,pid,footprint_mb,rss_mb,cpu_percent" > "$OUT/samples.csv"
+# gui-run may wait for the desktop first: the soak's clock starts when its app appears.
+until pgrep -f "$APP_PATTERN" >/dev/null || ! kill -0 "$runner" 2>/dev/null; do sleep 5; done
+started=$(date +%s)
 while kill -0 "$runner" 2>/dev/null; do
   pid="$(pgrep -f "$APP_PATTERN" | head -1 || true)"
   if [[ -n "$pid" ]]; then
