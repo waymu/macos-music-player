@@ -41,7 +41,7 @@ struct SongsView: View {
             }
         }
         .navigationTitle("Songs")
-        .navigationSubtitle(Formatting.songCount(library.index.tracks.count))
+        .navigationSubtitle(LibraryText.count(shown: rows?.count, total: library.index.tracks.count, searching: !search.isEmpty, format: Formatting.songCount))
         .searchable(text: $search, placement: .toolbar, prompt: "Search Songs")
         .toolbar {
             ToolbarItem {
