@@ -116,8 +116,11 @@ final class LoopWaveformController {
         if newContent != content {
             let previousSelection = content.selection
             content = newContent
-            if previousSelection != newContent.selection { selectedEdge = nil }
             onChange?(.loops)
+            if previousSelection != newContent.selection {
+                selectedEdge = nil
+                revealSelection()
+            }
         }
         if !isObservingPlayer {
             isObservingPlayer = true

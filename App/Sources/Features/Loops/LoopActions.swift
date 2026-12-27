@@ -62,17 +62,7 @@ struct LoopActions {
         player.cancelLoopMarking()
     }
 
-    /// "+": a 10 s loop at the playhead.
-    @discardableResult
-    func addLoop() -> LoopSection.ID? {
-        guard let trackID else { return nil }
-        let before = player.loops(for: trackID)
-        guard let id = player.addLoop() else { return nil }
-        didCreate(id, in: trackID, before: before)
-        return id
-    }
-
-    /// A loop drawn on the timeline.
+    /// A loop drawn on the waveform.
     @discardableResult
     func createLoop(from start: TimeInterval, to end: TimeInterval) -> LoopSection.ID? {
         guard let trackID, end - start >= LoopSection.minimumLength else { return nil }
@@ -145,16 +135,6 @@ struct LoopActions {
         }
         register(before, trackID, .delete)
         announce(String(localized: "Loop deleted", comment: "VoiceOver announcement"))
-    }
-
-    /// Deletes every loop of the current song (after the caller confirmed). The song then plays normally.
-    func deleteAll() {
-        guard let trackID, let before = player.loops(for: trackID) else { return }
-        var loops = before
-        loops.removeAll()
-        loops.isEnabled = false
-        player.setLoops(loops, for: trackID)
-        register(before, trackID, .deleteAll)
     }
 
     // MARK: Helpers

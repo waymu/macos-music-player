@@ -358,6 +358,17 @@ struct LoopPlaybackTests {
         #expect(h.player.currentLoops?.sections.first { $0.id == bridge.id }?.isEnabled == true)
     }
 
+    /// v2-simple.md §2.2: a new loop turns Loops on and playback jumps to its start, playing only if it was.
+    @Test func aNewLoopMadeWhilePausedStaysPaused() async throws {
+        let h = PlayerHarness.make()
+        h.player.play(h.tracks)
+        h.player.pause()
+        let id = try #require(h.player.addLoop(from: 40, to: 50))
+        #expect(h.player.activeLoopSectionID == id)
+        #expect(h.fake.currentTime == 40)
+        #expect(!h.player.isPlaying)
+    }
+
     @Test func nextAndPreviousSection() async throws {
         let h = PlayerHarness.make()
         h.player.setLoops(twoSections(), for: h.ids[0])

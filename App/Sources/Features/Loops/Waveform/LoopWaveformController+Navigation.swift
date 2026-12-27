@@ -323,4 +323,14 @@ extension LoopWaveformController {
             onChange?(.follow)
         }
     }
+
+    /// A loop selected in the list scrolls into view when zoomed in (v2-simple.md §1.3); Follow stops meanwhile.
+    func revealSelection() {
+        guard let id = content.selection, let section = playableSections.first(where: { $0.id == id }),
+              section.end < viewport.startTime || section.start > viewport.endTime else { return }
+        stopFollowing()
+        var target = viewport
+        target.center(on: (section.start + section.end) / 2)
+        animate(to: target, duration: Self.pageDuration, at: CACurrentMediaTime())
+    }
 }
