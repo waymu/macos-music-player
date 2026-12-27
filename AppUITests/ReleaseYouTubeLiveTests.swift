@@ -61,8 +61,8 @@ final class ReleaseYouTubeLiveTests: XCTestCase {
 
         // 4. Tags in Get Info: every saved song has its tags, and an edit is written to the file.
         for index in 0..<3 {
-            let tags = getInfo(row: index) { [self] in tags() }
-            report("Get Info row \(index): \(tags)")
+            let read = getInfo(row: index) { [self] in tags() }
+            report("Get Info row \(index): \(read)")
         }
         _ = getInfo(row: 0) { [self] () -> String in
             replace(field("tag.album"), with: "Gate Album")
