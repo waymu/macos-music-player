@@ -66,9 +66,9 @@ final class PlaylistsModel {
     }
 
     @discardableResult
-    func create(named name: String? = nil, trackIDs: [Track.ID] = []) async -> Playlist.ID? {
+    func create(named name: String? = nil, trackIDs: [Track.ID] = [], isFavorites: Bool = false) async -> Playlist.ID? {
         do {
-            return try await database.createPlaylist(named: name ?? uniqueName(), trackIDs: trackIDs)
+            return try await database.createPlaylist(named: name ?? uniqueName(), trackIDs: trackIDs, isFavorites: isFavorites)
         } catch {
             Log.database.error("Couldn't create playlist: \(error, privacy: .public)")
             return nil

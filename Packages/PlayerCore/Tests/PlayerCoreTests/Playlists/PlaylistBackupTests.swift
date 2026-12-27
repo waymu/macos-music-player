@@ -53,4 +53,34 @@ struct PlaylistBackupTests {
         let match = M3U.match(orphans[0].entries, relativeTo: folder, in: freshTracks)
         #expect(match.trackIDs == [freshTracks[1].id, freshTracks[0].id], "the import matches by path")
     }
+
+    /// OUR-FAV-1: the Favorites playlist comes back as Favorites, not as a plain playlist (after which the next
+    /// like would create "Favorite Songs 2").
+    @Test func favoritesComeBackAsFavorites() async throws {
+        let (db, tracks) = try await makeDatabase()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try await db.setFavorite([tracks[2].id, tracks[0].id], true)
+        try await PlaylistBackup(folder: folder, database: db).sync()
+        let text = try String(contentsOf: folder.appending(path: "\(AppDatabase.favoritesName).m3u8"), encoding: .utf8)
+        #expect(text == "#EXTM3U\n#PLAYLIST:\(AppDatabase.favoritesName)\n#SMP-FAVORITES\n/m/c.mp3\n/m/a.mp3\n")
+        #expect(M3U.entries(from: text) == ["/m/c.mp3", "/m/a.mp3"], "the marker isn't an entry")
+
+        let (fresh, freshTracks) = try await makeDatabase()
+        let orphan = try #require(try await PlaylistBackup(folder: folder, database: fresh).orphans().first)
+        #expect(orphan.isFavorites)
+        let match = M3U.match(orphan.entries, relativeTo: folder, in: freshTracks)
+        let restored = try await fresh.createPlaylist(named: orphan.name, trackIDs: match.trackIDs, isFavorites: orphan.isFavorites)
+        #expect(try await fresh.favoriteTrackIDs() == [freshTracks[2].id, freshTracks[0].id])
+        try await fresh.setFavorite([freshTracks[1].id], true)
+        #expect(try await fresh.fetchPlaylists().map(\.name) == [AppDatabase.favoritesName], "the next like adds to it")
+        #expect(try await fresh.fetchEntries(of: restored).count == 3)
+    }
+
+    @Test func aSecondFavoritesBackupRestoresAsAPlainPlaylist() async throws {
+        let (db, tracks) = try await makeDatabase()
+        try await db.setFavorite([tracks[0].id], true)
+        let restored = try await db.createPlaylist(named: "Old Favorites", trackIDs: [tracks[1].id], isFavorites: true)
+        #expect(try await db.favoriteTrackIDs() == [tracks[0].id], "one Favorites playlist")
+        #expect(try await db.fetchPlaylists().first { $0.id == restored }?.isFavorites == false)
+    }
 }

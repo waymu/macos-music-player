@@ -69,10 +69,12 @@ public extension AppDatabase {
         }
     }
 
+    /// - Parameter isFavorites: Make it the Favorites playlist (restoring a backup), unless one already exists.
     @discardableResult
-    func createPlaylist(named name: String, trackIDs: [Track.ID] = [], now: Date = .now) async throws -> Playlist.ID {
+    func createPlaylist(named name: String, trackIDs: [Track.ID] = [], isFavorites: Bool = false, now: Date = .now) async throws -> Playlist.ID {
         try await writer.write { db in
-            var record = PlaylistRecord(id: nil, name: name, dateCreated: now, dateModified: now)
+            let favorites = try isFavorites && !(Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM playlist WHERE isFavorites)") ?? false)
+            var record = PlaylistRecord(id: nil, name: name, dateCreated: now, dateModified: now, isFavorites: favorites)
             try record.insert(db)
             let id = try require(record.id)
             try Self.append(trackIDs, to: id, in: db)
