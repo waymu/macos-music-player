@@ -534,9 +534,9 @@ apply, it also records:
     away, and then the next song plays.
   [shot file-not-found] [shot playing-deleted]
   [research §2.5: confirmed; a deleted playing file playing to its end not in it]
-- **FIL-4** Indicators: the ⓘ badge on the toolbar's navigation icon, and a first row in Settings, "ⓘ Missing audio
-  files detected(N)". [shot settings-missing]
-  [research §12.3: confirmed; research also shows it as a drawer-header banner]
+- **FIL-4** Three indicators: the ⓘ badge on the toolbar's navigation icon; "Missing audio files detected(N)" in the
+  drawer header, under the sync status; and a first row in Settings, "ⓘ Missing audio files detected(N)".
+  [shot settings-missing] [shot drawer-missing] [research §12.3: confirmed]
 - **FIL-5** That row opens "Missing audio files detected" (Close / Remove). Its text, in order:
   - "The Android system reports that these files are no longer available at their original locations. They might
     have been moved, deleted by another app, or are on a disconnected SD card. You can remove these invalid entries
