@@ -61,6 +61,13 @@ struct UpdateCheckTests {
         #expect(UpdateFeed.latest(in: [], includingPrereleases: true) == nil)
     }
 
+    @Test func releasesWithLinksThatArentHTTPSAreLeftOut() throws {
+        let plainPage = Self.release("v1.2.0").replacingOccurrences(of: "\"https://github.com/waymu/macos-music-player/releases/tag", with: "\"http://github.com/waymu/macos-music-player/releases/tag")
+        let fileDMG = Self.release("v1.3.0").replacingOccurrences(of: "https://github.com/waymu/macos-music-player/releases/download", with: "file:///tmp")
+        let list = "[" + [plainPage, fileDMG, Self.release("v1.1.0")].joined(separator: ",") + "]"
+        #expect(try UpdateFeed.releases(from: Data(list.utf8)).map(\.version.description) == ["1.1.0"])
+    }
+
     @Test(arguments: ["", "not json", #"{"message": "Not Found"}"#, "[1, 2]"])
     func otherResponsesAreUnexpected(body: String) {
         #expect(throws: UpdateCheckError.unexpectedResponse) { try UpdateFeed.releases(from: Data(body.utf8)) }

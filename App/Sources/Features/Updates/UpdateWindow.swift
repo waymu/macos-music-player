@@ -44,6 +44,7 @@ struct UpdateView: View {
                 ScrollView {
                     Text(UpdateNotes.attributed(release.notes))
                         .textSelection(.enabled)
+                        .environment(\.openURL, OpenURLAction { url in UpdateNotes.opensLink(url) ? .systemAction : .discarded })
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
                 }
@@ -95,6 +96,11 @@ struct UpdateView: View {
 
 /// Release notes are Markdown: headings become bold lines and list items bullets; inline styles and links render.
 enum UpdateNotes {
+    /// Links in the notes open only on the web (no file:, app or custom schemes).
+    static func opensLink(_ url: URL) -> Bool {
+        ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+    }
+
     static func attributed(_ markdown: String) -> AttributedString {
         let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false).map { line in
             let trimmed = line.drop { $0 == " " }

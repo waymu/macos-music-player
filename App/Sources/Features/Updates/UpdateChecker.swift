@@ -98,7 +98,7 @@ final class UpdateChecker {
         if environment.isUpdateDryRun {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(release.downloadURL.absoluteString, forType: .string)
-        } else {
+        } else if release.downloadURL.scheme?.lowercased() == "https" { // the feed only keeps https links; check again before opening
             NSWorkspace.shared.open(release.downloadURL)
         }
         window?.close()

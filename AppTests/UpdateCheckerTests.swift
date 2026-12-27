@@ -13,6 +13,21 @@ struct UpdateCheckerTests {
         #expect(notes.runs.contains { $0.link == URL(string: "https://example.com") }, "links stay clickable")
     }
 
+    @Test func onlyWebLinksInTheNotesOpen() throws {
+        #expect(UpdateNotes.opensLink(try #require(URL(string: "https://github.com/waymu/macos-music-player"))))
+        #expect(UpdateNotes.opensLink(try #require(URL(string: "HTTP://example.com"))))
+        #expect(!UpdateNotes.opensLink(try #require(URL(string: "file:///Applications"))))
+        #expect(!UpdateNotes.opensLink(try #require(URL(string: "x-apple.systempreferences:com.apple.preference.security"))))
+    }
+
+    @Test func theFeedLaunchArgumentTakesOnlyLocalURLs() {
+        #expect(LaunchEnvironment.updateFeedURL("file:///tmp/feed.json") != nil)
+        #expect(LaunchEnvironment.updateFeedURL("data:application/json;base64,e30=") != nil)
+        #expect(LaunchEnvironment.updateFeedURL("https://example.com/releases") == nil)
+        #expect(LaunchEnvironment.updateFeedURL("http://localhost:8080/feed") == nil)
+        #expect(LaunchEnvironment.updateFeedURL(nil) == nil)
+    }
+
     @Test func automaticChecksAreOffInTestAndDemoRuns() {
         var environment = LaunchEnvironment()
         #expect(environment.allowsAutomaticUpdateChecks, "a normal launch checks")

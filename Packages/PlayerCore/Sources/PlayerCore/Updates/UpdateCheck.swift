@@ -90,7 +90,8 @@ public enum UpdateFeed {
         }
     }
 
-    /// The releases in a `releases/latest` object or a `releases` list; drafts and tags that don't parse are left out.
+    /// The releases in a `releases/latest` object or a `releases` list; drafts, tags that don't parse and releases with a
+    /// page or `.dmg` link that isn't https are left out.
     public static func releases(from data: Data) throws(UpdateCheckError) -> [ReleaseInfo] {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -103,10 +104,19 @@ public enum UpdateFeed {
             throw .unexpectedResponse
         }
         return items.compactMap { item in
-            guard item.draft != true, let version = AppVersion(item.tagName), let page = URL(string: item.htmlUrl) else { return nil }
-            let dmg = item.assets?.first { $0.name.lowercased().hasSuffix(".dmg") }.flatMap { URL(string: $0.browserDownloadUrl) }
-            return ReleaseInfo(version: version, notes: item.body ?? "", downloadURL: dmg ?? page, pageURL: page)
+            guard item.draft != true, let version = AppVersion(item.tagName), let page = httpsURL(item.htmlUrl) else { return nil }
+            var download = page
+            if let asset = item.assets?.first(where: { $0.name.lowercased().hasSuffix(".dmg") }) {
+                guard let dmg = httpsURL(asset.browserDownloadUrl) else { return nil }
+                download = dmg
+            }
+            return ReleaseInfo(version: version, notes: item.body ?? "", downloadURL: download, pageURL: page)
         }
+    }
+
+    private static func httpsURL(_ string: String) -> URL? {
+        guard let url = URL(string: string), url.scheme?.lowercased() == "https", url.host() != nil else { return nil }
+        return url
     }
 
     /// The highest release, release candidates only when asked for.

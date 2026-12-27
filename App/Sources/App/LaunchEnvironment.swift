@@ -18,8 +18,8 @@ struct LaunchEnvironment {
     }
     /// `-SMPFakeDownloader <scenario>`: a deterministic, offline download engine (UI tests).
     var fakeDownloader: String?
-    /// `-SMPUpdateFeedURL <url>`: where the update check reads its releases JSON instead of GitHub (a `file:` or `data:`
-    /// URL for tests and demos).
+    /// `-SMPUpdateFeedURL <url>`: a local releases JSON (`file:` or `data:` only) the update check reads instead of GitHub
+    /// (tests and demos).
     var updateFeedURL: URL?
     /// Debug only, for UI tests: `-SMPUpdateAutoCheck YES` runs the automatic update check a second after launch even
     /// in a test run and whenever it was last done; `-SMPUpdateCurrentVersion 1.1.0` stands in for the app's version;
@@ -62,7 +62,7 @@ struct LaunchEnvironment {
             }
         }
         environment.fakeDownloader = arguments.string(forKey: "SMPFakeDownloader")
-        environment.updateFeedURL = arguments.string(forKey: "SMPUpdateFeedURL").flatMap(URL.init(string:))
+        environment.updateFeedURL = Self.updateFeedURL(arguments.string(forKey: "SMPUpdateFeedURL"))
         #if DEBUG
         environment.forcesAutomaticUpdateCheck = arguments.bool(forKey: "SMPUpdateAutoCheck")
         environment.updateCurrentVersion = arguments.string(forKey: "SMPUpdateCurrentVersion")
@@ -81,6 +81,12 @@ struct LaunchEnvironment {
             environment.resetsScratchState = arguments.bool(forKey: "SMPResetScratchState")
         }
         return environment
+    }
+
+    /// `-SMPUpdateFeedURL`: only a local feed (`file:` or `data:`), so a launch argument can't point the check elsewhere.
+    static func updateFeedURL(_ string: String?) -> URL? {
+        guard let string, let url = URL(string: string), ["file", "data"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        return url
     }
 
     #if DEBUG
