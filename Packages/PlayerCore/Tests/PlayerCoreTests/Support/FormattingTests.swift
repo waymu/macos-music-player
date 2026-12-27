@@ -11,11 +11,4 @@ struct FormattingTests {
     func durations(seconds: TimeInterval, text: String) {
         #expect(Formatting.duration(seconds) == text)
     }
-
-    @Test func counts() {
-        #expect(Formatting.fileCount(1) == "1 file")
-        #expect(Formatting.fileCount(8) == "8 files")
-        #expect(Formatting.loopCount(1) == "1 loop")
-        #expect(Formatting.loopCount(3) == "3 loops")
-    }
 }

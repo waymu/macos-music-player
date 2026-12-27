@@ -1,3 +1,4 @@
+import AppKit
 import PlayerCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -9,6 +10,8 @@ struct MainWindow: View {
     @State private var isDropTargeted = false
     /// "Drop the folder that holds your files…", for a few seconds after files were dropped.
     @State private var showsDropHint = false
+    /// The saved state was damaged and set aside: said once, at launch (§3).
+    @State private var showsDamagedStateAlert = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,9 +23,13 @@ struct MainWindow: View {
             }
         }
         .frame(minWidth: 720, minHeight: 640)
-        .navigationTitle(browser.folder?.lastPathComponent ?? browser.root?.lastPathComponent ?? "Simple Music Player")
+        .background(WindowTitle(title: browser.root?.lastPathComponent ?? "Simple Music Player"))
         .toolbar(removing: .title)
         .toolbar { header }
+        .alert("Your saved loops couldn’t be opened, so the app started fresh. The old file was kept.", isPresented: $showsDamagedStateAlert) {
+            Button("OK") {}
+        }
+        .onAppear { showsDamagedStateAlert = app.store.recoveredFromDamage }
         .dropDestination(for: URL.self) { urls, _ in drop(urls) } isTargeted: { isDropTargeted = $0 }
         .overlay {
             if isDropTargeted {
@@ -155,5 +162,17 @@ private struct ProblemView: View {
         } actions: {
             Button("Open Folder…") { FolderPanel.choose(for: app) }
         }
+    }
+}
+
+/// The window's title is the opened folder's name (the Window menu, Mission Control), while the toolbar shows the
+/// path instead of a title.
+private struct WindowTitle: NSViewRepresentable {
+    let title: String
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async { view.window?.title = title }
     }
 }

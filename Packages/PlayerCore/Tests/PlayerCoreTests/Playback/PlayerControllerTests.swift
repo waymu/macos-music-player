@@ -100,6 +100,34 @@ struct PlayerControllerTests {
         #expect(h.player.lastFailure?.trackID == h.ids[2])
     }
 
+    @Test func aFileThatIsGoneIsReportedAsGoneAndSkipped() {
+        let h = PlayerHarness.make(trackCount: 3)
+        h.fake.failingURLs = [h.url(1)]
+        h.fake.loadFailure = { AudioEngineError.fileNotFound($0) }
+        h.player.play(h.tracks, startingAt: 0)
+        h.fake.finishItem()
+        #expect(h.player.currentTrack == h.tracks[2] && h.player.isPlaying)
+        #expect(h.player.lastFailure?.isMissing == true && h.player.lastFailure?.trackID == h.ids[1])
+        #expect(h.player.unplayable.isEmpty, "a file that's gone isn't marked \"Can't play this file\"")
+    }
+
+    /// The real engine with real files: one deleted while waiting its turn is skipped, and deleting the one that's
+    /// playing doesn't stop it (it's open).
+    @Test func filesDeletedWhilePlayingOrQueuedDontStopPlayback() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let urls = try (1...3).map { try TestAudio.writeTone(to: folder.url.appending(path: "\($0).caf"), seconds: 0.4) }
+        let (engine, _) = try TestAudio.makeEngine()
+        let player = PlayerController(output: engine, store: StateStore(fileURL: nil), outputRoute: { .unknown })
+        try FileManager.default.removeItem(at: urls[1])
+        player.play(urls.map { Track(url: $0) }, startingAt: 0)
+        try FileManager.default.removeItem(at: urls[0])
+        try await engine.render(seconds: 0.6)
+        #expect(player.currentTrack?.url == urls[2], "on to the third file")
+        #expect(player.isPlaying)
+        #expect(player.lastFailure?.isMissing == true)
+    }
+
     @Test func aFileThatLoadsAgainIsNoLongerMarked() {
         let h = PlayerHarness.make(trackCount: 2)
         h.fake.failingURLs = [h.url(0)]

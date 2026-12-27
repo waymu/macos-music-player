@@ -259,8 +259,7 @@ public final class PlayerController {
                 if autoplay { playOutput() } else { setPaused() }
                 return
             } catch {
-                unplayable.insert(track.id)
-                report(error, track: track)
+                markFailed(track, after: error)
                 guard skipsUnplayable, index + 1 < files.count else { break }
                 currentIndex = index + 1
                 position = 0
@@ -313,7 +312,15 @@ public final class PlayerController {
 
     func report(_ error: any Error, track: Track?) {
         Log.playback.error("Playback error for \(track?.fileName ?? "-", privacy: .public): \(error, privacy: .public)")
-        lastFailure = PlaybackFailure(trackID: track?.id, message: error.localizedDescription)
+        let isMissing = if case .fileNotFound = error as? AudioEngineError { true } else { false }
+        lastFailure = PlaybackFailure(trackID: track?.id, isMissing: isMissing, message: error.localizedDescription)
+    }
+
+    /// A file failed to load or play: one that's gone is reported as such (the folder is read again); any other is
+    /// marked "Can't play this file" for the session.
+    private func markFailed(_ track: Track, after error: any Error) {
+        report(error, track: track)
+        if lastFailure?.isMissing != true { unplayable.insert(track.id) }
     }
 
     private func startPeriodicPositionSaving() {
@@ -351,8 +358,7 @@ extension PlayerController: AudioOutputDelegate {
     }
 
     public func audioOutputDidFail(_ error: any Error) {
-        if let track = currentTrack { unplayable.insert(track.id) }
-        report(error, track: currentTrack)
+        if let track = currentTrack { markFailed(track, after: error) } else { report(error, track: nil) }
         guard let index = currentIndex, index + 1 < files.count else { return unload() }
         currentIndex = index + 1
         prepareCurrent(autoplay: isPlaying, startAt: 0)
@@ -370,9 +376,11 @@ extension PlayerController: AudioOutputDelegate {
     }
 }
 
-/// A playback problem to show to the user.
+/// A playback problem to show to the user (§3): a file that's no longer in the folder, or one that can't be played.
 public struct PlaybackFailure: Equatable, Sendable {
     public let trackID: Track.ID?
+    /// The file was moved or deleted ("isn't in the folder any more").
+    public let isMissing: Bool
     public let message: String
     public let date = Date()
 }
