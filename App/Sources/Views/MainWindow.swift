@@ -94,6 +94,16 @@ struct MainWindow: View {
         } message: {
             Text(app.databaseRecoveryNote ?? "")
         }
+        // Queue problems no song row can show, e.g. Add to Queue on a full queue (docs/design/queues.md, Limits).
+        .alert(
+            app.player.queueNotice?.title ?? "",
+            isPresented: Binding(get: { app.player.queueNotice != nil }, set: { if !$0 { app.player.dismissQueueNotice() } }),
+            presenting: app.player.queueNotice
+        ) { _ in
+            Button("OK") {}
+        } message: { notice in
+            Text(notice.message)
+        }
         .onChange(of: navigator.selection) { _, item in
             if !app.environment.usesEphemeralDefaults { storedSelection = SidebarSelectionStorage(item) }
             // After this update's actions, which include the split view popping the detail stack for the new selection.

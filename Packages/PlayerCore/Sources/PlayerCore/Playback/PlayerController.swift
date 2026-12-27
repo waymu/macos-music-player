@@ -43,6 +43,9 @@ public final class PlayerController {
     public private(set) var unplayableTrackIDs: Set<Track.ID> = []
     /// The most recent playback problem, for display.
     public private(set) var lastFailure: PlaybackFailure?
+    /// A queue action's outcome the user needs to know that no song shows (a full queue, a failed save), for an
+    /// alert; cleared with ``dismissQueueNotice()``.
+    public private(set) var queueNotice: QueueNotice?
     /// Incremented whenever a new queue starts, so queue views can scroll to the current item.
     public internal(set) var queueGeneration = 0
     /// Incremented on every explicit seek, so observers (e.g. Now Playing) can resync the elapsed time.
@@ -171,7 +174,7 @@ public final class PlayerController {
     /// Call when the library changes: drops queue items whose tracks are gone and refreshes metadata.
     public func setLibrary(_ library: [Track.ID: Track]) {
         tracks = library
-        let gone = Set(queue.items.map(\.trackID)).filter { library[$0] == nil }
+        let gone = Self.missingTracks(of: queue, in: library)
         if !gone.isEmpty {
             let currentGone = queue.currentItem.map { gone.contains($0.trackID) } ?? false
             queue.removeTracks(gone)
@@ -204,6 +207,9 @@ public final class PlayerController {
     // MARK: Starting playback
 
     /// Replaces the queue with `trackIDs` (in display order) and plays from `index` (or the start).
+    ///
+    /// A list longer than ``PlayQueue/maxItems`` plays the songs around `index` (``PlayQueue/window(count:startingAt:limit:)``),
+    /// and ``queueNotice`` says so.
     public func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil) {
         // Views may hold ids of tracks removed by a concurrent rescan; keep only known tracks.
         let known = knownTracks(trackIDs)
@@ -212,11 +218,16 @@ public final class PlayerController {
             start = trackIDs[..<index].reduce(0) { count, id in tracks[id] != nil ? count + 1 : count }
         }
         saveCurrentPositionWhenSkipping()
+        let queued: Range<Int>
         do {
-            try queue.replace(with: known, startIndex: start)
+            queued = try queue.replace(with: known, startIndex: start)
         } catch {
-            report(error, track: nil)
+            reportQueueFailure(error)
             return
+        }
+        if queued.count < known.count {
+            Log.playback.notice("Queued songs \(queued.lowerBound + 1)–\(queued.upperBound) of a \(known.count)-song list")
+            queueNotice = .listShortened(queued: queued, total: known.count)
         }
         queueGeneration += 1
         scheduleQueueSave()
@@ -234,7 +245,7 @@ public final class PlayerController {
     /// Inserts tracks right after the current one.
     public func playNext(_ trackIDs: [Track.ID]) {
         let wasEmpty = queue.isEmpty
-        do { try queue.insertNext(knownTracks(trackIDs)) } catch { report(error, track: nil); return }
+        do { try queue.insertNext(knownTracks(trackIDs)) } catch { reportQueueFailure(error); return }
         queueDidChange(wasEmpty: wasEmpty)
     }
 
@@ -246,7 +257,7 @@ public final class PlayerController {
         guard queue.currentItemID != nil else { return play(known) }
         saveCurrentPositionWhenSkipping()
         let inserted: [QueueItem]
-        do { inserted = try queue.insertNext(known) } catch { report(error, track: nil); return }
+        do { inserted = try queue.insertNext(known) } catch { reportQueueFailure(error); return }
         guard let first = inserted.first else { return }
         queue.select(first.id)
         scheduleQueueSave()
@@ -269,7 +280,7 @@ public final class PlayerController {
     /// Appends tracks to the end of the queue.
     public func addToQueue(_ trackIDs: [Track.ID]) {
         let wasEmpty = queue.isEmpty
-        do { try queue.append(knownTracks(trackIDs)) } catch { report(error, track: nil); return }
+        do { try queue.append(knownTracks(trackIDs)) } catch { reportQueueFailure(error); return }
         queueDidChange(wasEmpty: wasEmpty)
     }
 
@@ -517,7 +528,7 @@ public final class PlayerController {
     public func restoreQueueItems(_ removed: RemovedQueueItems) {
         let wasEmpty = queue.isEmpty
         queue.restore(removed)
-        let gone = Set(queue.items.map(\.trackID)).filter { tracks[$0] == nil }
+        let gone = Self.missingTracks(of: queue, in: tracks)
         if !gone.isEmpty { queue.removeTracks(gone) }
         queueDidChange(wasEmpty: wasEmpty)
     }
@@ -544,11 +555,19 @@ public final class PlayerController {
 
     /// Removes items whose tracks aren't in the library (deleted, or hidden by an excluded folder).
     func dropUnknownTracksFromQueue() {
-        let unknown = Set(queue.items.map(\.trackID)).filter { tracks[$0] == nil }
+        let unknown = Self.missingTracks(of: queue, in: tracks)
         guard !unknown.isEmpty else { return }
         Log.playback.notice("Dropped \(unknown.count) queued songs that are no longer in the library")
         queue.removeTracks(unknown)
         scheduleQueueSave()
+    }
+
+    /// The queue's songs that aren't in `library`. One pass, no copies: it runs on every library change, and a
+    /// queue can hold `PlayQueue.maxItems` songs.
+    static func missingTracks(of queue: PlayQueue, in library: [Track.ID: Track]) -> Set<Track.ID> {
+        var missing: Set<Track.ID> = []
+        for item in queue.items where library[item.trackID] == nil { missing.insert(item.trackID) }
+        return missing
     }
 
     /// `trackIDs` without ids that are no longer in the library (order and duplicates kept).
@@ -670,6 +689,17 @@ public final class PlayerController {
     func report(_ error: any Error, track: Track?) {
         Log.playback.error("Playback error for \(track?.url.lastPathComponent ?? "-", privacy: .public): \(error, privacy: .public)")
         lastFailure = PlaybackFailure(trackID: track?.id, message: error.localizedDescription)
+    }
+
+    /// A queue action failed, changing nothing. No song can show the error, so it goes to ``queueNotice``.
+    func reportQueueFailure(_ error: any Error) {
+        report(error, track: nil)
+        queueNotice = .failed(message: error.localizedDescription)
+    }
+
+    /// The app showed ``queueNotice``.
+    public func dismissQueueNotice() {
+        queueNotice = nil
     }
 
     // MARK: Persistence

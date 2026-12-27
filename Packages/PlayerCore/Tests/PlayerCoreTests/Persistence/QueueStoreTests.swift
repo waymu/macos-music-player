@@ -112,6 +112,21 @@ struct QueueStoreTests {
         #expect(try await h.db.activeQueueID() == second)
     }
 
+    /// A save carries items whose track was deleted after it was scheduled: they're skipped (a failing foreign key
+    /// would roll back the whole save), in both tables, and the rest keep both orders.
+    @Test func aSaveSkipsSongsWhoseTrackIsGone() async throws {
+        let h = try await PlayerHarness.make(trackCount: 3)
+        let second = try await h.db.createQueue(named: "Second")
+        let items = [QueueItem(id: 1, trackID: h.ids[0]), QueueItem(id: 2, trackID: 999), QueueItem(id: 3, trackID: h.ids[2])]
+        let kept = [items[0], items[2]]
+        for queueID in [1, second] {
+            try await h.db.saveQueue(StoredQueue(queueID: queueID, items: items, shuffledItems: items.reversed()))
+            let loaded = try await h.db.loadQueue(id: queueID)
+            #expect(loaded.items == kept)
+            #expect(loaded.shuffledItems == kept.reversed())
+        }
+    }
+
     @Test func aSaveForAQueueThatIsNoLongerActiveGoesToItsOwnRows() async throws {
         let h = try await PlayerHarness.make(trackCount: 3)
         let second = try await h.db.createQueue(named: "Second")
