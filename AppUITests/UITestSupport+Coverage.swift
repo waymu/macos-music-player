@@ -246,9 +246,24 @@ extension CoverageTestCase {
         show(.songs, file: file, line: line)
         let row = app.songRow(title)
         XCTAssertTrue(row.waitForExistence(timeout: 5), "song “\(title)”", file: file, line: line)
+        waitForSettledFrame(row, "song “\(title)”", file: file, line: line)
         row.doubleClick()
         waitForLabel(element("player.title"), title, file: file, line: line)
         waitUntil("“\(title)” playing", file: file, line: line) { self.isPlaying }
+    }
+
+    /// Waits until `element` is hittable and its frame has stayed put for half a second. Tables can still move rows
+    /// right after they appear (the row height lands after the first layout), and a click computed from a stale
+    /// frame hits a neighbouring row.
+    func waitForSettledFrame(_ element: XCUIElement, _ description: String, file: StaticString = #filePath, line: UInt = #line) {
+        var last = CGRect.null
+        var stableSince = Date()
+        waitUntil("\(description) settled", file: file, line: line) {
+            guard element.exists, element.isHittable else { last = .null; return false }
+            let frame = element.frame
+            if frame != last { last = frame; stableSince = Date() }
+            return Date().timeIntervalSince(stableSince) >= 0.5
+        }
     }
 
     /// Moves the seek slider to `fraction` of the song (seeks on release).

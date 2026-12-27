@@ -77,6 +77,8 @@ struct MainWindow: View {
         }
         .onChange(of: navigator.selection) { _, item in
             if !app.environment.usesEphemeralDefaults { storedSelection = SidebarSelectionStorage(item) }
+            // After this update's actions, which include the split view popping the detail stack for the new selection.
+            Task { @MainActor in navigator.applyPendingPath() }
         }
         .onChange(of: navigator.inspectorTab) { _, tab in
             if !app.environment.usesEphemeralDefaults { storedInspectorTab = tab }

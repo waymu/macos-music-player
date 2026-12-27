@@ -53,21 +53,22 @@ extension QueueSource {
 
     private static let separator = "\u{1F}"
 
-    /// Where a queue's list lives in the window, for Go to Current Song and Show in Library.
-    static func destination(forKey key: String?) -> (item: SidebarItem, path: [Route])? {
-        guard let key, let colon = key.firstIndex(of: ":") else { return key == "songs" ? (.songs, []) : nil }
+    /// Where a queue's list lives in the window, for Go to Current Song and Show in Library: the sidebar item, the
+    /// pages pushed in it, and the artist or genre to select in its list.
+    static func destination(forKey key: String?) -> (item: SidebarItem, path: [Route], selecting: String?)? {
+        guard let key, let colon = key.firstIndex(of: ":") else { return key == "songs" ? (.songs, [], nil) : nil }
         let value = String(key[key.index(after: colon)...])
         switch key[..<colon] {
-        case "search": return (.songs, [])
-        case "folder-search": return (.folders, [])
-        case "artist": return (.artists, [])
-        case "genre": return (.genres, [])
-        case "folder": return (.folders, [.folder(path: value)])
-        case "playlist": return Int64(value).map { (.playlist($0), []) }
+        case "search": return (.songs, [], nil)
+        case "folder-search": return (.folders, [], nil)
+        case "artist": return (.artists, [], value)
+        case "genre": return (.genres, [], value)
+        case "folder": return (.folders, [.folder(path: value)], nil)
+        case "playlist": return Int64(value).map { (.playlist($0), [], nil) }
         case "album":
             let parts = value.split(separator: Character(separator), maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
             guard parts.count == 2 else { return nil }
-            return (.albums, [.album(artist: parts[0].isEmpty ? nil : parts[0], name: parts[1])])
+            return (.albums, [.album(artist: parts[0].isEmpty ? nil : parts[0], name: parts[1])], nil)
         default: return nil
         }
     }
