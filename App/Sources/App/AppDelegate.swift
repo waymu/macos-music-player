@@ -38,6 +38,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         installSpaceKeyMonitor()
         installPasteLinkMonitor()
+        #if DEBUG
+        // Screenshot tours (UIAuditTourTests): `-SMPAppearance light|dark` regardless of the Mac's own setting.
+        switch UserDefaults.standard.string(forKey: "SMPAppearance") {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: break
+        }
+        #endif
     }
 
     /// ⌘V with no text field focused: a YouTube link on the pasteboard opens the download sheet, prefilled. The
