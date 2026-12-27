@@ -576,6 +576,9 @@ apply, it also records:
   relaunch (PER-2). [research §7: confirmed; the switch not in it (its stored flag has no UI)]
 - **SLP-8** The dialog keeps a chosen value even without Start (45 min chip, Close, reopen → 00:45:00). The last
   duration survives relaunch (PER-3).
+- **SLP-9** With 1 hour or more left, the chip shows H:MM:SS ("01:00:00"); otherwise mm:ss.
+- **SLP-10** The hours field takes two digits (0–99; typing "100" leaves "10"). "Stops around" shows only a clock time,
+  even when the end is days away (99 h → "Stops around 3:31 PM").
 
 ## SPD — Speed, pitch and playback options
 
@@ -616,6 +619,9 @@ apply, it also records:
   - outside App equalizer, the bands and Presets are disabled (greyed, showing the last values).
   [shot L2 64-eq-app] [shot L2 65-eq-presets]
 - **EQZ-4** Band values persist across closing the sheet, mode switches and relaunch.
+- **EQZ-5** With "App equalizer" selected, the system Equalizer effect is attached to the playback session (seen in
+  `dumpsys media.audio_flinger`: "Effect Chains … name: Equalizer"), so the setting really acts on the sound.
+  `not reproduced:` audible checks of balance, skip silence and pitch (the emulator runs with -no-audio).
 
 ## PLS — Playlists
 
