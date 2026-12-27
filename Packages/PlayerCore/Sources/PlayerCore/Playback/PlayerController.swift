@@ -53,8 +53,8 @@ public final class PlayerController {
     /// Pause when sound switches to the built-in speakers (headphones unplugged / Bluetooth gone).
     public var pausesWhenHeadphonesDisconnect = true
 
-    /// One-shot "Stop After Current Song": when the current song ends, move to the next one and pause there.
-    /// Clears itself when it fires; not persisted. Also set by the sleep timer's "Finish Current Song"
+    /// One-shot "Stop After Current Song": when the current song ends, playback stops on that song, paused at its
+    /// start. Clears itself when it fires; not persisted. Also set by the sleep timer's "Finish Current Song"
     /// (docs/design/sleep-timer.md).
     public var stopsAfterCurrentSong = false {
         didSet { if stopsAfterCurrentSong != oldValue { updateNextItem() } }
@@ -262,7 +262,8 @@ public final class PlayerController {
         isPlaying ? pause() : resume()
     }
 
-    /// Starts or resumes playback of the current item.
+    /// Starts or resumes playback of the current item. One that isn't loaded (it failed before) is loaded
+    /// again; if it still can't be played, the songs after it are tried (``prepareCurrent(autoplay:startAt:)``).
     public func resume() {
         if transientTrack != nil { return playOutput() }
         guard let current = queue.currentItemID else { return }
@@ -508,8 +509,9 @@ public final class PlayerController {
     }
 
     /// Loads the current item into the output. When an item can't be loaded it is marked unplayable and
-    /// the next item is tried; at the end of the queue playback stops (no wrap-around, so a queue of
-    /// broken files is walked once).
+    /// the next item is tried; at the end of the queue playback stops with the broken song current (no
+    /// wrap-around, so a queue of broken files is walked once). One rule for every start, as on Android
+    /// (parity PM-8): a song the user starts directly is skipped like one that playback reaches.
     func prepareCurrent(autoplay: Bool, startAt: TimeInterval? = nil) {
         if transientTrack != nil { transientTrack = nil } // anything from a queue ends the Finder file
         var startAt = startAt
@@ -552,7 +554,11 @@ public final class PlayerController {
         loadedStamp = nil
         scheduledNextItemID = nil
         loopState = .inactive
-        if !keepCurrentTrack {
+        if keepCurrentTrack {
+            // The current song couldn't be played: show its own loops, not those of the song loaded before it.
+            let loops = currentTrack.flatMap { loopsByTrack[$0.id] }
+            if currentLoops != loops { currentLoops = loops }
+        } else {
             currentTrack = nil
             currentLoops = nil
             if stopsAfterCurrentSong { stopsAfterCurrentSong = false }
@@ -668,15 +674,12 @@ extension PlayerController: AudioOutputDelegate {
         if let finished = queue.currentItemID { resumePositions.save(0, for: finished) }
         loopState = .inactive
         if stopsAtEndOfCurrentItem {
-            // Stop, ready to continue with the following song, so the next Play carries on where the listener
-            // left off (with Repeat One: this song again). One rule for the one-shot and the repeat mode.
-            if repeatMode != .one, let next = queue.itemAfterCurrent() {
-                queue.select(next.item.id)
-                resumePositions.save(0, for: next.item.id)
-            }
+            // Stop on the song that just ended, paused at its start (Android's "Play once"); the next Play plays it
+            // again. One rule for Stop After Current Song, Stop After Each Song and the sleep timer's Finish Current
+            // Song, whatever the repeat mode and wherever the song is in the queue (docs/design/sleep-timer.md).
             prepareCurrent(autoplay: false, startAt: 0)
             if stopsAfterCurrentSong {
-                stopsAfterCurrentSong = false // after loading, so the new item's gapless successor gets planned
+                stopsAfterCurrentSong = false // after loading, so the song's gapless successor gets planned again
                 Log.playback.notice("Stopped after the current song")
             }
             return

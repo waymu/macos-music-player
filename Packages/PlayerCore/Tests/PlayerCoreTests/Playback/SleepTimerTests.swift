@@ -41,9 +41,12 @@ struct SleepTimerTests {
         #expect(!timer.isRunning)
         #expect(h.player.isPlaying, "keeps playing to the end of the song")
         #expect(h.player.stopsAfterCurrentSong)
+        h.fake.currentTime = 170
         h.fake.finishItem()
         #expect(!h.player.isPlaying)
-        #expect(h.player.currentTrack?.id == h.ids[2])
+        #expect(h.player.currentTrack?.id == h.ids[1], "stops on the song that was playing (Android SLP-5)")
+        #expect(h.fake.currentTime == 0, "paused at its start")
+        #expect(!h.player.stopsAfterCurrentSong)
     }
 
     @Test func finishCurrentSongDoesNotWaitForAForeverLoop() async throws {

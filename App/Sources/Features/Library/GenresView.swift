@@ -72,6 +72,11 @@ struct GenresView: View {
             selectedName = name
             revealTrackID = id
         }
+        .onChange(of: navigator.listSelection, initial: true) {
+            guard let name = navigator.takeListSelection(for: .genres) else { return }
+            if !genres.contains(where: { $0.name == name }) { search = "" }
+            selectedName = name
+        }
     }
 
     /// Keeps a valid selection; skipped while the index is still empty (launch) so the saved one survives (H6).

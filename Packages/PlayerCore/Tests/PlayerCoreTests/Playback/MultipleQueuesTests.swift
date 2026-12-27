@@ -52,6 +52,31 @@ struct MultipleQueuesTests {
         #expect(h.player.isPlaying)
     }
 
+    /// Parity PM-8 in a list's queue: a broken song is skipped to the next one whether the list is played the first
+    /// time (new queue), its row is double-clicked (the queue exists: a jump), or its Play button is used again.
+    @Test func playingAListSkipsABrokenSongInItsQueue() async throws {
+        let h = try await PlayerHarness.make(trackCount: 4)
+        h.player.play([h.ids[3]]) // something else in the migrated queue, so the album gets a queue of its own
+        h.fake.failingURLs = [h.url(0)]
+        let album = Array(h.ids[0..<3])
+        await h.player.play(album, startingAt: 0, in: Self.album)
+        #expect(h.player.activeQueue?.source == "album:a")
+        #expect(h.player.currentTrack?.id == h.ids[1], "the first playable song starts")
+        #expect(h.player.isPlaying)
+        #expect(h.player.unplayableTrackIDs == [h.ids[0]])
+
+        await h.player.play(album, startingAt: 2, in: Self.album)
+        #expect(h.player.currentTrack?.id == h.ids[2])
+        await h.player.play(album, startingAt: 0, in: Self.album) // double-click on the broken row
+        #expect(h.player.currentTrack?.id == h.ids[1], "skipped to the song after it")
+        #expect(h.player.isPlaying)
+
+        await h.player.play(album, in: Self.album) // the album's Play button again
+        #expect(h.player.currentTrack?.id == h.ids[1], "skipped again")
+        #expect(h.player.isPlaying)
+        #expect(h.player.queues.count == 2, "no duplicate queue")
+    }
+
     @Test func replayingASourceWithANewSongRefreshesItsQueue() async throws {
         let h = try await PlayerHarness.make(trackCount: 4)
         await h.player.play([h.ids[0], h.ids[1]], startingAt: 0, in: Self.folder)

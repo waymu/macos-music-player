@@ -327,7 +327,11 @@ final class AppModel {
     func showInLibrary(_ queue: QueueSummary?) -> Bool {
         guard let destination = QueueSource.destination(forKey: queue?.source) else { return false }
         if case .playlist(let id) = destination.item, playlists.playlist(id) == nil { return false }
-        navigator.show(destination.item, path: destination.path)
+        if let name = destination.selecting {
+            navigator.show(destination.item, selecting: name)
+        } else {
+            navigator.show(destination.item, path: destination.path)
+        }
         return true
     }
 

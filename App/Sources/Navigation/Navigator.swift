@@ -31,7 +31,12 @@ enum InspectorTab: String, Hashable, Codable, CaseIterable, Sendable {
 @Observable
 final class Navigator {
     var selection: SidebarItem? = .songs {
-        didSet { if oldValue != selection { path = [] } }
+        didSet {
+            guard oldValue != selection else { return }
+            path = []
+            if pendingPath?.item != selection { pendingPath = nil }
+            if listSelection?.item != selection { listSelection = nil }
+        }
     }
     var path: [Route] = []
     var isInspectorPresented = true
@@ -61,14 +66,58 @@ final class Navigator {
         downloadSheetRequest = DownloadSheetRequest(prefill: prefill)
     }
 
+    /// A path waiting for its section to be shown (see ``show(_:path:)``).
+    struct PendingPath {
+        let item: SidebarItem
+        let path: [Route]
+    }
+
+    @ObservationIgnored private(set) var pendingPath: PendingPath?
+
+    /// An artist or genre for the Artists or Genres list to select (Show in Library), taken once by that list.
+    private(set) var listSelection: ListSelection?
+
+    struct ListSelection: Equatable {
+        let item: SidebarItem
+        let name: String
+    }
+
     struct RevealRequest: Equatable {
         let trackID: Track.ID
         let token = UUID()
     }
 
+    /// Shows `item` with `path` pushed inside it. In another section, the path waits for ``applyPendingPath()``:
+    /// when the sidebar selection changes, NavigationSplitView pops the detail stack to its root in an action after
+    /// that update, so a path set together with the selection was sometimes popped right away.
     func show(_ item: SidebarItem, path: [Route] = []) {
-        selection = item
-        self.path = path
+        if item == selection {
+            self.path = path
+        } else {
+            pendingPath = path.isEmpty ? nil : PendingPath(item: item, path: path)
+            selection = item
+        }
+    }
+
+    /// Shows the Artists or Genres section with `name` selected in its list.
+    func show(_ item: SidebarItem, selecting name: String) {
+        listSelection = ListSelection(item: item, name: name)
+        show(item)
+    }
+
+    /// The name `item`'s list should select, once (see ``show(_:selecting:)``).
+    func takeListSelection(for item: SidebarItem) -> String? {
+        guard let request = listSelection, request.item == item else { return nil }
+        listSelection = nil
+        return request.name
+    }
+
+    /// Pushes the path ``show(_:path:)`` left for the selected section. MainWindow calls it one main-queue turn
+    /// after the update that handled the selection change, when the split view's own pop is done.
+    func applyPendingPath() {
+        guard let pending = pendingPath else { return }
+        pendingPath = nil
+        if pending.item == selection { path = pending.path }
     }
 
     func reveal(_ trackID: Track.ID) {

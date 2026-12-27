@@ -315,3 +315,50 @@ struct RevealTrackerTests {
         #expect(RevealTracker.claim(navigator.revealRequest, if: { _ in true }) == nil) // expired
     }
 }
+
+@Suite("Navigator")
+@MainActor
+struct NavigatorTests {
+    private let album = Route.album(artist: "Mira Solano", name: "Desert Bloom")
+
+    @Test func aPathInAnotherSectionWaitsForTheSelectionChange() {
+        let navigator = Navigator()
+        navigator.show(.albums, path: [album])
+        #expect(navigator.selection == .albums)
+        #expect(navigator.path.isEmpty) // pushed after the split view's own pop, by applyPendingPath()
+        navigator.applyPendingPath()
+        #expect(navigator.path == [album])
+        navigator.path = [] // Back
+        navigator.applyPendingPath()
+        #expect(navigator.path.isEmpty) // applied once
+    }
+
+    @Test func aPathInTheSameSectionIsPushedRightAway() {
+        let navigator = Navigator()
+        navigator.selection = .albums
+        navigator.show(.albums, path: [album])
+        #expect(navigator.path == [album])
+    }
+
+    @Test func anArtistOrGenreToSelectIsTakenOnceByItsList() {
+        let navigator = Navigator()
+        navigator.show(.artists, selecting: "Glass Harbor")
+        #expect(navigator.selection == .artists)
+        #expect(navigator.takeListSelection(for: .genres) == nil)
+        #expect(navigator.takeListSelection(for: .artists) == "Glass Harbor")
+        #expect(navigator.takeListSelection(for: .artists) == nil)
+
+        navigator.show(.genres, selecting: "Jazz")
+        navigator.selection = .songs // the user went elsewhere first
+        #expect(navigator.takeListSelection(for: .genres) == nil)
+    }
+
+    @Test func choosingAnotherSectionFirstDropsThePendingPath() {
+        let navigator = Navigator()
+        navigator.show(.albums, path: [album])
+        navigator.selection = .artists
+        navigator.applyPendingPath()
+        #expect(navigator.selection == .artists)
+        #expect(navigator.path.isEmpty)
+    }
+}
