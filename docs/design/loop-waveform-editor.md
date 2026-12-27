@@ -39,9 +39,7 @@ renderer.
 - `docs/research/android-features.md` and `android-ui.md` describe the public "Offline" app (newest code `20811003`). It has
   **no A-B repeat, waveform or loop editor**. Loops were a macOS addition at the user's request (HANDOFF "Loops … added
   mid-project"). The parity review mentions loops only as data that moves, renames and undo must keep (P0-4, F-4, T-7, X-6).
-- **TODO (parity session):** black-box check the Play app (`com.github.anrimian.musicplayer`, 2026-12-18) for A-B repeat or
-  loops. Record whether it exists, its entry point, how A/B are set, gestures, zoom, minimum length and wording, and fold in
-  anything that fits. Until then, nothing in this spec depends on Android.
+- Android has no A-B or loop feature (spec PM-10); the loop editor is a macOS-only addition. No Android behavior to match.
 
 ## 2. Where it lives
 
