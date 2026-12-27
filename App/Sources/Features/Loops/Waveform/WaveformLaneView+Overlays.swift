@@ -4,16 +4,14 @@ import PlayerCore
 /// The waveform lane's overlays (docs/design/loop-waveform-editor.md §3.5, §4.1, §4.6): the draft with its inline Add
 /// Loop button, the ruler scrub's ghost playhead, the rubber band's offset and the Follow button.
 extension WaveformLaneView {
-    // MARK: Draft and ghost playhead
+    // MARK: A new loop being dragged out
 
-    /// The draft (or the range being dragged out) with its dashed outline, handles and the inline Add Loop button; red
-    /// with a disabled button under half a second (§3.5).
+    /// The new loop being dragged out, with its dashed outline and handles; red under half a second (too short).
     func drawDraft() {
         let viewport = controller.viewport
-        guard let draft = controller.shownDraft, viewport.duration > 0 else {
+        guard let draft = controller.newLoopPreview, viewport.duration > 0 else {
             draftLayer.isHidden = true
             draftHandles.isHidden = true
-            addButton.isHidden = true
             return
         }
         let x0 = Self.timeInset + CGFloat(viewport.x(for: draft.lowerBound))
@@ -30,31 +28,6 @@ extension WaveformLaneView {
         }
         draftHandles.isHidden = false
         draftHandles.path = handles
-
-        // Shown once the drag ends; centred above the draft, inside the lane.
-        let isDragging = controller.gesture?.isDragging == true
-        addButton.isHidden = isDragging || controller.draft == nil
-        addButton.isEnabled = !isTooShort
-        addButton.toolTip = isTooShort ? LoopText.tooShortHint : String(localized: "Make a loop of this part", comment: "Help tag of the waveform's Add Loop button")
-        addButton.sizeToFit()
-        let size = addButton.frame.size
-        let x = min(max(rect.midX - size.width / 2, 2), max(2, bounds.width - size.width - 2))
-        addButton.frame = CGRect(x: x, y: 3, width: size.width, height: size.height)
-    }
-
-    @objc func addDraftClicked(_ sender: Any?) {
-        controller.addDraft(undoManager: window?.undoManager)
-    }
-
-    /// Shows the ruler scrub's ghost playhead at `time` (`nil` hides it).
-    func showGhostPlayhead(at time: TimeInterval?) {
-        guard let time else {
-            ghostPlayhead.isHidden = true
-            return
-        }
-        let x = Self.timeInset + CGFloat(controller.viewport.x(for: time))
-        ghostPlayhead.isHidden = false
-        ghostPlayhead.frame = CGRect(x: (x - 1).rounded(toScale: scale), y: 0, width: 2, height: bounds.height)
     }
 
     // MARK: Rubber band and Follow
@@ -62,8 +35,7 @@ extension WaveformLaneView {
     /// Shifts the content by the rubber band's offset; the viewport itself stays clamped (§4.1).
     func applyRubberBand() {
         let transform = CATransform3DMakeTranslation(-CGFloat(controller.rubberBandOffset), 0, 0)
-        for sublayer in [tintContainer, regionContainer, envelope, draftLayer, draftHandles, placeholderLine, shimmerClip, pending, playhead,
-                         ghostPlayhead] {
+        for sublayer in [tintContainer, regionContainer, envelope, draftLayer, draftHandles, placeholderLine, shimmerClip, pending, playhead] {
             sublayer.transform = transform
         }
     }

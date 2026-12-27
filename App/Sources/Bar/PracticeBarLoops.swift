@@ -1,0 +1,279 @@
+import PlayerCore
+import SwiftUI
+
+/// The practice bar's loop rows (docs/design/v2-simple.md §1.3, rows 3–4): the file's Loops switch, its pause between
+/// loops and the status line; then every loop, one line each in time order, edited in place. Selection is shared with
+/// the waveform through ``LoopsSession``.
+struct PracticeBarLoops: View {
+    let track: Track
+    let loops: TrackLoops?
+    let actions: LoopActions
+    let duration: TimeInterval
+    /// The loop list's height; `nil` fits the loops (up to four lines, then it scrolls).
+    let listHeight: CGFloat?
+
+    static let rowHeight: CGFloat = 30
+    static let titlesHeight: CGFloat = 16
+    static let fittedRows = 4
+
+    @Environment(PlayerController.self) private var player
+    @FocusState private var focus: Field?
+
+    enum Field: Hashable {
+        case pauseBetweenLoops
+        case plays(LoopSection.ID)
+        case pause(LoopSection.ID)
+    }
+
+    /// The list height that shows `count` loops (the hint line when there are none), up to ``fittedRows``.
+    static func fittedListHeight(count: Int) -> CGFloat {
+        count == 0 ? rowHeight : titlesHeight + CGFloat(min(count, fittedRows)) * rowHeight
+    }
+
+    private var sections: [LoopSection] { loops?.sections ?? [] }
+    private var selection: LoopSection.ID? { LoopsSession.shared.selection(in: track.id) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            switchRow
+                .padding(.horizontal, 16)
+                .frame(height: 34)
+            Group {
+                if sections.isEmpty {
+                    Text("Drag across the waveform to make a loop")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityIdentifier("loops.hint")
+                } else {
+                    list
+                }
+            }
+            .frame(height: listHeight ?? Self.fittedListHeight(count: sections.count))
+        }
+    }
+
+    // MARK: Row 3: the file's loops
+
+    private var switchRow: some View {
+        HStack(spacing: 16) {
+            // Standing alone, not grouped with anything (an rc.1 lesson).
+            Toggle("Loops", isOn: Binding(get: { loops?.isEnabled == true }, set: { actions.setEnabled($0) }))
+                .toggleStyle(.switch)
+                .disabled(sections.isEmpty)
+                .accessibilityIdentifier("loops.toggle")
+            HStack(spacing: 6) {
+                Text("Pause between loops").foregroundStyle(.secondary)
+                LoopStepperField(
+                    title: String(localized: "Pause between loops"),
+                    text: LoopText.pause(loops?.pauseBetweenSections ?? 0),
+                    canDecrement: (loops?.pauseBetweenSections ?? 0) > LoopSection.pauseRange.lowerBound,
+                    canIncrement: (loops?.pauseBetweenSections ?? 0) < LoopSection.pauseRange.upperBound,
+                    identifier: "loops.pauseBetween",
+                    focus: $focus,
+                    field: .pauseBetweenLoops,
+                    decrement: { _ in setPauseBetweenLoops(up: false) },
+                    increment: { _ in setPauseBetweenLoops(up: true) },
+                    commit: { text in
+                        guard let seconds = LoopText.parsePause(text) else { return .rejected(message: nil) }
+                        actions.setPauseBetweenLoops(seconds, in: track.id)
+                        return .accepted
+                    }
+                )
+            }
+            .disabled(sections.count < 2)
+            Spacer(minLength: 8)
+            LoopStatusLine(loops: loops)
+        }
+    }
+
+    private func setPauseBetweenLoops(up: Bool) {
+        actions.setPauseBetweenLoops(LoopText.nudgedPause(loops?.pauseBetweenSections ?? 0, up: up), in: track.id)
+    }
+
+    // MARK: Row 4: every loop
+
+    private var list: some View {
+        VStack(spacing: 0) {
+            columnTitles
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) { // a file has a handful of loops: no lazy stack (its cells add unlabelled wrappers)
+                        ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                            line(section, index: index).id(section.id)
+                        }
+                    }
+                }
+                .onChange(of: selection) { _, id in
+                    if let id { withAnimation { proxy.scrollTo(id) } }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Loops")
+            }
+        }
+    }
+
+    private var columnTitles: some View {
+        HStack(spacing: Column.spacing) {
+            Text("On").frame(width: Column.on)
+            Text("Loop").frame(width: Column.number, alignment: .leading)
+            Text("Part").frame(width: Column.part, alignment: .leading)
+            Text("Plays").frame(width: Column.stepper, alignment: .leading)
+            Text("").frame(width: Column.forever)
+            Text("Pause between plays").frame(width: Column.stepper, alignment: .leading)
+            Spacer(minLength: 0)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .padding(.horizontal, 16)
+        .frame(height: Self.titlesHeight)
+        .accessibilityHidden(true)
+    }
+
+    private enum Column {
+        static let spacing: CGFloat = 10
+        static let on: CGFloat = 24
+        static let number: CGFloat = 34
+        static let part: CGFloat = 150
+        static let stepper: CGFloat = 120
+        static let forever: CGFloat = 80
+    }
+
+    private func line(_ section: LoopSection, index: Int) -> some View {
+        let name = String(localized: "Loop \(index + 1)")
+        let isPlaying = player.activeLoopSectionID == section.id
+        return HStack(spacing: Column.spacing) {
+            Toggle(String(localized: "\(name) on"), isOn: Binding(
+                get: { section.isEnabled },
+                set: { actions.setLoop(section.id, enabled: $0, in: track.id, duration: duration) }
+            ))
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+            .frame(width: Column.on)
+            .accessibilityIdentifier("loops.row.\(index).enabled")
+            Group {
+                Text(isPlaying ? "▶ \(index + 1)" : "\(index + 1)")
+                    .frame(width: Column.number, alignment: .leading)
+                Text(LoopText.preciseRange(section.start, section.end))
+                    .frame(width: Column.part, alignment: .leading)
+                    .accessibilityLabel(String(localized: "\(name), part"))
+                    .accessibilityValue(LoopText.preciseRange(section.start, section.end))
+                    .accessibilityIdentifier("loops.row.\(index).part")
+                playsStepper(section, index: index, name: name)
+                    .frame(width: Column.stepper, alignment: .leading)
+                    .opacity(section.repeatCount == nil ? 0.4 : 1) // Forever dims the number
+                Toggle("Forever", isOn: Binding(
+                    get: { section.repeatCount == nil },
+                    set: { forever in update(section, .changePlays) { $0.repeatCount = forever ? nil : player.loopDefaults.repeatCount ?? 3 } }
+                ))
+                .toggleStyle(.checkbox)
+                .frame(width: Column.forever, alignment: .leading)
+                .accessibilityLabel(String(localized: "\(name), play forever"))
+                .accessibilityIdentifier("loops.row.\(index).forever")
+                pauseStepper(section, index: index, name: name)
+                    .frame(width: Column.stepper, alignment: .leading)
+            }
+            .opacity(section.isEnabled ? 1 : 0.5) // a loop that's off is dimmed
+            Spacer(minLength: 0)
+            Button(String(localized: "Delete \(name)"), systemImage: "trash") { delete(section.id) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help(String(localized: "Delete \(name)"))
+                .accessibilityIdentifier("loops.row.\(index).delete")
+        }
+        .monospacedDigit()
+        .padding(.horizontal, 16)
+        .frame(height: Self.rowHeight)
+        .background(selection == section.id ? Color.accentColor.opacity(0.15) : .clear)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { actions.play(section.id) }
+        // At once, not after the double-click wait.
+        .simultaneousGesture(TapGesture().onEnded { LoopsSession.shared.select(section.id, in: track.id) })
+        .contextMenu {
+            Button(section.isEnabled ? "Turn Off" : "Turn On") {
+                actions.setLoop(section.id, enabled: !section.isEnabled, in: track.id, duration: duration)
+            }
+            Button("Delete") { delete(section.id) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(String(localized: "\(name), \(LoopText.time(section.start)) to \(LoopText.time(section.end))"))
+        .accessibilityIdentifier("loops.row.\(index)")
+    }
+
+    private func playsStepper(_ section: LoopSection, index: Int, name: String) -> some View {
+        let count = section.repeatCount
+        return LoopStepperField(
+            title: String(localized: "\(name), plays"),
+            text: count.map(String.init) ?? "∞",
+            fieldWidth: 44,
+            canDecrement: (count ?? 0) > LoopSection.repeatCountRange.lowerBound,
+            canIncrement: count.map { $0 < LoopSection.repeatCountRange.upperBound } ?? false,
+            isFieldEnabled: count != nil,
+            identifier: "loops.row.\(index).times",
+            focus: $focus,
+            field: .plays(section.id),
+            decrement: { _ in setPlays(section, (count ?? 2) - 1) },
+            increment: { _ in setPlays(section, (count ?? 0) + 1) },
+            commit: { text in
+                guard let plays = LoopText.parsePlays(text) else { return .rejected(message: nil) }
+                setPlays(section, plays)
+                return .accepted
+            }
+        )
+    }
+
+    private func pauseStepper(_ section: LoopSection, index: Int, name: String) -> some View {
+        let pause = section.pauseBetweenRepeats
+        return LoopStepperField(
+            title: String(localized: "\(name), pause between plays"),
+            text: LoopText.pause(pause),
+            fieldWidth: 52,
+            canDecrement: pause > LoopSection.pauseRange.lowerBound,
+            canIncrement: pause < LoopSection.pauseRange.upperBound,
+            identifier: "loops.row.\(index).pause",
+            focus: $focus,
+            field: .pause(section.id),
+            decrement: { _ in update(section, .changePause) { $0.pauseBetweenRepeats = LoopText.nudgedPause(pause, up: false) } },
+            increment: { _ in update(section, .changePause) { $0.pauseBetweenRepeats = LoopText.nudgedPause(pause, up: true) } },
+            commit: { text in
+                guard let seconds = LoopText.parsePause(text) else { return .rejected(message: nil) }
+                update(section, .changePause) { $0.pauseBetweenRepeats = seconds }
+                return .accepted
+            }
+        )
+    }
+
+    private func setPlays(_ section: LoopSection, _ count: Int) {
+        let clamped = min(max(count, LoopSection.repeatCountRange.lowerBound), LoopSection.repeatCountRange.upperBound)
+        update(section, .changePlays) { $0.repeatCount = clamped }
+    }
+
+    private func update(_ section: LoopSection, _ action: LoopUndoAction, _ change: (inout LoopSection) -> Void) {
+        actions.update(section.id, in: track.id, duration: duration, action: action, change)
+    }
+
+    private func delete(_ id: LoopSection.ID) {
+        if selection == id { LoopsSession.shared.select(nil, in: track.id) }
+        actions.delete(id)
+    }
+}
+
+/// The status line (§2.3), in reserved space so it never shifts the controls. It reads the engine's loop status
+/// twice a second while playing, and not at all while paused.
+private struct LoopStatusLine: View {
+    let loops: TrackLoops?
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        TimelineView(.playback(every: 0.5, paused: !player.isPlaying)) { _ in
+            let _ = player.seekRevision
+            let phase = LoopPhase(state: player.loopState, status: player.loopStatus, loops: loops)
+            Text(LoopPhase.status(phase, loops: loops))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .lineLimit(1)
+                .frame(minWidth: 230, alignment: .trailing)
+                .accessibilityIdentifier("loops.status")
+        }
+    }
+}

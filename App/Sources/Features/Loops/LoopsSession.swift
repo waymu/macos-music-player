@@ -18,17 +18,9 @@ final class LoopsSession {
         let loopID: LoopSection.ID
     }
 
-    /// The loop created last; the panel selects it and opens its editor (spec §3), then clears it.
-    var createdLoop: CreatedLoop?
-
     /// The selected loop, shared by the panel's list, its waveform, the Edit Loops window and the Loops menu
     /// (docs/design/loop-waveform-editor.md §7.5). It belongs to one song: read it through ``selection(in:)``.
     private(set) var selection: CreatedLoop?
-    /// The current song changed: a selection of another song's loop is cleared (ab-repeat §8); a loop created for the
-    /// new song selects itself afterwards. Called by the panel and the Edit Loops window.
-    func songChanged(to trackID: Track.ID?) {
-        if let selection, selection.trackID != trackID { clearSelection() }
-    }
 
     /// The selected loop of `trackID`'s loops, if the selection belongs to that song.
     func selection(in trackID: Track.ID) -> LoopSection.ID? {
@@ -75,14 +67,12 @@ final class LoopsSession {
 
 /// The Edit › Undo names of loop edits (spec §6).
 enum LoopUndoAction {
-    case add, delete, deleteAll, rename, changeStart, changeEnd, move, changePlays, changePause, turnOn, turnOff
+    case add, delete, changeStart, changeEnd, move, changePlays, changePause, turnOn, turnOff, turnLoopOn, turnLoopOff
 
     var name: String {
         switch self {
         case .add: String(localized: "Add Loop", comment: "Undo action")
         case .delete: String(localized: "Delete Loop", comment: "Undo action")
-        case .deleteAll: String(localized: "Delete All Loops", comment: "Undo action")
-        case .rename: String(localized: "Rename Loop", comment: "Undo action")
         case .changeStart: String(localized: "Change Loop Start", comment: "Undo action")
         case .changeEnd: String(localized: "Change Loop End", comment: "Undo action")
         case .move: String(localized: "Move Loop", comment: "Undo action")
@@ -90,6 +80,8 @@ enum LoopUndoAction {
         case .changePause: String(localized: "Change Pause", comment: "Undo action")
         case .turnOn: String(localized: "Turn Loops On", comment: "Undo action")
         case .turnOff: String(localized: "Turn Loops Off", comment: "Undo action")
+        case .turnLoopOn: String(localized: "Turn Loop On", comment: "Undo action: one loop")
+        case .turnLoopOff: String(localized: "Turn Loop Off", comment: "Undo action: one loop")
         }
     }
 }

@@ -44,7 +44,7 @@ struct LoopStepperField<Field: Hashable>: View {
                     .buttonRepeatBehavior(.enabled)
                     .disabled(!canDecrement)
                     .accessibilityLabel(String(localized: "Decrease \(title)", comment: "Stepper − button"))
-                    .accessibilityIdentifier("\(identifier).decrement")
+                    .accessibilityIdentifier("\(identifier).less")
                 TextField(title, text: $draft)
                     .textFieldStyle(.roundedBorder)
                     .labelsHidden()
@@ -83,7 +83,7 @@ struct LoopStepperField<Field: Hashable>: View {
                     .buttonRepeatBehavior(.enabled)
                     .disabled(!canIncrement)
                     .accessibilityLabel(String(localized: "Increase \(title)", comment: "Stepper + button"))
-                    .accessibilityIdentifier("\(identifier).increment")
+                    .accessibilityIdentifier("\(identifier).more")
             }
             if let error {
                 Text(error)

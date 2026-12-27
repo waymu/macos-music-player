@@ -58,8 +58,6 @@ struct WaveformPalette {
 
     /// The label-chip font: `.caption2`, semibold, monospaced digits (§3.5).
     static let chipFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .semibold)
-    /// The ruler's font: `.caption2`, monospaced digits (§3.3).
-    static let rulerFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .regular)
 
     /// The width of `text` in `font`, in points.
     /// Cached: drags and animations lay the loops out every frame, and the same few label texts come back.

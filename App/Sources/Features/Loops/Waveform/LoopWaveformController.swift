@@ -23,7 +23,7 @@ final class LoopWaveformController {
         static let loops = Changes(rawValue: 1 << 2)
         /// Playing/paused, a seek, the loop state or the rate (start/stop the display link, resync the playhead).
         static let playback = Changes(rawValue: 1 << 3)
-        /// The draft, a drag's preview, the selected edge or a ruler scrub.
+        /// A drag's preview or the selected edge.
         static let pointer = Changes(rawValue: 1 << 4)
         /// An animation, a rubber band or an autoscroll started: the display link must run (nothing to redraw yet).
         static let motion = Changes(rawValue: 1 << 5)
@@ -42,8 +42,6 @@ final class LoopWaveformController {
 
     /// Whether the whole song is visible (menu state, §5.1).
     private(set) var isFitted = true
-    /// Whether there's a draft to add (menu state).
-    private(set) var hasDraft = false
     /// Whether the zoom is at its limit (menu state).
     private(set) var isAtMaximumZoom = false
     /// Whether the lane has keyboard focus: the waveform's menu items and keys apply then (§5.1, §7.4).
@@ -71,23 +69,16 @@ final class LoopWaveformController {
     // The loop state as display-link ticks see it, refreshed at most every `loopStateInterval`.
     @ObservationIgnored private var loopStateCheckedAt: TimeInterval = -.infinity
     @ObservationIgnored private var isInLoopPause = false
-    @ObservationIgnored private var cachedPhase: LoopPhase?
     /// When the current song's waveform was asked for, until its first envelope is drawn (§8 first-paint budget).
     @ObservationIgnored private var requestedAt: ContinuousClock.Instant?
 
     // Pointer state (view state only, never saved; see LoopWaveformController+Pointer.swift).
-    /// A dragged range that isn't a loop yet (§4.2).
-    @ObservationIgnored var draft: ClosedRange<TimeInterval>? {
-        didSet { if hasDraft != (draft != nil) { hasDraft = draft != nil } }
-    }
     /// The press or drag in progress on the lane.
     @ObservationIgnored var gesture: WaveformGesture?
     /// The song the gesture started on: a song change cancels it (§4.2).
     @ObservationIgnored var gestureTrackID: Track.ID?
     /// The selected loop's selected edge (set by clicking or dragging a handle), for the arrow keys (§5.2).
     @ObservationIgnored var selectedEdge: LoopHit.Part?
-    /// Where a scrub in the ruler is (the ghost playhead), seeking on release.
-    @ObservationIgnored var scrubTime: TimeInterval?
 
     // Navigation state (see LoopWaveformController+Navigation.swift).
     /// A running zoom or pan animation (§4.5, §4.6).
@@ -125,8 +116,11 @@ final class LoopWaveformController {
         if newContent != content {
             let previousSelection = content.selection
             content = newContent
-            if previousSelection != newContent.selection { selectedEdge = nil }
             onChange?(.loops)
+            if previousSelection != newContent.selection {
+                selectedEdge = nil
+                revealSelection()
+            }
         }
         if !isObservingPlayer {
             isObservingPlayer = true
@@ -232,13 +226,8 @@ final class LoopWaveformController {
         if case .marking(let start) = player.loopState { start } else { nil }
     }
 
-    /// What Loops are doing now, for the live label texts (§3.5); read on ticks and changes only.
-    var phase: LoopPhase? {
-        LoopPhase(state: player.loopState, status: player.loopStatus, loops: content.loops?.playback)
-    }
-
-    /// How often display-link ticks look at the loop state (live label texts, a loop's pause): their texts change at
-    /// most once a second, so reading the engine's loop status on every frame would only cost CPU.
+    /// How often display-link ticks look at the loop state (whether a loop's pause holds the playhead): reading the
+    /// engine's loop status on every frame would only cost CPU.
     static let loopStateInterval: TimeInterval = 0.25
 
     /// The playhead time to draw at host time `hostTime` (seconds, `CACurrentMediaTime`).
@@ -247,9 +236,6 @@ final class LoopWaveformController {
         let isAdvancing = player.isPlaying && !isInLoopPause
         return clock.time(reading: player.currentTime, at: hostTime, isAdvancing: isAdvancing, rate: Double(player.rate))
     }
-
-    /// The loop phase as of the last check (at most ``loopStateInterval`` old while playing).
-    var tickPhase: LoopPhase? { cachedPhase }
 
     /// Where the playhead will be `interval` seconds after `time` while it plays on (at the playback rate), stopping
     /// at the end of the loop it's in (the engine jumps back there) and of the song; `nil` when it doesn't move
@@ -268,7 +254,6 @@ final class LoopWaveformController {
         loopStateCheckedAt = hostTime
         let status = player.loopStatus
         isInLoopPause = status?.pauseRemaining != nil
-        cachedPhase = LoopPhase(state: player.loopState, status: status, loops: content.loops?.playback)
     }
 
     private func observePlayer() {

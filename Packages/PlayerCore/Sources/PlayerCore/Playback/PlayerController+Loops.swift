@@ -134,7 +134,7 @@ public extension PlayerController {
         output.setLoopRegion(nil)
     }
 
-    /// Completes the loop being marked at the current position, turns loops on and plays it.
+    /// Completes the loop being marked at the current position, turns loops on and jumps to it (playing only if playback was).
     /// - Returns: The new loop's id, or `nil` when no start was marked or the loop would be shorter than
     ///   ``LoopSection/minimumLength`` (marking continues so the user can try again).
     @discardableResult
@@ -151,7 +151,7 @@ public extension PlayerController {
         reapplyLoops()
     }
 
-    /// Adds a loop of `length` seconds at the current position, turns loops on and plays it.
+    /// Adds a loop of `length` seconds at the current position, turns loops on and jumps to it (playing only if playback was).
     @discardableResult
     func addLoop(length: TimeInterval = PlayerController.defaultLoopLength) -> LoopSection.ID? {
         guard isLoaded else { return nil }
@@ -162,7 +162,7 @@ public extension PlayerController {
         return insertLoopAndPlay(section)
     }
 
-    /// Adds a loop from `start` to `end` (e.g. drawn on a timeline), turns loops on and plays it.
+    /// Adds a loop from `start` to `end` (e.g. drawn on a timeline), turns loops on and jumps to it (playing only if playback was).
     @discardableResult
     func addLoop(from start: TimeInterval, to end: TimeInterval) -> LoopSection.ID? {
         guard isLoaded, abs(end - start) >= LoopSection.minimumLength else { return nil }
@@ -179,7 +179,8 @@ public extension PlayerController {
 // MARK: - Internals used by PlayerController
 
 extension PlayerController {
-    var loopDefaults: LoopDefaults {
+    /// The values new loops take (the ones the user last set); the bar uses its count when Forever is turned off.
+    public internal(set) var loopDefaults: LoopDefaults {
         get { store.state.loopDefaults }
         set { store.update { $0.loopDefaults = newValue } }
     }
@@ -296,7 +297,7 @@ extension PlayerController {
         loops.isEnabled = true
         loops.upsert(section, duration: duration)
         setLoops(loops, for: track.id)
-        playLoopSection(section.id)
+        playLoopSection(section.id, autoplay: isPlaying) // playback jumps to the new loop, playing only if it was (v2-simple.md §2.2)
         return section.id
     }
 
