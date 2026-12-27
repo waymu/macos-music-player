@@ -43,7 +43,7 @@ final class FolderPlaybackTests: CoverageTestCase {
             let row = element("folders.table").item(title)
             waitForSettledFrame(row, "“\(title)”")
             row.rightClick()
-            let trash = app.menuItems["Move to Trash…"]
+            let trash = app.contextMenuItem("Move to Trash…")
             waitFor(trash, "Move to Trash… in the song menu")
             trash.click()
             let confirm = app.buttons["Move to Trash"]

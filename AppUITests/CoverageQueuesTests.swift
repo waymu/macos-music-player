@@ -39,7 +39,7 @@ final class CoverageQueuesTests: CoverageTestCase {
             self.app.songRow("Dune Sea").click()
         }
         app.songRow("Dune Sea").rightClick()
-        let playItem = app.menuItems["Play"]
+        let playItem = app.contextMenuItem("Play")
         waitFor(playItem, "Play in the song menu")
         playItem.click()
         waitForLabel(element("player.title"), "Boardwalk")
