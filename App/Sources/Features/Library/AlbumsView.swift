@@ -24,7 +24,7 @@ struct AlbumsView: View {
             }
         }
         .navigationTitle("Albums")
-        .navigationSubtitle(Formatting.albumCount(library.index.albums.count))
+        .navigationSubtitle(LibraryText.count(shown: computedAlbums?.count, total: library.index.albums.count, searching: !search.isEmpty, format: Formatting.albumCount))
         .searchable(text: $search, placement: .toolbar, prompt: "Search Albums")
         .toolbar {
             ToolbarItem {

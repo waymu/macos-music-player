@@ -9,11 +9,12 @@ import SwiftUI
 struct SongStatusCell: View {
     let track: Track
     let player: PlayerController
+    @Environment(\.backgroundProminence) private var backgroundProminence
 
     var body: some View {
         if player.currentTrack?.id == track.id {
             Image(systemName: player.isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
-                .foregroundStyle(.tint)
+                .foregroundStyle(SongCellText.currentStyle(backgroundProminence))
                 .accessibilityLabel(player.isPlaying ? Text("Playing") : Text("Paused"))
         } else if let problem = Self.problem(track, player: player) {
             Image(systemName: "exclamationmark.triangle.fill")
@@ -44,6 +45,7 @@ struct SongTitleCell: View {
     var showsFileName: Bool
     let player: PlayerController
     let playlists: PlaylistsModel
+    @Environment(\.backgroundProminence) private var backgroundProminence
 
     private var title: String { showsFileName ? track.fileName : track.displayTitle }
 
@@ -60,7 +62,7 @@ struct SongTitleCell: View {
     }
 
     private var style: AnyShapeStyle {
-        if player.currentTrack?.id == track.id { return AnyShapeStyle(.tint) }
+        if player.currentTrack?.id == track.id { return SongCellText.currentStyle(backgroundProminence) }
         return SongCellText.isBroken(track, player: player) ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary)
     }
 }
@@ -69,11 +71,12 @@ struct SongTitleCell: View {
 /// title.
 struct FavoriteMark: View {
     var isCurrent = false
+    @Environment(\.backgroundProminence) private var backgroundProminence
 
     var body: some View {
         Image(systemName: "heart.fill")
             .font(.caption)
-            .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .foregroundStyle(isCurrent ? SongCellText.currentStyle(backgroundProminence) : AnyShapeStyle(.secondary))
             .help("Favorite")
             .accessibilityLabel("Favorite")
     }
@@ -92,6 +95,12 @@ struct SongCellText: View {
             .lineLimit(1)
             .monospacedDigit(monospaced)
             .foregroundStyle(SongCellText.isBroken(track, player: player) ? AnyShapeStyle(.tertiary) : secondary ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+    }
+
+    /// The current song's accent, except on a selected row (`.increased` prominence): there the accent is the
+    /// background, so the cell uses the selection's own text color (UI polish #22).
+    static func currentStyle(_ prominence: BackgroundProminence) -> AnyShapeStyle {
+        prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint)
     }
 
     static func isBroken(_ track: Track, player: PlayerController) -> Bool {

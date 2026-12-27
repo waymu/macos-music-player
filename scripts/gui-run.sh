@@ -34,6 +34,7 @@ ID="$(date +%Y%m%d-%H%M%S)-$$"
 LOG="${LOG:-/tmp/smp-gui-$ID.log}"
 STATUS="/tmp/smp-gui-$ID.status"
 SCRIPT="/tmp/smp-gui-$ID.command"
+PIDFILE="/tmp/smp-gui-$ID.pid"
 
 LOCK="${SMP_UI_LOCK:-}"
 if [ -n "$LOCK" ]; then
@@ -79,13 +80,14 @@ fi
   echo '#!/bin/zsh -l'
   echo "cd $(printf %q "$REPO")"
   echo '[ -f scripts/mbp2-env.sh ] && source scripts/mbp2-env.sh'
+  echo "echo \$\$ > $(printf %q "$PIDFILE")"
   echo "echo \"session: \$(launchctl managername)\" > $(printf %q "$LOG")"
   printf '%q ' "$@"; echo ">> $(printf %q "$LOG") 2>&1"
   echo "echo \$? > $(printf %q "$STATUS")"
   echo 'exit'
 } > "$SCRIPT"
 chmod +x "$SCRIPT"
-rm -f "$STATUS" "$LOG" # the script recreates the log first thing; its appearance means it started
+rm -f "$STATUS" "$LOG" "$PIDFILE" # the script recreates the log first thing; its appearance means it started
 
 open -g -a Terminal "$SCRIPT" # -g: don't bring Terminal to the front
 # Terminal refuses documents opened from a sandboxed process (an agent sandbox, for one): it shows an alert and
@@ -105,7 +107,25 @@ echo "gui-run: started in Terminal (Aqua session); log: $LOG"
 SECONDS=0
 until [ -f "$STATUS" ]; do
   if [ "$SECONDS" -ge "$TIMEOUT" ]; then
-    echo "gui-run: timed out after ${TIMEOUT}s (command may still be running; log: $LOG)" >&2
+    # Stop the command before giving the desktop back: a run left going in Terminal would share the desktop with the
+    # next owner (the lock would name this script's pid, gone, so it counts as stale). Interrupt first, like ^C, so
+    # xcodebuild tears down its test runner and app; then escalate.
+    echo "gui-run: timed out after ${TIMEOUT}s; stopping the command (log: $LOG)" >&2
+    pid="$(cat "$PIDFILE" 2>/dev/null || true)"
+    if [ -n "$pid" ]; then
+      # The whole tree under the Terminal script: the command may be a wrapper around xcodebuild.
+      descendants() { local child; for child in $(pgrep -P "$1" 2>/dev/null); do echo "$child"; descendants "$child"; done; }
+      for signal in INT TERM KILL; do
+        tree="$(descendants "$pid")"
+        [ -n "$tree" ] || break
+        # shellcheck disable=SC2086 # one pid per word
+        kill "-$signal" $tree 2>/dev/null || true
+        waited=0
+        while [ ! -f "$STATUS" ] && [ -n "$(descendants "$pid")" ] && [ "$waited" -lt 30 ]; do sleep 2; waited=$((waited + 2)); done
+      done
+    fi
+    DONE=1
+    rm -f "$SCRIPT" "$STATUS" "$PIDFILE"
     exit 124
   fi
   sleep 5
@@ -113,7 +133,7 @@ done
 
 CODE="$(cat "$STATUS")"
 DONE=1
-rm -f "$SCRIPT" "$STATUS"
+rm -f "$SCRIPT" "$STATUS" "$PIDFILE"
 tail -40 "$LOG"
 echo "gui-run: exit $CODE (log: $LOG)"
 exit "$CODE"

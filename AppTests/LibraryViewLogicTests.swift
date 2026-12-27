@@ -435,6 +435,13 @@ struct LibraryTextTests {
         #expect(LibraryText.scanStatus(read: 5001, of: 5000) == "Scanning Library… 5,000 of 5,000 songs")
     }
 
+    @Test func sectionCountsSayHowManyASearchShows() {
+        #expect(LibraryText.count(shown: 1, total: 25, searching: true, format: Formatting.songCount) == "1 of 25 songs")
+        #expect(LibraryText.count(shown: 25, total: 25, searching: true, format: Formatting.songCount) == "25 songs")
+        #expect(LibraryText.count(shown: 3, total: 25, searching: false, format: Formatting.songCount) == "25 songs")
+        #expect(LibraryText.count(shown: nil, total: 25, searching: true, format: Formatting.songCount) == "25 songs")
+    }
+
     @Test func scanSummaryNamesWhatChanged() {
         #expect(LibraryText.scanSummary(.init(added: 0, changed: false)) == "Library up to date")
         #expect(LibraryText.scanSummary(.init(added: 0, changed: true)) == "Library updated")

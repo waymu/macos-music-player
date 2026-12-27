@@ -213,6 +213,11 @@ jobs:
           else
             : > "$notes"
           fi
+          # What's new in this version (docs/release-notes/<version>.md), above the install steps.
+          if [[ -f "docs/release-notes/$VERSION.md" ]]; then
+            cat "docs/release-notes/$VERSION.md" >> "$notes"
+            printf '\n' >> "$notes"
+          fi
           cat >> "$notes" <<EOF
           ## Install
 

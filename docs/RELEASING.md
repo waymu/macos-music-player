@@ -20,6 +20,8 @@ signed with the project's self-signed certificate, plus its SHA-256. The workflo
    - CI is green on the commit you want to release.
    - The [secrets](#secrets) are set.
    - For a first release or after pipeline changes: a dry run has passed.
+   - The release notes are in `docs/release-notes/<version>.md` (e.g. `1.1.0.md`), user-facing and short. Release
+     candidates of that version use them too.
 2. **Tag and push** (the version comes from the tag; there's nothing to edit in the project):
    ```sh
    git tag -a v1.0.0 -m "Simple Music Player 1.0.0"
@@ -28,8 +30,9 @@ signed with the project's self-signed certificate, plus its SHA-256. The workflo
 3. **Watch the workflow.** Go to Actions › Release, or poll it without auth:
    `curl -s "https://api.github.com/repos/waymu/macos-music-player/actions/runs?per_page=5"`.
    - The workflow re-runs the CI tests on the tag first.
-   - It then publishes **Simple Music Player 1.0.0**: the DMG, the `.sha256`, install notes, and auto-generated
-     release notes.
+   - It then publishes **Simple Music Player 1.0.0**: the DMG, the `.sha256`, and the release text: the version's
+     `docs/release-notes/<version>.md` (if there is one), the install notes (with the Open Anyway steps), then
+     GitHub's generated notes.
    - `CFBundleVersion` is the workflow's run number.
 4. **Verify the published release:**
    ```sh

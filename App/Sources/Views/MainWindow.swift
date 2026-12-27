@@ -27,7 +27,8 @@ struct MainWindow: View {
             // toolbar and stays across pushes.
             ResizableSplit(
                 paneWidth: $inspectorWidth, defaultWidth: 300, edge: .trailing, isPaneShown: navigator.isInspectorPresented,
-                range: 260...420, contentMinimum: 560,
+                // The content keeps 640 pt, so in a small window the inspector yields first, down to 260 pt (UI polish #29).
+                range: 260...420, contentMinimum: 640,
                 dividerLabel: String(localized: "Inspector Width"), dividerIdentifier: "inspector.divider"
             ) {
                 InspectorView()
@@ -71,6 +72,9 @@ struct MainWindow: View {
                 .help(navigator.isInspectorPresented ? "Hide Inspector" : "Show Inspector")
                 .accessibilityIdentifier("toolbar.inspector")
             }
+            // The window's own buttons keep their group; each page's actions follow in a group of their own, so the
+            // toolbar doesn't regroup from page to page (UI polish #45).
+            ToolbarSpacer(.fixed, placement: .primaryAction)
         }
         .onDrop(of: [.url], delegate: YouTubeLinkDrop { link in navigator.showDownloadSheet(prefill: link) })
         .onAppear(perform: restoreSceneState)
