@@ -90,11 +90,8 @@ struct LoopsTrackPanel: View {
         case .panel:
             VStack(alignment: .leading, spacing: 0) {
                 header
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
                 timeline
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
+                    .padding(.horizontal, Metrics.inspectorPadding)
                 actionRow
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
@@ -149,48 +146,42 @@ struct LoopsTrackPanel: View {
 
     // MARK: Header
 
+    /// The shared inspector header (docs/design/ui-polish.md #34, #35): song / "2 loops", with the switch and buttons in
+    /// 22 pt hit frames on the title line, so the header keeps its height when the first loop adds the switch.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                Text("Loops")
-                    .font(.headline)
-                    .help(LoopText.howTo)
-                Spacer(minLength: 4)
-                if !sections.isEmpty {
-                    Toggle("Loops", isOn: Binding(get: { loops?.isEnabled == true }, set: { actions.setEnabled($0) }))
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .labelsHidden()
-                        .accessibilityIdentifier("loops.enabledSwitch")
-                }
-                Button {
-                    openWindow(id: WindowID.loopEditor)
-                } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                }
-                .buttonStyle(.borderless)
-                .help("Open the loop editor")
-                .accessibilityLabel("Edit Loops…")
-                .accessibilityIdentifier("loops.openEditor")
-                Menu {
-                    Button("Edit Loops…") { openWindow(id: WindowID.loopEditor) }
-                    Button("Delete All Loops…", role: .destructive) { isConfirmingDeleteAll = true }
-                        .disabled(sections.isEmpty)
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .menuStyle(.button)
-                .buttonStyle(.borderless)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .accessibilityLabel("More")
-                .accessibilityIdentifier("loops.moreMenu")
+        InspectorHeader(title: track.displayTitle, subtitle: sections.isEmpty ? LoopText.noLoops : LoopText.loopCount(sections.count)) {
+            if !sections.isEmpty {
+                Toggle("Loops", isOn: Binding(get: { loops?.isEnabled == true }, set: { actions.setEnabled($0) }))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
+                    .help(loops?.isEnabled == true ? "Loops are on: turn off to play the song straight through" : "Loops are off: turn on to play them")
+                    .accessibilityIdentifier("loops.enabledSwitch")
             }
-            Text(track.displayTitle)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            Button {
+                openWindow(id: WindowID.loopEditor)
+            } label: {
+                InspectorIcon(systemName: "arrow.up.left.and.arrow.down.right")
+            }
+            .buttonStyle(.borderless)
+            .help("Open the loop editor")
+            .accessibilityLabel("Edit Loops…")
+            .accessibilityIdentifier("loops.openEditor")
+            Menu {
+                Button("Edit Loops…") { openWindow(id: WindowID.loopEditor) }
+                Button("Delete All Loops…", role: .destructive) { isConfirmingDeleteAll = true }
+                    .disabled(sections.isEmpty)
+            } label: {
+                InspectorIcon(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("More")
+            .accessibilityIdentifier("loops.moreMenu")
         }
+        .help(LoopText.howTo)
     }
 
     // MARK: The Edit Loops window's toolbar (§2.2)

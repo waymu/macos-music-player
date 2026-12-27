@@ -160,8 +160,8 @@ The UI passes these values explicitly; the model's init defaults (3, 0, 0) don't
 ```
 ┌──────────────────────────────────────────────┐
 │ [   Queue   |   Lyrics   |   Loops   ]       │  segmented Picker (B8)
-│ Loops                              ◉━  ⋯     │  .headline · Toggle(.switch,.small) · ellipsis.circle menu
-│ Golden Hour                                  │  song title, .subheadline .secondary, 1 line
+│ Golden Hour                       ◉━  ⤢  ⋯   │  InspectorHeader: song .headline · Toggle(.switch,.mini) · Edit Loops · ⋯ menu
+│ 3 loops                                      │  "3 loops" / "No loops", .subheadline .secondary, 1 line
 │ ┌──────────────────────────────────────────┐ │
 │ │  ░░░░░       ▓▓▓▓▓│▓▓▓▓       ░░░░       │ │  timeline (§4.2)
 │ └──────────────────────────────────────────┘ │
@@ -182,9 +182,12 @@ The UI passes these values explicitly; the model's init defaults (3, 0, 0) don't
 └──────────────────────────────────────────────┘
 ```
 - **Padding**: 12 pt horizontal. 8 pt between the header, timeline, and action row. 12 pt before the list. The list scrolls; the header, timeline, action row, and footer stay fixed.
-- **Header**:
-  - the switch is the Loops on/off control, hidden when the song has no loops;
-  - the `⋯` menu holds "Delete All Loops…" (§6).
+- **Header**: the shared `InspectorHeader` (docs/design/ui-polish.md #34, #35), like Queue and Lyrics:
+  - song / "3 loops", with the buttons in 22 pt hit frames on the title line, so the header keeps its height when the
+    first loop adds the switch;
+  - the switch (`.mini`) is the Loops on/off control, hidden when the song has no loops, with a help tag saying what it does;
+  - `⤢` opens the Edit Loops… window; the `⋯` menu holds "Edit Loops…" and "Delete All Loops…" (§6);
+  - the header's help tag is the how-to that used to be the empty state (§5.4).
 - **Set Start button**:
   - prominent (macOS 26 `.glassProminent`, accent) when there are no loops, or while it reads **Set End** (`flag.checkered`);
   - bordered (`.glass`) otherwise;

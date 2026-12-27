@@ -185,6 +185,9 @@ enum LoopText {
         )
     }
 
+    /// The Loops header's subtitle for a song without loops.
+    static let noLoops = String(localized: "No loops", comment: "Loops panel header: the song has no loops")
+
     /// "1 loop", "3 loops".
     static func loopCount(_ count: Int) -> String {
         String(AttributedString(localized: "^[\(count) loop](inflect: true)").characters)
