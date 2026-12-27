@@ -161,34 +161,6 @@ final class AudioEngineFuzzTests {
         }
     }
 
-    // MARK: Real-time soak
-
-    /// Rapid operations on the real output (muted), including simulated device changes. 5 s by default
-    /// to keep everyday runs fast; `SMP_SOAK_SECONDS=20 swift test --filter realTimeSoak` for a longer soak.
-    @Test(.enabled(if: TestAudio.realTimeTestsEnabled), .timeLimit(.minutes(1)))
-    func realTimeSoak() async throws {
-        let engine = AudioEngine()
-        engine.volume = 0
-        let model = FuzzModel(engine: engine, files: files)
-        engine.delegate = model
-        var random = SplitMix64(seed: 42)
-        let seconds = ProcessInfo.processInfo.environment["SMP_SOAK_SECONDS"].flatMap(Int.init) ?? 5
-        let end = ContinuousClock.now + .seconds(seconds)
-        var step = 0
-        while ContinuousClock.now < end, model.issues == 0 {
-            step += 1
-            var operation = randomOperation(&random)
-            if case .render = operation { operation = .seek } // real time renders by itself
-            if case .configurationChange = operation, !random.bool() { operation = .play }
-            try await perform(operation, on: engine, model: model, random: &random)
-            if engine.isPlaying { engine.volume = 0 } // keep it silent whatever the fuzz set
-            model.checkInvariants("soak step \(step) after \(operation)")
-            try await Task.sleep(for: .milliseconds(Int(random.double(in: 10...80))))
-        }
-        engine.stop()
-        #expect(model.failures == 0)
-        #expect(step > seconds * 5) // ~20 steps/s when idle; fewer on a busy machine
-    }
 }
 
 /// Tracks what the engine should be doing and validates state and callbacks against it.

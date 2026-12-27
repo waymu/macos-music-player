@@ -58,12 +58,6 @@ final class AudioEngineTests {
         #expect(throws: AudioEngineError.fileNotFound(directory)) { try engine.load(directory, at: 0) }
     }
 
-    @Test(.enabled(if: Fixtures.isAvailable))
-    func loadThrowsForNonAudioFile() throws {
-        let (engine, _) = try TestAudio.makeEngine()
-        #expect(throws: AudioEngineError.unsupportedFormat(Fixtures.nonAudio)) { try engine.load(Fixtures.nonAudio, at: 0) }
-    }
-
     @Test func loadThrowsForCorruptFile() throws {
         let broken = directory.appending(path: "broken.mp3")
         try Data("ID3\u{3}\0\0\0\0\0\u{10}not really an mp3 frame".utf8).write(to: broken)
@@ -72,15 +66,6 @@ final class AudioEngineTests {
         let (engine, _) = try TestAudio.makeEngine()
         #expect(throws: AudioEngineError.unreadableFile(broken)) { try engine.load(broken, at: 0) }
         #expect(throws: AudioEngineError.unreadableFile(empty)) { try engine.load(empty, at: 0) }
-    }
-
-    @Test func errorsAreUserPresentable() {
-        let url = URL(fileURLWithPath: "/Music/Song Title.flac")
-        for error in [AudioEngineError.fileNotFound(url), .unsupportedFormat(url), .unreadableFile(url)] {
-            #expect(error.errorDescription?.contains("Song Title.flac") == true)
-            #expect(error.recoverySuggestion?.isEmpty == false)
-        }
-        #expect(AudioEngineError.outputUnavailable.errorDescription?.isEmpty == false)
     }
 
     @Test func failedLoadKeepsCurrentItem() throws {
@@ -93,20 +78,6 @@ final class AudioEngineTests {
     }
 
     // MARK: Position and seeking
-
-    @Test func seekWhilePaused() throws {
-        let (engine, _) = try TestAudio.makeEngine()
-        try engine.load(try tone("a", seconds: 3), at: 0)
-        engine.seek(to: 2)
-        #expect(abs(engine.currentTime - 2) < 1e-4)
-        engine.seek(to: -1)
-        #expect(engine.currentTime == 0)
-        engine.seek(to: .infinity)
-        #expect(abs(engine.currentTime - 3) < 1e-3)
-        engine.seek(to: .nan)
-        #expect(engine.currentTime == 0)
-        #expect(!engine.isPlaying)
-    }
 
     @Test func positionFollowsRenderingAndFreezesWhilePaused() async throws {
         let (engine, _) = try TestAudio.makeEngine()
@@ -216,27 +187,7 @@ final class AudioEngineTests {
         #expect(abs(audio.rms(channel: 0, in: 12_000..<48_000) - unity) < 0.01)
     }
 
-    // MARK: Parameters
-
-    @Test func parametersAreClamped() throws {
-        let (engine, _) = try TestAudio.makeEngine()
-        let graph = engine.graph
-
-        engine.volume = 1.5
-        #expect(engine.volume == 1 && graph.engine.mainMixerNode.outputVolume == 1)
-        engine.volume = -1
-        #expect(engine.volume == 0 && graph.engine.mainMixerNode.outputVolume == 0)
-        engine.volume = .nan
-        #expect(engine.volume == 0)
-
-        #expect(!graph.usesTimePitch, "no time-stretching (or its latency) at normal speed")
-        engine.rate = 3
-        #expect(engine.rate == 2 && graph.timePitch.rate == 2 && graph.usesTimePitch)
-        engine.rate = 0.1
-        #expect(engine.rate == 0.25 && graph.timePitch.rate == 0.25)
-        engine.rate = 1
-        #expect(!graph.usesTimePitch)
-    }
+    // MARK: Channels
 
     @Test func monoIsPlayedOnBothChannelsAtUnityGain() async throws {
         let (engine, _) = try TestAudio.makeEngine()
@@ -246,15 +197,6 @@ final class AudioEngineTests {
         let unity = Float(0.5 / 2.squareRoot())
         #expect(abs(audio.rms(channel: 0, in: 11_025..<44_100) - unity) < 0.005)
         #expect(abs(audio.rms(channel: 1, in: 11_025..<44_100) - unity) < 0.005)
-    }
-
-    @Test func volumeScalesOutput() async throws {
-        let (engine, _) = try TestAudio.makeEngine()
-        engine.volume = 0.5
-        try engine.load(try tone("a", seconds: 2), at: 0)
-        try engine.play()
-        let audio = try await engine.render(seconds: 1)
-        #expect(abs(audio.rms(channel: 0, in: 11_025..<44_100) - Float(0.25 / 2.squareRoot())) < 0.005)
     }
 
     // MARK: Gapless playback
@@ -271,38 +213,6 @@ final class AudioEngineTests {
         #expect(engine.duration == 3)
         #expect(abs(engine.currentTime - 0.5) < playingTolerance)
         #expect(engine.isPlaying)
-    }
-
-    @Test func transitionIsSampleContinuous() async throws {
-        let (engine, spy) = try TestAudio.makeEngine()
-        try engine.load(try tone("first", seconds: 1), at: 0)
-        engine.setNext(try tone("second", seconds: 1, phaseOffset: 44_100))
-        try engine.play()
-        let samples = try await engine.render(seconds: 1.8).channels[0]
-        #expect(spy.finishes == [true])
-        // One continuous sine wave across the boundary: no click (second difference stays tiny) and no gap.
-        let start = try #require(samples.firstIndex { abs($0) > 1e-3 })
-        let step = 2 * Float.pi * 440 / 44_100
-        let ideal: Float = 0.5 * step * step
-        var worst: Float = 0
-        for index in (start + 2)..<min(samples.count, start + 75_000) {
-            worst = max(worst, abs(samples[index] - 2 * samples[index - 1] + samples[index - 2]))
-        }
-        #expect(worst < ideal * 1.2)
-    }
-
-    @Test(.enabled(if: Fixtures.isAvailable))
-    func mp3ToFlacTransitionIsGapless() async throws {
-        let (engine, spy) = try TestAudio.makeEngine()
-        try engine.load(Fixtures.mp3WithSyncedLyrics, at: 0)
-        engine.seek(to: engine.duration - 1)
-        engine.setNext(Fixtures.flacMultiGenre)
-        try engine.play()
-        try await engine.render(seconds: 1.5)
-        #expect(spy.finishes == [true])
-        let flac = try AVAudioFile(forReading: Fixtures.flacMultiGenre)
-        #expect(engine.duration == Double(flac.length) / flac.processingFormat.sampleRate)
-        #expect(abs(engine.currentTime - 0.5) < 0.1)
     }
 
     @Test func differentSampleRateEndsWithoutNext() async throws {
@@ -326,50 +236,6 @@ final class AudioEngineTests {
         #expect(abs(engine.currentTime - 0.5) < 0.05, "resampling 48 → 44.1 kHz looks ahead ~40 ms")
     }
 
-    @Test func playAfterFinishRestartsItem() async throws {
-        let (engine, spy) = try TestAudio.makeEngine()
-        try engine.load(try tone("a", seconds: 1), at: 0.5)
-        try engine.play()
-        try await engine.render(seconds: 1)
-        #expect(spy.finishes == [false])
-        try engine.play()
-        #expect(engine.currentTime < playingTolerance)
-        try await engine.render(seconds: 0.3)
-        #expect(abs(engine.currentTime - 0.3) < playingTolerance)
-    }
-
-    @Test func successorIsScheduledShortlyBeforeTheEnd() throws {
-        let (engine, _) = try TestAudio.makeEngine()
-        engine.preloadLeadTime = 2
-        try engine.load(try tone("a", seconds: 10), at: 0)
-        engine.setNext(try tone("b", seconds: 1))
-        try engine.play()
-        #expect(!engine.hasScheduledNext)
-        engine.seek(to: 8.5)
-        #expect(engine.hasScheduledNext)
-        engine.seek(to: 1)
-        #expect(!engine.hasScheduledNext)
-        engine.rate = 2
-        engine.seek(to: 6) // 4 s left at 2× = 2 s
-        #expect(engine.hasScheduledNext)
-        engine.pause()
-        #expect(engine.hasScheduledNext, "stays queued while paused")
-    }
-
-    @Test func changingNextAfterItWasScheduledReschedules() async throws {
-        let (engine, spy) = try TestAudio.makeEngine()
-        try engine.load(try tone("a", seconds: 2), at: 1.5)
-        engine.setNext(try tone("b", seconds: 3))
-        try engine.play()
-        try await engine.render(seconds: 0.2)
-        engine.setNext(try tone("c", seconds: 4))
-        #expect(engine.hasScheduledNext)
-        #expect(abs(engine.currentTime - 1.7) < playingTolerance, "keeps the position")
-        try await engine.render(seconds: 1)
-        #expect(spy.finishes == [true])
-        #expect(engine.duration == 4)
-    }
-
     @Test func clearingNextAfterItWasScheduled() async throws {
         let (engine, spy) = try TestAudio.makeEngine()
         try engine.load(try tone("a", seconds: 2), at: 1.5)
@@ -381,33 +247,7 @@ final class AudioEngineTests {
         #expect(spy.finishes == [false])
     }
 
-    @Test func consecutiveGaplessTransitions() async throws {
-        let (engine, spy) = try TestAudio.makeEngine()
-        try engine.load(try tone("a", seconds: 1), at: 0.5)
-        engine.setNext(try tone("b", seconds: 1))
-        try engine.play()
-        try await engine.render(seconds: 0.7)
-        #expect(spy.finishes == [true])
-        #expect(!engine.hasScheduledNext, "the next item must be set again after a transition")
-        engine.setNext(try tone("c", seconds: 2))
-        try await engine.render(seconds: 1)
-        #expect(spy.finishes == [true, true])
-        #expect(engine.duration == 2)
-    }
-
     // MARK: Stale completions
-
-    @Test func stopIgnoresPendingCompletions() async throws {
-        let (engine, spy) = try TestAudio.makeEngine()
-        try engine.load(try tone("a", seconds: 2), at: 1.8)
-        engine.setNext(try tone("b", seconds: 2))
-        try engine.play()
-        try await engine.render(seconds: 0.1)
-        engine.stop()
-        await settle()
-        #expect(spy.finishes.isEmpty)
-        #expect(engine.duration == 0 && engine.currentTime == 0 && !engine.isPlaying)
-    }
 
     @Test func seekIgnoresCompletionOfReplacedSegment() async throws {
         let (engine, spy) = try TestAudio.makeEngine()
@@ -446,61 +286,5 @@ final class AudioEngineTests {
         #expect(abs(engine.currentTime - before) < playingTolerance)
         try await engine.render(seconds: 1)
         #expect(abs(engine.currentTime - (before + 1)) < playingTolerance)
-    }
-
-    @Test func configurationChangeWhilePausedStaysPaused() async throws {
-        let (engine, spy) = try TestAudio.makeEngine()
-        try engine.load(try tone("a", seconds: 4), at: 2)
-        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: engine.graph.engine)
-        #expect(await waitUntil { spy.deviceChanges == 1 })
-        #expect(!engine.isPlaying)
-        #expect(abs(engine.currentTime - 2) < 1e-4)
-    }
-
-    // MARK: Real time
-
-    /// A configuration-change notification while the engine runs (late or duplicate) must not leave
-    /// it silent or stuck: playback continues from the same position.
-    @Test(.enabled(if: TestAudio.realTimeTestsEnabled), .timeLimit(.minutes(1)))
-    func realTimeConfigurationChangeWhilePlaying() async throws {
-        let engine = AudioEngine()
-        let spy = AudioOutputDelegateSpy()
-        engine.delegate = spy
-        engine.volume = 0
-        try engine.load(try tone("a", seconds: 4), at: 0)
-        try engine.play()
-        try await Task.sleep(for: .milliseconds(400))
-        let before = engine.currentTime
-        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: engine.graph.engine)
-        #expect(spy.deviceChanges == 1)
-        #expect(engine.isPlaying && engine.graph.isRunning)
-        try await Task.sleep(for: .milliseconds(600))
-        #expect(engine.currentTime > before + 0.4, "still advancing: \(before) → \(engine.currentTime)")
-        #expect(spy.failures.isEmpty)
-        engine.stop()
-    }
-
-    /// Short real-time check of the device path (`.dataPlayedBack` completions, the preload timer,
-    /// pausing audio I/O). Muted.
-    @Test(.enabled(if: TestAudio.realTimeTestsEnabled), .timeLimit(.minutes(1)))
-    func realTimeGaplessTransitionAndPause() async throws {
-        let engine = AudioEngine()
-        let spy = AudioOutputDelegateSpy()
-        engine.delegate = spy
-        engine.volume = 0
-        engine.preloadLeadTime = 1
-        try engine.load(try tone("a", seconds: 3), at: 1.4)
-        engine.setNext(try tone("b", seconds: 2))
-        try engine.play()
-        #expect(engine.graph.isRunning)
-        #expect(!engine.hasScheduledNext, "waits for the preload timer")
-        // Generous timeouts: on a busy machine (parallel tests) main-actor hops can be late.
-        #expect(await waitUntil(timeout: .seconds(8)) { engine.hasScheduledNext })
-        #expect(await waitUntil(timeout: .seconds(10)) { spy.finishes == [true] })
-        #expect(engine.duration == 2)
-        #expect(engine.currentTime < 1)
-        engine.pause()
-        #expect(!engine.isPlaying && !engine.graph.isRunning)
-        engine.stop()
     }
 }

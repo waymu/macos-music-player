@@ -1,46 +1,18 @@
 # Team guide
 
-macOS port of [Anrimian/music-player](https://github.com/Anrimian/music-player) ("Simple Music Player").
-Personal-use app; goals: performant, well designed, clean, simple, modern macOS best practices.
+A practice player for audio courses (2.0), based on [Anrimian/music-player](https://github.com/Anrimian/music-player).
+Goals: minimal code, fast, robust, simple for non-technical users, modern macOS practice.
 
-Reference source (read-only): `/tmp/ref-src/music-player`
-Research specs (single source of truth for behavior/UX):
-- `docs/research/android-features.md` — domain & behavior spec
-- `docs/research/android-ui.md` — Android UI inventory + macOS design spec
+Specs (single source of truth): `docs/design/v2-simple.md` (behavior, UI, words, budgets) and `docs/v2-tests.md`
+(one test per behavior). `docs/HANDOFF.md` has the architecture.
 
-## Architecture
+Dependency direction: `App → PlayerCore → Apple frameworks`. PlayerCore never imports SwiftUI/AppKit. No third-party
+dependencies.
 
-```
-App/                      SwiftUI app target (default actor isolation: MainActor)
-  Sources/
-    App/                  @main App, AppModel (composition root), Commands
-    Features/<Feature>/   Views + view models per feature (Library, Playlists, Player, Queue, Lyrics, Equalizer, Settings, Editor)
-    Components/           Reusable views (ArtworkView, etc.)
-    Services/             App-level integrations (Now Playing / media keys, …)
-Packages/PlayerCore/      Local Swift package — all non-UI logic, unit-tested with Swift Testing
-  Sources/PlayerCore/
-    Models/               Value types (Sendable): TrackMetadata, Track, Playlist, EqualizerSettings, …
-    Library/              Metadata reading, scanning, folder watching, artwork, library index/search
-    Persistence/          GRDB database, migrations, stores
-    Playback/             AudioOutput protocol, AudioEngine (AVAudioEngine), PlayQueue, PlayerController, SleepTimer
-    Lyrics/               LRC parser
-    Support/              Logging, formatting helpers
-AppUITests/               XCUITest smoke tests
-scripts/                  make-fixtures.sh (demo/test library via ffmpeg)
-project.yml               XcodeGen spec (the .xcodeproj is generated, not committed)
-```
+## Ownership
 
-Dependency direction: `App → PlayerCore → (GRDB, Apple frameworks)`. PlayerCore never imports SwiftUI/AppKit.
-
-## Ownership (avoid editing files you don't own — message the owner instead)
-
-| Area | Owner |
-|---|---|
-| `Playback/AudioEngine*.swift`, `Models/EqualizerSettings.swift`, engine tests | session **macos-music-player-29** |
-| `Library/` (MetadataReader, LibraryScanner, FolderWatcher, Artwork*), their tests | session **macos-music-player-cb** |
-| Everything else (models, persistence, queue, controller, lyrics, app shell, project.yml, docs) | lead session **Anrimian music-player macOS app** |
-
-Contracts shared across owners (`Playback/AudioOutput.swift`, `Models/TrackMetadata.swift`) change only via the lead.
+One owner per area; message the owner instead of editing their files. The current owners are in the team's status
+files (`~/Developer/smp-team`).
 
 ## Code conventions
 
@@ -65,8 +37,8 @@ Contracts shared across owners (`Playback/AudioOutput.swift`, `Models/TrackMetad
    queue (MediaPlayer, AVFoundation completion handlers, CoreAudio listeners, NSItemProvider, KVO off-main)
    must be explicitly `@Sendable`/`nonisolated` and hop to the main actor (`Task { @MainActor in … }`).
    Extract plain Sendable values before hopping.
-4. **Defensive inputs**: controller/model entry points ignore ids that are no longer in the library
-   (views can be stale during rescans); never trust indices computed before an `await`.
+4. **Defensive inputs**: controller/model entry points ignore files and indices that are no longer valid (a folder
+   can change on disk at any time); never trust indices computed before an `await`.
 5. **Don't depend on another feature's private helpers**; use `Formatting`/shared components.
 6. Test/demo runs (`-SMPEphemeralDefaults YES`) must not read or write shared scene/user state; add
    `-ApplePersistenceIgnoreState YES` when launching for checks.
@@ -74,8 +46,12 @@ Contracts shared across owners (`Playback/AudioOutput.swift`, `Models/TrackMetad
 ## Testing
 
 - PlayerCore: Swift Testing (`import Testing`, `@Test`, `#expect`). Run from `Packages/PlayerCore`.
-- Fixture library: `scripts/make-fixtures.sh` → `/private/tmp/SimpleMusicPlayerFixtures` (fictional tagged mp3/m4a/flac/wav, cover art, synced + plain lyrics, multi-disc, compilation, untagged files, a non-audio file). Tests that need it use `Fixtures.root` (see `Tests/PlayerCoreTests/Support/Fixtures.swift`) and are skipped when absent.
-- App: XCUITest smoke tests — **only the lead runs UI tests** (they take over keyboard/mouse).
+- Fixtures: `scripts/make-fixtures.sh` → `/private/tmp/SimpleMusicPlayerFixtures` (fictional mp3/m4a/flac/wav files in
+  folders, the `Course` folder for the UI suite, an unreadable file, a non-audio file). Tests that need it use
+  `Fixtures.root` (see `Tests/PlayerCoreTests/Support/Fixtures.swift`) and are skipped when absent; UI tests open a
+  copy with `-SMPTestFolder`.
+- App: XCUITest suite: UI runs take over the keyboard and mouse, so run them through `scripts/gui-run.sh` or in the
+  VM lane.
 
 ## Resource hygiene (shared Mac — keep it stable)
 

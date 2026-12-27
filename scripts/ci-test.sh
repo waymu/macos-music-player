@@ -16,8 +16,7 @@
 # UI steps (not part of `all`; they drive the GUI, so run them only on a machine nobody is using):
 #   audio      report the default output device; in CI (CI=true) install BlackHole 2ch if there is none
 #   ui-preflight  Automation Mode (enabled without authentication in CI) and the display resolution
-#   ui         Debug build-for-testing, then SmokeTests + StabilityTests
-#   ui-tour    QATourTests; screenshots in /tmp/smp-shots
+#   ui         Debug build-for-testing, then the whole UI suite (the opt-in perf test skips itself without SMP_PERF=1)
 #
 # Environment:
 #   RESULTS_DIR        logs, xcresult bundles and xUnit files, default build/ci-results (CI uploads it on failure)
@@ -36,7 +35,7 @@ cd "$ROOT"
 PROJECT=SimpleMusicPlayer.xcodeproj
 SCHEME=SimpleMusicPlayer
 FIXTURES="${SMP_FIXTURES:-/private/tmp/SimpleMusicPlayerFixtures}"
-FIXTURE_AUDIO_COUNT=25 # Tests/PlayerCoreTests/Support/Fixtures.swift `audioFileCount`
+FIXTURE_AUDIO_COUNT=32 # Tests/PlayerCoreTests/Support/Fixtures.swift `audioFileCount`
 RESULTS_DIR="${RESULTS_DIR:-$ROOT/build/ci-results}"
 DERIVED="${DERIVED:-$ROOT/build/ci/DerivedData}"
 JOBS="${JOBS:-8}"
@@ -105,7 +104,7 @@ step_fixtures() {
   # Hidden folders (e.g. .rowstates, the row-state tests' own files) don't count: the scanner skips them too, and
   # counting them made every cache hit "regenerate", which needs ffmpeg the cached runs don't install.
   [[ -d "$FIXTURES" ]] && count="$(find "$FIXTURES" -type f \( -name '*.mp3' -o -name '*.m4a' -o -name '*.flac' -o -name '*.wav' \) \
-    -not -path '*/Perf/*' -not -path '*/.*' | wc -l | tr -d ' ')"
+    -not -path '*/Perf/*' -not -path '*/Big/*' -not -path '*/.*' | wc -l | tr -d ' ')"
   if [[ "$count" == "$FIXTURE_AUDIO_COUNT" ]]; then
     echo "Using the existing fixtures at $FIXTURES ($count audio files)"
   else
@@ -415,44 +414,9 @@ ui_run() {
 }
 
 step_ui() {
-  log "UI tests: SmokeTests + StabilityTests"
+  log "UI tests"
   ui_build
-  ui_run ui-tests -only-testing:SimpleMusicPlayerUITests/SmokeTests -only-testing:SimpleMusicPlayerUITests/StabilityTests
-}
-
-# export_tour_shots <bundle> <dir>: the tour's screenshot attachments as <dir>/tour-NN-name.png. They come from the
-# result bundle because the UI test runner may be sandboxed and unable to write outside its container.
-export_tour_shots() {
-  local bundle="$1" dir="$2" work
-  work="$(mktemp -d "${TMPDIR:-/tmp}/smp-attachments.XXXXXX")"
-  mkdir -p "$dir"
-  if xcrun xcresulttool export attachments --path "$bundle" --output-path "$work" >/dev/null 2>&1; then
-    python3 -I - "$work" "$dir" <<'PY'
-import json, re, shutil, sys
-work, out = sys.argv[1], sys.argv[2]
-for test in json.load(open(f"{work}/manifest.json")):
-    for item in test.get("attachments", []):
-        name = item.get("suggestedHumanReadableName", "")
-        if name.startswith("tour-"):
-            base = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(\.\w+)?$", "", name).removesuffix(".png")
-            shutil.copy(f"{work}/{item['exportedFileName']}", f"{out}/{base}.png")
-PY
-  else
-    echo "warning: couldn't export attachments from $bundle" >&2
-  fi
-  rm -rf "$work"
-}
-
-step_ui_tour() {
-  log "UI: QA tour screenshots"
-  rm -rf /tmp/smp-shots
-  ui_build
-  local status=0
-  ui_run qa-tour -only-testing:SimpleMusicPlayerUITests/QATourTests || status=$?
-  export_tour_shots "$RESULTS_DIR/qa-tour.xcresult" /tmp/smp-shots
-  echo "Screenshots: $(find /tmp/smp-shots -name '*.png' 2>/dev/null | wc -l | tr -d ' ') in /tmp/smp-shots"
-  summary "QA tour: $(find /tmp/smp-shots -name '*.png' 2>/dev/null | wc -l | tr -d ' ') screenshots"
-  return "$status"
+  ui_run ui-tests -only-testing:SimpleMusicPlayerUITests
 }
 
 steps=("$@")
@@ -463,7 +427,6 @@ for step in "${steps[@]}"; do
     preflight|fixtures|core|app|build|audio|ui) "step_$step" ;;
     core-strict) step_core_strict ;;
     ui-preflight) step_ui_preflight ;;
-    ui-tour) step_ui_tour ;;
-    *) die "unknown step '$step' (all, preflight, fixtures, core, core-strict, app, build, audio, ui-preflight, ui, ui-tour)" ;;
+    *) die "unknown step '$step' (all, preflight, fixtures, core, core-strict, app, build, audio, ui-preflight, ui)" ;;
   esac
 done

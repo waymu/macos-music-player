@@ -14,21 +14,20 @@ are proposals; their owners fill in the final names.
 | Suite | Before (archive/v1.1-full) | After (v2.0.0) |
 |---|---|---|
 | UI (XCUITest) | 178 tests (about 166 in a gate run), about 75 min on the desktop | 8, plus 1 opt-in perf test. Runtime: measured at the gate (target under 6 min) |
-| App unit | 110 | to fill in at the gate |
-| PlayerCore | 678 | to fill in at the gate |
-| DownloadCore | 84 | 0 (YouTube removed) |
+| App unit | 110 | 45, 0.2 s (reviewer, ef1fb46) |
+| Core (PlayerCore + DownloadCore) | 762 (678 + 84), about 9 s | 239, 3.1 s (reviewer, ef1fb46; youtube's loop tests to add) |
 
 ## Behaviors and robustness cases → tests
 
 | # | Behavior (spec §) or robustness case | Test | Level | Owner |
 |---|---|---|---|---|
-| 1 | Natural order ("2" before "10", Japanese names), subfolders first, only audio files, hidden files left out (§1.2) | `FolderListerTests` | core | reviewer |
+| 1 | Natural order ("2" before "10", Japanese names), subfolders first, only audio files, hidden files left out (§1.2) | `FolderListingTests` | core | reviewer |
 | 2 | Browse a subfolder; Back, the path and ⌘[; nothing above the opened folder (§1.1) | `PracticeTests.testBrowseASubfolderAndGoBack` | UI | helper |
-| 3 | A file plays the rest of its folder in order; stops after the last; Previous restarts after 3 s, else goes back; Next dimmed on the last (§1.2) | `PlayerQueueTests` (advance, end of folder, Previous rule) | core | reviewer |
+| 3 | A file plays the rest of its folder in order; stops after the last; Previous restarts after 3 s, else goes back; Next dimmed on the last (§1.2) | `PlayerControllerTests` (advance, end of folder, Previous at 3 s) | core | reviewer |
 | | …the same, end to end through the bar | `PracticeTests.testNextAndPreviousGoThroughTheFolder` | UI | helper |
-| 4 | **Unreadable file:** greyed, "Can't play this file", skipped when chosen or reached (§1.2, §3) | `PlayerQueueTests` (skips unreadable files) and test 3's UI flow ("broken") | core, UI | reviewer, helper |
-| 5 | **File moved or deleted while playing or queued:** a note, the next file plays, no crash (§3) | `PlayerQueueTests` (a file that vanishes is skipped; temporary folder) | core | reviewer |
-| 6 | **Stale bookmark, folder gone or drive unplugged:** "Can't find …" or "Open … again" with Open Folder… (§3) | `FolderAccessTests` (missing folder → not found, with its name; unresolvable bookmark → reopen) | app | reviewer |
+| 4 | **Unreadable file:** greyed, "Can't play this file", skipped when chosen or reached (§1.2, §3) | `PlayerControllerTests` (unreadable skipped; a rendering failure moves on) and test 3's UI flow ("broken") | core, UI | reviewer, helper |
+| 5 | **File moved or deleted while playing or queued:** a note, the next file plays, no crash (§3) | `PlayerControllerTests.aFileThatIsGoneIsReportedAsGoneAndSkipped`, `.filesDeletedWhilePlayingOrQueuedDontStopPlayback` (real engine, real files); the bar shows `lastFailure.isMissing` | core | reviewer |
+| 6 | **Stale bookmark, folder gone or drive unplugged:** "Can't find …" or "Open … again" with Open Folder… (§3) | `FolderAccessTests` (3 tests: missing folder, stale bookmark, reopen) | app | reviewer |
 | 7 | Loop rule: repeats or forever, pause between plays, pause between loops, start order, off loops skipped with no pause, the file plays on after the last loop (§2.1). The user's X/Y/Z: order and total timeline | `LoopScheduleTests` | core | youtube |
 | 8 | Loop region and pauses are sample-accurate (§2.1) | `AudioEngine` loop-region tests (adapted) | core | youtube |
 | 9 | **Timing stays exact after a speed change or a seek** (§2.1) | `LoopScheduleTests` (speed and seek) | core | youtube |
@@ -38,19 +37,21 @@ are proposals; their owners fill in the final names.
 | 13 | The per-file pause between loops and the countdown, end to end with the user's values (§2.1, §2.3) | `PracticeTests.testTheUsersExampleCountsDownThePauses` | UI | helper |
 | 14 | Marking a loop with the keyboard (⌥⌘[ then ⌥⌘]); Next and Previous Loop (§4) | `PlayerController+Loops` tests (mark, next, previous; kept from v1) | core | youtube |
 | 15 | Waveform zoom around the pointer, limits, pan (§2.2) | `WaveformViewportTests` (trimmed to these) | core | youtube |
-| 16 | Speed: the steps, ⌘−/⌘0, the 1.5× limit; pitch kept (§1.3, §4) | `PracticeTests.testSpeedStepsAndShortcuts`; the rate clamp in `PlayerQueueTests` | UI, core | helper, reviewer |
+| 16 | Speed: the steps, ⌘−/⌘0, the 1.5× limit; pitch kept (§1.3, §4) | `PracticeTests.testSpeedStepsAndShortcuts`; speed steps and clamp in `PlayerControllerTests` | UI, core | helper, reviewer |
 | 17 | Remembered: the folder, the file and its place (reopens paused), loops per file, speed (§6) | `PracticeRelaunchTests.testARelaunchRestoresTheFolderTheFileItsLoopsAndTheSpeed` | UI | helper |
-| 18 | The store's round trip: loops (with per-loop on/off), the Loops switch, place, speed, volume (§6) | `PracticeStoreTests` (round trip) | core | reviewer |
-| 19 | Loops follow a moved folder, matched by file name and size (§6) | `PracticeStoreTests` (moved file) | core | reviewer |
-| 20 | **JSON store:** atomic writes, at most one a second; a damaged file is set aside (never overwritten) and the app starts clean, with a one-time message (§3, §6) | `PracticeStoreTests` (atomic write, debounce, corrupt file set aside) | core | reviewer |
+| 18 | The store's round trip: loops (with per-loop on/off), the Loops switch, place, speed, volume (§6) | `StateStoreTests` (round trip, missing fields) | core | reviewer |
+| 19 | Loops follow a moved folder, matched by file name and size (§6) | `StateStoreTests` (moved folder by name and size; an existing path isn't taken over) | core | reviewer |
+| 20 | **JSON store:** atomic writes, at most one a second; a damaged file is set aside (never overwritten) and the app starts clean, with a one-time message (§3, §6) | `StateStoreTests` (debounce and flush, corrupt file set aside); the alert is `StateStore.recoveredFromDamage` | core | reviewer |
 | 21 | First launch: the big Open Folder button and the drag hint, no bar (§3) | `PracticeFirstLaunchTests.testTheFirstLaunchShowsTheEmptyState` | UI | helper |
 | 22 | Every control has a VoiceOver description (§5) | `PracticeTests.testEveryControlIsLabelled` (accessibility audit) | UI | helper |
-| 23 | Headphones unplugged → pause (§4) | the output-device monitor test (kept from v1) | core | reviewer |
-| 24 | Check for Updates… and the daily check (kept) | `UpdateCheckTests` (kept from v1) | core | reviewer |
+| 23 | Headphones unplugged → pause (§4) | `OutputDeviceMonitorTests`, `PlayerControllerTests.pausesWhenHeadphonesGoAway` | core | reviewer |
+| 24 | Check for Updates… and the daily check (kept) | `UpdateCheckTests`; app `UpdateCheckerTests` | core, app | reviewer |
 | 25 | Cold launch < 0.5 s (§8) | `PracticePerfTests.testColdLaunch` (`SMP_PERF=1`) | perf | helper |
-| 26 | 1,000 files listed < 100 ms, off the main thread; lengths only for visible rows (§1.2, §8) | `FolderListerTests` perf case (`SMP_PERF=1`) + gate step (the `Big` fixture, the "Listed … in N ms" log line) | perf | reviewer, lead |
+| 26 | 1,000 files listed < 100 ms, off the main thread; lengths only for visible rows (§1.2, §8) | `FolderListingTests.aThousandFilesAreListedInUnder100Milliseconds` (`SMP_PERF=1`) + gate step (the `Big` fixture, the log line "Listed N files in N ms (N folders)") | perf | reviewer, lead |
 | 27 | Idle CPU 0%, playing ≤ 2%, memory < 60 MB (§8) | Gate steps (`top`, `footprint`) | perf | lead |
 | 28 | No main-thread stall > 16 ms (§8) | Hang watchdog log (`-SMPHangWatchdog 16`) during the UI suite and the soak: zero lines | perf | lead |
+| 29 | The engine plays files, reports the position, goes gapless from one file to the next, ignores stale completions and follows device changes (§1.2) | the `AudioEngine` playback, position, gapless, stale-completion and device tests (19) | core | reviewer |
+| 30 | **Random sequences of user actions** never crash or wedge the player or the engine | `PlayerControllerFuzzTests`, the engine fuzz test | core | reviewer |
 
 ## Manual checks (QA, at the gate)
 

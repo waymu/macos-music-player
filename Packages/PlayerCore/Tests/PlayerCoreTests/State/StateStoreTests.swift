@@ -72,7 +72,11 @@ struct StateStoreTests {
         try Data("not json".utf8).write(to: url)
         let store = StateStore(fileURL: url)
         #expect(store.state == SavedState())
+        #expect(store.recoveredFromDamage, "the app says so once")
         #expect(FileManager.default.fileExists(atPath: url.deletingLastPathComponent().appending(path: "State-unreadable.json").path))
+        store.update { $0.rate = 0.9 }
+        store.flush()
+        #expect(!StateStore(fileURL: url).recoveredFromDamage, "the next launch reads the new file")
     }
 
     @Test func missingFieldsTakeTheirDefaults() throws {

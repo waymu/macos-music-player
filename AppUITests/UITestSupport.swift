@@ -6,12 +6,18 @@ enum UITest {
     /// The fixture folder (`scripts/make-fixtures.sh`).
     static let fixtureFolder = "/private/tmp/SimpleMusicPlayerFixtures"
 
-    /// A throwaway app: fresh state, no restored windows, and `folder` (if any) copied into the app's container and
-    /// opened as if the user had chosen it (`-SMPTestFolder`: the UI-test runner can't write fixtures).
-    static func makeApp(folder: String? = fixtureFolder) -> XCUIApplication {
+    /// A throwaway app in English: fresh state (or `scratch` state that survives a relaunch, started over when
+    /// `resetScratch`), no restored windows, and `folder` (if any) copied into the app's container and opened as if
+    /// the user had chosen it (`-SMPTestFolder`: the UI-test runner can't write fixtures).
+    static func makeApp(folder: String? = fixtureFolder, scratch: String? = nil, resetScratch: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = [
-            "-SMPEphemeralDefaults", "YES",
+        if let scratch {
+            app.launchArguments = ["-SMPScratchState", scratch] + (resetScratch ? ["-SMPResetScratchState", "YES"] : [])
+        } else {
+            app.launchArguments = ["-SMPEphemeralDefaults", "YES"]
+        }
+        app.launchArguments += [
+            "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
             "-ApplePersistenceIgnoreState", "YES",
             // Uncaught exceptions crash (with a report) instead of being swallowed, which can leave the app wedged.
             "-NSApplicationCrashOnExceptions", "YES",

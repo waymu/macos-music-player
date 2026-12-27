@@ -26,6 +26,7 @@ struct FolderListView: View {
                     isCurrent: player.currentTrack?.id == file.id, loopCount: loopCount(file)
                 )
                 .tag(Item.file(file))
+                .onAppear { browser.wantsLength(of: file) }
             }
         }
         .environment(\.defaultMinListRowHeight, 32)
@@ -39,6 +40,8 @@ struct FolderListView: View {
         }
         .accessibilityIdentifier("folder.list")
         .onChange(of: browser.folder) { selection = nil }
+        // A file that's gone (moved or deleted): the list is read again (§3).
+        .onChange(of: player.lastFailure) { _, failure in if failure?.isMissing == true { browser.refresh() } }
     }
 
     /// The current file's loops change as they're edited (observed); the others' only change with it.

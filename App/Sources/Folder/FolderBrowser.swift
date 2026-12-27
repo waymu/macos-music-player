@@ -5,7 +5,7 @@ import PlayerCore
 /// The folder the user opened and the subfolder being browsed (docs/design/v2-simple.md §1.1, §1.2, §3, §6).
 ///
 /// Folders are read off the main actor and again when the app becomes active (no live watching). File lengths load
-/// after the list shows, a batch at a time.
+/// only for rows that come into view, a batch at a time (§8).
 @MainActor
 @Observable
 final class FolderBrowser {
@@ -49,6 +49,9 @@ final class FolderBrowser {
     /// The root whose security scope this browser holds open.
     @ObservationIgnored private var accessedRoot: URL?
     @ObservationIgnored private var reading: Task<Void, Never>?
+    /// Rows that came into view and need their length, and the task loading them.
+    @ObservationIgnored private var lengthsWanted: [Track] = []
+    @ObservationIgnored private var lengthsAsked: Set<Track.ID> = []
     @ObservationIgnored private var lengths: Task<Void, Never>?
 
     init(store: StateStore) {
@@ -109,6 +112,10 @@ final class FolderBrowser {
             durations = [:]
             unreadable = []
             fileCounts = [:]
+            lengths?.cancel()
+            lengths = nil
+            lengthsWanted = []
+            lengthsAsked = []
             store.update { $0.browsedFolder = folder.libraryPath }
         }
         read(folder)
@@ -154,7 +161,6 @@ final class FolderBrowser {
                 if counts != fileCounts { fileCounts = counts }
                 let milliseconds = Int(((ContinuousClock.now - started) / .milliseconds(1)).rounded())
                 Log.folders.notice("Listed \(contents.files.count) files in \(milliseconds) ms (\(contents.folders.count) folders)")
-                loadLengths(of: contents.files)
             case .failure(let error):
                 let name = (root ?? folder).lastPathComponent
                 let noAccess = (error as? CocoaError)?.code == .fileReadNoPermission
@@ -164,19 +170,23 @@ final class FolderBrowser {
         }
     }
 
-    /// Loads the lengths of `files` that aren't known yet, off the main actor, and publishes them a batch at a time.
-    private func loadLengths(of files: [Track]) {
-        lengths?.cancel()
-        let pending = files.filter { durations[$0.id] == nil && !unreadable.contains($0.id) }
-        guard !pending.isEmpty else { return }
+    /// A file's row came into view: its length loads off the main actor, with the other rows that appeared meanwhile.
+    func wantsLength(of file: Track) {
+        guard lengthsAsked.insert(file.id).inserted else { return }
+        lengthsWanted.append(file)
+        guard lengths == nil else { return }
         lengths = Task {
-            for batch in stride(from: 0, to: pending.count, by: 32).map({ Array(pending[$0..<min($0 + 32, pending.count)]) }) {
+            while !lengthsWanted.isEmpty, !Task.isCancelled {
+                await Task.yield() // rows appearing in the same pass join this batch
+                let batch = Array(lengthsWanted.prefix(32))
+                lengthsWanted.removeFirst(batch.count)
                 let found = await Self.lengths(of: batch)
                 guard !Task.isCancelled else { return }
                 for (id, length) in found {
                     if let length { durations[id] = length } else { unreadable.insert(id) }
                 }
             }
+            if !Task.isCancelled { lengths = nil }
         }
     }
 

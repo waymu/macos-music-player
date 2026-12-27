@@ -1,15 +1,18 @@
 import Foundation
 
 /// Keeps ``SavedState`` in one small JSON file (Application Support/<bundle id>/State.json, next to the untouched v1
-/// library). Changes are written atomically, half a second after the last one; ``flush()`` writes at once (quit).
+/// library). Changes are written atomically, a second after the last one; ``flush()`` writes at once (quit).
 ///
 /// A file that can't be read is set aside as State-unreadable.json, so its loops aren't overwritten, and the app
 /// starts fresh.
 @MainActor
 public final class StateStore {
-    public static let saveDelay: Duration = .milliseconds(500)
+    /// Writes come at most once a second (§8).
+    public static let saveDelay: Duration = .seconds(1)
 
     public private(set) var state: SavedState
+    /// The saved file couldn't be read: it was set aside and the app started fresh (the app says so once).
+    public private(set) var recoveredFromDamage = false
     /// `nil`: kept in memory only (tests, throwaway runs).
     private let fileURL: URL?
     private var saveTask: Task<Void, Never>?
@@ -18,7 +21,9 @@ public final class StateStore {
 
     public init(fileURL: URL?) {
         self.fileURL = fileURL
-        state = Self.read(fileURL) ?? SavedState()
+        let read = Self.read(fileURL)
+        state = read.state ?? SavedState()
+        recoveredFromDamage = read.wasDamaged
         Log.app.notice("State: \(self.state.loops.count) files with loops\(fileURL == nil ? " (in memory)" : "", privacy: .public)")
     }
 
@@ -108,16 +113,16 @@ public final class StateStore {
         }
     }
 
-    private static func read(_ fileURL: URL?) -> SavedState? {
-        guard let fileURL, let data = try? Data(contentsOf: fileURL) else { return nil }
+    private static func read(_ fileURL: URL?) -> (state: SavedState?, wasDamaged: Bool) {
+        guard let fileURL, let data = try? Data(contentsOf: fileURL) else { return (nil, false) }
         do {
-            return try JSONDecoder().decode(SavedState.self, from: data)
+            return (try JSONDecoder().decode(SavedState.self, from: data), false)
         } catch {
             Log.app.error("Couldn't read the saved state, starting fresh (kept as State-unreadable.json): \(error, privacy: .public)")
             let aside = fileURL.deletingLastPathComponent().appending(path: "State-unreadable.json")
             try? FileManager.default.removeItem(at: aside)
             try? FileManager.default.moveItem(at: fileURL, to: aside)
-            return nil
+            return (nil, true)
         }
     }
 }

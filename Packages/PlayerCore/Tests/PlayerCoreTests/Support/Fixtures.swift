@@ -26,7 +26,7 @@ enum Fixtures {
     static let untaggedMp3 = url("Unsorted/untitled jam.mp3")
     static let nonAudio = url("Unsorted/notes.txt")
     /// Number of audio files in the fixture library.
-    static let audioFileCount = 25
+    static let audioFileCount = 32
 
     /// Paths (relative to ``root``) of the library's files: not those in hidden folders like ".rowstates", which the
     /// scanner skips and the UI tests copy for themselves.

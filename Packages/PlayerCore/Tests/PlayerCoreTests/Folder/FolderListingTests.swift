@@ -24,6 +24,20 @@ struct FolderListingTests {
         #expect(FolderListing.audioFileCount(in: root) == 4)
     }
 
+    /// Opt-in (`SMP_PERF=1`): 1,000 files are listed in under 100 ms (§8; the app lists off the main actor).
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SMP_PERF"] == "1"))
+    func aThousandFilesAreListedInUnder100Milliseconds() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        for index in 1...1_000 { try Data(count: 1).write(to: folder.url.appending(path: "Lesson \(index).mp3")) }
+        let clock = ContinuousClock()
+        var contents = FolderContents()
+        let elapsed = try clock.measure { contents = try FolderListing.contents(of: folder.url) }
+        #expect(contents.files.count == 1_000)
+        #expect(contents.files.last?.name == "Lesson 1000")
+        #expect(elapsed < .milliseconds(100), "\(elapsed)")
+    }
+
     @Test func aMissingFolderThrows() {
         #expect(throws: (any Error).self) { try FolderListing.contents(of: URL(fileURLWithPath: "/nowhere-\(UUID().uuidString)")) }
     }
