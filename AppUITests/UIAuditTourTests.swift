@@ -66,6 +66,8 @@ class UIAuditTourTests: CoverageTestCase {
             sidebarToggle.click()
         }
         app.buttons["player.queue"].click() // the inspector's toggle
+        waitForDisappearance(element("inspector.tabs"), "the inspector") // not mid-animation
+        sleep(1)
         snap("inspector-hidden")
         app.buttons["player.queue"].click()
         size = "fullscreen"
@@ -180,6 +182,7 @@ class UIAuditTourTests: CoverageTestCase {
         let add = element("loops.add")
         if found(add, "Add Loop") {
             add.click()
+            sleep(1) // the empty-state hint fades out
             snap("loops-one")
         }
         showInspector(.queue)

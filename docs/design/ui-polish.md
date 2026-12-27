@@ -49,11 +49,12 @@ and a designer review that added #22–#50. The forced-light set is being captur
 | 18 | Minimum window size | Unknown until the minimum-size shots: truncation of the player bar's left and right groups, header buttons and the inspector at 900 × 560. | Fix what the shots show. | — | polish/layout per item | Confirmed (minimum shots): header buttons truncate to "▶ P"; Songs loses Time; artist/genre tables show only Title; the inspector takes 300 of 900 pt; the player bar is fine. See #27–#29 |
 | 20 | Short tables | Detail tables (album, playlist, genre, artist) draw empty striped placeholder rows below the last song, filling the page with large rounded "rows". It looks unfinished next to Music.app. | Also in Songs search results and on artist and genre pages. Don't draw alternating backgrounds beyond the content in detail tables (`.alternatingRowBackgrounds(.disabled)` or the AppKit equivalent), or drop stripes in detail pages. | Quiet empty space | layout (tables) | Confirmed (shots 04, 13) |
 | 21 | Table headers | An untitled column header (the status/artwork column) sits between "#" and "Title", with its own separators. | It also leaves a gutter of about 37 pt before Title (#30). Give the status column no visible header cell or separator, or merge it into the artwork or "#" column (#30). | Clean headers | layout (tables) | Confirmed (shots 04, 13) |
-| 19 | Dark mode | Unknown until the dark shots: contrast of secondary text on `.bar` and of accent-tinted symbols. | Fix what the shots show. | — | polish | Partly (dark shots): secondary text and accent toggles read fine; **accent on the accent selection fails** (#22), plus #23 and #37. The light set is pending |
+| 19 | Dark mode | Unknown until the dark shots: contrast of secondary text on `.bar` and of accent-tinted symbols. | Fix what the shots show. | — | polish | Partly (light and dark): secondary text 3.9–4.0:1 and accent 7.5–10:1 on white are fine; fails: #22 (1.3:1), #23, #37, #51–#53. See audit-notes.md §(e) |
 
-## Designer pass: new findings (#22–#50)
+## Designer pass: new findings (#22–#53)
 
-From the designer review of the 53 dark shots (2026-12-27; full notes with confirmations in
+#22–#50 come from the designer review of the 53 dark shots, and #51–#53 from the light-mode pass, which also
+found #22, #23 and #40 hold in light (§(e) in the notes) (2026-12-27; full notes with confirmations in
 `~/Developer/smp-team/ui-polish/audit-notes.md`). Shot names are `<size>-NN` in `ui-polish-shots/before/`
 (`audit-dark-…`). Code pointers are relative to `App/Sources/`.
 
@@ -88,6 +89,9 @@ From the designer review of the 53 dark shots (2026-12-27; full notes with confi
 | 48 | Speed vs sleep popovers (`typical-29`, `-32`) | Two different header patterns: `.headline` title over a `.title2` value, vs a `.subheadline` caption over a `.title` value. | Use one pattern. Sleep: "Sleep Timer" (`.headline`), "14:57" (`.title2.monospacedDigit()`), "remaining" as a caption. `PlaybackSpeedPopover.swift:12-15`, `SleepTimerViews.swift:69-73`. | Consistent component | polish | low |
 | 49 | Album header (`typical-04`) | The artist name is a link (it uses the link pointer) but looks like plain gray secondary text. | `LibraryCommon.swift:155-161`: tint it `.tint` (or underline on hover). | Links look actionable (Music.app tints the artist) | polish | low |
 | 50 | Artist and genre headers (`typical-05/06`) vs album and playlist | Artist and genre headers have no "…" menu; album and playlist headers do. | Pass the same "…" (Play Next, Add to Queue, Add to Playlist) through `extra` (`ArtistsView.swift:136-139`, `GenresView.swift:128-132`), together with #4's single header. | One header everywhere | polish | low |
+| 51 | Player bar mute glyph (`typical-28`); the selected loop's "next loop" button (`typical-26`) | Both draw at about (191,191,191): 1.8:1 for mute and 2.1:1 for next-loop, below 3:1, while the neighboring secondary toggles are 3.9:1. Dark is 2.5:1 for both, so (c) missed it, but light makes it plainly faint. Cause: a bare `.foregroundStyle(.secondary)` is hierarchical, so on a `.borderless` label that already draws secondary, it dims twice. The toggles avoid this because `cond ? Color.accentColor : .secondary` resolves to `Color.secondary`. | `PlayerAccessories.swift:92`, `LoopRow.swift:114`: use `.foregroundStyle(Color.secondary)`, or (with #23) give bar buttons one style with a `.primary` base and explicit secondary for off states. | One gray per state; controls at least 3:1 | polish · coord (loop editor) | medium |
+| 52 | Warning glyphs: unplayable queue row, missing folder in Settings › Library, loop past the song's end, download error callout (code; no captured state) | `exclamationmark.triangle.fill` in plain `.yellow` is about 1.5:1 on white (fine in dark). The callout's `.yellow.opacity(0.35)` border nearly vanishes too. Song tables draw the same warning `.secondary` (`SongTableCells.swift:19`), so the app has two warning styles. | `QueueView.swift:278`, `SettingsView.swift:62`, `LoopRow.swift:55`, `ErrorCallout.swift:16`: replace `.foregroundStyle(.yellow)` with `.symbolRenderingMode(.multicolor)` (yellow triangle with a dark "!", readable in both appearances). `ErrorCallout.swift:43`: stroke `.orange.opacity(0.5)`. Use the same glyph style in `SongTableCells.swift:18-19`. | System multicolor warning glyph; status readable in both appearances | polish · coord (loop editor, downloads) | medium |
+| 53 | Get Info › Lyrics (code; `typical-35` not opened, so verify) | A plain `TextEditor` with its default white text background on the white sheet (#FFF, measured in `-33`), with no border. In light, the 280 pt editor is very likely as invisible as Comment (#40), leaving only the tertiary "Lyrics" placeholder. Dark was fine (darker text background). | `GetInfoView.swift:185-192`: give it #40's treatment through one shared modifier (`.scrollContentBackground(.hidden)`, `.padding(4)`, `.background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 5))`, `.overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))`) and use it at `TagFields.swift:104-108` too. | Editable areas look editable | polish | medium |
 
 ## Order (proposed)
 
@@ -96,7 +100,8 @@ From the designer review of the 53 dark shots (2026-12-27; full notes with confi
 3. **Player bar:** #6, #7, #23, #24.
 4. **Inspector headers:** #5, #17, #33, #34.
 5. **Visible actions:** #9, #10.
-6. **Sheets and windows:** Get Info #39–#41, Settings #42–#44, Equalizer #47, popovers #48.
+6. **Sheets and windows:** Get Info #39–#41 and #53, Settings #42–#44, Equalizer #47, popovers #48. **Contrast:**
+   #51, #52.
 7. **Loops panel** (#15, #35–#38) together with the loop editor owner. **Small items:** #46, #49.
 
 The designer's top 5 also included #11 with #45 (toolbar) and #28–#30 (fit the tables). Those are layout items for
