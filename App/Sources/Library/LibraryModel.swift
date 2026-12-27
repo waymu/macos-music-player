@@ -299,9 +299,10 @@ final class LibraryModel {
 
     private func reloadFolders() async {
         foldersGeneration += 1
-        if let override = environment.libraryFolderOverride {
-            let folder = LibraryFolder(id: -1, url: override, bookmark: nil, dateAdded: .distantPast)
-            folders = [ResolvedFolder(folder: folder, url: override)]
+        if !environment.libraryFolderOverrides.isEmpty {
+            folders = environment.libraryFolderOverrides.enumerated().map { index, url in
+                ResolvedFolder(folder: LibraryFolder(id: Int64(-1 - index), url: url, bookmark: nil, dateAdded: .distantPast), url: url)
+            }
         } else {
             let stored = await logged("read library folders") { try await database.fetchLibraryFolders() } ?? []
             var resolved: [ResolvedFolder] = []

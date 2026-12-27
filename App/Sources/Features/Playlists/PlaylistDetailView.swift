@@ -93,7 +93,7 @@ struct PlaylistDetailView: View {
                 playlists.cachedEntries[playlistID] = latest
             }
         } catch {
-            Log.ui.error("Playlist entries observation failed: \(error)")
+            Log.ui.error("Playlist entries observation failed: \(error, privacy: .public)")
         }
     }
 
@@ -121,7 +121,13 @@ struct PlaylistDetailView: View {
         guard !trackIDs.isEmpty else { return }
         let previous = entries.map(\.trackID)
         let entryIndex = PlaylistRowMapping.entryOffset(forRowOffset: index, rows: rows.map(\.id), entries: entries.map(\.id))
-        Task { try? await app.database.insertTracks(trackIDs, intoPlaylist: playlistID, at: entryIndex) }
+        Task { [playlistID] in
+            do {
+                try await app.database.insertTracks(trackIDs, intoPlaylist: playlistID, at: entryIndex)
+            } catch {
+                Log.database.error("Couldn't add songs to playlist \(playlistID): \(error, privacy: .public)")
+            }
+        }
         registerUndo(restoring: previous, actionName: String(localized: "Add to Playlist"))
     }
 
@@ -130,7 +136,13 @@ struct PlaylistDetailView: View {
         let previous = entries.map(\.trackID)
         // Entries of hidden songs aren't in the index; they must survive the rewrite (parity PL-11).
         let sorted = library.index.sortedTrackIDsKeepingUnknown(previous, by: key, order: order)
-        Task { try? await app.database.replaceEntries(of: playlistID, with: sorted) }
+        Task { [playlistID] in
+            do {
+                try await app.database.replaceEntries(of: playlistID, with: sorted)
+            } catch {
+                Log.database.error("Couldn't sort playlist \(playlistID): \(error, privacy: .public)")
+            }
+        }
         registerUndo(restoring: previous, actionName: String(localized: "Sort Playlist"))
     }
 

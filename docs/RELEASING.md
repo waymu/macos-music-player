@@ -11,7 +11,7 @@ signed with the project's self-signed certificate, plus its SHA-256. The workflo
 | `.github/workflows/release.yml` | `v*` tags, or a manual run with `dry_run`. Steps: validate → the CI tests as a gate → build, sign, DMG → GitHub release. |
 | `.github/dependabot.yml` | Weekly PRs that bump the pinned actions. |
 | `scripts/ci-test.sh` | The CI steps: `preflight`, `fixtures`, `core`, `app`, `build` (or `all`); UI steps `audio`, `ui-preflight`, `ui`, `ui-tour`. |
-| `scripts/build-release.sh` | xcodegen → Release build → signing → checks (version, sandbox, hardened runtime, no `get-task-allow`) → DMG. |
+| `scripts/build-release.sh` | xcodegen → Release build → signing → checks (version, sandbox, hardened runtime, no `get-task-allow`; the embedded downloader service: same certificate, hardened, not sandboxed) → DMG. |
 | `scripts/make-dmg.sh` | DMG with the app and an `/Applications` link. Signs and verifies it, and writes `….dmg.sha256`. |
 
 ## Cutting a release

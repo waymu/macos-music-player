@@ -1,0 +1,715 @@
+{
+ "_type": "video",
+ "categories": [
+  "Music"
+ ],
+ "channel": "Queen Official",
+ "channel_id": "UCiMhD4jzUqG-IgPzUmmytRQ",
+ "creators": null,
+ "duration": 359,
+ "extractor_key": "Youtube",
+ "formats": [
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mhtml",
+   "filesize_approx": null,
+   "format_id": "sb3",
+   "format_note": "storyboard",
+   "protocol": "mhtml",
+   "vcodec": "none"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mhtml",
+   "filesize_approx": null,
+   "format_id": "sb2",
+   "format_note": "storyboard",
+   "protocol": "mhtml",
+   "vcodec": "none"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mhtml",
+   "filesize_approx": null,
+   "format_id": "sb1",
+   "format_note": "storyboard",
+   "protocol": "mhtml",
+   "vcodec": "none"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mhtml",
+   "filesize_approx": null,
+   "format_id": "sb0",
+   "format_note": "storyboard",
+   "protocol": "mhtml",
+   "vcodec": "none"
+  },
+  {
+   "abr": null,
+   "ext": "mp4",
+   "format_id": "233",
+   "format_note": "Default, low, VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "none"
+  },
+  {
+   "abr": null,
+   "ext": "mp4",
+   "format_id": "234",
+   "format_note": "Default, high, VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "none"
+  },
+  {
+   "abr": 48.799,
+   "acodec": "mp4a.40.5",
+   "ext": "m4a",
+   "filesize": 2193442,
+   "filesize_approx": 2193417,
+   "format_id": "139",
+   "format_note": "low, VISI",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 51.329,
+   "acodec": "opus",
+   "ext": "webm",
+   "filesize": 2306373,
+   "filesize_approx": 2306346,
+   "format_id": "249",
+   "format_note": "low, TV-S",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 67.894,
+   "acodec": "opus",
+   "ext": "webm",
+   "filesize": 3050692,
+   "filesize_approx": 3050655,
+   "format_id": "250",
+   "format_note": "low, TV-S",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 129.488,
+   "acodec": "mp4a.40.2",
+   "ext": "m4a",
+   "filesize": 5818745,
+   "filesize_approx": 5818721,
+   "format_id": "140",
+   "format_note": "medium, TV-S",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 132.569,
+   "acodec": "opus",
+   "ext": "webm",
+   "filesize": 5956710,
+   "filesize_approx": 5956673,
+   "format_id": "251",
+   "format_note": "medium, TV-S",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "602",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.10.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "269",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D400C"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 2690520,
+   "filesize_approx": 2690498,
+   "format_id": "160",
+   "format_note": "144p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.4D400C"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "603",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.11.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 3609692,
+   "filesize_approx": 3609676,
+   "format_id": "278",
+   "format_note": "144p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "229",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D4015"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 5511633,
+   "filesize_approx": 5511608,
+   "format_id": "133",
+   "format_note": "240p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.4D4015"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "604",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.20.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 3227746,
+   "filesize_approx": 3227726,
+   "format_id": "242",
+   "format_note": "240p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 4303373,
+   "filesize_approx": 4303350,
+   "format_id": "395",
+   "format_note": "240p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.00M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "230",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D401E"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 11690829,
+   "filesize_approx": 11690786,
+   "format_id": "134",
+   "format_note": "360p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.4D401E"
+  },
+  {
+   "abr": null,
+   "acodec": "mp4a.40.2",
+   "ext": "mp4",
+   "filesize": null,
+   "filesize_approx": 17496561,
+   "format_id": "18",
+   "format_note": "360p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.42001E"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "605",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.21.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 5823946,
+   "filesize_approx": 5823916,
+   "format_id": "243",
+   "format_note": "360p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 8325102,
+   "filesize_approx": 8325079,
+   "format_id": "396",
+   "format_note": "360p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.01M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "231",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D401E"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 19116722,
+   "filesize_approx": 19116681,
+   "format_id": "135",
+   "format_note": "480p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.4D401E"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "606",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.30.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 24499555,
+   "filesize_approx": 24499520,
+   "format_id": "244",
+   "format_note": "480p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 13720711,
+   "filesize_approx": 13720678,
+   "format_id": "397",
+   "format_note": "480p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.04M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 13697246,
+   "filesize_approx": 13697225,
+   "format_id": "779",
+   "format_note": "480p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 23881426,
+   "filesize_approx": 23881418,
+   "format_id": "780",
+   "format_note": "480p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 12917048,
+   "filesize_approx": 12917015,
+   "format_id": "788",
+   "format_note": "480p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.04M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "232",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D401F"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 35217357,
+   "filesize_approx": 35217347,
+   "format_id": "136",
+   "format_note": "720p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.4D401F"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "609",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.31.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 41045275,
+   "filesize_approx": 41045262,
+   "format_id": "247",
+   "format_note": "720p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 24867384,
+   "filesize_approx": 24867362,
+   "format_id": "398",
+   "format_note": "720p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.05M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "270",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.640028"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 88705604,
+   "filesize_approx": 88705568,
+   "format_id": "137",
+   "format_note": "1080p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.640028"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "614",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.40.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 62503394,
+   "filesize_approx": 62503381,
+   "format_id": "248",
+   "format_note": "1080p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 46019394,
+   "filesize_approx": 46019372,
+   "format_id": "399",
+   "format_note": "1080p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.08M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "616",
+   "format_note": "Premium, VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.40.08"
+  }
+ ],
+ "fulltitle": "Queen – Bohemian Rhapsody (Official Video Remastered)",
+ "id": "fJ9rUzIMcZQ",
+ "live_status": "not_live",
+ "original_url": "https://www.youtube.com/watch?v=fJ9rUzIMcZQ",
+ "release_year": null,
+ "thumbnail": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/hqdefault.jpg",
+ "thumbnails": [
+  {
+   "id": "0",
+   "preference": -37,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/3.jpg"
+  },
+  {
+   "id": "1",
+   "preference": -36,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/3.webp"
+  },
+  {
+   "id": "2",
+   "preference": -35,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/2.jpg"
+  },
+  {
+   "id": "3",
+   "preference": -34,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/2.webp"
+  },
+  {
+   "id": "4",
+   "preference": -33,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/1.jpg"
+  },
+  {
+   "id": "5",
+   "preference": -32,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/1.webp"
+  },
+  {
+   "id": "6",
+   "preference": -31,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/mq3.jpg"
+  },
+  {
+   "id": "7",
+   "preference": -30,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/mq3.webp"
+  },
+  {
+   "id": "8",
+   "preference": -29,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/mq2.jpg"
+  },
+  {
+   "id": "9",
+   "preference": -28,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/mq2.webp"
+  },
+  {
+   "id": "10",
+   "preference": -27,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/mq1.jpg"
+  },
+  {
+   "id": "11",
+   "preference": -26,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/mq1.webp"
+  },
+  {
+   "id": "12",
+   "preference": -25,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/hq3.jpg"
+  },
+  {
+   "id": "13",
+   "preference": -24,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/hq3.webp"
+  },
+  {
+   "id": "14",
+   "preference": -23,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/hq2.jpg"
+  },
+  {
+   "id": "15",
+   "preference": -22,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/hq2.webp"
+  },
+  {
+   "id": "16",
+   "preference": -21,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/hq1.jpg"
+  },
+  {
+   "id": "17",
+   "preference": -20,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/hq1.webp"
+  },
+  {
+   "id": "18",
+   "preference": -19,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/sd3.jpg"
+  },
+  {
+   "id": "19",
+   "preference": -18,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/sd3.webp"
+  },
+  {
+   "id": "20",
+   "preference": -17,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/sd2.jpg"
+  },
+  {
+   "id": "21",
+   "preference": -16,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/sd2.webp"
+  },
+  {
+   "id": "22",
+   "preference": -15,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/sd1.jpg"
+  },
+  {
+   "id": "23",
+   "preference": -14,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/sd1.webp"
+  },
+  {
+   "id": "24",
+   "preference": -13,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/default.jpg"
+  },
+  {
+   "id": "25",
+   "preference": -12,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/default.webp"
+  },
+  {
+   "height": 180,
+   "id": "26",
+   "preference": -11,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/mqdefault.jpg",
+   "width": 320
+  },
+  {
+   "id": "27",
+   "preference": -10,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/mqdefault.webp"
+  },
+  {
+   "id": "28",
+   "preference": -9,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/0.jpg"
+  },
+  {
+   "id": "29",
+   "preference": -8,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/0.webp"
+  },
+  {
+   "height": 94,
+   "id": "30",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/hqdefault.jpg?sqp=-oaymwEbCKgBEF5IVfKriqkDDggBFQAAiEIYAXABwAEG&rs=AOn4CLACvM10vgX94gXKHB5F0COaIIfA2w",
+   "width": 168
+  },
+  {
+   "height": 110,
+   "id": "31",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/hqdefault.jpg?sqp=-oaymwEbCMQBEG5IVfKriqkDDggBFQAAiEIYAXABwAEG&rs=AOn4CLC-EsIGfv_lSMeCTx190pSxD6-Vvg",
+   "width": 196
+  },
+  {
+   "height": 138,
+   "id": "32",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/hqdefault.jpg?sqp=-oaymwEcCPYBEIoBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAB3tcu1v74UIF8ysSey1py4QvdLQ",
+   "width": 246
+  },
+  {
+   "height": 188,
+   "id": "33",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/hqdefault.jpg?sqp=-oaymwEcCNACELwBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLC7tkjMN8pT-zh4iBw5n9zg11OMFQ",
+   "width": 336
+  },
+  {
+   "height": 360,
+   "id": "34",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/hqdefault.jpg",
+   "width": 480
+  },
+  {
+   "id": "35",
+   "preference": -6,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/hqdefault.webp"
+  },
+  {
+   "id": "36",
+   "preference": -5,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/sddefault.jpg"
+  },
+  {
+   "id": "37",
+   "preference": -4,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/sddefault.webp"
+  },
+  {
+   "id": "38",
+   "preference": -3,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/hq720.jpg"
+  },
+  {
+   "id": "39",
+   "preference": -2,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/hq720.webp"
+  },
+  {
+   "id": "40",
+   "preference": -1,
+   "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/maxresdefault.jpg"
+  },
+  {
+   "id": "41",
+   "preference": 0,
+   "url": "https://i.ytimg.com/vi_webp/fJ9rUzIMcZQ/maxresdefault.webp"
+  }
+ ],
+ "title": "Queen – Bohemian Rhapsody (Official Video Remastered)",
+ "upload_date": "20080801",
+ "uploader": "Queen Official",
+ "webpage_url": "https://www.youtube.com/watch?v=fJ9rUzIMcZQ"
+}

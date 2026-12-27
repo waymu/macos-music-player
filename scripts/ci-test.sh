@@ -18,6 +18,8 @@
 #   ui-preflight  Automation Mode (enabled without authentication in CI) and the display resolution
 #   ui         Debug build-for-testing, then SmokeTests + StabilityTests
 #   ui-tour    QATourTests; screenshots in /tmp/smp-shots
+# Network step (not part of `all`; never gates a build or release):
+#   live       YouTube downloads through the real downloader service and network (two songs; LiveDownloadTests)
 #
 # Environment:
 #   RESULTS_DIR        logs, xcresult bundles and xUnit files, default build/ci-results (CI uploads it on failure)
@@ -191,9 +193,26 @@ step_core() {
   core_tests "PlayerCore tests (SMP_CI=1)" core-tests
 }
 
+# Blocking calls that can starve Swift's cooperative thread pool. Each use must give its reason in a `blocking-ok:`
+# comment on the same line, e.g. that it runs on a GCD thread. AVAssetReader's copyNextSampleBuffer(), called from async
+# tests, deadlocked the 3-core CI runners: on macOS 26.7 and 27 AVFoundation needs a cooperative thread to produce the
+# sample it waits for (CI run 51959968727; mbp2's macOS 26.0 doesn't, so no local run could catch it).
+check_blocking_calls() {
+  local hits
+  hits="$(git grep -nE 'copyNextSampleBuffer|waitUntilExit|DispatchSemaphore|DispatchGroup|\.wait\(\)|Thread\.sleep|usleep\(|DispatchQueue\.main\.sync' \
+    -- 'Packages/PlayerCore/*.swift' 'App/*.swift' 'AppTests/*.swift' | grep -vE ':[0-9]+:[[:space:]]*//|blocking-ok:' || true)"
+  if [[ -n "$hits" ]]; then
+    printf '%s\n' "$hits"
+    die "blocking calls without a 'blocking-ok:' reason: on a Swift-concurrency thread they can starve or deadlock the cooperative pool"
+  fi
+  echo "No unexplained blocking calls."
+}
+
 # The same suite with one cooperative thread. Anything that blocks a Swift-concurrency thread (a spin, a semaphore, a
 # synchronous wait) then deadlocks on every machine, not just on small CI runners whose pool has 3 threads (b2d0315).
 step_core_strict() {
+  log "Blocking calls on concurrency threads"
+  check_blocking_calls
   (
     export LIBDISPATCH_COOPERATIVE_POOL_STRICT=1
     core_tests "PlayerCore tests, one-thread pool (hang guard)" core-tests-strict
@@ -403,9 +422,27 @@ ui_run() {
 }
 
 step_ui() {
-  log "UI tests: SmokeTests + StabilityTests"
+  log "UI tests: SmokeTests + StabilityTests + DownloadTests"
   ui_build
-  ui_run ui-tests -only-testing:SimpleMusicPlayerUITests/SmokeTests -only-testing:SimpleMusicPlayerUITests/StabilityTests
+  ui_run ui-tests -only-testing:SimpleMusicPlayerUITests/SmokeTests -only-testing:SimpleMusicPlayerUITests/StabilityTests \
+    -only-testing:SimpleMusicPlayerUITests/DownloadTests
+}
+
+# MARK: Live step
+
+# Real network: datacenter IPs often get YouTube's bot check, so this is informational only.
+step_live() {
+  log "Live YouTube downloads (real network; informational)"
+  generate_project
+  local bundle="$RESULTS_DIR/live.xcresult" status=0
+  rm -rf "$bundle"
+  TEST_RUNNER_SMP_LIVE=1 TEST_RUNNER_SMP_LIVE_QUICK=1 \
+  xcodebuild test -project "$PROJECT" -scheme "$SCHEME" -destination 'platform=macOS' \
+    -derivedDataPath "$DERIVED" -jobs "$JOBS" -resultBundlePath "$bundle" \
+    -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution \
+    -only-testing:SimpleMusicPlayerTests/LiveDownloadTests CODE_SIGN_IDENTITY=- 2>&1 | tee "$RESULTS_DIR/live.log" || status=$?
+  summary_xcresult "$bundle" "Live YouTube downloads" "$status"
+  return "$status"
 }
 
 # export_tour_shots <bundle> <dir>: the tour's screenshot attachments as <dir>/tour-NN-name.png. They come from the
@@ -448,10 +485,10 @@ steps=("$@")
 for step in "${steps[@]}"; do
   case "$step" in
     all) step_preflight; step_fixtures; step_core; step_core_strict; step_app; step_build ;;
-    preflight|fixtures|core|app|build|audio|ui) "step_$step" ;;
+    preflight|fixtures|core|app|build|audio|ui|live) "step_$step" ;;
     core-strict) step_core_strict ;;
     ui-preflight) step_ui_preflight ;;
     ui-tour) step_ui_tour ;;
-    *) die "unknown step '$step' (all, preflight, fixtures, core, core-strict, app, build, audio, ui-preflight, ui, ui-tour)" ;;
+    *) die "unknown step '$step' (all, preflight, fixtures, core, core-strict, app, build, audio, ui-preflight, ui, ui-tour, live)" ;;
   esac
 done

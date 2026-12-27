@@ -21,6 +21,14 @@ struct AppDatabaseTests {
         #expect(try await reopened.fetchPlaylists().map(\.name) == ["Kept"])
     }
 
+    /// Playlist backups are restored only into a new database: in an existing one, a backup file without its
+    /// playlist is a playlist the user just deleted or renamed.
+    @Test func onlyACreatedDatabaseIsNew() throws {
+        #expect(try AppDatabase.open(at: url).isNew)
+        #expect(try !AppDatabase.open(at: url).isNew)
+        #expect(try AppDatabase.inMemory().isNew)
+    }
+
     /// Every build shares the user's library database, so a database written by a build with other migrations
     /// (newer, older, or experimental) must be opened as is, never erased.
     @Test func aDatabaseFromABuildWithOtherMigrationsIsKept() async throws {

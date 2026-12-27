@@ -78,7 +78,7 @@ struct VorbisComment: Sendable, Equatable {
 /// Applies a ``NormalizedEdit`` to Vorbis comments (FLAC), replacing every key our reader maps to a field:
 /// `TITLE`, `ARTIST`, `ALBUM`, `ALBUMARTIST` (+ `ALBUM ARTIST`, `ALBUM_ARTIST`), `GENRE` (one entry per genre),
 /// `TRACKNUMBER`/`DISCNUMBER` (keeping an existing `/total` or `TRACKTOTAL`/`DISCTOTAL`; removal also removes
-/// the totals), `COMMENT` (+ `DESCRIPTION`), `LYRICS` (+ `UNSYNCEDLYRICS`, `UNSYNCED LYRICS`).
+/// the totals), `DATE` (+ `YEAR`), `COMMENT` (+ `DESCRIPTION`), `LYRICS` (+ `UNSYNCEDLYRICS`, `UNSYNCED LYRICS`).
 extension VorbisComment {
     mutating func apply(_ edit: NormalizedEdit) {
         replaceText(edit.title, keys: ["TITLE"], as: "TITLE")
@@ -92,6 +92,7 @@ extension VorbisComment {
         }
         replaceNumber(edit.trackNumber, key: "TRACKNUMBER", totals: ["TRACKTOTAL", "TOTALTRACKS"])
         replaceNumber(edit.discNumber, key: "DISCNUMBER", totals: ["DISCTOTAL", "TOTALDISCS"])
+        replaceText(edit.year.map(NormalizedEdit.yearText), keys: ["DATE", "YEAR"], as: "DATE")
         replaceText(edit.comment, keys: ["COMMENT", "DESCRIPTION"], as: "COMMENT")
         replaceText(edit.lyrics, keys: ["LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS"], as: "LYRICS")
         switch edit.artwork {

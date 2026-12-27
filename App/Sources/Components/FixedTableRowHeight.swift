@@ -4,8 +4,13 @@ import SwiftUI
 
 extension View {
     /// Fixed-height rows for the AppKit table behind this SwiftUI `Table` (see ``FixedTableRowHeight``).
+    ///
+    /// SwiftUI's table coordinator writes its own `rowHeight` (from `defaultMinListRowHeight`) on every data update, so
+    /// that value must be `height` too: otherwise rows switch between SwiftUI's height and ours, e.g. from 24 pt
+    /// after the library loads to 32 pt after a header sort (user report, v1.0.0).
     func fixedRowHeight(_ height: CGFloat) -> some View {
         background(FixedTableRowHeight(height: height))
+            .environment(\.defaultMinListRowHeight, height)
     }
 }
 
@@ -15,7 +20,7 @@ extension View {
 /// rows) and throws during large reorders: re-sorting 25 songs from a column header ended in
 /// `NSTableRowData _doAutomaticRowHeightsForInsertedAndVisibleRows` enumerating an index range of negative length
 /// ({23, -2}), which AppKit swallows in Release (leaving the table half-updated) and which crashes UI-test launches.
-/// Every row of our song and folder tables has the same height, so a fixed height loses nothing.
+/// Every row of our song tables has the same height, so a fixed height loses nothing.
 ///
 /// The probe sits behind the table and finds the table view by its frame, so a list next to the table isn't touched.
 /// It re-applies on every update and layout in case the table view is replaced or reconfigured.

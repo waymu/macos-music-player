@@ -17,6 +17,8 @@ extension FieldChange {
 /// - title `TIT2`, artist `TPE1`, album `TALB`, album artist `TPE2` (+ `TXXX:ALBUM ARTIST`/`ALBUMARTIST`);
 /// - genres `TCON` as one `", "`-joined string (AVFoundation only returns the first NUL-separated value);
 /// - track `TRCK` / disc `TPOS`, keeping an existing `/total`;
+/// - year: `TDRC` (v2.4) or `TYER` (v2.3) replaces both; removing it also removes the release and original-release
+///   dates (`TDRL`, `TDOR`, `TORY`) the reader falls back to;
 /// - comment: all user `COMM` frames (+ `TXXX:COMMENT`); iTunes' technical `COMM:iTun…` frames are kept;
 /// - lyrics: all `USLT` frames (+ lyrics `TXXX` frames);
 /// - artwork: replace drops front-cover `APIC`s and inserts the new one before the remaining pictures;
@@ -33,6 +35,7 @@ extension ID3v2Tag {
         replace(edit.genres.map(Self.genreText), where: { $0.id == "TCON" }) { .text("TCON", $0, version: version) }
         replaceNumber(edit.trackNumber, id: "TRCK")
         replaceNumber(edit.discNumber, id: "TPOS")
+        applyYear(edit.year)
         let commentMatches: (ID3v2Frame) -> Bool = {
             ($0.id == "COMM" && !($0.languageAndDescription(version: version)?.description.hasPrefix("iTun") ?? false))
                 || $0.isUserText(["comment"], version: version)
@@ -75,6 +78,20 @@ extension ID3v2Tag {
             .text(id, $0, version: version)
         }
     }
+
+    private mutating func applyYear(_ change: FieldChange<Int>) {
+        let version = self.version
+        switch change {
+        case .keep: return
+        case .remove: replaceFrames(where: { Self.yearFrameIDs.contains($0.id) }, with: [])
+        case let .set(year):
+            let id = version == 3 ? "TYER" : "TDRC"
+            replaceFrames(where: { $0.id == "TDRC" || $0.id == "TYER" }, with: [.text(id, NormalizedEdit.yearText(year), version: version)])
+        }
+    }
+
+    /// Every frame ``MetadataReader`` takes a year from.
+    static let yearFrameIDs: Set<String> = ["TDRC", "TYER", "TDRL", "TDOR", "TORY"]
 
     private mutating func replace(
         _ change: FieldChange<String>, where matches: (ID3v2Frame) -> Bool, build: (String) -> ID3v2Frame

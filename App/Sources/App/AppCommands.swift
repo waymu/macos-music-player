@@ -1,3 +1,4 @@
+import AppKit
 import PlayerCore
 import SwiftUI
 
@@ -25,6 +26,13 @@ struct AppCommands: Commands {
                 .keyboardShortcut("o")
             Button("Import Playlist…") { PlaylistImporter.run(app: model) }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
+            Button("Download from YouTube…") {
+                // Not over another sheet (Get Info, Missing Files): it would pop up after that one closes.
+                let main = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(WindowID.main) == true }
+                guard main?.attachedSheet == nil else { NSSound.beep(); return }
+                navigator.showDownloadSheet()
+            }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
             Button("Export Playlist…") {
                 if case .playlist(let id) = navigator.selection, let playlist = model.playlists.playlist(id) {
                     PlaylistExporter.export(playlist, app: model)
@@ -234,6 +242,7 @@ extension SidebarItem {
         case .genres: "Genres"
         case .folders: "Folders"
         case .playlist: "Playlist"
+        case .downloads: "Downloads"
         }
     }
 
@@ -245,6 +254,7 @@ extension SidebarItem {
         case .genres: "guitars"
         case .folders: "folder"
         case .playlist: "music.note.list"
+        case .downloads: "arrow.down.circle"
         }
     }
 }

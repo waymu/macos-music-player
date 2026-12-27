@@ -90,6 +90,14 @@ struct TagDraftTests {
         #expect(edit.album == nil, "untouched fields stay unchanged")
         #expect(edit.artwork == .remove)
     }
+
+    @Test func fileNameIsLoadedButIsNoTagEdit() {
+        let original = TagDraft(track: track, lyrics: nil, artwork: nil)
+        #expect(original.fileName == "a")
+        var draft = original
+        draft.fileName = "b" // renamed by Get Info's File tab, not written as a tag
+        #expect(draft.edit(comparedTo: original).isEmpty)
+    }
 }
 
 @MainActor

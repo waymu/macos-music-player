@@ -35,7 +35,8 @@ once, then use it as a checklist.
 | `docs/research/android-features.md` | Behaviour/domain spec ported from the Android source (1,766 lines); the source of truth for *what* the app does |
 | `docs/research/android-ui.md` | Part A: Android UI inventory. **Part B: the macOS design spec** (B1–B18 screens, menus, shortcuts, states, P0/P1/P2 lists) |
 | `docs/design/ab-repeat.md` | Loops UX spec: mental model, entry points, seek-bar/timeline visuals (§4), panel (§5), transport (§7), edge cases (§8), visual specs (§9), a11y (§10), acceptance + UX test script (§11) |
-| `docs/QA.md` | Manual 38-step QA script with expected results, plus stability spot checks |
+| `docs/design/youtube-download.md` | YouTube downloads (v1.1.0): spike results (runtime benchmark, sandbox exec, architecture B), UX spec, metadata rules, live-run results, size |
+| `docs/QA.md` | Manual 57-step QA script with expected results (39–50: parity additions, 51–57: YouTube downloads), plus stability spot checks |
 | `docs/HANDOFF.md` | This file |
 
 The Android reference source was cloned read-only at `/tmp/ref-src/music-player` on the main Mac. Re-clone it if
@@ -51,12 +52,21 @@ App/ (SwiftUI app; default actor isolation = MainActor)
   Navigation/   Navigator (routes, Show in Folders, Go to Current Song)
   Library/      LibraryModel (scan/watch/bookmarks/index), PlaylistsModel, FolderAccess (security scope)
   Features/     Library (Songs/Artists/Albums/Genres/Folders), Player, Queue, Lyrics, Loops (15 files), Equalizer,
-                GetInfo, Playlists (detail, import/export, Missing Files)
+                GetInfo, Playlists (detail, import/export, Missing Files),
+                Downloads (sheet, list, settings, DownloadsModel, XPCDownloadEngine)
   Components/   SongTable (+Cells/Model), SongContextMenu, ContainerMenus, MenuEnvironment, BatchTagEdit,
-                TagEditSheets, TrackDragPayload, ArtworkView
+                TagEditSheets, TagFields (Get Info + download review), TrackDragPayload, ArtworkView
   Services/     NowPlayingService (MPNowPlayingInfoCenter/remote commands), SearchFieldFocus, TextInputMonitor
   Settings/     AppSettings, SettingsView
+App/DownloaderService/  SimpleMusicPlayerDownloader.xpc: NOT sandboxed; installs/updates yt-dlp + QuickJS-NG in its own
+                Application Support folder, runs yt-dlp, hands audio back as a FileHandle (design doc §2)
 Packages/PlayerCore/ (no SwiftUI/AppKit; GRDB is the only dependency)
+  Download*     three small targets (no GRDB, built -Osize), split so each binary links only what it uses:
+                DownloadCore (app + service): DownloadError + YTDLPErrorClassifier, ProgressParser, ToolManifest, XPC protocol
+                DownloadService (XPC service only): ProcessRunner, ToolStore, SHA256Digest, YTDLPClient
+                DownloadMetadata (app only): YouTubeLink, VideoInfo, MetadataInference, TitleCleaner, FilenameSanitizer,
+                ArtworkCropper
+  Downloads/    DownloadPipeline (remux → validate → tag → save), DownloadQueue (actor), M4ARemuxer, FakeDownloadEngine
   Models/       TrackMetadata, Track, TrackLoops, EqualizerSettings, LibraryPath (NFC, /private/tmp→/tmp, no trailing /)
   Library/      MetadataReader (AVFoundation), LibraryScanner, LibraryFileFinder, FolderWatcher (FSEvents),
                 ArtworkProvider + disk cache, LibraryIndex (+Queries), FolderTreeBuilder, SortKey, TagParsing
@@ -393,6 +403,10 @@ a 60-minute soak (memory flat, 0 crashes); P0s from review and parity landed; pl
   script attributes builds by the stub's UUID, which changes on every rebuild.
 - The minimum song duration is a visibility filter, not a deletion, so lowering it brings songs back.
 - Excluded folders are hidden (`excludedAt`), not deleted. Missing files are kept for 90 days.
+- YouTube downloads: a sandboxed app can't execute anything it downloads (files it writes are force-quarantined), so
+  yt-dlp runs in the non-sandboxed XPC service. Never add `app-sandbox` to the service or remove it from the app.
+  Tests use `-SMPFakeDownloader <scenario>` (no network); `SMP_LIVE=1` enables the live suite
+  (`AppTests/LiveDownloadTests.swift`, real service + network, never in CI's blocking jobs).
 
 ## 11. UI testing on a shared Mac (learned on mbp2, 2026-12-26)
 
@@ -468,3 +482,36 @@ From the parity review of 2026-12-26 (`docs/review/android-parity.md`).
   - Manual: QA steps 39–50.
 - **Needs hardware checks before release:** the headphone/Bluetooth pause rule (wired, AirPods, display or USB
   fallback).
+
+## 13. Diagnosing from the log
+
+Everything the app logs uses `Log.<category>` (`Packages/PlayerCore/Sources/PlayerCore/Support/Log.swift`), subsystem
+`dev.simplemusicplayer`. The bar: a user-reported problem can be diagnosed from the log alone.
+
+```sh
+# Everything from the last hour (notices and errors are persisted; info/debug only if enabled, see below)
+log show --last 1h --info --debug --style compact --predicate 'subsystem == "dev.simplemusicplayer"'
+# Live, while reproducing
+log stream --level debug --predicate 'subsystem == "dev.simplemusicplayer"'
+# One category: app | library | database | playback | tags | ui
+log show --last 1h --info --predicate 'subsystem == "dev.simplemusicplayer" && category == "library"'
+# Errors and faults only
+log show --last 1d --predicate 'subsystem == "dev.simplemusicplayer" && (messageType == error || messageType == fault)'
+# Persist info + debug while reproducing (then reset)
+sudo log config --subsystem dev.simplemusicplayer --mode "level:debug,persist:debug"
+sudo log config --reset --subsystem dev.simplemusicplayer
+```
+
+- **What's logged and at which level:** see `docs/review/v1-review.md` §4. Notices cover the events needed after the
+  fact: launch phases, database open/migrations/recovery, scan start and summary, folder changes, each track loaded,
+  device-triggered pauses, tag writes, playlist import/export and quit. Info covers detail: play/pause, loop
+  activations, watcher batches, index build time. Every caught error is logged with its text (`.public`). File names
+  are public; full paths are private.
+- **Never log** from real-time audio callbacks or per-frame code.
+- **Launch timing from the log:** `category == "app"` prints "Models ready / Main window shown / Ready N ms after
+  launch", measured from the process start.
+- **Signposts** (Instruments › Points of Interest, or `xcrun xctrace record --template 'Time Profiler' --launch -- <app>`):
+  `Launch`, `Scan`, `Index build`, `Search`.
+- **Release crash reports** are stripped (`STRIP_STYLE=non-global`; PlayerCore's public symbols remain).
+  Symbolicate app frames with the release's `Simple-Music-Player-<version>.dSYM.zip`:
+  `atos -o "Simple Music Player.app.dSYM/Contents/Resources/DWARF/Simple Music Player" -arch arm64 -l <load address> <address>…`.

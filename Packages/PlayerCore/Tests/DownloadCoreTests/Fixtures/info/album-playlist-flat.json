@@ -1,0 +1,135 @@
+{
+ "_type": "playlist",
+ "channel": null,
+ "channel_id": null,
+ "entries": [
+  {
+   "_type": "url",
+   "channel": "Rick Astley",
+   "duration": 214,
+   "id": "lYBUbBu4W08",
+   "ie_key": "Youtube",
+   "title": "Never Gonna Give You Up",
+   "uploader": "Rick Astley",
+   "url": "https://music.youtube.com/watch?v=lYBUbBu4W08"
+  },
+  {
+   "_type": "url",
+   "channel": "Rick Astley",
+   "duration": 234,
+   "id": "raBobo3GZYA",
+   "ie_key": "Youtube",
+   "title": "Whenever You Need Somebody",
+   "uploader": "Rick Astley",
+   "url": "https://music.youtube.com/watch?v=raBobo3GZYA"
+  },
+  {
+   "_type": "url",
+   "channel": "Rick Astley",
+   "duration": 206,
+   "id": "i_Q88T1HI_w",
+   "ie_key": "Youtube",
+   "title": "Together Forever",
+   "uploader": "Rick Astley",
+   "url": "https://music.youtube.com/watch?v=i_Q88T1HI_w"
+  },
+  {
+   "_type": "url",
+   "channel": "Rick Astley",
+   "duration": 221,
+   "id": "dc7UCha20yw",
+   "ie_key": "Youtube",
+   "title": "It Would Take a Strong Strong Man",
+   "uploader": "Rick Astley",
+   "url": "https://music.youtube.com/watch?v=dc7UCha20yw"
+  },
+  {
+   "_type": "url",
+   "channel": "Rick Astley",
+   "duration": 261,
+   "id": "d0t04zd918U",
+   "ie_key": "Youtube",
+   "title": "The Love Has Gone",
+   "uploader": "Rick Astley",
+   "url": "https://music.youtube.com/watch?v=d0t04zd918U"
+  },
+  {
+   "_type": "url",
+   "channel": "Rick Astley",
+   "duration": 250,
+   "id": "NnLO1yupSoM",
+   "ie_key": "Youtube",
+   "title": "Don't Say Goodbye",
+   "uploader": "Rick Astley",
+   "url": "https://music.youtube.com/watch?v=NnLO1yupSoM"
+  },
+  {
+   "_type": "url",
+   "channel": "Rick Astley",
+   "duration": 233,
+   "id": "0125n60K-z8",
+   "ie_key": "Youtube",
+   "title": "Slipping Away",
+   "uploader": "Rick Astley",
+   "url": "https://music.youtube.com/watch?v=0125n60K-z8"
+  },
+  {
+   "_type": "url",
+   "channel": "Rick Astley",
+   "duration": 193,
+   "id": "-NzNaBJjohk",
+   "ie_key": "Youtube",
+   "title": "No More Looking for Love",
+   "uploader": "Rick Astley",
+   "url": "https://music.youtube.com/watch?v=-NzNaBJjohk"
+  },
+  {
+   "_type": "url",
+   "channel": "Rick Astley",
+   "duration": 223,
+   "id": "NlxK_hVeKWQ",
+   "ie_key": "Youtube",
+   "title": "You Move Me",
+   "uploader": "Rick Astley",
+   "url": "https://music.youtube.com/watch?v=NlxK_hVeKWQ"
+  },
+  {
+   "_type": "url",
+   "channel": "Rick Astley",
+   "duration": 184,
+   "id": "zoGOXDIsKXM",
+   "ie_key": "Youtube",
+   "title": "When I Fall in Love",
+   "uploader": "Rick Astley",
+   "url": "https://music.youtube.com/watch?v=zoGOXDIsKXM"
+  }
+ ],
+ "extractor_key": "YoutubeTab",
+ "id": "OLAK5uy_nmDUsWOMoEcz0SsVqUwir0oxu-k1oUyXE",
+ "original_url": "https://music.youtube.com/browse/MPREb_dcYZhAh5urI",
+ "playlist_count": 10,
+ "release_year": null,
+ "thumbnails": [
+  {
+   "height": 180,
+   "id": "0",
+   "url": "https://i9.ytimg.com/s_p/OLAK5uy_nmDUsWOMoEcz0SsVqUwir0oxu-k1oUyXE/mqdefault.jpg?sqp=CKj5vtkGir7X7AMICMeUuL0GEAE=&rs=AOn4CLCguiHy88s2mgelvIL6GoCv0KmkWQ&v=1739459143",
+   "width": 180
+  },
+  {
+   "height": 640,
+   "id": "1",
+   "url": "https://i9.ytimg.com/s_p/OLAK5uy_nmDUsWOMoEcz0SsVqUwir0oxu-k1oUyXE/sddefault.jpg?sqp=CKj5vtkGir7X7AMICMeUuL0GEAE=&rs=AOn4CLBAZBqC_2JvwSepAES6PcCmomXZhA&v=1739459143",
+   "width": 640
+  },
+  {
+   "height": 1200,
+   "id": "2",
+   "url": "https://i9.ytimg.com/s_p/OLAK5uy_nmDUsWOMoEcz0SsVqUwir0oxu-k1oUyXE/maxresdefault.jpg",
+   "width": 1200
+  }
+ ],
+ "title": "Album - Whenever You Need Somebody",
+ "uploader": null,
+ "webpage_url": "https://www.youtube.com/playlist?list=OLAK5uy_nmDUsWOMoEcz0SsVqUwir0oxu-k1oUyXE"
+}

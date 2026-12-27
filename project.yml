@@ -34,6 +34,13 @@ targets:
       - path: App/Resources
     dependencies:
       - package: PlayerCore
+      - package: PlayerCore
+        product: DownloadCore
+      - package: PlayerCore
+        product: DownloadMetadata
+      # The YouTube downloader runs outside the app sandbox in its own XPC service (docs/design/youtube-download.md §2).
+      - target: SimpleMusicPlayerDownloader
+        embed: true
     info:
       path: App/Info.plist
       properties:
@@ -82,6 +89,43 @@ targets:
           # (PlayerCore's API), so crash reports stay partly readable; the dSYM (built before stripping) has the rest.
           DEPLOYMENT_POSTPROCESSING: YES
           STRIP_STYLE: non-global
+
+  SimpleMusicPlayerDownloader:
+    type: xpc-service
+    platform: macOS
+    sources:
+      - path: App/DownloaderService
+    dependencies:
+      - package: PlayerCore
+        product: DownloadCore
+      - package: PlayerCore
+        product: DownloadService
+    info:
+      path: App/DownloaderService-Info.plist
+      properties:
+        CFBundleDisplayName: Simple Music Player Downloader
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
+        NSHumanReadableCopyright: "Downloads and runs yt-dlp for Simple Music Player."
+        XPCService:
+          ServiceType: Application
+    settings:
+      base:
+        PRODUCT_NAME: SimpleMusicPlayerDownloader
+        PRODUCT_BUNDLE_IDENTIFIER: dev.simplemusicplayer.mac.downloader
+        # Not sandboxed (it must run the tools it downloads); hardened runtime like the app.
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: YES
+        SKIP_INSTALL: YES
+      configs:
+        Release:
+          # Small: optimized for size and fully stripped (it exports nothing; the dSYM keeps the symbols). Without
+          # -no_exported_symbols every public symbol of the linked packages stays exported and survives dead stripping.
+          SWIFT_OPTIMIZATION_LEVEL: -Osize
+          DEPLOYMENT_POSTPROCESSING: YES
+          STRIP_STYLE: all
+          OTHER_LDFLAGS: ["$(inherited)", "-Xlinker", "-no_exported_symbols"]
 
   SimpleMusicPlayerTests:
     type: bundle.unit-test

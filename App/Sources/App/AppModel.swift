@@ -15,6 +15,7 @@ final class AppModel {
     let playlists: PlaylistsModel
     let player: PlayerController
     let sleepTimer: SleepTimer
+    let downloads: DownloadsModel
     let navigator = Navigator()
     let textInput = TextInputMonitor()
     @ObservationIgnored let artwork: ArtworkProvider
@@ -85,6 +86,7 @@ final class AppModel {
         playlists = PlaylistsModel(database: database)
         player = PlayerController(output: AudioEngine(), database: database, state: PlayerStateStore(defaults: defaults))
         sleepTimer = SleepTimer(player: player, defaults: defaults)
+        downloads = DownloadsModel(environment: environment, defaults: defaults, library: library)
         artwork = .shared
         Log.app.info("Models ready \(Self.sinceLaunch, privacy: .public)")
     }
@@ -107,9 +109,11 @@ final class AppModel {
         Log.app.notice("Main window shown \(Self.sinceLaunch, privacy: .public)")
         textInput.start()
         playlists.start()
+        downloads.start()
         library.onTracksChanged = { [weak self] tracks in self?.player.setLibrary(tracks) }
         observeSettings()
         await library.prepare()
+        downloads.sweepPartialSaves()
         await player.restore(library: library.tracksByID)
         nowPlaying = NowPlayingService(player: player, artwork: artwork)
         Log.signposter.endInterval("Launch", launchSignpost)
@@ -133,7 +137,7 @@ final class AppModel {
         let folder = databaseURL.deletingLastPathComponent().appending(path: name == "Library" ? "Playlists" : "\(name) Playlists")
         let backup = PlaylistBackup(folder: folder, database: database)
         playlistBackup = PlaylistBackupService(backup: backup, playlists: playlists, library: library)
-        playlistBackup?.start()
+        playlistBackup?.start(restoresLostPlaylists: database.isNew)
     }
 
     /// Audio files opened from Finder ("Open With"). Held until the library has loaded on a cold launch.

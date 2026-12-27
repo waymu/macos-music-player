@@ -7,6 +7,10 @@ import GRDB
 /// a `DatabaseQueue` in memory for tests and UI-test runs).
 public final class AppDatabase: Sendable {
     let writer: any DatabaseWriter
+    /// Whether this database was created when it was opened (no migration had run): a first launch, a damaged
+    /// library replaced by a fresh one, or a deleted library file. Only then can the database have lost playlists
+    /// that their backup files still have (``PlaylistBackup``).
+    public let isNew: Bool
 
     /// Opens (creating if needed) the database at `url` and runs pending migrations.
     public static func open(at url: URL) throws -> AppDatabase {
@@ -69,6 +73,7 @@ public final class AppDatabase: Sendable {
         let migrator = Self.migrator
         let applied = try writer.read { try migrator.appliedIdentifiers($0) }
         let pending = migrator.migrations.filter { !applied.contains($0) }
+        isNew = applied.isEmpty
         try migrator.migrate(writer)
         if !pending.isEmpty {
             Log.database.notice("Applied migrations: \(pending.joined(separator: ", "), privacy: .public)")

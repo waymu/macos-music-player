@@ -12,16 +12,19 @@ nonisolated enum BatchTagEdit {
 
     /// Edit Album Info: writes the album name, and the album artist when the user changed that field
     /// (an empty album artist removes the tag, so the album falls back to each track's artist).
-    static func albumChanges(tracks: [Track], originalArtist: String?, name: String, albumArtist: String) -> [Change] {
+    /// `year`: `nil` leaves years alone; otherwise every song gets that year (empty text removes it).
+    static func albumChanges(tracks: [Track], originalArtist: String?, name: String, albumArtist: String, year: String? = nil) -> [Change] {
         let name = trimmed(name)
         let albumArtist = trimmed(albumArtist)
         let changesArtist = albumArtist != (originalArtist ?? "")
+        let newYear = year.map { Int(trimmed($0)) }
         return tracks.compactMap { track in
             var edit = TagEdit()
             if !name.isEmpty, name != (track.album ?? "") { edit.album = name }
             if changesArtist, albumArtist != (track.metadata.albumArtist ?? "") {
                 edit.albumArtist = albumArtist.isEmpty ? .some(nil) : albumArtist
             }
+            if let newYear, newYear != track.metadata.year { edit.year = .some(newYear) }
             return edit.isEmpty ? nil : Change(track: track, edit: edit)
         }
     }
@@ -126,6 +129,13 @@ nonisolated enum BatchTagEdit {
             ? String(localized: "Some Songs Weren’t Changed")
             : String(localized: "Some Songs Couldn’t Be Updated")
         return (title, lines.joined(separator: "\n"))
+    }
+
+    /// The year every song shares, as text ("" when they differ or have none).
+    static func commonYear(_ tracks: [Track]) -> String {
+        let years = Set(tracks.map(\.metadata.year))
+        guard years.count == 1, let year = years.first ?? nil else { return "" }
+        return String(year)
     }
 
     static func trimmed(_ text: String) -> String {

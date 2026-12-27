@@ -24,6 +24,9 @@ public struct TagEdit: Sendable, Equatable {
     public var trackNumber: Int??
     /// Disc number; the existing disc count is kept. Removing it removes the count too.
     public var discNumber: Int??
+    /// Release year (1–9999), written as a four-digit year. Removing it removes every date field the reader
+    /// takes a year from.
+    public var year: Int??
     public var comment: String??
     /// Plain or LRC lyrics (multi-line text is kept as is, apart from trimming the ends).
     public var lyrics: String??
@@ -31,18 +34,18 @@ public struct TagEdit: Sendable, Equatable {
 
     public init(
         title: String?? = nil, artist: String?? = nil, album: String?? = nil, albumArtist: String?? = nil,
-        genres: [String]? = nil, trackNumber: Int?? = nil, discNumber: Int?? = nil,
+        genres: [String]? = nil, trackNumber: Int?? = nil, discNumber: Int?? = nil, year: Int?? = nil,
         comment: String?? = nil, lyrics: String?? = nil, artwork: ArtworkChange = .unchanged
     ) {
         self.title = title; self.artist = artist; self.album = album; self.albumArtist = albumArtist
-        self.genres = genres; self.trackNumber = trackNumber; self.discNumber = discNumber
+        self.genres = genres; self.trackNumber = trackNumber; self.discNumber = discNumber; self.year = year
         self.comment = comment; self.lyrics = lyrics; self.artwork = artwork
     }
 
     /// `true` when the edit changes nothing (writing it is a no-op).
     public var isEmpty: Bool {
         title == nil && artist == nil && album == nil && albumArtist == nil && genres == nil
-            && trackNumber == nil && discNumber == nil && comment == nil && lyrics == nil && artwork == .unchanged
+            && trackNumber == nil && discNumber == nil && year == nil && comment == nil && lyrics == nil && artwork == .unchanged
     }
 }
 
@@ -83,12 +86,15 @@ struct NormalizedEdit: Sendable, Equatable {
     var genres: FieldChange<[String]> = .keep
     var trackNumber: FieldChange<Int> = .keep
     var discNumber: FieldChange<Int> = .keep
+    var year: FieldChange<Int> = .keep
     var comment: FieldChange<String> = .keep
     var lyrics: FieldChange<String> = .keep
     var artwork: ArtworkEdit = .keep
 
     /// Largest track/disc number every supported format can store (MP4 uses 16 bits).
     static let maxNumber = 65_535
+    /// Largest year: the reader takes the first run of exactly four digits.
+    static let maxYear = 9999
 
     init() {}
 
@@ -105,6 +111,7 @@ struct NormalizedEdit: Sendable, Equatable {
         }
         trackNumber = try Self.number(edit.trackNumber)
         discNumber = try Self.number(edit.discNumber)
+        year = try Self.year(edit.year)
         switch edit.artwork {
         case .unchanged: artwork = .keep
         case .remove: artwork = .remove
@@ -126,6 +133,19 @@ struct NormalizedEdit: Sendable, Equatable {
         guard let value else { return .keep }
         guard let text = TagParsing.text(value.map(stripNUL)) else { return .remove }
         return .set(text)
+    }
+
+    private static func year(_ value: Int??) throws(TagWriterError) -> FieldChange<Int> {
+        guard let value else { return .keep }
+        guard let year = value, year > 0 else { return .remove }
+        guard year <= maxYear else { throw .failed("The year must be \(maxYear) or earlier.") }
+        return .set(year)
+    }
+
+    /// A year as stored in every format: four digits.
+    static func yearText(_ year: Int) -> String {
+        let digits = String(year)
+        return String(repeating: "0", count: max(0, 4 - digits.count)) + digits
     }
 
     private static func number(_ value: Int??) throws(TagWriterError) -> FieldChange<Int> {

@@ -8,8 +8,16 @@ struct LaunchEnvironment {
     var usesInMemoryDatabase = false
     /// Use a fresh, empty `UserDefaults` suite instead of the user's settings.
     var usesEphemeralDefaults = false
-    /// Use this folder as the only library folder (no bookmark needed; must be readable by the sandbox).
-    var libraryFolderOverride: URL?
+    /// Use these folders as the library folders (no bookmarks needed; must be readable by the sandbox).
+    /// `-SMPLibraryFolder` takes one path or several separated by `:`; a path starting with `SMP_TEMP/` is created
+    /// inside the app's temporary folder (writable in the sandbox; used by the download UI tests).
+    var libraryFolderOverrides: [URL] = []
+    var libraryFolderOverride: URL? {
+        get { libraryFolderOverrides.first }
+        set { libraryFolderOverrides = newValue.map { [$0] } ?? [] }
+    }
+    /// `-SMPFakeDownloader <scenario>`: a deterministic, offline download engine (UI tests).
+    var fakeDownloader: String?
     /// Named scratch state for persistence tests: a database and a settings suite of their own that survive
     /// relaunches (unlike the in-memory/ephemeral ones) without touching the user's (`-SMPScratchState <name>`).
     var scratchStateName: String?
@@ -28,9 +36,15 @@ struct LaunchEnvironment {
         environment.usesInMemoryDatabase = arguments.bool(forKey: "SMPInMemoryDatabase") || environment.isHostingUnitTests
         environment.usesEphemeralDefaults = arguments.bool(forKey: "SMPEphemeralDefaults") || environment.isHostingUnitTests
         environment.hangWatchdogMilliseconds = arguments.integer(forKey: "SMPHangWatchdog")
-        if let path = arguments.string(forKey: "SMPLibraryFolder"), !path.isEmpty {
-            environment.libraryFolderOverride = URL(fileURLWithPath: path, isDirectory: true)
+        if let paths = arguments.string(forKey: "SMPLibraryFolder"), !paths.isEmpty {
+            environment.libraryFolderOverrides = paths.split(separator: ":").map { path in
+                guard path.hasPrefix("SMP_TEMP/") else { return URL(fileURLWithPath: String(path), isDirectory: true) }
+                let url = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: String(path.dropFirst(9)), directoryHint: .isDirectory)
+                try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+                return url
+            }
         }
+        environment.fakeDownloader = arguments.string(forKey: "SMPFakeDownloader")
         #if DEBUG
         // UI tests check tag edits written back to files. Their runner is sandboxed read-only, so the app copies the
         // files into its writable test folder: `-SMPWritableLibrary "<fixture folder>|<relative path>;<relative path>"`.
