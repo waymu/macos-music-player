@@ -3,11 +3,11 @@ import SwiftUI
 
 /// The practice bar's loop rows (docs/design/v2-simple.md §1.3, rows 3–4): the file's Loops switch, its pause between
 /// loops and the status line; then every loop, one line each in time order, edited in place. Selection is shared with
-/// the waveform through ``LoopsSession``.
+/// the waveform through ``LoopsSession``. What changes while playing (the playing loop's ▶, the selection, the status
+/// line) is read by small views of its own, so a loop starting doesn't evaluate every line again.
 struct PracticeBarLoops: View {
     let track: Track
     let loops: TrackLoops?
-    let actions: LoopActions
     let duration: TimeInterval
     /// The loop list's height; `nil` fits the loops (up to four lines, then it scrolls).
     let listHeight: CGFloat?
@@ -17,6 +17,7 @@ struct PracticeBarLoops: View {
     static let fittedRows = 4
 
     @Environment(PlayerController.self) private var player
+    @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Field?
 
@@ -34,7 +35,7 @@ struct PracticeBarLoops: View {
     }
 
     private var sections: [LoopSection] { loops?.sections ?? [] }
-    private var selection: LoopSection.ID? { LoopsSession.shared.selection(in: track.id) }
+    private var actions: LoopActions { LoopActions(player: player, undoManager: undoManager) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -108,8 +109,10 @@ struct PracticeBarLoops: View {
                         }
                     }
                 }
-                .onChange(of: selection) { _, id in
-                    if let index = sections.firstIndex(where: { $0.id == id }) { withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(index) } }
+                .background {
+                    SelectionFollower(trackID: track.id) { id in
+                        if let index = sections.firstIndex(where: { $0.id == id }) { withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(index) } }
+                    }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Loops")
@@ -146,7 +149,6 @@ struct PracticeBarLoops: View {
 
     private func line(_ section: LoopSection, index: Int) -> some View {
         let name = String(localized: "Loop \(index + 1)")
-        let isPlaying = player.activeLoopSectionID == section.id
         return HStack(spacing: Column.spacing) {
             Toggle(String(localized: "\(name) on"), isOn: Binding(
                 get: { section.isEnabled },
@@ -156,7 +158,7 @@ struct PracticeBarLoops: View {
             .frame(width: Column.on)
             .accessibilityIdentifier("loops.row.\(index).enabled")
             Group {
-                Text(isPlaying ? "▶ \(index + 1)" : "\(index + 1)")
+                LoopNumber(id: section.id, number: index + 1)
                     .frame(width: Column.number, alignment: .leading)
                 Text(LoopText.preciseRange(section.start, section.end))
                     .frame(width: Column.part, alignment: .leading)
@@ -189,7 +191,7 @@ struct PracticeBarLoops: View {
         .monospacedDigit()
         .padding(.horizontal, 16)
         .frame(height: Self.rowHeight)
-        .background(selection == section.id ? Color.accentColor.opacity(0.15) : .clear)
+        .background { SelectionHighlight(id: section.id, trackID: track.id) }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { actions.play(section.id) }
         // At once, not after the double-click wait.
@@ -258,8 +260,39 @@ struct PracticeBarLoops: View {
     }
 
     private func delete(_ id: LoopSection.ID) {
-        if selection == id { LoopsSession.shared.select(nil, in: track.id) }
+        if LoopsSession.shared.selection(in: track.id) == id { LoopsSession.shared.select(nil, in: track.id) }
         actions.delete(id)
+    }
+}
+
+/// A line's number, with ▶ while its loop plays.
+private struct LoopNumber: View {
+    let id: LoopSection.ID
+    let number: Int
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        Text(player.activeLoopSectionID == id ? "▶ \(number)" : "\(number)")
+    }
+}
+
+/// The selected line's tint.
+private struct SelectionHighlight: View {
+    let id: LoopSection.ID
+    let trackID: Track.ID
+
+    var body: some View {
+        LoopsSession.shared.selection(in: trackID) == id ? Color.accentColor.opacity(0.15) : .clear
+    }
+}
+
+/// Calls `scroll` with the loop selected (in the list or on the waveform), to bring its line into view.
+private struct SelectionFollower: View {
+    let trackID: Track.ID
+    let scroll: (LoopSection.ID?) -> Void
+
+    var body: some View {
+        Color.clear.onChange(of: LoopsSession.shared.selection(in: trackID)) { _, id in scroll(id) }
     }
 }
 

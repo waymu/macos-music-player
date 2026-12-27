@@ -3,6 +3,9 @@ import PlayerCore
 import SwiftUI
 
 /// The menu bar (docs/design/v2-simple.md §4). There's no Settings item.
+///
+/// Its body is evaluated again whenever something it reads changes (and rebuilds the menus), so titles don't follow
+/// playback ("Play/Pause", "Turn Loops On/Off"): pressing Play or turning Loops on leaves the menus alone (§8).
 struct AppCommands: Commands {
     let model: AppModel
 
@@ -33,36 +36,23 @@ struct AppCommands: Commands {
         }
 
         CommandMenu("Controls") {
-            Button(player.isPlaying ? "Pause" : "Play") { player.togglePlayPause() }
+            Button("Play/Pause") { player.togglePlayPause() }
                 .keyboardShortcut(.space, modifiers: [])
                 .disabled(isTyping || !hasFile)
-            Button("Next File") { player.next() }
-                .keyboardShortcut(.rightArrow)
-                .disabled(isTyping || !player.hasNext)
-            Button("Previous File") { player.previous() }
-                .keyboardShortcut(.leftArrow)
-                .disabled(isTyping || !hasFile)
+            item(.nextFile)
+            item(.previousFile)
             Divider()
-            Button("Back 5 Seconds") { player.skipBackward() }
-                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-                .disabled(!hasFile)
-            Button("Forward 5 Seconds") { player.skipForward() }
-                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-                .disabled(!hasFile)
+            item(.back5Seconds)
+            item(.forward5Seconds)
             Divider()
             Menu("Loops") {
-                Button(player.currentLoops?.isEnabled == true ? "Turn Loops Off" : "Turn Loops On") {
-                    LoopActions.forMenu(player).setEnabled(player.currentLoops?.isEnabled != true)
-                }
-                .keyboardShortcut("l", modifiers: [.command, .control])
+                item(.loopsOnOff)
                 Button("Start Loop Here") { LoopActions.forMenu(player).markStart() }
                     .keyboardShortcut("[", modifiers: [.command, .option])
                 Button("End Loop Here") { LoopActions.forMenu(player).markEnd() }
                     .keyboardShortcut("]", modifiers: [.command, .option])
-                Button("Next Loop") { player.nextLoopSection() }
-                    .keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
-                Button("Previous Loop") { player.previousLoopSection() }
-                    .keyboardShortcut(.leftArrow, modifiers: [.command, .shift])
+                item(.nextLoop)
+                item(.previousLoop)
                 Divider()
                 Button("Delete Loop") { model.waveform.deleteSelectedLoop(undoManager: NSApp.keyWindow?.undoManager) }
                     .keyboardShortcut(.delete, modifiers: [])
@@ -90,6 +80,90 @@ struct AppCommands: Commands {
             Button("Zoom to Fit") { model.waveform.zoomToFit() }
                 .disabled(!hasFile || model.waveform.isFitted)
         }
+    }
+
+    private func item(_ shortcut: ControlShortcut) -> some View {
+        Button(shortcut.title) { shortcut.perform(model) }
+            .keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
+            .disabled(!shortcut.isEnabled(model))
+    }
+}
+
+/// Controls shortcuts that a key press runs at once (AppDelegate's key monitor), before AppKit searches the menus for
+/// it: that search first updates the SwiftUI menu items, several ms of the main thread per press, more after anything
+/// in the window changed (the 16 ms budget, §8). Their menu items show the same shortcuts and do the same.
+enum ControlShortcut: CaseIterable {
+    case nextFile, previousFile, back5Seconds, forward5Seconds, loopsOnOff, nextLoop, previousLoop
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .nextFile: "Next File"
+        case .previousFile: "Previous File"
+        case .back5Seconds: "Back 5 Seconds"
+        case .forward5Seconds: "Forward 5 Seconds"
+        case .loopsOnOff: "Turn Loops On/Off"
+        case .nextLoop: "Next Loop"
+        case .previousLoop: "Previous Loop"
+        }
+    }
+
+    var key: KeyEquivalent {
+        switch self {
+        case .nextFile, .forward5Seconds, .nextLoop: .rightArrow
+        case .previousFile, .back5Seconds, .previousLoop: .leftArrow
+        case .loopsOnOff: "l"
+        }
+    }
+
+    var modifiers: EventModifiers {
+        switch self {
+        case .nextFile, .previousFile: .command
+        case .back5Seconds, .forward5Seconds: [.command, .option]
+        case .nextLoop, .previousLoop: [.command, .shift]
+        case .loopsOnOff: [.command, .control]
+        }
+    }
+
+    /// While its menu item is disabled, the key press goes on as usual (to a text field being edited, say).
+    @MainActor func isEnabled(_ model: AppModel) -> Bool {
+        let hasFile = model.player.currentTrack != nil
+        let isTyping = LoopsSession.shared.textInput.isEditingText
+        return switch self {
+        case .nextFile: !isTyping && model.player.hasNext
+        case .previousFile, .loopsOnOff, .nextLoop, .previousLoop: !isTyping && hasFile
+        case .back5Seconds, .forward5Seconds: hasFile
+        }
+    }
+
+    @MainActor func perform(_ model: AppModel) {
+        let player = model.player
+        switch self {
+        case .nextFile: player.next()
+        case .previousFile: player.previous()
+        case .back5Seconds: player.skipBackward()
+        case .forward5Seconds: player.skipForward()
+        case .loopsOnOff: LoopActions.forMenu(player).setEnabled(player.currentLoops?.isEnabled != true)
+        case .nextLoop: player.nextLoopSection()
+        case .previousLoop: player.previousLoopSection()
+        }
+    }
+
+    /// The shortcut `event` presses, if any.
+    init?(_ event: NSEvent) {
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard let key = event.charactersIgnoringModifiers?.lowercased().first,
+              let shortcut = Self.allCases.first(where: { $0.key.character == key && $0.modifierFlags == flags })
+        else { return nil }
+        self = shortcut
+    }
+
+    private var modifierFlags: NSEvent.ModifierFlags {
+        var flags: NSEvent.ModifierFlags = []
+        if modifiers.contains(.command) { flags.insert(.command) }
+        if modifiers.contains(.option) { flags.insert(.option) }
+        if modifiers.contains(.control) { flags.insert(.control) }
+        if modifiers.contains(.shift) { flags.insert(.shift) }
+        return flags
     }
 }
 
