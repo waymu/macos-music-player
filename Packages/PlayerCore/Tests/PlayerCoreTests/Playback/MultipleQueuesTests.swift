@@ -134,7 +134,8 @@ struct MultipleQueuesTests {
         #expect(!h.player.isPlaying, "an empty queue has nothing to play")
 
         h.player.play([h.ids[4], h.ids[5]])
-        #expect(!h.player.isShuffled, "shuffle belongs to the queue")
+        #expect(h.player.isShuffled, "a new queue starts with the playing queue's mode (ShuffleCarryTests)")
+        h.player.setShuffled(false) // and the mode is the new queue's own
 
         await h.player.switchQueue(to: 1)
         #expect(h.player.queue.items == firstItems)

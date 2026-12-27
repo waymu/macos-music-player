@@ -166,12 +166,12 @@ public extension AppDatabase {
         }
     }
 
-    /// Creates an empty, inactive queue.
-    func createQueue(named name: String, source: String? = nil, now: Date = .now) async throws -> QueueSummary.ID {
+    /// Creates an empty, inactive queue, shuffled or not.
+    func createQueue(named name: String, source: String? = nil, isShuffled: Bool = false, now: Date = .now) async throws -> QueueSummary.ID {
         try await writer.write { db in
             try db.execute(
-                sql: "INSERT INTO queue (name, dateCreated, dateUsed, source) VALUES (?, ?, ?, ?)",
-                arguments: [name, now, now, source]
+                sql: "INSERT INTO queue (name, dateCreated, dateUsed, source, isShuffled) VALUES (?, ?, ?, ?, ?)",
+                arguments: [name, now, now, source, isShuffled]
             )
             return db.lastInsertedRowID
         }

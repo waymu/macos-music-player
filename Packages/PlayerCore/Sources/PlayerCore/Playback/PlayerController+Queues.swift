@@ -129,10 +129,12 @@ extension PlayerController {
         return true
     }
 
-    /// Creates a queue; with `activate`, switches to it (an empty queue: playback stops).
+    /// Creates a queue; with `activate`, switches to it (an empty queue: playback stops). It starts with the
+    /// playing queue's shuffle mode, so a list played next shuffles with the chosen song first (user decision 14;
+    /// deep pass QM-17).
     func createQueue(named name: String, source: String?, activate: Bool) async -> QueueSummary.ID? {
         do {
-            let id = try await database.createQueue(named: name, source: source)
+            let id = try await database.createQueue(named: name, source: source, isShuffled: queue.isShuffled)
             queues.append(QueueSummary(id: id, name: name, dateCreated: .now, dateUsed: .now, source: source, songCount: 0, totalDuration: 0))
             Log.playback.notice("Created queue \(id, privacy: .public)")
             if activate { await switchQueue(to: id, autoplay: false) }
