@@ -5,6 +5,7 @@ import SwiftUI
 /// Controls › Queues (docs/design/queues.md): the recent queues (checkmark on the active one), New Queue,
 /// Show All Queues, and Rename / Delete for the active queue. Takes plain objects: it lives in the menu bar.
 struct QueueMenuItems: View {
+    let app: AppModel
     let player: PlayerController
     let navigator: Navigator
     static let recentCount = 10
@@ -23,14 +24,48 @@ struct QueueMenuItems: View {
         Divider()
         Button("Rename Queue…") { navigator.queueToRename = player.activeQueue }
             .disabled(player.activeQueue == nil)
+        // Also in the queue header's "…": the menu bar has every action (UI polish #10).
+        Button("Save Queue as Playlist…") { Task { await app.saveQueueAsPlaylist(player.activeQueueID) } }
+            .disabled(player.queue.activeItems.isEmpty)
+        Button("Clear Queue") {
+            QueueEdits.removeItems(
+                Set(player.queue.activeItems.map(\.id)), actionName: String(localized: "Clear Queue"),
+                player: player, undoManager: NSApp.keyWindow?.undoManager
+            )
+        }
+        .disabled(player.queue.activeItems.isEmpty)
         Button("Delete Queue") {
             QueueEdits.delete([player.activeQueueID], player: player, undoManager: NSApp.keyWindow?.undoManager)
         }
     }
 }
 
-/// Queue deletes and merges with Undo/Redo (the edits themselves are in PlayerCore).
+/// Queue deletes, merges and item removals with Undo/Redo (the edits themselves are in PlayerCore).
 enum QueueEdits {
+    /// Removes items from the active queue ("Remove from Queue", "Clear Queue"). Undo restores them and registers a
+    /// redo that removes them again (which registers its own undo), so undo and redo can alternate any number of times.
+    static func removeItems(_ ids: Set<QueueItem.ID>, actionName: String, player: PlayerController, undoManager: UndoManager?) {
+        guard !ids.isEmpty else { return }
+        let removed = player.removeFromQueue(ids)
+        guard let undoManager else { return }
+        registerUndo(of: removed, ids: ids, actionName: actionName, player: player, undoManager: undoManager)
+    }
+
+    private static func registerUndo(
+        of removed: RemovedQueueItems, ids: Set<QueueItem.ID>, actionName: String,
+        player: PlayerController, undoManager: UndoManager
+    ) {
+        undoManager.registerUndo(withTarget: player) { player in
+            player.restoreQueueItems(removed)
+            undoManager.registerUndo(withTarget: player) { player in
+                let again = player.removeFromQueue(ids)
+                registerUndo(of: again, ids: ids, actionName: actionName, player: player, undoManager: undoManager)
+            }
+            undoManager.setActionName(actionName)
+        }
+        undoManager.setActionName(actionName)
+    }
+
     static func delete(_ ids: Set<QueueSummary.ID>, player: PlayerController, undoManager: UndoManager?) {
         let name = ids.count == 1 ? String(localized: "Delete Queue") : String(localized: "Delete Queues")
         perform(name, player: player, undoManager: undoManager) { await player.deleteQueues(ids) }

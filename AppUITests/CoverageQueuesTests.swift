@@ -260,6 +260,21 @@ final class CoverageQueuesTests: CoverageTestCase {
         waitFor(app.buttons["detail.play"], "the album's Play button")
     }
 
+    /// Controls › Queues also has Clear Queue (undoable) and Save Queue as Playlist…, like the queue's "…" (UI polish #10).
+    func testQueuesMenuClearsAndSavesTheQueue() {
+        play("Afterglow")
+        showInspector(.queue)
+        if element("queue.allQueues").exists { element("queue.showAll").click() }
+        menu("Controls", "Queues", "Clear Queue")
+        waitFor(mainWindow.staticTexts["Queue Is Empty"], "the cleared queue")
+        app.typeKey("z", modifierFlags: .command)
+        waitFor(element("queue.list").item("Boardwalk"), "the queue after undo")
+        menu("Controls", "Queues", "Save Queue as Playlist…")
+        app.typeText("Queue Mix\r") // the new playlist starts inline renaming
+        waitFor(app.sidebar.item("Queue Mix"), "the saved playlist in the sidebar")
+        waitFor(element("playlist.table").item("Boardwalk"), "its songs")
+    }
+
     /// Controls › Queues lists recent queues; picking one switches to it.
     func testQueuesMenuSwitches() {
         makeSongsAndAlbumQueues()

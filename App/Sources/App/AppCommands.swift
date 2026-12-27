@@ -146,7 +146,7 @@ struct AppCommands: Commands {
                 }
             }
             SleepTimerCommands(timer: model.sleepTimer, navigator: navigator)
-            QueueCommands(player: player, navigator: navigator)
+            QueueCommands(app: model, player: player, navigator: navigator)
             Divider()
             Button("Go to Current Song") { model.goToCurrentSong() }
                 .keyboardShortcut("l")
@@ -195,12 +195,13 @@ private struct SleepTimerCommands: View {
 
 /// Controls › Queues (docs/design/queues.md).
 private struct QueueCommands: View {
+    let app: AppModel
     let player: PlayerController
     let navigator: Navigator
 
     var body: some View {
         Menu("Queues") {
-            QueueMenuItems(player: player, navigator: navigator)
+            QueueMenuItems(app: app, player: player, navigator: navigator)
         }
     }
 }
