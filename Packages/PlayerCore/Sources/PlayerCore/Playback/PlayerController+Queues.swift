@@ -12,22 +12,26 @@ public extension PlayerController {
         queues.filter { $0.id == activeQueueID } + queues.filter { $0.id != activeQueueID }.sorted { $0.dateUsed > $1.dateUsed }
     }
 
-    /// Plays a list (album, folder, playlist, Songs, …) in its own queue.
+    /// Plays a list (album, folder, playlist, Songs, …) in its own queue (docs/design/queues.md, Decisions 1a–1c).
     ///
-    /// - The list's queue is found by `source.key`. If it exists, it becomes active; when the chosen song is in
-    ///   it, playback jumps there and the queue stays as the user left it, otherwise it's refreshed from
-    ///   `trackIDs`.
-    /// - Otherwise an empty active queue is filled, or a new queue named `source.name` is created.
+    /// - The list's **unedited** queue (found by `source.key`; the active one first) becomes active. If it holds
+    ///   exactly the list as it is now, playback jumps to the chosen song and the queue keeps its order, shuffled
+    ///   or not. Otherwise it's refilled from `trackIDs`, keeping its shuffle mode.
+    /// - A queue the user **edited** is never refilled: the list gets a new queue and the edited one stays as it
+    ///   is (deep pass QM-6; user decision 12).
+    /// - With no unedited queue for the list, an empty active queue is filled, or a new queue named
+    ///   `source.name` is created.
     /// - Parameter index: The chosen song; `nil` plays from the start (shuffled: a fresh random order).
     func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil, in source: QueueSource, shuffled: Bool = false) async {
         // Checked before any queue is created or switched, so playing can't stop or leave an empty queue behind
         // (OUR-QM-11): an empty list is the only list that can't be queued; a list longer than the limit plays
         // the songs around the chosen one (PlayQueue.window).
-        guard !knownTracks(trackIDs).isEmpty else { return }
-        if let key = source.key, let existing = queues.first(where: { $0.source == key }) {
+        let known = knownTracks(trackIDs)
+        guard !known.isEmpty else { return }
+        if let key = source.key, let existing = recentQueues.first(where: { $0.source == key && !$0.isEdited }) {
             if existing.id != activeQueueID { await switchQueue(to: existing.id, autoplay: false) }
             guard activeQueueID == existing.id else { return }
-            if !shuffled, jumpToChosenSong(of: trackIDs, at: index) { return }
+            if !shuffled, jumpIfUnchanged(known, list: trackIDs, at: index) { return }
         } else if queue.isEmpty, let active = activeQueue {
             let name = Self.isDefaultQueueName(active.name) || active.source != nil ? source.name : active.name
             do {
@@ -108,10 +112,15 @@ public extension PlayerController {
 }
 
 extension PlayerController {
-    /// Jumps to the chosen song if the active queue has it (resuming where it was). Returns `false` if not.
-    private func jumpToChosenSong(of trackIDs: [Track.ID], at index: Int?) -> Bool {
-        let chosen = index.flatMap { trackIDs.indices.contains($0) ? trackIDs[$0] : nil } ?? trackIDs.first
-        guard let chosen, let item = queue.activeItems.first(where: { $0.trackID == chosen }) else { return false }
+    /// If the active queue holds exactly the list (the same songs in the same order), plays the chosen song in it
+    /// (the current song resumes) and returns `true`. A list's Play
+    /// button (`index` `nil`) always starts the list afresh.
+    private func jumpIfUnchanged(_ known: [Track.ID], list trackIDs: [Track.ID], at index: Int?) -> Bool {
+        guard let index, trackIDs.indices.contains(index), tracks[trackIDs[index]] != nil,
+              queue.items.map(\.trackID) == known
+        else { return false }
+        let position = trackIDs[..<index].reduce(0) { count, id in tracks[id] != nil ? count + 1 : count }
+        let item = queue.items[position] // the chosen row itself, even when the list has a song twice
         if item.id == queue.currentItemID, loadedItemID == item.id {
             if !isPlaying { resume() }
         } else {
