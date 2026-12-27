@@ -10,7 +10,12 @@ as they ask, with pauses to repeat after it. There's no library, no settings and
 ## 1. The window
 
 There's one window, with no sidebars, no inspector and no search. Its title is the open folder's name. Its minimum
-size is 720 × 560 pt; the list gets whatever height the bar leaves. Closing the window quits the app (after saving).
+size is 720 × 640 pt. Closing the window quits the app (after saving).
+
+**Everything about loops happens in this one window,** in the practice bar at the bottom (the user's amendment,
+21:25). There's no loop window, popover or sheet. When a file has several loops, the bar lists them all, one line
+each, with their settings in aligned columns, so they read at a glance. If you want more room, drag the divider
+above the bar to make it taller.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -20,13 +25,19 @@ size is 720 × 560 pt; the list gets whatever height the bar leaves. Closing the
 │  ♪   01 Greetings                                   3 loops     1:24    │ the folder list
 │  🔊  02 At the Station                                          2:10    │ (playing)
 │  ♪   10 Shopping                                                1:52    │
-├────────────────────────────────────────────────────────────────────────┤
+╞═══════════════════════════ ═══ (drag to resize) ═══ ════════════════════╡ divider
 │  ⏮  ⏯  ⏭   02 At the Station           0:42  −1:28     [−] 0.8× [+]  🔈━━━  │ practice bar
-│  ▁▂▃▅▇▅▃▂[▓▓1▓▓]▂▃▅▇▅▃[▓2▓▓]▃▂▁▂▃▅▇▅▃▂▁▂▃▅▇▅▃▂▁▂▃▅▃▂▁▂▃▅▇▅▃▂▁▂▃▅▃▂    │ waveform
-│  (Loops ●)     Pause between loops [−] 2 s [+]       Loop 2 · 1 of 3 · next in 1 s │
-│  Loop 2 · 0:31.2–0:35.8  [✓] On   Play [−] 3 [+] times  [ ] Forever   Pause between plays [−] 1 s [+]  Delete │
+│  ▁▂▃[▓1×3▓]▅▇▅▃▂▁▂[▓2×3▓▓]▃▂▁▂▃▅▇▅[▓3×3▓]▂▁▂▃▅▇▅▃▂▁▂▃▅▃▂▁▂▃▅▇▅▃▂▁▂▃▅▃▂  │ waveform
+│  (Loops ●)      Pause between loops [−] 2 s [+]     Loop 2 · 1 of 3 · next in 1 s │ loops row
+│   On   Loop  Part               Plays                     Pause between plays │ column titles
+│   [✓]   1    0:12.3 – 0:15.8    [−]  3 [+]   [ ] Forever     [−] 1 s [+]    🗑 │ X
+│ ▶ [✓]   2    0:31.2 – 0:35.8    [−]  3 [+]   [ ] Forever     [−] 1 s [+]    🗑 │ Y: playing, selected
+│   [✓]   3    0:48.0 – 0:52.4    [−]  3 [+]   [ ] Forever     [−] 1 s [+]    🗑 │ Z
 └────────────────────────────────────────────────────────────────────────┘
 ```
+
+The sketch shows the user's example: loops X, Y and Z (numbered 1, 2, 3), each played 3 times with 1 s between plays,
+and 2 s between loops. Playback is in Y's pause after its first play.
 
 ### 1.1 Header (the toolbar)
 - **In the folder you opened:** its name.
@@ -57,9 +68,15 @@ size is 720 × 560 pt; the list gets whatever height the bar leaves. Closing the
 - **A file that can't be played:** greyed, with "Can't play this file" where its length would be. Playback skips it.
 - **Browsing elsewhere doesn't stop playback.** Clicking the file name in the bar goes to its folder and selects it.
 
-### 1.3 The practice bar (bottom, about 250 pt, fixed)
+### 1.3 The practice bar (bottom)
 
-It has four rows, always present, so the bar never changes height.
+**Height:**
+- **By itself,** the bar fits its loops: one line for the hint when there are none, then one more line per loop, up to
+  four. With more loops, the list scrolls inside the bar.
+- **Drag the divider** above the bar to make it taller or shorter. From then on, the bar keeps your height
+  (remembered). Double-click the divider to go back to fitting. The folder list always keeps at least three rows.
+
+**From top to bottom:**
 
 1. **Playback:**
    - Previous, Play/Pause and Next (Play/Pause is 36 pt; the others are 28 pt);
@@ -76,17 +93,24 @@ It has four rows, always present, so the bar never changes height.
    - the **Loops** switch, standing alone at the left, not grouped with anything (an rc.1 lesson);
    - **Pause between loops [−] 2 s [+]**;
    - on the right, the status line (§2.3).
-4. **The selected loop:**
-   - "Loop 2 · 0:31.2–0:35.8";
-   - **[✓] On**;
-   - **Play [−] 3 [+] times**;
-   - **[ ] Forever** (dims the times);
+4. **The loop list: every loop of the file, one line each, in time order** (the same order and numbers as the
+   waveform):
+   - **On** checkbox;
+   - the loop's number;
+   - its part of the file ("0:31.2 – 0:35.8");
+   - **Plays [−] 3 [+]**, with **[ ] Forever** beside it (Forever dims the number);
    - **Pause between plays [−] 1 s [+]**;
-   - **Delete**.
-   - With no loop selected, this row shows a hint instead (§3).
+   - a **Delete** button (a trash icon, help tag "Delete Loop 2").
+   - **Layout:** small column titles sit above the lines, so each line holds only values and controls, and the
+     values line up down the columns. Rows are 30 pt.
+   - **Marks:** the playing loop has a ▶, and a loop that's off is dimmed.
+   - **Selection, both ways:** clicking a line or a band selects that loop in both places. Selecting a loop scrolls
+     its line into view, and its band if you're zoomed in. Every line can be edited directly, selected or not.
+   - **No loops:** the list area shows the hint (§3).
 
 **No text is ever clipped (an rc.1 lesson):**
-- every label and value gets room for its longest form ("Pause between plays", "−88:88", "1.25×", "99", "Forever");
+- every label and value gets room for its longest form ("Pause between plays", "−88:88", "1.25×", "99", "Forever",
+  "88:88.8 – 88:88.8");
 - only the file name can shorten, in the middle, so the lesson number stays visible ("02 At the Sta…ation");
 - the full name is in a help tag and is what VoiceOver reads.
 
@@ -119,15 +143,19 @@ It has four rows, always present, so the bar never changes height.
   no Add button (an rc.1 lesson). It becomes selected, Loops turns on, and playback jumps to its start (playing if it
   was playing). ⌘Z undoes it. A shorter drag, or a click, just moves the playhead.
 - **With the keyboard:** Controls › Loops › Start Loop Here (⌥⌘[), then End Loop Here (⌥⌘]).
-- **Select:** click a loop. Double-click it to play it from its start. Esc deselects it.
+- **Select:** click its band in the waveform or its line in the list. Double-click either one to play the loop from
+  its start. Esc deselects it.
 - **Adjust:** drag a loop's edge to change where it starts or ends, or drag its middle to move it. A small time
   label follows the pointer while you drag.
 - **Zoom and move:**
   - pinch, or ⌘-scroll, to zoom (or Controls › Zoom In, Zoom Out, Zoom to Fit);
   - two-finger scroll to move along the file;
   - when zoomed in, the view follows the playhead.
-- **Turn one off:** untick **On**, or right-click it › Turn Off.
-- **Delete:** the Delete button, ⌫ or right-click › Delete. There's no confirmation; ⌘Z brings the loop back.
+- **Change how it repeats:** use its line in the list: Plays, Forever and Pause between plays. Every change can be
+  undone with ⌘Z.
+- **Turn one off:** untick its **On**, or right-click its band or line › Turn Off.
+- **Delete:** its trash button, ⌫ for the selected loop, or right-click › Delete. There's no confirmation; ⌘Z brings
+  the loop back.
 - **Defaults:** a new loop takes the values you set last. The first time, that's 3 times with 1 s between plays. A
   file's pause between loops starts at 2 s.
 - **Numbering:** loops are numbered by position: Loop 1 is the earliest in the file. Loops may overlap.
@@ -160,8 +188,7 @@ number of seconds.
 | The Mac no longer lets the app read it | "Open “Japanese Course” again to keep using it" · **Open Folder…** |
 | The waveform is still being drawn | A flat line with a soft shimmer. Clicking to move the playhead already works. |
 | A file can't be played | Its row is greyed: "Can't play this file". If you chose it, the bar says so for 3 s, then the next file plays. |
-| The file has no loops | Loop row: "Drag across the waveform to make a loop" |
-| Loops, none selected | Loop row: "Click a loop to change how it repeats" |
+| The file has no loops | The loop list's one line: "Drag across the waveform to make a loop" |
 | Playing / pause countdown | The status line (§2.3) |
 
 ## 4. Menus and keys
@@ -217,7 +244,7 @@ number of seconds.
 | Each loop (in the waveform) | "Loop 2, 0:31 to 0:35, plays 3 times, on" ("forever", "off") | Press selects it |
 | Loops switch | Loops | on / off |
 | Pause between loops | Pause between loops | "2 seconds" |
-| Selected loop | Loop 2 on · Times to play · Play forever · Pause between plays · Delete Loop 2 | "3" · "1 second" |
+| A loop's line | "Loop 2, 0:31 to 0:35" (row) · Loop 2 on · Loop 2, plays · Loop 2, play forever · Loop 2, pause between plays · Delete Loop 2 | "3" · "1 second" |
 
 **Announcements:** "Loop 2 made", "Loop 2 deleted", "Loop 2 off", and the loop number when playback moves to
 another loop (not every countdown tick).
@@ -240,8 +267,13 @@ another loop (not every countdown tick).
 - The waveform: `bar.waveform` (a group); `bar.playhead` (its adjustable child); `bar.waveform.loop.N` (one child per
   loop, N counted from 0 in time order; pressing it selects the loop).
 - Loops: `loops.toggle`, `loops.pauseBetween` (value "2 s"), `loops.status`.
-- The selected loop: `loop.title`, `loop.enabled`, `loop.times` (value), `loop.forever`, `loop.pause` (value),
-  `loop.delete`.
+- Each loop's line (N counted from 0 in time order, the same N as `bar.waveform.loop.N`):
+  - `loops.row.N` (the line);
+  - `loops.row.N.enabled`, `loops.row.N.part` (value "0:31.2 – 0:35.8");
+  - `loops.row.N.times` (value), `loops.row.N.forever`, `loops.row.N.pause` (value), `loops.row.N.delete`;
+  - the steppers' buttons: `loops.row.N.times.less` / `.more` and `loops.row.N.pause.less` / `.more`;
+  - likewise `bar.slower` / `bar.faster` for speed and `loops.pauseBetween.less` / `.more`.
+- `loops.hint` (the no-loops line) and `bar.divider` (the divider above the bar).
 
 **Test hooks (DEBUG builds only):**
 - **`-SMPTestFolder <path>`:** the app copies that folder into a fresh place in its own container and opens it as if
@@ -264,13 +296,13 @@ another loop (not every countdown tick).
 4. Play, Next and Previous through the folder, which stops after the last file.
 5. Unreadable files are skipped.
 6. Dragging on the waveform makes a loop right away, and ⌘Z removes it.
-7. A repeat count is honoured.
-8. A loop that's off is skipped.
+7. A repeat count set on a loop's line is honoured, and changing it from the line updates the band's "×N".
+8. A loop that's off is skipped. Its line and band are dimmed, and the status line never shows it.
 9. The user's example values (3 times, 1 s, 2 s) show "Loop 1 · 1 of 3 · next in 1 s" and then "Loop 2 next in 2 s".
 10. Speed steps and the speed shortcuts.
 11. A relaunch restores the folder, the file and its place, and the loops.
 
 ## 8. Not in 2.0
 Library sections, playlists, multiple queues, search, shuffle and repeat modes, tags and artwork, lyrics, the queue
-and Now Playing panels, the equalizer, sleep timer, YouTube downloads, a settings window, loop names and a separate
-loop editor window.
+and Now Playing panels, the equalizer, sleep timer, YouTube downloads, a settings window and loop names. Loops have
+no window, popover or sheet of their own, and no Edit Loops… command: everything is in the practice bar (user, 21:25).
