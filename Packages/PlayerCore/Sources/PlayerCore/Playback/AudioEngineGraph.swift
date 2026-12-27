@@ -12,9 +12,9 @@ import AVFoundation
 /// so same-rate items can follow each other gaplessly regardless of their channel count.
 @MainActor
 final class AudioEngineGraph {
-    let engine = AVAudioEngine()
-    let player = AVAudioPlayerNode()
-    let timePitch = AVAudioUnitTimePitch()
+    let engine: AVAudioEngine
+    let player: AVAudioPlayerNode
+    let timePitch: AVAudioUnitTimePitch
 
     /// Format of the player's output connection: stereo at the current item's sample rate.
     private(set) var format: AVAudioFormat?
@@ -32,22 +32,66 @@ final class AudioEngineGraph {
         isOffline ? .dataRendered : .dataPlayedBack
     }
 
-    /// Renders to the default output device.
-    init() {
-        setUp()
+    /// Frames per audio I/O cycle. The player's play() and stop() wait for an I/O cycle on the calling (main) thread: at
+    /// the usual 512 frames up to 11 ms each, so a restart (a loop jump, a seek, the next file) took up to ~30 ms on mbp2;
+    /// at 256 frames half that (v2 spec §8, no stall over 16 ms). That's 188 I/O cycles a second at 48 kHz, only while
+    /// playing.
+    nonisolated static let ioBufferFrames: UInt32 = 256
+
+    /// The engine with its nodes attached and the player connected for items at 44.1 kHz (without the time-pitch unit).
+    /// Making them takes about 100 ms (mbp2), so ``AudioEngine/prepare()`` does it off the main thread and hands them over
+    /// to the main actor whole: never used from two threads at once.
+    struct Parts: @unchecked Sendable {
+        let engine: AVAudioEngine
+        let player: AVAudioPlayerNode
+        let timePitch: AVAudioUnitTimePitch
+        let format: AVAudioFormat?
+    }
+
+    /// Parts that render to the default output device.
+    nonisolated static func makeParts() -> Parts {
+        let engine = AVAudioEngine()
+        setIOBufferFrames(of: engine)
+        let parts = wire(engine)
+        engine.prepare() // allocates what start() needs, so the first start is quicker
+        return parts
+    }
+
+    nonisolated private static func wire(_ engine: AVAudioEngine) -> Parts {
+        let player = AVAudioPlayerNode()
+        let timePitch = AVAudioUnitTimePitch()
+        engine.attach(player)
+        engine.attach(timePitch)
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)
+        if let format { engine.connect(player, to: engine.mainMixerNode, format: format) }
+        return Parts(engine: engine, player: player, timePitch: timePitch, format: format)
+    }
+
+    init(_ parts: Parts) {
+        engine = parts.engine
+        player = parts.player
+        timePitch = parts.timePitch
+        format = parts.format
+    }
+
+    /// Renders to the default output device (made right here: see ``makeParts()``).
+    convenience init() {
+        self.init(Self.makeParts())
     }
 
     /// Renders offline in `offlineFormat`, driven by `engine.renderOffline` (for tests).
-    init(offlineFormat: AVAudioFormat) throws {
+    convenience init(offlineFormat: AVAudioFormat) throws {
+        let engine = AVAudioEngine()
         try engine.enableManualRenderingMode(.offline, format: offlineFormat, maximumFrameCount: 4_096)
-        setUp()
+        self.init(Self.wire(engine))
     }
 
-    private func setUp() {
-        for node in [player, timePitch] as [AVAudioNode] {
-            engine.attach(node)
-        }
-        connect(sampleRate: 44_100)
+    nonisolated private static func setIOBufferFrames(of engine: AVAudioEngine) {
+        guard let unit = engine.outputNode.audioUnit else { return }
+        var frames = ioBufferFrames
+        let status = AudioUnitSetProperty(unit, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0,
+                                          &frames, UInt32(MemoryLayout<UInt32>.size))
+        if status != noErr { Log.playback.error("Can't set the audio I/O buffer to \(frames) frames: \(status)") }
     }
 
     /// `true` while the time-pitch unit is part of the chain (rate ≠ 1).
@@ -96,6 +140,7 @@ final class AudioEngineGraph {
         engine.stop()
         let hardware = engine.outputNode.outputFormat(forBus: 0)
         guard hardware.sampleRate > 0, hardware.channelCount > 0 else { return }
+        Self.setIOBufferFrames(of: engine) // a new device starts at its own default
         engine.connect(engine.mainMixerNode, to: engine.outputNode, format: hardware)
     }
 

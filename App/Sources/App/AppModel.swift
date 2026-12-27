@@ -54,9 +54,10 @@ final class AppModel {
         } else {
             browser.restore()
         }
+        // The audio graph (about 100 ms), off the main thread while the folder is read; before anything can be loaded.
+        await engine.prepare()
         await restoreLastFile()
         if let name = environment.playOnLaunch { await play(named: name) }
-        engine.prepare() // the audio graph (about 90 ms), once the window is up and before anything can be played
         nowPlaying = NowPlayingService(player: player)
         Log.signposter.endInterval("Launch", launchSignpost)
         Log.app.notice("Ready: \(self.browser.contents.files.count) files shown, last file \(self.player.currentTrack == nil ? "none" : "loaded", privacy: .public)")

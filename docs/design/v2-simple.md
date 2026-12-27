@@ -326,6 +326,8 @@ on mbp2. The lead measures them at the gate and records before and after.
 
 How the app keeps to them:
 - the folder is read off the main thread;
+- the audio graph is made off the main thread, and audio I/O runs in 256-frame cycles, so the player's stops and starts
+  (a loop jump, a seek, the next file) wait only briefly on the main thread;
 - lengths are read only for visible rows;
 - nothing runs while paused;
 - waveform peaks are bounded and cached on disk;
