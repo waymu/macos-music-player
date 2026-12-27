@@ -20,6 +20,12 @@ final class ReleaseYouTubeLiveTests: XCTestCase {
     static let albumLink = "https://music.youtube.com/browse/MPREb_dcYZhAh5urI" // a batch: songs wait their turn
     static let unavailableLink = "https://www.youtube.com/watch?v=aaaaaaaaaaa"
 
+    // A failed assertion ends the test without running `defer`, so the app is quit here (left running, it would keep
+    // downloading and the script's leftover-process check would see its tools).
+    override func tearDown() async throws {
+        if let app, app.state != .notRunning { app.terminate() }
+    }
+
     func testLiveYouTubeOnTheReleaseBuild() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let path = environment["SMP_RELEASE_APP"], !path.isEmpty, environment["SMP_LIVE_YOUTUBE"] == "1" else {
@@ -31,7 +37,6 @@ final class ReleaseYouTubeLiveTests: XCTestCase {
         app.launchArguments = ["-SMPInMemoryDatabase", "YES", "-SMPEphemeralDefaults", "YES", "-ApplePersistenceIgnoreState", "YES",
                                "-SMPLibraryFolder", "SMP_TEMP/GateYouTube-\(UUID().uuidString.prefix(8))"]
         app.launch()
-        defer { app.terminate() }
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the main window opens")
 
         // 1. First use: Set Up fetches and verifies the components, then the review step shows.
@@ -92,10 +97,29 @@ final class ReleaseYouTubeLiveTests: XCTestCase {
             XCTFail("no download was still running to cancel")
             return
         }
+        report("cancel button: hittable \(cancel.isHittable), frame \(cancel.frame)")
         cancel.click()
         let cancelled = rows.staticTexts.matching(NSPredicate(format: "label == %@", "Cancelled")).firstMatch
-        XCTAssertTrue(cancelled.waitForExistence(timeout: 30), "the row says Cancelled, not an error")
+        if !cancelled.waitForExistence(timeout: 10) {
+            for row in rows.allElementsBoundByIndex { report("row after the click: \(row.staticTexts.allElementsBoundByIndex.map(\.label))") }
+            // Diagnose: the row's context menu has Cancel too.
+            if let running = rows.allElementsBoundByIndex.first(where: { $0.buttons["Cancel Download"].exists }) {
+                running.rightClick()
+                app.menuItems["Cancel"].firstMatch.click()
+                report("cancelled from the context menu instead: \(cancelled.waitForExistence(timeout: 10))")
+            }
+            XCTFail("clicking Cancel Download didn't cancel")
+        }
         report("cancelled one album song")
+
+        // 8. Quit while the rest of the album downloads: the app asks, cancels them and quits. The script then checks
+        // that no yt-dlp or QuickJS process is left.
+        app.typeKey("q", modifierFlags: .command)
+        let quit = app.buttons["Quit"].firstMatch // the alert's button ("Cancel N downloads and quit?")
+        XCTAssertTrue(quit.waitForExistence(timeout: 10), "quitting with downloads running asks first")
+        quit.click()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 20), "the app quits after cancelling its downloads")
+        report("quit with downloads running: done")
         // Leftover processes are checked by the script after the app quits.
     }
 
