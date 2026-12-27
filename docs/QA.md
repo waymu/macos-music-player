@@ -42,8 +42,8 @@ End-to-end check of every feature before a release. Each step has an expected re
     *Expected:* tempo changes with pitch preserved; the button shows "1.50×" in accent; Reset returns to 1.00× (secondary). Pause and resume at 1.50×: playback continues and moves on to the next song at the end.
 13. **Volume.** Drag the volume slider, press ↑/↓, click the speaker icon twice.
     *Expected:* the icon reflects the level; the speaker mutes (slash icon) and unmutes to the previous level.
-14. **Unplayable file.** Rename one fixture mp3 to `.mp3.bak` in Finder while it is queued after the current song, then let playback reach it. Then double-click its queue row.
-    *Expected:* it is skipped, the queue row shows a yellow warning and the next song plays; no crash. Double-clicked, it becomes the current song with playback stopped and its error in red under the title in the player bar; Play tries it again, Next moves on.
+14. **Unplayable file.** Rename one fixture mp3 to `.mp3.bak` in Finder while it is queued after the current song, then let playback reach it. Then double-click its queue row. Then drag it to the end of the queue and double-click it again.
+    *Expected:* it is skipped, the queue row shows a yellow warning and the next song plays; no crash. Double-clicked, it is skipped the same way and the song after it plays, with no dialog. As the last song, it stays current with playback stopped and its error in red under the title in the player bar (no wrap to the first song); Play tries it again.
 
 ## Queue
 
