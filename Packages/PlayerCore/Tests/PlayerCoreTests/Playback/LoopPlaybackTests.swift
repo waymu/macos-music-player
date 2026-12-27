@@ -45,6 +45,28 @@ struct TrackLoopsTests {
         #expect(loops.region(at: 1) == LoopRegion(start: 30, end: 40, repeatCount: nil, pauseBetweenRepeats: 0, pauseAfter: 0))
     }
 
+    @Test func turnedOffLoopsAreKeptButLeftOutOfPlayback() {
+        var off = LoopSection(start: 30, end: 40)
+        off.isEnabled = false
+        let loops = TrackLoops(sections: [LoopSection(start: 10, end: 20), off, LoopSection(start: 50, end: 60)], pauseBetweenSections: 2)
+        #expect(loops.sections.count == 3)
+        #expect(loops.playback.sections.map(\.start) == [10, 50])
+        #expect(loops.playback.region(at: 1).pauseAfter == 0, "the last loop that's on gets no pause after it")
+        #expect(loops.isActive)
+        let allOff = TrackLoops(sections: [off])
+        #expect(!allOff.isActive, "every loop off is the same as loops off")
+    }
+
+    @Test func savedLoopsWithoutTheSwitchAreOn() throws {
+        let json = #"{"isEnabled": true, "pauseBetweenSections": 2, "sections": [{"id": "6A1D1E52-6B2F-4F42-9D8C-1C1E3F8E2B11", "start": 10, "end": 20, "repeatCount": 3, "pauseBetweenRepeats": 1}]}"#
+        let loops = try JSONDecoder().decode(TrackLoops.self, from: Data(json.utf8))
+        #expect(loops.sections.first?.isEnabled == true)
+        var section = try #require(loops.sections.first)
+        section.isEnabled = false
+        let roundTrip = try JSONDecoder().decode(LoopSection.self, from: JSONEncoder().encode(section))
+        #expect(roundTrip == section)
+    }
+
     @Test func activeRequiresEnabledAndSections() {
         #expect(!TrackLoops().isActive)
         #expect(!TrackLoops(isEnabled: false, sections: [LoopSection(start: 0, end: 5)]).isActive)
@@ -295,6 +317,32 @@ struct LoopPlaybackTests {
         #expect(h.player.activeLoopSectionID == chorus.id)
         #expect(h.fake.currentTime == 40)
         #expect(h.player.isPlaying)
+    }
+
+    @Test func playbackSkipsALoopThatIsOff() async throws {
+        let h = try await PlayerHarness.make()
+        var bridge = LoopSection(name: "Bridge", start: 25, end: 30, repeatCount: 2)
+        bridge.isEnabled = false
+        h.player.setLoops(TrackLoops(sections: [verse, bridge, chorus], pauseBetweenSections: 3), for: h.ids[0])
+        h.player.play(h.ids)
+        #expect(h.player.activeLoopSectionID == verse.id)
+        h.fake.finishLoopRegion()
+        #expect(h.player.activeLoopSectionID == chorus.id, "the loop that's off is skipped")
+        h.player.previousLoopSection()
+        #expect(h.player.activeLoopSectionID == verse.id)
+        h.player.seek(to: 26)
+        #expect(h.player.activeLoopSectionID == chorus.id, "a seek into a loop that's off goes on to the next one")
+    }
+
+    @Test func playingALoopThatIsOffTurnsItOn() async throws {
+        let h = try await PlayerHarness.make()
+        var bridge = LoopSection(name: "Bridge", start: 25, end: 30)
+        bridge.isEnabled = false
+        h.player.setLoops(TrackLoops(sections: [verse, bridge]), for: h.ids[0])
+        h.player.play(h.ids)
+        h.player.playLoopSection(bridge.id)
+        #expect(h.player.activeLoopSectionID == bridge.id)
+        #expect(h.player.currentLoops?.sections.first { $0.id == bridge.id }?.isEnabled == true)
     }
 
     @Test func nextAndPreviousSection() async throws {

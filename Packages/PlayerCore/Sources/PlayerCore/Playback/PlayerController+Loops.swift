@@ -38,7 +38,7 @@ public extension PlayerController {
     /// repeats forever (the song only "ends" after its last loop). The sleep timer pauses instead of
     /// waiting for such a song to finish.
     var currentSongCanEnd: Bool {
-        guard let loops = currentLoops, loops.isActive else { return true }
+        guard let loops = currentLoops?.playback, loops.isActive else { return true }
         switch loopState {
         case .playing(let id):
             guard let index = loops.index(of: id) else { return true }
@@ -85,22 +85,28 @@ public extension PlayerController {
 
     /// Jumps to a loop of the current track and plays it from play 1 (turning loops on if needed).
     func playLoopSection(_ id: LoopSection.ID, autoplay: Bool = true) {
-        guard let track = currentTrack, loadedItemID != nil, var loops = loopsByTrack[track.id], let index = loops.index(of: id) else { return }
+        guard let track = currentTrack, loadedItemID != nil, var loops = loopsByTrack[track.id], let stored = loops.index(of: id) else { return }
         if case .marking = loopState { loopState = .inactive }
-        if !loops.isEnabled {
+        // Playing a loop turns it (and loops) on.
+        if !loops.isEnabled || !loops.sections[stored].isEnabled {
             loops.isEnabled = true
+            var section = loops.sections[stored]
+            section.isEnabled = true
+            loops.upsert(section, duration: duration)
             loopsByTrack[track.id] = loops
             currentLoops = loops
             scheduleLoopsSave(loops, for: track.id)
         }
-        activateLoop(at: index, of: loops, fresh: true)
-        output.seek(to: loops.sections[index].start)
+        let playing = loops.playback
+        guard let index = playing.index(of: id) else { return }
+        activateLoop(at: index, of: playing, fresh: true)
+        output.seek(to: playing.sections[index].start)
         if autoplay, !isPlaying { resume() }
     }
 
     /// Goes to the next loop at play 1; on the last loop the song finishes.
     func nextLoopSection() {
-        guard let loops = currentLoops, loops.isActive else { return }
+        guard let loops = currentLoops?.playback, loops.isActive else { return }
         switch loopState {
         case .playing(let id):
             guard let index = loops.index(of: id) else { return }
@@ -121,7 +127,7 @@ public extension PlayerController {
     /// Restarts the current loop when more than 2 s into the current play; otherwise goes to the
     /// previous loop (the first loop restarts).
     func previousLoopSection() {
-        guard let loops = currentLoops, loops.isActive else { return }
+        guard let loops = currentLoops?.playback, loops.isActive else { return }
         switch loopState {
         case .playing(let id):
             guard let index = loops.index(of: id) else { return }
@@ -197,7 +203,7 @@ extension PlayerController {
 
     /// After a (re)load the song starts at the loop containing `position`, else at the first loop.
     func startLoopsAfterLoad(from position: TimeInterval) {
-        guard let loops = currentLoops, loops.isActive else { return }
+        guard let loops = currentLoops?.playback, loops.isActive else { return }
         if let index = loops.indexOfSection(containing: position) {
             activateLoop(at: index, of: loops, fresh: true)
         } else {
@@ -208,7 +214,7 @@ extension PlayerController {
 
     /// Updates the loop state before seeking to `target` (seek rules in the type documentation).
     func prepareLoops(forSeekTo target: TimeInterval) {
-        guard let loops = currentLoops, loops.isActive else { return }
+        guard let loops = currentLoops?.playback, loops.isActive else { return }
         if case .marking = loopState { return }
         if let index = loops.indexOfSection(containing: target) {
             if loops.sections[index].id != activeLoopSectionID || output.loopStatus?.isLeadIn == true {
@@ -226,7 +232,7 @@ extension PlayerController {
     /// its first play (and less than 15 s in, or leading in) — then it goes to the previous song.
     /// - Returns: `true` when the loops were restarted.
     func restartLoopsInsteadOfGoingBack() -> Bool {
-        guard let loops = currentLoops, loops.isActive, let first = loops.sections.first else { return false }
+        guard let loops = currentLoops?.playback, loops.isActive, let first = loops.sections.first else { return false }
         if case .marking = loopState { return false }
         let status = output.loopStatus
         let inFirstPlay = activeLoopSectionID == first.id
@@ -241,7 +247,7 @@ extension PlayerController {
     func reapplyLoops() {
         guard loadedItemID != nil else { return }
         if case .marking = loopState { return }
-        guard let loops = currentLoops, loops.isActive else {
+        guard let loops = currentLoops?.playback, loops.isActive else {
             if loopState != .inactive {
                 loopState = .inactive
                 output.setLoopRegion(nil)
@@ -297,7 +303,7 @@ extension PlayerController {
     /// Turning loops on: inside a loop keep playing; before/between loops jump to the next; after the
     /// last loop jump to the first.
     private func turnOnLoops() {
-        guard loadedItemID != nil, let loops = currentLoops, loops.isActive else { return }
+        guard loadedItemID != nil, let loops = currentLoops?.playback, loops.isActive else { return }
         let position = output.currentTime
         if let index = loops.indexOfSection(containing: position) {
             activateLoop(at: index, of: loops, fresh: true)
@@ -337,7 +343,7 @@ extension PlayerController {
 
 extension PlayerController {
     public func audioOutputDidFinishLoopRegion() {
-        guard let loops = currentLoops, loops.isActive,
+        guard let loops = currentLoops?.playback, loops.isActive,
               let id = activeLoopSectionID, let index = loops.index(of: id),
               index + 1 < loops.sections.count
         else { return finishCurrentItem() }
