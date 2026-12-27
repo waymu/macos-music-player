@@ -16,6 +16,7 @@ final class AppModel {
     let player: PlayerController
     let sleepTimer: SleepTimer
     let downloads: DownloadsModel
+    let updates: UpdateChecker
     let navigator = Navigator()
     let textInput = TextInputMonitor()
     @ObservationIgnored let artwork: ArtworkProvider
@@ -91,6 +92,7 @@ final class AppModel {
         player = PlayerController(output: AudioEngine(), database: database, state: PlayerStateStore(defaults: defaults))
         sleepTimer = SleepTimer(player: player, defaults: defaults)
         downloads = DownloadsModel(environment: environment, defaults: defaults, library: library)
+        updates = UpdateChecker(environment: environment, defaults: defaults)
         artwork = .shared
         waveforms = WaveformStore(cacheDirectory: WaveformStore.cacheDirectory(for: environment))
         Log.app.info("Models ready \(Self.sinceLaunch, privacy: .public)")
@@ -129,6 +131,7 @@ final class AppModel {
         let urls = pendingOpenURLs + environment.openFiles
         pendingOpenURLs = []
         if !urls.isEmpty { open(urls) }
+        updates.scheduleAutomaticCheck()
     }
 
     /// Playlist backup files next to the library database (not for in-memory test runs).

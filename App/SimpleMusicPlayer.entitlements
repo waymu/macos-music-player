@@ -10,7 +10,7 @@
 	<true/>
 	<key>com.apple.security.assets.music.read-write</key>
 	<true/>
-	<!-- YouTube downloads: video info, artwork and the downloader components' update checks. -->
+	<!-- YouTube downloads (video info, artwork, the downloader components' updates) and the daily update check (GitHub Releases). -->
 	<key>com.apple.security.network.client</key>
 	<true/>
 </dict>

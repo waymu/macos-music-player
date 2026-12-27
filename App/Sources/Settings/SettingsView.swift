@@ -17,9 +17,11 @@ struct SettingsView: View {
 
 private struct GeneralSettingsView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         @Bindable var settings = settings
+        @Bindable var updates = app.updates
         Form {
             Section("Display") {
                 Toggle("Show artwork in song lists", isOn: $settings.showsArtworkInLists)
@@ -31,6 +33,23 @@ private struct GeneralSettingsView: View {
             Section("Playlists") {
                 Toggle("Add new songs to the beginning of playlists", isOn: $settings.addsSongsToPlaylistStart)
                 Toggle("Warn before adding duplicate songs", isOn: $settings.warnsAboutDuplicates)
+            }
+            Section("Updates") {
+                Toggle("Automatically check for updates", isOn: $updates.automaticallyChecks)
+                    .accessibilityIdentifier("settings.updates.automatic")
+                Toggle("Include pre-releases", isOn: $updates.includesPrereleases)
+                    .accessibilityIdentifier("settings.updates.prereleases")
+                LabeledContent {
+                    Button("Check Now") { updates.checkNow() }
+                        .disabled(updates.isChecking)
+                        .accessibilityIdentifier("settings.updates.checkNow")
+                } label: {
+                    if let lastCheck = updates.lastCheck {
+                        Text("Last checked: \(lastCheck.formatted(.relative(presentation: .named)))")
+                    } else {
+                        Text("Not checked yet")
+                    }
+                }
             }
         }
         .formStyle(.grouped)

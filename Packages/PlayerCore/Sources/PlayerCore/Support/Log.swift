@@ -19,6 +19,8 @@ public enum Log {
     public static let tags = Logger(subsystem: subsystem, category: "tags")
     /// Waveform analysis, the waveform cache and on-demand sample reads.
     public static let waveform = Logger(subsystem: subsystem, category: "waveform")
+    /// The update notifier: check start, result, errors.
+    public static let updates = Logger(subsystem: subsystem, category: "updates")
     /// Intervals for launch, scans, index builds and searches (Instruments › Points of Interest).
     public static let signposter = OSSignposter(subsystem: subsystem, category: .pointsOfInterest)
 }
