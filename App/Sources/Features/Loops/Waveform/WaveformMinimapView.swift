@@ -59,10 +59,11 @@ final class WaveformMinimapView: NSView {
 
     override func layout() {
         super.layout()
-        for sublayer in [envelope, bands, dim, visibleRange, playhead] {
+        for sublayer in [envelope, bands, dim, visibleRange] {
             sublayer.frame = bounds
             sublayer.contentsScale = scale
         }
+        playhead.contentsScale = scale
         envelopeKey = nil
         redraw([.peaks, .viewport, .loops])
     }
@@ -234,9 +235,17 @@ final class WaveformMinimapView: NSView {
     }
 
     /// Moves the 1 pt playhead (display-link ticks).
-    func showPlayhead(at time: TimeInterval) {
+    func showPlayhead(at time: TimeInterval, movingTo target: TimeInterval? = nil, over duration: TimeInterval = 0) {
+        let overview = overview
         let x = timeArea.minX + CGFloat(overview.x(for: time))
-        playhead.isHidden = controller.viewport.duration <= 0
-        playhead.frame = CGRect(x: x.rounded(toScale: scale), y: 0, width: 1, height: bounds.height)
+        let isHidden = controller.viewport.duration <= 0
+        if playhead.isHidden != isHidden { playhead.isHidden = isHidden }
+        let size = CGRect(x: 0, y: 0, width: 1, height: bounds.height)
+        if playhead.bounds != size {
+            playhead.bounds = size
+            playhead.position.y = bounds.height / 2
+        }
+        playhead.movePlayhead(x: x.rounded(toScale: scale) + 0.5, to: target.map { timeArea.minX + CGFloat(overview.x(for: $0)) + 0.5 },
+                              over: duration)
     }
 }

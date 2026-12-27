@@ -68,6 +68,10 @@ final class LoopWaveformController {
     @ObservationIgnored private var clock = PlayheadClock()
     @ObservationIgnored private var seekRevision: Int?
     @ObservationIgnored private var isObservingPlayer = false
+    // The loop state as display-link ticks see it, refreshed at most every `loopStateInterval`.
+    @ObservationIgnored private var loopStateCheckedAt: TimeInterval = -.infinity
+    @ObservationIgnored private var isInLoopPause = false
+    @ObservationIgnored private var cachedPhase: LoopPhase?
     /// When the current song's waveform was asked for, until its first envelope is drawn (§8 first-paint budget).
     @ObservationIgnored private var requestedAt: ContinuousClock.Instant?
 
@@ -223,10 +227,38 @@ final class LoopWaveformController {
         LoopPhase(state: player.loopState, status: player.loopStatus, loops: content.loops, repeatMode: player.repeatMode)
     }
 
+    /// How often display-link ticks look at the loop state (live label texts, a loop's pause): their texts change at
+    /// most once a second, so reading the engine's loop status on every frame would only cost CPU.
+    static let loopStateInterval: TimeInterval = 0.25
+
     /// The playhead time to draw at host time `hostTime` (seconds, `CACurrentMediaTime`).
     func playheadTime(at hostTime: TimeInterval) -> TimeInterval {
-        let isAdvancing = player.isPlaying && player.loopStatus?.pauseRemaining == nil
+        refreshLoopState(at: hostTime)
+        let isAdvancing = player.isPlaying && !isInLoopPause
         return clock.time(reading: player.currentTime, at: hostTime, isAdvancing: isAdvancing, rate: Double(player.rate))
+    }
+
+    /// The loop phase as of the last check (at most ``loopStateInterval`` old while playing).
+    var tickPhase: LoopPhase? { cachedPhase }
+
+    /// Where the playhead will be `interval` seconds after `time` while it plays on (at the playback rate), stopping
+    /// at the end of the loop it's in (the engine jumps back there) and of the song; `nil` when it doesn't move
+    /// (paused, a loop's pause).
+    func playheadTarget(from time: TimeInterval, after interval: TimeInterval) -> TimeInterval? {
+        guard player.isPlaying, !isInLoopPause, viewport.duration > 0 else { return nil }
+        var target = time + interval * Double(player.rate)
+        if let id = content.activeLoopID, let loop = content.loops?.sections.first(where: { $0.id == id }), time <= loop.end {
+            target = min(target, loop.end)
+        }
+        return min(target, viewport.duration)
+    }
+
+    private func refreshLoopState(at hostTime: TimeInterval) {
+        guard hostTime - loopStateCheckedAt >= Self.loopStateInterval || hostTime < loopStateCheckedAt else { return }
+        loopStateCheckedAt = hostTime
+        let status = player.loopStatus
+        isInLoopPause = status?.pauseRemaining != nil
+        cachedPhase = LoopPhase(state: player.loopState, status: status, loops: content.loops, repeatMode: player.repeatMode)
     }
 
     private func observePlayer() {
@@ -246,6 +278,7 @@ final class LoopWaveformController {
             seekRevision = player.seekRevision
             clock.reset()
         }
+        loopStateCheckedAt = -.infinity // the loop state may have changed: look again on the next tick
         onChange?(.playback)
         observePlayer()
     }

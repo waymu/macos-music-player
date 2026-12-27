@@ -1,6 +1,6 @@
 import XCTest
 
-/// The loop editor's waveform (docs/design/loop-waveform-editor.md §9.2). Fixture: "Snowfield", 30 s.
+/// The loop editor's waveform (docs/design/loop-waveform-editor.md §9.2). Fixture: "Polar Drift", 30 s (near the top of the list: `play` needs the row on screen).
 final class LoopWaveformTests: CoverageTestCase {
     /// The waveform loads (its value drops "Loading") and shows the whole song; loops appear on it.
     func testWaveformAppears() {
@@ -170,9 +170,9 @@ final class LoopWaveformTests: CoverageTestCase {
         return to - from
     }
 
-    /// Plays the 30 s fixture, shows Loops and waits for the waveform to load.
+    /// Plays the 30 s fixture (Polar Drift), shows Loops and waits for the waveform to load.
     private func openLoadedWaveform() -> XCUIElement {
-        play("Snowfield")
+        play("Polar Drift")
         showInspector(.loops)
         let lane = element("loops.waveform")
         waitFor(lane, "the waveform")

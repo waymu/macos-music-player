@@ -76,3 +76,22 @@ func makeStillLayer<Layer: CALayer>(_ type: Layer.Type = CALayer.self) -> Layer 
                      "sublayers": NSNull(), "zPosition": NSNull()]
     return layer
 }
+
+extension CALayer {
+    /// Puts a playhead layer's x at `x`, or moves it linearly from `x` to `targetX` over `duration`: the render server
+    /// animates the move, so a playing song wakes the app only for the next re-sync (§7.4, as built).
+    func movePlayhead(x: CGFloat, to targetX: CGFloat?, over duration: TimeInterval) {
+        removeAnimation(forKey: "playhead")
+        guard let targetX, duration > 0, abs(targetX - x) > 0.01 else {
+            if position.x != x { position.x = x }
+            return
+        }
+        position.x = targetX // where it rests if no re-sync comes
+        let move = CABasicAnimation(keyPath: "position.x")
+        move.fromValue = x
+        move.toValue = targetX
+        move.duration = duration
+        move.timingFunction = CAMediaTimingFunction(name: .linear)
+        add(move, forKey: "playhead")
+    }
+}

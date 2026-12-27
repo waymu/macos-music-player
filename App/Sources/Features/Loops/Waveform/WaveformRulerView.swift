@@ -212,11 +212,14 @@ final class WaveformRulerView: NSView {
         Double(convert(event.locationInWindow, from: nil).x - WaveformLaneView.timeInset)
     }
 
-    /// Moves the playhead's triangle (display-link ticks).
-    func showPlayhead(at time: TimeInterval) {
+    /// Moves the playhead's triangle, or lets it move on its own to `target` over `duration` while playing.
+    func showPlayhead(at time: TimeInterval, movingTo target: TimeInterval? = nil, over duration: TimeInterval = 0) {
         let viewport = controller.viewport
         let x = WaveformLaneView.timeInset + CGFloat(viewport.x(for: time))
-        playhead.isHidden = viewport.duration <= 0 || x < 0 || x > bounds.width
-        playhead.position = CGPoint(x: x.rounded(toScale: scale), y: bounds.height)
+        let isHidden = viewport.duration <= 0 || x < 0 || x > bounds.width
+        if playhead.isHidden != isHidden { playhead.isHidden = isHidden }
+        if playhead.position.y != bounds.height { playhead.position.y = bounds.height }
+        playhead.movePlayhead(x: x.rounded(toScale: scale),
+                              to: target.map { WaveformLaneView.timeInset + CGFloat(viewport.x(for: $0)) }, over: duration)
     }
 }

@@ -29,6 +29,7 @@ final class WaveformStripView: NSView {
     let lane: WaveformLaneView
     let minimap: WaveformMinimapView
     private var displayLink: CADisplayLink?
+    private var syncTimer: Timer?
     private var observers: [(center: NotificationCenter, token: any NSObjectProtocol)] = []
 
     init(controller: LoopWaveformController, style: Style) {
@@ -79,7 +80,7 @@ final class WaveformStripView: NSView {
         minimap.redraw(changes)
         if changes.contains(.viewport) { updateMinimapVisibility() }
         if !changes.isDisjoint(with: [.playback, .viewport, .motion, .pointer]) { updateDisplayLink() }
-        showPlayhead()
+        if syncTimer != nil { sync() } else { showPlayhead() } // playing: keep the playhead moving
     }
 
     /// The panel's overview row stays reserved but empty while the whole song fits (§2.1); the window always shows it.
@@ -98,6 +99,8 @@ final class WaveformStripView: NSView {
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
         stopDisplayLink()
+        syncTimer?.invalidate()
+        syncTimer = nil
         for observer in observers { observer.center.removeObserver(observer.token) }
         observers = []
     }
@@ -123,31 +126,48 @@ final class WaveformStripView: NSView {
     /// The surface is going away for good.
     func tearDown() {
         stopDisplayLink()
+        syncTimer?.invalidate()
+        syncTimer = nil
         controller.tearDown()
     }
 
-    // MARK: Display link
+    // MARK: Motion: a re-sync timer while playing, the display link only for animations
 
-    /// Runs the display link only while something moves in a visible window: the playhead, an animation, a rubber
-    /// band or an autoscroll (§7.4). No CPU when nothing moves.
+    /// While a song plays, the playhead is re-synced to the engine this often; between re-syncs the render server moves
+    /// it (a linear move to where it will be ``syncLead`` later). Four wake-ups a second instead of one per frame.
+    static let syncInterval: TimeInterval = 0.25
+    static let syncLead: TimeInterval = 0.5
+
+    /// Runs the display link only for animations (zoom steps, Follow pages, the rubber band's spring-back, autoscroll,
+    /// a marked start's growing band) and the re-sync timer while plain playback moves the playhead, both only in a
+    /// visible window. Nothing runs when nothing moves (§7.4, §8).
     private func updateDisplayLink() {
         let isVisible = window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor
-        guard controller.wantsDisplayLink, isVisible else {
-            stopDisplayLink()
-            return
-        }
-        if displayLink == nil {
+        let isAnimating = controller.animation != nil || controller.springBack != nil || controller.autoscrollDepth != 0
+            || (controller.isPlaying && controller.markedStart != nil)
+        let needsLink = isVisible && isAnimating
+        let needsSync = isVisible && controller.isPlaying && !needsLink
+        if needsLink, displayLink == nil {
             let link = displayLink(target: self, selector: #selector(tick(_:)))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
             link.add(to: .main, forMode: .common)
             displayLink = link
             Log.ui.debug("Waveform display link started")
+        } else if !needsLink {
+            stopDisplayLink()
         }
-        // About one frame per device pixel of playhead motion, 8–120 Hz (a fitted 5-minute song moves ~2 px/s);
-        // animations ask for 120.
-        let isAnimating = controller.animation != nil || controller.springBack != nil || controller.autoscrollDepth != 0
-        let pixelsPerSecond = controller.viewport.pointsPerSecond * Double(controller.player.rate) * Double(window?.backingScaleFactor ?? 2)
-        let preferred = isAnimating ? 120 : Float(min(max(pixelsPerSecond, 8), 120))
-        displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: 8, maximum: 120, preferred: preferred)
+        if needsSync, syncTimer == nil {
+            let timer = Timer(timeInterval: Self.syncInterval, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.sync() } // the main run loop's timer
+            }
+            timer.tolerance = 0.03
+            RunLoop.main.add(timer, forMode: .common)
+            syncTimer = timer
+            sync()
+        } else if !needsSync, let syncTimer {
+            syncTimer.invalidate()
+            self.syncTimer = nil
+        }
     }
 
     private func stopDisplayLink() {
@@ -157,18 +177,34 @@ final class WaveformStripView: NSView {
         Log.ui.debug("Waveform display link stopped")
     }
 
+    /// Display-link tick (animations): the playhead follows the moving viewport frame by frame.
     @objc private func tick(_ link: CADisplayLink) {
         let now = CACurrentMediaTime()
-        _ = controller.advance(at: now, playhead: controller.playheadTime(at: now)) // redraws through onChange
-        showPlayhead()
-        if !controller.wantsDisplayLink { updateDisplayLink() }
+        let time = controller.playheadTime(at: now)
+        _ = controller.advance(at: now, playhead: time) // redraws through onChange
+        showPlayhead(at: time)
+        if !controller.wantsDisplayLink || controller.animation == nil && controller.springBack == nil && controller.autoscrollDepth == 0 {
+            updateDisplayLink()
+        }
+    }
+
+    /// Re-sync (plain playback): the playhead from the engine, then a render-server move to where it will be next;
+    /// Follow and the live labels are checked here too.
+    private func sync() {
+        let now = CACurrentMediaTime()
+        let time = controller.playheadTime(at: now)
+        _ = controller.advance(at: now, playhead: time) // Follow may start a page animation (then the link takes over)
+        showPlayhead(at: time, movingTo: controller.playheadTarget(from: time, after: Self.syncLead), over: Self.syncLead)
     }
 
     private func showPlayhead() {
-        let time = controller.playheadTime(at: CACurrentMediaTime())
-        lane.showPlayhead(at: time)
-        ruler.showPlayhead(at: time)
-        minimap.showPlayhead(at: time)
+        showPlayhead(at: controller.playheadTime(at: CACurrentMediaTime()))
+    }
+
+    private func showPlayhead(at time: TimeInterval, movingTo target: TimeInterval? = nil, over duration: TimeInterval = 0) {
+        lane.showPlayhead(at: time, movingTo: target, over: duration)
+        ruler.showPlayhead(at: time, movingTo: target, over: duration)
+        minimap.showPlayhead(at: time, movingTo: target, over: duration)
         lane.showFollowButton(controller.showsFollowButton(playhead: time))
     }
 }

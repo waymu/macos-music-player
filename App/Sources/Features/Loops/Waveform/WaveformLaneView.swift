@@ -50,9 +50,8 @@ final class WaveformLaneView: NSView {
         case horizontal, vertical
     }
     var regions: [LoopSection.ID: WaveformRegionLayer] = [:]
-    /// The label forms of the loop showing live text when the loops were last laid out, so ticks relayout them only
-    /// when that text changes.
-    var liveForms: [String]?
+    /// The loop phase the loops were last laid out for (display-link ticks compare it).
+    var livePhase: LoopPhase?
 
     init(controller: LoopWaveformController, cornerRadius: CGFloat) {
         self.controller = controller
@@ -83,6 +82,7 @@ final class WaveformLaneView: NSView {
     private func setUpLayers() {
         guard let root = layer else { return }
         background.cornerRadius = cornerRadius
+        root.masksToBounds = true // a playhead moving past an edge stays inside the lane
         regionContainer.masksToBounds = true
         tintContainer.masksToBounds = true
         envelope.lineWidth = 0
@@ -144,6 +144,8 @@ final class WaveformLaneView: NSView {
         for sublayer in [background, tintContainer, regionContainer, envelope, pending, draftLayer, draftHandles] {
             sublayer.frame = bounds
         }
+        playhead.bounds = CGRect(x: 0, y: 0, width: 2, height: bounds.height)
+        playhead.position.y = bounds.height / 2
         controller.resize(width: timeWidth)
         redraw([.peaks, .viewport, .loops])
     }
@@ -248,12 +250,15 @@ final class WaveformLaneView: NSView {
     // MARK: Ticks
 
     /// Moves the playhead (and the pending band of a marked start) to `time`; called on display-link ticks and changes.
-    func showPlayhead(at time: TimeInterval) {
+    /// - Parameters:
+    ///   - target: where the playhead will be after `duration` while playing; it moves there on its own (render server).
+    func showPlayhead(at time: TimeInterval, movingTo target: TimeInterval? = nil, over duration: TimeInterval = 0) {
         let viewport = controller.viewport
         let x = Self.timeInset + CGFloat(viewport.x(for: time))
-        let width: CGFloat = 2
-        playhead.isHidden = x < Self.timeInset - 1 || x > bounds.width - Self.timeInset + 1 || viewport.duration <= 0
-        playhead.frame = CGRect(x: (x - width / 2).rounded(toScale: scale), y: 0, width: width, height: bounds.height)
+        let isHidden = x < Self.timeInset - 1 || x > bounds.width - Self.timeInset + 1 || viewport.duration <= 0
+        if playhead.isHidden != isHidden { playhead.isHidden = isHidden }
+        playhead.movePlayhead(x: x.rounded(toScale: scale), to: target.map { Self.timeInset + CGFloat(viewport.x(for: $0)) },
+                              over: duration)
 
         if let start = controller.markedStart {
             let a = Self.timeInset + CGFloat(viewport.x(for: min(start, time)))
@@ -265,13 +270,13 @@ final class WaveformLaneView: NSView {
             pending.isHidden = true
         }
 
-        // The playing loop's live text ("2 of 3", "again in 2 sec") changes a few times a second at most.
-        var forms: [String]?
-        if let phase = controller.phase, let index = phase.liveRowIndex, let sections = controller.content.loops?.sections,
-           sections.indices.contains(index) {
-            forms = WaveformLoopLabel.candidates(for: sections[index], at: index, phase: phase)
+        // The playing loop's live text ("2 of 3", "again in 2 sec") changes a few times a second at most: compare the
+        // phase (cheap) and lay the loops out again only when it changed.
+        let phase = controller.tickPhase
+        if phase != livePhase {
+            livePhase = phase
+            layoutRegions()
         }
-        if forms != liveForms { layoutRegions() }
     }
 
 }

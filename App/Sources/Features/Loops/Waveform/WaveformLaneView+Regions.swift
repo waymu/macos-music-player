@@ -11,13 +11,11 @@ extension WaveformLaneView {
         let viewport = controller.viewport
         let sections = content.loops?.sections ?? []
         let isEnabled = content.loops?.isEnabled == true
-        let phase = controller.phase
+        let phase = controller.phase // fresh, for drawing
+        livePhase = controller.tickPhase // what ticks compare against
         let height = bounds.height
         let preview = controller.dragPreview
         var visible: [(id: LoopSection.ID, appearance: WaveformRegionLayer.Appearance)] = []
-        liveForms = phase?.liveRowIndex.flatMap { index in
-            sections.indices.contains(index) ? WaveformLoopLabel.candidates(for: sections[index], at: index, phase: phase) : nil
-        }
         for (index, section) in sections.enumerated() where !LoopText.isPastEnd(section, duration: viewport.duration) {
             // A loop being dragged draws where the drag puts it; nothing is written until release (§4.2).
             let range = preview.flatMap { $0.loopID == section.id ? $0.range : nil } ?? section.start...section.end
