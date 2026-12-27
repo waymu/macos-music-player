@@ -26,7 +26,7 @@ extension LibraryPerformanceTests {
         let emptySize = try await Self.databaseBytes(db)
 
         // Main actor: build the queue (both orders) and prepare the chosen song.
-        await Self.measure("PlayerController.play \(k) (main actor)") { player.play(ids, startingAt: count / 2, chosen: true) }
+        await Self.measure("PlayerController.play \(k) (main actor)") { player.play(ids, startingAt: count / 2) }
         #expect(player.queue.count == count)
         #expect(player.queueNotice == nil)
         await player.flushQueueSave()

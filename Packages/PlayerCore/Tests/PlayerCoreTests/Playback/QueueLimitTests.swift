@@ -41,7 +41,7 @@ struct QueueLimitTests {
         let list = h.ids + synthetic // the limit + 4 songs
         let chosen = 2
 
-        await h.player.play(list, startingAt: chosen, chosen: true, in: Self.songs)
+        await h.player.play(list, startingAt: chosen, in: Self.songs)
         let window = chosen..<(chosen + PlayQueue.maxItems)
         #expect(h.player.activeQueue?.source == "songs")
         #expect(h.player.activeQueueID != albumQueue)
@@ -61,7 +61,7 @@ struct QueueLimitTests {
     @Test func choosingASongNearTheEndOfALongListKeepsTheQueueFull() async throws {
         let (h, synthetic) = try await harness()
         let list = h.ids + synthetic
-        await h.player.play(list, startingAt: list.count - 1, chosen: true, in: Self.songs)
+        await h.player.play(list, startingAt: list.count - 1, in: Self.songs)
         let window = (list.count - PlayQueue.maxItems)..<list.count
         #expect(h.player.queue.items.map(\.trackID) == Array(list[window]))
         #expect(h.player.currentTrack?.id == list.last)
@@ -69,7 +69,7 @@ struct QueueLimitTests {
 
         // Replaying the list from a song the queue doesn't have refreshes it around that song.
         h.player.dismissQueueNotice()
-        await h.player.play(list, startingAt: 0, chosen: true, in: Self.songs)
+        await h.player.play(list, startingAt: 0, in: Self.songs)
         #expect(h.player.queues.count == 1, "the same queue")
         #expect(h.player.queue.items.first?.trackID == list[0])
         #expect(h.player.currentTrack?.id == list[0])
@@ -96,7 +96,7 @@ struct QueueLimitTests {
 
     @Test func aListThatFitsSaysNothing() async throws {
         let (h, synthetic) = try await harness()
-        await h.player.play(Array(synthetic.prefix(PlayQueue.maxItems)), startingAt: 7, chosen: true, in: Self.songs)
+        await h.player.play(Array(synthetic.prefix(PlayQueue.maxItems)), startingAt: 7, in: Self.songs)
         #expect(h.player.queue.count == PlayQueue.maxItems)
         #expect(h.player.currentTrack?.id == synthetic[7])
         #expect(h.player.queueNotice == nil)
@@ -106,7 +106,7 @@ struct QueueLimitTests {
         let (h, _) = try await harness()
         h.player.play(h.ids, startingAt: 1)
         let queue = h.player.queue
-        await h.player.play([-1, -2], startingAt: 0, chosen: true, in: Self.songs) // removed by a rescan meanwhile
+        await h.player.play([-1, -2], startingAt: 0, in: Self.songs) // removed by a rescan meanwhile
         #expect(h.player.queues.map(\.id) == [1])
         #expect(h.player.queue == queue)
         #expect(h.player.isPlaying)
