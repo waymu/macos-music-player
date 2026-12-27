@@ -277,7 +277,7 @@ public enum QueueError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .empty: String(localized: "There are no songs to play.")
-        case .tooManyItems: String(localized: "The queue can't hold more than \(PlayQueue.maxItems) songs.")
+        case .tooManyItems: String(localized: "A queue can hold up to \(PlayQueue.maxItems.formatted()) songs.")
         }
     }
 }

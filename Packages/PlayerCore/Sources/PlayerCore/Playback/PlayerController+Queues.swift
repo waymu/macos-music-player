@@ -34,7 +34,7 @@ public extension PlayerController {
                     queues[i].source = source.key
                 }
             } catch {
-                report(error, track: nil)
+                reportQueueFailure(error)
             }
         } else {
             guard await createQueue(named: source.name, source: source.key, activate: true) != nil else { return }
@@ -67,7 +67,7 @@ public extension PlayerController {
             try await database.renameQueue(id, to: name)
             if let index = queues.firstIndex(where: { $0.id == id }) { queues[index].name = name }
         } catch {
-            report(error, track: nil)
+            reportQueueFailure(error)
         }
     }
 
@@ -125,7 +125,7 @@ extension PlayerController {
             if activate { await switchQueue(to: id, autoplay: false) }
             return id
         } catch {
-            report(error, track: nil)
+            reportQueueFailure(error)
             return nil
         }
     }
@@ -150,7 +150,7 @@ extension PlayerController {
             }
             incoming = switched
         } catch {
-            report(error, track: nil)
+            reportQueueFailure(error)
             return
         }
         let now = Date.now

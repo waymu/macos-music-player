@@ -43,6 +43,9 @@ public final class PlayerController {
     public private(set) var unplayableTrackIDs: Set<Track.ID> = []
     /// The most recent playback problem, for display.
     public private(set) var lastFailure: PlaybackFailure?
+    /// A queue action's outcome the user needs to know that no song shows (a full queue, a failed save), for an
+    /// alert; cleared with ``dismissQueueNotice()``.
+    public private(set) var queueNotice: QueueNotice?
     /// Incremented whenever a new queue starts, so queue views can scroll to the current item.
     public internal(set) var queueGeneration = 0
     /// Incremented on every explicit seek, so observers (e.g. Now Playing) can resync the elapsed time.
@@ -215,7 +218,7 @@ public final class PlayerController {
         do {
             try queue.replace(with: known, startIndex: start)
         } catch {
-            report(error, track: nil)
+            reportQueueFailure(error)
             return
         }
         queueGeneration += 1
@@ -234,7 +237,7 @@ public final class PlayerController {
     /// Inserts tracks right after the current one.
     public func playNext(_ trackIDs: [Track.ID]) {
         let wasEmpty = queue.isEmpty
-        do { try queue.insertNext(knownTracks(trackIDs)) } catch { report(error, track: nil); return }
+        do { try queue.insertNext(knownTracks(trackIDs)) } catch { reportQueueFailure(error); return }
         queueDidChange(wasEmpty: wasEmpty)
     }
 
@@ -246,7 +249,7 @@ public final class PlayerController {
         guard queue.currentItemID != nil else { return play(known) }
         saveCurrentPositionWhenSkipping()
         let inserted: [QueueItem]
-        do { inserted = try queue.insertNext(known) } catch { report(error, track: nil); return }
+        do { inserted = try queue.insertNext(known) } catch { reportQueueFailure(error); return }
         guard let first = inserted.first else { return }
         queue.select(first.id)
         scheduleQueueSave()
@@ -269,7 +272,7 @@ public final class PlayerController {
     /// Appends tracks to the end of the queue.
     public func addToQueue(_ trackIDs: [Track.ID]) {
         let wasEmpty = queue.isEmpty
-        do { try queue.append(knownTracks(trackIDs)) } catch { report(error, track: nil); return }
+        do { try queue.append(knownTracks(trackIDs)) } catch { reportQueueFailure(error); return }
         queueDidChange(wasEmpty: wasEmpty)
     }
 
@@ -670,6 +673,17 @@ public final class PlayerController {
     func report(_ error: any Error, track: Track?) {
         Log.playback.error("Playback error for \(track?.url.lastPathComponent ?? "-", privacy: .public): \(error, privacy: .public)")
         lastFailure = PlaybackFailure(trackID: track?.id, message: error.localizedDescription)
+    }
+
+    /// A queue action failed, changing nothing. No song can show the error, so it goes to ``queueNotice``.
+    func reportQueueFailure(_ error: any Error) {
+        report(error, track: nil)
+        queueNotice = .failed(message: error.localizedDescription)
+    }
+
+    /// The app showed ``queueNotice``.
+    public func dismissQueueNotice() {
+        queueNotice = nil
     }
 
     // MARK: Persistence
