@@ -77,8 +77,11 @@ struct MainWindow: View {
 
     @ToolbarContentBuilder
     private var header: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            PathBar()
+        // Only with a folder open: an item with nothing in it still shows its toolbar capsule, empty.
+        if browser.root != nil {
+            ToolbarItem(placement: .navigation) {
+                PathBar()
+            }
         }
         ToolbarItem(placement: .primaryAction) {
             Button("Open Folder…") { FolderPanel.choose(for: app) }
