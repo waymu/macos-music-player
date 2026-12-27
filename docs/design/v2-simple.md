@@ -1,0 +1,268 @@
+# Simple Music Player 2.0: the practice player
+
+Status: **draft for the lead's approval** (helper, 2026-12-27). Sources: `smp-team/simplify-brief.md`; the user's
+decisions 19 and 20.
+
+**Who it's for:** someone learning Japanese who has a course on their Mac as a folder of audio files. They open the
+folder and play a lesson. They mark the phrases they want to practise, and the app repeats each phrase as many times
+as they ask, with pauses to repeat after it. There's no library, no settings and no technical words.
+
+## 1. The window
+
+There's one window, with no sidebars, no inspector and no search. Its title is the open folder's name. Its minimum
+size is 720 × 560 pt; the list gets whatever height the bar leaves. Closing the window quits the app (after saving).
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ ● ● ●   ‹  Japanese Course › Lesson 3                    [Open Folder…] │ header
+├────────────────────────────────────────────────────────────────────────┤
+│  📁  Dialogues                                      8 files          ›  │
+│  ♪   01 Greetings                                   3 loops     1:24    │ the folder list
+│  🔊  02 At the Station                                          2:10    │ (playing)
+│  ♪   10 Shopping                                                1:52    │
+├────────────────────────────────────────────────────────────────────────┤
+│  ⏮  ⏯  ⏭   02 At the Station           0:42  −1:28     [−] 0.8× [+]  🔈━━━  │ practice bar
+│  ▁▂▃▅▇▅▃▂[▓▓1▓▓]▂▃▅▇▅▃[▓2▓▓]▃▂▁▂▃▅▇▅▃▂▁▂▃▅▇▅▃▂▁▂▃▅▃▂▁▂▃▅▇▅▃▂▁▂▃▅▃▂    │ waveform
+│  (Loops ●)     Pause between loops [−] 2 s [+]       Loop 2 · 1 of 3 · next in 1 s │
+│  Loop 2 · 0:31.2–0:35.8  [✓] On   Play [−] 3 [+] times  [ ] Forever   Pause between plays [−] 1 s [+]  Delete │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+### 1.1 Header (the toolbar)
+- **In the folder you opened:** its name.
+- **In a subfolder:** a **‹** Back button, then the path ("Japanese Course › Lesson 3"). Each earlier name in the
+  path can be clicked to go there. You can't go above the folder you opened.
+- **On the right:** a labelled **Open Folder…** button (not an icon alone). Open Recent is in the File menu.
+
+### 1.2 The folder list (this is the queue)
+- **Order:** subfolders first, then audio files, each sorted by name the way Finder sorts: "2" comes before "10", and
+  Japanese names sort correctly (`localizedStandardCompare`).
+- **Subfolder row:** folder icon, name, "8 files", and a **›**. Double-click it (or press Return) to open it.
+- **File row:** the name without its extension; a loop badge ("3 loops", shown only when the file has loops); and the
+  length ("2:10", shown once it's known). There are no tags and no artwork.
+- **The playing file:** a speaker icon and an accent-coloured name. It still shows as playing when you browse away
+  and come back.
+- **What's listed:** only files the Mac can play (MP3, M4A/AAC, WAV, AIFF, FLAC, CAF…). Hidden files and other files
+  are left out.
+- **Refreshing:** the list is read again when a folder opens and when you come back to the app. It doesn't watch
+  the folder live.
+- Rows are 32 pt high, and the whole row is the click target.
+
+**Playing:**
+- Double-click a file, or select it and press Return. It plays, then the files after it in the same folder, in list
+  order. Subfolders aren't played into.
+- After the last file, playback stops. Pressing Play starts that file again from its beginning.
+- **Previous:** back to the start of the file, or to the previous file in its first 3 seconds.
+- **Next:** the following file. It's dimmed on the last file.
+- **A file that can't be played:** greyed, with "Can't play this file" where its length would be. Playback skips it.
+- **Browsing elsewhere doesn't stop playback.** Clicking the file name in the bar goes to its folder and selects it.
+
+### 1.3 The practice bar (bottom, about 250 pt, fixed)
+
+It has four rows, always present, so the bar never changes height.
+
+1. **Playback:**
+   - Previous, Play/Pause and Next (Play/Pause is 36 pt; the others are 28 pt);
+   - the file name;
+   - elapsed and remaining time ("0:42", "−1:28", monospaced digits);
+   - Speed **[−] 0.8× [+]**;
+   - the volume slider.
+2. **Waveform (96 pt), the scrubber:**
+   - the playhead;
+   - each loop as a tinted band with its number and repeat count ("×3", "∞");
+   - loops that are off, hatched and dimmed;
+   - a thin overview strip below, only when zoomed in. Its space is always kept, so zooming doesn't move anything.
+3. **Loops for this file:**
+   - the **Loops** switch, standing alone at the left, not grouped with anything (an rc.1 lesson);
+   - **Pause between loops [−] 2 s [+]**;
+   - on the right, the status line (§2.3).
+4. **The selected loop:**
+   - "Loop 2 · 0:31.2–0:35.8";
+   - **[✓] On**;
+   - **Play [−] 3 [+] times**;
+   - **[ ] Forever** (dims the times);
+   - **Pause between plays [−] 1 s [+]**;
+   - **Delete**.
+   - With no loop selected, this row shows a hint instead (§3).
+
+**No text is ever clipped (an rc.1 lesson):**
+- every label and value gets room for its longest form ("Pause between plays", "−88:88", "1.25×", "99", "Forever");
+- only the file name can shorten, in the middle, so the lesson number stays visible ("02 At the Sta…ation");
+- the full name is in a help tag and is what VoiceOver reads.
+
+**Speed:**
+- steps: 0.5× · 0.6× · 0.7× · 0.8× · 0.9× · 1× · 1.1× · 1.25× · 1.5×;
+- the voice keeps its natural pitch;
+- also in Controls › Speed.
+
+**Volume:** the app's own slider. The Mac's volume keys still work as usual.
+
+## 2. Loops
+
+### 2.1 How loops play (the user's rule; required)
+- **Each loop plays a number of times** (1–99) or **forever**, with **its own pause between plays** (0–60 s).
+- **From one loop to the next**, the file's **pause between loops** (0–60 s) applies.
+- **Order:** loops play in the order they start in the file.
+- **Loops that are off** are skipped, with no pause for them.
+- **With the Loops switch on:**
+  - playback starts at the first loop, or at the loop you're in;
+  - it jumps from loop to loop;
+  - after the last loop, the file plays on to its end;
+  - then the next file starts.
+- **With the switch off:** the file plays straight through. The loops are kept.
+- **Timing is exact:** the engine schedules every play and pause on the sample.
+- **The user's example:** loops X, Y, Z, each played 3 times, 1 s between plays, 2 s between loops. It plays
+  X·1s·X·1s·X · 2s · Y·1s·Y·1s·Y · 2s · Z·1s·Z·1s·Z, then the rest of the file.
+
+### 2.2 Making and changing loops
+- **Make one:** drag across the waveform, at least half a second. **The loop exists as soon as you let go**, with
+  no Add button (an rc.1 lesson). It becomes selected, Loops turns on, and playback jumps to its start (playing if it
+  was playing). ⌘Z undoes it. A shorter drag, or a click, just moves the playhead.
+- **With the keyboard:** Controls › Loops › Start Loop Here (⌥⌘[), then End Loop Here (⌥⌘]).
+- **Select:** click a loop. Double-click it to play it from its start. Esc deselects it.
+- **Adjust:** drag a loop's edge to change where it starts or ends, or drag its middle to move it. A small time
+  label follows the pointer while you drag.
+- **Zoom and move:**
+  - pinch, or ⌘-scroll, to zoom;
+  - two-finger scroll to move along the file;
+  - when zoomed in, the view follows the playhead.
+- **Turn one off:** untick **On**, or right-click it › Turn Off.
+- **Delete:** the Delete button, ⌫ or right-click › Delete. There's no confirmation; ⌘Z brings the loop back.
+- **Defaults:** a new loop takes the values you set last. The first time, that's 3 times with 1 s between plays. A
+  file's pause between loops starts at 2 s.
+- **Numbering:** loops are numbered by position: Loop 1 is the earliest in the file. Loops may overlap.
+
+### 2.3 Status line (right end of the Loops row)
+| What's happening | Text |
+|---|---|
+| Playing a loop | Loop 2 · 1 of 3 |
+| A loop set to Forever | Loop 2 · play 4 · forever |
+| Pause between plays | Loop 2 · 1 of 3 · next in 1 s |
+| Pause between loops | Loop 3 next in 2 s |
+| After the last loop | Loops done |
+| Marked a start with the keyboard | Loop start set · press ⌥⌘] at the end |
+| The file has loops, switch off | Loops are off |
+
+The seconds count down in whole seconds, rounded up. The status line is reserved space, so it never shifts the
+controls around it.
+
+## 3. Every state and its words
+
+| State | What you see |
+|---|---|
+| First launch, no folder | In the middle: a big button **Open a Folder with Your Audio Files**, then "or drag a folder here". No practice bar yet. |
+| Dragging a folder over the window | An accent outline and "Drop to open this folder". Dragging files instead shows "Drag the folder that holds your files", and dropping them does nothing: the Mac only lets the app read what you drop. |
+| A folder is open, nothing played yet | The bar is dimmed, and the waveform area says "Double-click a file to play it". |
+| The folder has no audio files or subfolders | "No audio files in this folder", with an **Open Another Folder…** button. |
+| The folder is gone (moved, renamed, drive unplugged) | "Can't find “Japanese Course”" · "It may have been moved or renamed, or its drive isn't connected." · **Open Folder…** |
+| The Mac no longer lets the app read it | "Open “Japanese Course” again to keep using it" · **Open Folder…** |
+| The waveform is still being drawn | A flat line with a soft shimmer. Clicking to move the playhead already works. |
+| A file can't be played | Its row is greyed: "Can't play this file". If you chose it, the bar says so for 3 s, then the next file plays. |
+| The file has no loops | Loop row: "Drag across the waveform to make a loop" |
+| Loops, none selected | Loop row: "Click a loop to change how it repeats" |
+| Playing / pause countdown | The status line (§2.3) |
+
+## 4. Menus and keys
+
+- **App menu:** About, Check for Updates…, Hide, Quit. There's no Settings item.
+- **File:**
+  - Open Folder… ⌘O;
+  - Open Recent ▸;
+  - Back ⌘[ (inside a subfolder);
+  - Close Window ⌘W.
+- **Edit:** Undo and Redo (for loop changes) and the standard items.
+- **Controls:**
+  - Play/Pause: Space
+  - Next File: ⌘→
+  - Previous File: ⌘←
+  - Back 5 Seconds: ⌥⌘←
+  - Forward 5 Seconds: ⌥⌘→
+  - **Loops ▸**
+    - Loops On/Off: ⌃⌘L
+    - Start Loop Here: ⌥⌘[
+    - End Loop Here: ⌥⌘]
+    - Next Loop: ⇧⌘→
+    - Previous Loop: ⇧⌘←
+    - Delete Loop: ⌫ (a loop is selected)
+  - **Speed ▸**
+    - Slower: ⌘−
+    - Faster: ⌘=
+    - Normal Speed: ⌘0
+    - the steps, with a checkmark on the current one
+- **Window and Help:** the standard menus. Help › Quick Tips opens a small sheet of five tips: open a folder,
+  double-click to play, drag on the waveform to make a loop, click a loop to set how it repeats, Space to play or pause.
+- **In the list:** ↑/↓ select; Return or ⌘↓ plays a file or opens a folder; Space plays or pauses.
+- **In the waveform** (Tab moves to it): ←/→ move the playhead 1 s; Esc deselects. Tab and ⇧Tab move through every
+  bar control.
+- **Media keys and AirPods:** play/pause, next and previous (by file). Now Playing shows the file name and the folder.
+  Unplugging headphones pauses playback.
+
+## 5. VoiceOver
+
+| Control | Label | Value or extra |
+|---|---|---|
+| Back / path items | Back / the folder's name | "Goes to Japanese Course" |
+| Folder row | "Dialogues, folder, 8 files" | |
+| File row | "02 At the Station, 2 minutes 10 seconds, 3 loops" | ", playing" / ", can't play this file" |
+| Transport | Previous File · Play / Pause · Next File | |
+| Time | Elapsed · Remaining | "0:42" · "1:28" |
+| Speed | Speed (with Slower and Faster buttons) | "0.8 times" |
+| Volume | Volume | percent |
+| Waveform | Waveform, adjustable | "0:42 of 2:10". Increment and decrement move 5 s. Each loop is a child: "Loop 2, 0:31 to 0:35, plays 3 times, on" |
+| Loops switch | Loops | on / off |
+| Pause between loops | Pause between loops | "2 seconds" |
+| Selected loop | Loop 2 on · Times to play · Play forever · Pause between plays · Delete Loop 2 | "3" · "1 second" |
+
+**Announcements:** "Loop 2 made", "Loop 2 deleted", "Loop 2 off", and the loop number when playback moves to
+another loop (not every countdown tick).
+
+## 6. What's remembered
+- **The folder, and which subfolder you were in.** It's saved as a security-scoped bookmark.
+- **The last file and the place in it.** The app reopens there, paused; it never starts playing by itself.
+- **Each file's loops and loop settings, and its Loops switch.** Saved in one small file in the app's own folder. If
+  the course folder is moved, a file's loops follow it by file name and size.
+- **Speed, volume and window size.**
+- **Starting fresh:** 2.0 doesn't read a 1.x library and starts fresh. The old files are left alone.
+
+## 7. For the builders and the UI suite
+
+**Accessibility identifiers:**
+- Header: `header.back`, `header.path`, `header.openFolder`, `empty.openFolder`.
+- The list: `folder.list`. Its rows are found by name.
+- The bar: `bar.previous`, `bar.playPause` (label Play/Pause), `bar.next`, `bar.title`, `bar.elapsed`,
+  `bar.remaining`, `bar.slower`, `bar.speed` (value "0.8×"), `bar.faster`, `bar.volume`, `bar.waveform`.
+- Loops: `loops.toggle`, `loops.pauseBetween` (value "2 s"), `loops.status`.
+- The selected loop: `loop.title`, `loop.enabled`, `loop.times` (value), `loop.forever`, `loop.pause` (value),
+  `loop.delete`.
+
+**Test hooks (DEBUG builds only):**
+- **`-SMPTestFolder <path>`:** the app copies that folder into a fresh place in its own container and opens it as if
+  the user had chosen it. The UI-test runner is sandboxed and can't write fixtures or /private/tmp, so tests change
+  files only through the app.
+- **`-SMPScratchState <name>`:** state that survives a relaunch, kept apart from real use.
+- **`-SMPEphemeralDefaults`:** a throwaway store for every other test.
+
+**Fixture:** `scripts/make-fixtures.sh` gains a small `Course` folder:
+- names that only sort right naturally ("1", "2", "10");
+- a Japanese name;
+- a `Lesson 1` subfolder;
+- an unreadable file;
+- files of 24–30 s.
+
+**UI suite (the helper writes it next, about 10 tests):**
+1. The first launch shows the empty state.
+2. `-SMPTestFolder` lists the folder in natural order, subfolders first.
+3. Open a subfolder, then go Back and use the path.
+4. Play, Next and Previous through the folder, which stops after the last file.
+5. Unreadable files are skipped.
+6. Dragging on the waveform makes a loop right away, and ⌘Z removes it.
+7. A repeat count is honoured.
+8. A loop that's off is skipped.
+9. The user's example values (3 times, 1 s, 2 s) show "Loop 1 · 1 of 3 · next in 1 s" and then "Loop 2 next in 2 s".
+10. Speed steps and the speed shortcuts.
+11. A relaunch restores the folder, the file and its place, and the loops.
+
+## 8. Not in 2.0
+Library sections, playlists, multiple queues, search, shuffle and repeat modes, tags and artwork, lyrics, the queue
+and Now Playing panels, the equalizer, sleep timer, YouTube downloads, a settings window, loop names and a separate
+loop editor window.
