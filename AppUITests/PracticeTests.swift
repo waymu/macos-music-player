@@ -163,8 +163,8 @@ final class PracticeRelaunchTests: PracticeTestCase {
         UITest.makeApp(folder: Self.course, scratch: Self.scratch, resetScratch: true)
     }
 
-    /// The folder, the file and the place in it (paused, never playing by itself), the file's loops and the speed
-    /// come back.
+    /// The folder, the file and the place in it (paused, never playing by itself), the file's loops, its Loops switch
+    /// and the speed come back. Loops are switched off first: with them on, a file reopens at its loop (spec §6).
     func testARelaunchRestoresTheFolderTheFileItsLoopsAndTheSpeed() {
         play("2 Numbers")
         pause()
@@ -172,6 +172,8 @@ final class PracticeRelaunchTests: PracticeTestCase {
         dragLoop(from: 0.2, to: 0.3)
         waitFor(element("loops.row.0"), "the loop")
         let part = value("loops.row.0.part")
+        element("loops.toggle").click()
+        waitUntil("Loops off") { self.value("loops.toggle") == "0" }
         element("bar.slower").click()
         waitUntil("0.9×") { Self.number(in: self.value("bar.speed")) == 0.9 }
         seek(to: 0.6) // after the loop
@@ -188,6 +190,7 @@ final class PracticeRelaunchTests: PracticeTestCase {
         waitUntil("the same place (\(place) s)") { abs((self.position?.elapsed ?? -9) - place) <= 1.5 }
         waitFor(element("loops.row.0"), "the loop after the relaunch")
         XCTAssertEqual(value("loops.row.0.part"), part, "the same loop")
+        XCTAssertEqual(value("loops.toggle"), "0", "Loops still off for this file")
         XCTAssertEqual(Self.number(in: value("bar.speed")), 0.9, "the same speed")
     }
 }
