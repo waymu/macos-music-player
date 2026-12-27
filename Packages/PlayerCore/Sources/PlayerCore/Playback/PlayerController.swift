@@ -201,9 +201,10 @@ public final class PlayerController {
 
     /// Replaces the queue with `trackIDs` (in display order) and plays from `index` (or the start).
     ///
-    /// A chosen song (`index`) that can't be played stays current, stopped, with its error shown; without one
-    /// (shuffle, play from the start) unplayable songs are skipped.
-    public func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil) {
+    /// - Parameter chosen: The user picked the song at `index` (double-click or Play on a row): if it can't be
+    ///   played it stays current and stopped, with its error shown (Android PM-8). Otherwise (a list's Play
+    ///   button, shuffle) unplayable songs are skipped.
+    public func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil, chosen: Bool = false) {
         // Views may hold ids of tracks removed by a concurrent rescan; keep only known tracks.
         let known = knownTracks(trackIDs)
         var start: Int?
@@ -219,7 +220,7 @@ public final class PlayerController {
         }
         queueGeneration += 1
         scheduleQueueSave()
-        prepareCurrent(autoplay: true, startAt: 0, skipsUnplayable: start == nil)
+        prepareCurrent(autoplay: true, startAt: 0, skipsUnplayable: !chosen || start == nil)
     }
 
     /// Turns shuffle on and plays `trackIDs` in a new random order.
@@ -356,13 +357,18 @@ public final class PlayerController {
         prepareCurrent(autoplay: isPlaying)
     }
 
-    /// Plays a specific queue item (e.g. double-clicked in the queue). If it can't be played it stays current,
-    /// stopped, with its error shown.
+    /// Plays a specific queue item the user chose (e.g. double-clicked in the queue). If it can't be played it
+    /// stays current, stopped, with its error shown.
     public func skip(to itemID: QueueItem.ID) {
+        skip(to: itemID, skipsUnplayable: false)
+    }
+
+    /// Plays a specific queue item; `skipsUnplayable` as in ``prepareCurrent(autoplay:startAt:skipsUnplayable:)``.
+    func skip(to itemID: QueueItem.ID, skipsUnplayable: Bool) {
         guard queue.items.contains(where: { $0.id == itemID }) else { return }
         saveCurrentPositionWhenSkipping()
         queue.select(itemID)
-        prepareCurrent(autoplay: true, skipsUnplayable: false)
+        prepareCurrent(autoplay: true, skipsUnplayable: skipsUnplayable)
     }
 
     /// Seeks within the current track. While loops are active: seeking into a loop makes it active
@@ -516,10 +522,10 @@ public final class PlayerController {
     /// next item is tried; at the end of the queue playback stops (no wrap-around, so a queue of broken files
     /// is walked once).
     ///
-    /// - Parameter skipsUnplayable: `false` for a song the user started directly (``skip(to:)``,
-    ///   ``play(_:startingAt:)`` with a chosen song, Play on the current song): if it can't be loaded it stays
-    ///   current and playback stops, with its error in ``lastFailure`` (Android PM-8). Progression (a song's end,
-    ///   Next, Previous, queue and library edits, launch) skips it.
+    /// - Parameter skipsUnplayable: `false` for a song the user chose (``skip(to:)``, a `chosen` song in
+    ///   ``play(_:startingAt:chosen:)``, Play on the current song): if it can't be loaded it stays current and
+    ///   playback stops, with its error in ``lastFailure`` (Android PM-8). A list's Play button, shuffle and
+    ///   progression (a song's end, Next, Previous, queue and library edits, launch) skip it.
     func prepareCurrent(autoplay: Bool, startAt: TimeInterval? = nil, skipsUnplayable: Bool = true) {
         if transientTrack != nil { transientTrack = nil } // anything from a queue ends the Finder file
         var startAt = startAt

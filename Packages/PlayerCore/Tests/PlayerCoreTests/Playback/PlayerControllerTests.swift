@@ -299,7 +299,7 @@ struct PlayerControllerTests {
         h.player.setLoops(TrackLoops(isEnabled: true, sections: [LoopSection(start: 10, end: 20, repeatCount: 2)]), for: h.ids[0])
         h.fake.failingURLs = [h.url(2)]
         let loads = h.fake.loadCount
-        h.player.play(h.ids, startingAt: 2)
+        h.player.play(h.ids, startingAt: 2, chosen: true) // double-click on its row
         #expect(h.player.currentTrack?.id == h.ids[2], "the chosen song stays current")
         #expect(h.player.currentItem?.id == h.player.queue.items[2].id)
         #expect(!h.player.isPlaying)
@@ -344,16 +344,26 @@ struct PlayerControllerTests {
         #expect(h.player.unplayableTrackIDs == [h.ids[1], h.ids[3]])
     }
 
-    /// Without a chosen song (play from the start, shuffle) the player picks the first song, so a broken one is skipped.
-    @Test func brokenFirstSongWithoutAChosenSongIsSkipped() async throws {
+    /// A list's Play button picks no song, like Shuffle: a broken first song is skipped and the first playable one
+    /// starts. Choosing the broken song itself (double-click or Play on its row) stays on it, stopped.
+    @Test func listPlaySkipsABrokenFirstSongButChoosingItStaysStopped() async throws {
         let h = try await PlayerHarness.make()
         h.fake.failingURLs = [h.url(0)]
-        h.player.play(h.ids)
+        h.player.play(h.ids, startingAt: 0) // an album's Play button
+        #expect(h.player.currentTrack?.id == h.ids[1], "the first playable song starts")
+        #expect(h.player.isPlaying)
+        #expect(h.player.unplayableTrackIDs == [h.ids[0]])
+        h.player.play(h.ids) // a playlist's Play button
         #expect(h.player.currentTrack?.id == h.ids[1])
         #expect(h.player.isPlaying)
         h.player.shuffleAndPlay([h.ids[0], h.ids[1]])
         #expect(h.player.currentTrack?.id == h.ids[1], "whichever comes first in the shuffle, the broken song is skipped")
         #expect(h.player.isPlaying)
+
+        h.player.play(h.ids, startingAt: 0, chosen: true)
+        #expect(h.player.currentTrack?.id == h.ids[0], "the chosen song stays current")
+        #expect(!h.player.isPlaying)
+        #expect(h.player.lastFailure?.trackID == h.ids[0])
     }
 
     @Test func brokenQueueIsWalkedOnceThenStops() async throws {

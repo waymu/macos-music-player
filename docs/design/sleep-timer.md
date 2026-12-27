@@ -89,6 +89,9 @@ When the countdown reaches zero:
 | Any repeat mode (Off, All, One), any position in the queue, including the last song | One rule: the song that ended stays current, paused at 0:00; the flag clears. Play plays it again, then the repeat mode applies as usual. |
 | "Stop After Each Song" repeat mode plus the flag | Same end state; the flag clears, the mode stays on. |
 | Forever loop | The menu toggle waits (the user chose the loop). The sleep timer pauses at zero instead of waiting. |
+| A broken song the user chose (double-click, Play on its row, a queue jump, Play on it as the current song) | It stays current, stopped, with its error in the player bar (parity PM-8): `play(_:startingAt:chosen: true)`, `skip(to:)`. A list's Play button, Shuffle and playback reaching the song skip it. |
+| The flag is on and the user chooses a broken song | The song stays current and stopped, and the flag **stays on**: the chip keeps showing (the song's full length) until Turn Off, or until the next song the user plays ends. Left as is (deep pass T1, risk #7). |
+| Open With (Finder) on a broken library file | Not a "chosen" start: the file is marked and the song after it in the queue plays (`insertAndPlay` skips it). Left as is (deep pass T1, risk #3). |
 
 ## Tests
 
