@@ -8,6 +8,8 @@ struct AppCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     /// The focused list's selected songs; Get Info / Show in Finder fall back to the current song.
     @FocusedValue(\.selectedSongs) private var selectedSongs
+    /// The waveform of the key window (Loops panel strip or Edit Loops window), for the Loops menu.
+    @FocusedValue(\.loopWaveform) private var waveform
 
     private var player: PlayerController { model.player }
     private var navigator: Navigator { model.navigator }
@@ -128,13 +130,16 @@ struct AppCommands: Commands {
             SleepTimerCommands(timer: model.sleepTimer, navigator: navigator)
             QueueCommands(player: player, navigator: navigator)
             Divider()
-            LoopCommands(player: player, navigator: navigator)
-            Divider()
             Button("Go to Current Song") { model.goToCurrentSong() }
                 .keyboardShortcut("l")
                 .disabled(player.currentTrack == nil)
             Button("Equalizer…") { openWindow(id: WindowID.equalizer) }
                 .keyboardShortcut("e", modifiers: [.command, .option])
+        }
+        // Loops, between Controls and Window (docs/design/loop-waveform-editor.md §5.1).
+        CommandMenu("Loops") {
+            LoopCommands(player: player, navigator: navigator, waveform: waveform, openEditor: { openWindow(id: WindowID.loopEditor) },
+                         showsEditor: model.environment.usesLoopWaveform)
         }
     }
 }
@@ -202,11 +207,17 @@ private struct QueueCommands: View {
     }
 }
 
-/// Loops (A-B repeat) group of the Controls menu (docs/design/ab-repeat.md §2). Actions go through
-/// `LoopActions`, so they are undoable and behave like the Loops panel.
+/// The Loops menu (docs/design/loop-waveform-editor.md §5.1; the first group moved from Controls with its
+/// shortcuts, ab-repeat.md §2). Actions go through `LoopActions`, so they are undoable and behave like the panel.
+/// The waveform items act on the key window's waveform; their unmodified keys (A, B, F, ⇥, ⌫) work only inside it
+/// and aren't menu key equivalents, so these items carry none (§5.1).
 private struct LoopCommands: View {
     let player: PlayerController
     let navigator: Navigator
+    let waveform: LoopWaveformController?
+    let openEditor: () -> Void
+    /// Edit Loops… exists with the waveform (`-SMPLoopWaveform` until it's the default).
+    let showsEditor: Bool
 
     var body: some View {
         let loops = player.currentLoops
@@ -218,6 +229,11 @@ private struct LoopCommands: View {
         Toggle("Loops", isOn: Binding(get: { hasLoops && loops?.isEnabled == true }, set: { LoopActions.forMenu(player).setEnabled($0) }))
             .keyboardShortcut("l", modifiers: [.command, .control])
             .disabled(!hasLoops)
+        if showsEditor {
+            Button("Edit Loops…", action: openEditor)
+                .disabled(player.currentTrack == nil)
+        }
+        Divider()
         Button("Set Loop Start") { LoopActions.forMenu(player).markStart() }
             .keyboardShortcut("[", modifiers: [.command, .option])
             .disabled(!canMark)
@@ -230,6 +246,67 @@ private struct LoopCommands: View {
         Button("Previous Loop") { player.previousLoopSection() }
             .keyboardShortcut(.leftArrow, modifiers: [.command, .shift])
             .disabled(isTyping || loops?.isActive != true)
+        WaveformCommands(player: player, waveform: waveform)
+    }
+}
+
+/// The waveform items of the Loops menu (§5.1), disabled without a waveform in the key window. "F" items also need
+/// the waveform to have keyboard focus.
+private struct WaveformCommands: View {
+    let player: PlayerController
+    let waveform: LoopWaveformController?
+
+    var body: some View {
+        let trackID = player.currentTrack?.id
+        let selection = trackID.flatMap { LoopsSession.shared.selection(in: $0) }
+        let focused = waveform?.hasKeyboardFocus == true
+        let canAdd = player.hasCurrentItem && player.duration >= 1
+        let undo = { NSApp.keyWindow?.undoManager }
+        Button("Add Loop") {
+            if let waveform { waveform.addLoopFromMenu(undoManager: undo()) } else { LoopActions.forMenu(player).addLoop() }
+        }
+        .disabled(!canAdd)
+        Divider()
+        Button("Select Next Loop") { waveform?.selectNeighbour(forward: true) }
+            .disabled(!focused || waveform?.hasNeighbour(forward: true) != true)
+        Button("Select Previous Loop") { waveform?.selectNeighbour(forward: false) }
+            .disabled(!focused || waveform?.hasNeighbour(forward: false) != true)
+        Button("Set Start to Playhead") { press(.a) }
+            .disabled(!focused || !canAdd)
+        Button("Set End to Playhead") { press(.b) }
+            .disabled(!focused || !canAdd)
+        Button("Delete Loop") { if let selection { waveform?.perform(.delete(selection), undoManager: undo()) } }
+            .disabled(!focused || selection == nil)
+        Divider()
+        Button("Zoom In") { zoom(in: true) }
+            .keyboardShortcut("+")
+            .disabled(waveform?.canZoomIn != true)
+        Button("Zoom Out") { zoom(in: false) }
+            .keyboardShortcut("-")
+            .disabled(waveform?.isFitted != false)
+        Button("Zoom to Fit") { waveform?.animateZoom(toShow: nil, at: CACurrentMediaTime()) }
+            .keyboardShortcut("0")
+            .disabled(waveform?.isFitted != false)
+        Button("Zoom to Selected Loop") {
+            if let selection, let section = player.currentLoops?.sections.first(where: { $0.id == selection }) {
+                waveform?.animateZoom(toShow: section.start...section.end, at: CACurrentMediaTime())
+            }
+        }
+        .keyboardShortcut("0", modifiers: [.command, .shift])
+        .disabled(waveform == nil || selection == nil)
+        Toggle("Follow Playhead", isOn: Binding(get: { waveform?.isFollowing == true }, set: { _ in waveform?.perform(.toggleFollow, undoManager: nil) }))
+            .disabled(waveform == nil)
+    }
+
+    private func press(_ key: WaveformKeys.Key) {
+        guard let waveform else { return }
+        waveform.perform(WaveformKeys.action(for: key, state: waveform.keyState), undoManager: NSApp.keyWindow?.undoManager)
+    }
+
+    private func zoom(in zoomsIn: Bool) {
+        guard let waveform else { return }
+        let now = CACurrentMediaTime()
+        waveform.zoomStep(in: zoomsIn, playhead: waveform.playheadTime(at: now), at: now)
     }
 }
 

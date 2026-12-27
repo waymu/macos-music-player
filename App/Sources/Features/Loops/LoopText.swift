@@ -173,13 +173,14 @@ enum LoopText {
 
     // MARK: Accessibility and confirmations
 
-    /// "Chorus, 0:42 to 1:05, 3 times, 1 second pause".
-    static func spokenRow(name: String, section: LoopSection) -> String {
+    /// "Chorus, 0:42 to 1:05, 3 times, 1 second pause"; with `precise`, tenths ("0:42.3 to 1:05.5", the waveform's loops).
+    static func spokenRow(name: String, section: LoopSection, precise: Bool = false) -> String {
         let pause = section.pauseBetweenRepeats > 0
             ? String(localized: "\(spokenPause(section.pauseBetweenRepeats)) pause", comment: "VoiceOver: pause between plays")
             : String(localized: "no pause", comment: "VoiceOver: no pause between plays")
+        let (start, end) = precise ? (preciseTime(section.start), preciseTime(section.end)) : (time(section.start), time(section.end))
         return String(
-            localized: "\(name), \(time(section.start)) to \(time(section.end)), \(plays(section.repeatCount)), \(pause)",
+            localized: "\(name), \(start) to \(end), \(plays(section.repeatCount)), \(pause)",
             comment: "VoiceOver label of a loop row"
         )
     }

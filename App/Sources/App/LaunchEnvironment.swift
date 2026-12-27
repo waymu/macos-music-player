@@ -28,6 +28,9 @@ struct LaunchEnvironment {
     var isHostingUnitTests = false
     /// Log main-thread stalls longer than this many milliseconds (``HangWatchdog``); soak and performance runs.
     var hangWatchdogMilliseconds = 0
+    /// `-SMPLoopWaveform YES`: the Loops panel shows the waveform instead of the timeline (off by default until the
+    /// loop editor is complete; docs/design/loop-waveform-editor.md §10).
+    var usesLoopWaveform = false
 
     static var current: LaunchEnvironment {
         let arguments = UserDefaults.standard
@@ -36,6 +39,7 @@ struct LaunchEnvironment {
         environment.usesInMemoryDatabase = arguments.bool(forKey: "SMPInMemoryDatabase") || environment.isHostingUnitTests
         environment.usesEphemeralDefaults = arguments.bool(forKey: "SMPEphemeralDefaults") || environment.isHostingUnitTests
         environment.hangWatchdogMilliseconds = arguments.integer(forKey: "SMPHangWatchdog")
+        environment.usesLoopWaveform = arguments.bool(forKey: "SMPLoopWaveform")
         if let paths = arguments.string(forKey: "SMPLibraryFolder"), !paths.isEmpty {
             environment.libraryFolderOverrides = paths.split(separator: ":").map { path in
                 guard path.hasPrefix("SMP_TEMP/") else { return URL(fileURLWithPath: String(path), isDirectory: true) }

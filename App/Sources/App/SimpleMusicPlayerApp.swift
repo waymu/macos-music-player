@@ -27,6 +27,15 @@ struct SimpleMusicPlayerApp: App {
         .defaultPosition(.topTrailing)
         .restorationBehavior(.disabled)
 
+        // Edit Loops… (docs/design/loop-waveform-editor.md §2.2): its frame is remembered; not reopened at launch.
+        Window("Loops", id: WindowID.loopEditor) {
+            LoopEditorWindow()
+                .withAppEnvironment(model)
+        }
+        .defaultSize(width: 1000, height: 640)
+        .windowToolbarStyle(.unified)
+        .restorationBehavior(.disabled)
+
         Settings {
             SettingsView()
                 .withAppEnvironment(model)
@@ -37,6 +46,7 @@ struct SimpleMusicPlayerApp: App {
 enum WindowID {
     static let main = "main"
     static let equalizer = "equalizer"
+    static let loopEditor = "loopEditor"
 }
 
 extension View {

@@ -108,22 +108,24 @@ final class CoverageShellTests: CoverageTestCase {
         let songItems: [(String, String)] = [
             ("Controls", "Play"), ("Controls", "Next"), ("Controls", "Previous"),
             ("Controls", "Skip Forward 10 Seconds"), ("Controls", "Skip Back 10 Seconds"),
-            ("Controls", "Go to Current Song"), ("Controls", "Set Loop Start"),
+            ("Controls", "Go to Current Song"), ("Loops", "Set Loop Start"), ("Loops", "Add Loop"),
             ("File", "Get Info"), ("File", "Show in Finder"),
         ]
         for (menuTitle, item) in songItems {
             XCTAssertFalse(isMenuItemEnabled(menuTitle, item), "\(menuTitle) › \(item) is disabled with nothing loaded")
         }
         XCTAssertFalse(isMenuItemEnabled("File", "Export Playlist…"), "Export Playlist… needs a selected playlist")
-        XCTAssertFalse(isMenuItemEnabled("Controls", "Loops"), "Loops needs a song with loops")
+        XCTAssertFalse(isMenuItemEnabled("Loops", "Loops"), "Loops needs a song with loops")
+        XCTAssertFalse(isMenuItemEnabled("Loops", "Zoom In"), "Zoom In needs a waveform")
 
         play("Snowfield")
         for (menuTitle, item) in songItems where item != "Play" {
             XCTAssertTrue(isMenuItemEnabled(menuTitle, item), "\(menuTitle) › \(item) is enabled while playing")
         }
         XCTAssertTrue(isMenuItemEnabled("Controls", "Pause"), "Controls › Pause while playing")
-        XCTAssertFalse(isMenuItemEnabled("Controls", "Set Loop End"), "Set Loop End needs a marked start")
-        XCTAssertFalse(isMenuItemEnabled("Controls", "Next Loop"), "Next Loop needs active loops")
+        XCTAssertFalse(isMenuItemEnabled("Loops", "Set Loop End"), "Set Loop End needs a marked start")
+        XCTAssertFalse(isMenuItemEnabled("Loops", "Next Loop"), "Next Loop needs active loops")
+        XCTAssertFalse(isMenuItemEnabled("Loops", "Delete Loop"), "Delete Loop needs a focused waveform and a selected loop")
     }
 
     // MARK: Helpers

@@ -14,15 +14,19 @@ enum LoopsStyle {
 
     /// Band fill (spec §4.1 table; +0.15 with Increase Contrast).
     static func fill(_ band: Band, colorScheme: ColorScheme, contrast: ColorSchemeContrast) -> Color {
-        let dark = colorScheme == .dark
+        let opacity = fillOpacity(band, isDark: colorScheme == .dark, increasedContrast: contrast == .increased)
+        return band == .off ? Color.secondary.opacity(opacity) : Color.accentColor.opacity(opacity)
+    }
+
+    /// The opacity of a band's fill colour (accent, or secondary when Loops are off); shared with the AppKit waveform.
+    static func fillOpacity(_ band: Band, isDark: Bool, increasedContrast: Bool) -> Double {
         let opacity: Double = switch band {
-        case .other: dark ? 0.30 : 0.25
-        case .active: dark ? 0.55 : 0.50
+        case .other: isDark ? 0.30 : 0.25
+        case .active: isDark ? 0.55 : 0.50
         case .pending: 0.20
         case .off: 0.25
         }
-        let boosted = opacity + (contrast == .increased ? 0.15 : 0)
-        return band == .off ? Color.secondary.opacity(boosted) : Color.accentColor.opacity(boosted)
+        return opacity + (increasedContrast ? 0.15 : 0)
     }
 }
 

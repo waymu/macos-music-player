@@ -20,6 +20,27 @@ final class LoopsSession {
 
     /// The loop created last; the panel selects it and opens its editor (spec §3), then clears it.
     var createdLoop: CreatedLoop?
+
+    /// The selected loop, shared by the panel's list, its waveform, the Edit Loops window and the Loops menu
+    /// (docs/design/loop-waveform-editor.md §7.5). It belongs to one song: read it through ``selection(in:)``.
+    private(set) var selection: CreatedLoop?
+    /// A field the panel should focus (a double-click on a loop in the waveform focuses its Start field, §4.2).
+    var focusRequest: LoopField?
+
+    /// The selected loop of `trackID`'s loops, if the selection belongs to that song.
+    func selection(in trackID: Track.ID) -> LoopSection.ID? {
+        selection?.trackID == trackID ? selection?.loopID : nil
+    }
+
+    func clearSelection() {
+        if selection != nil { selection = nil }
+    }
+
+    /// Selects `loopID` (or nothing) in `trackID`'s loops.
+    func select(_ loopID: LoopSection.ID?, in trackID: Track.ID) {
+        let new = loopID.map { CreatedLoop(trackID: trackID, loopID: $0) }
+        if new != selection { selection = new }
+    }
     /// `true` for 3 s after Set End would have made a loop under half a second (spec §3 A.5).
     private(set) var showsTooShortHint = false
 
@@ -102,11 +123,21 @@ final class LoopUndoCoordinator {
             return
         }
         lastCoalescing = coalescingKey.map { ($0, now) }
+        claim(undoManager)
+        registerRestore(previous, trackID: trackID, action: action, undoManager: undoManager, player: player)
+    }
+
+    /// Makes `undoManager` (the window being edited) the owner of loop undo: steps restore whole snapshots, so an old
+    /// step left in another window would wipe this edit. Loop steps go from every other manager (the panel and the Edit
+    /// Loops window each have one; docs/design/loop-waveform-editor.md §7.6).
+    func claim(_ undoManager: UndoManager) {
         if !managers.contains(where: { $0.value === undoManager }) {
             managers.removeAll { $0.value == nil }
             managers.append(WeakUndoManager(value: undoManager))
         }
-        registerRestore(previous, trackID: trackID, action: action, undoManager: undoManager, player: player)
+        for other in managers where other.value !== undoManager {
+            other.value?.removeAllActions(withTarget: self)
+        }
     }
 
     /// Removes every loop step from every undo manager used so far.
