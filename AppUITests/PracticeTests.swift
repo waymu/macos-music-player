@@ -153,6 +153,8 @@ final class PracticeTests: PracticeTestCase {
         // Collected rather than thrown, so the failure names every element (and the run isn't cut short).
         var issues: [String] = []
         try app.performAccessibilityAudit(for: [.sufficientElementDescription]) { issue in
+            // A Mac with a Touch Bar (mbp2) lists the system's Touch Bar container, which has no description.
+            if issue.element?.elementType == .touchBar { return true }
             issues.append("\(issue.compactDescription): \(issue.element.map { "\($0.elementType.rawValue) “\($0.identifier)” \($0.frame)" } ?? "?")")
             return true
         }
