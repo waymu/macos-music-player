@@ -55,6 +55,21 @@ struct LoopScheduleTests {
         #expect(schedule.nextCursor == nil)
     }
 
+    /// The user's example (v2 brief): each loop plays 3 times with 1 s between plays, then 2 s before the next loop.
+    /// One 1 s loop: play, 1 s, play, 1 s, play, 2 s = 7 s on the timeline, sample-accurate.
+    @Test func threePlaysOneSecondBetweenTwoSecondsAfter() throws {
+        var schedule = LoopSchedule(plan: try plan(start: 1, end: 2, count: 3, between: 1, after: 2), cursor: cursor(1, .audio(from: 10)))
+        let steps = allSteps(&schedule)
+        #expect(steps.map(\.cursor) == [
+            cursor(1, .audio(from: 10)), cursor(1, .pause(elapsed: 0)),
+            cursor(2, .audio(from: 10)), cursor(2, .pause(elapsed: 0)),
+            cursor(3, .audio(from: 10)), cursor(3, .pause(elapsed: 0)), cursor(3, .pause(elapsed: 10)),
+        ])
+        #expect(steps.map(\.frameCount) == [10, 10, 10, 10, 10, 10, 10])
+        #expect(steps.map(\.timelineStart) == [0, 10, 20, 30, 40, 50, 60])
+        #expect(schedule.nextCursor == nil)
+    }
+
     @Test func zeroPausesScheduleRepeatsBackToBack() throws {
         var schedule = LoopSchedule(plan: try plan(count: 3), cursor: cursor(1, .audio(from: 15)))
         let steps = allSteps(&schedule)

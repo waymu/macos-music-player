@@ -319,6 +319,38 @@ struct LoopPlaybackTests {
         #expect(h.player.isPlaying)
     }
 
+    /// The user's example (v2 brief): loops X, Y, Z in song order, each 3 plays with 1 s between plays, 2 s between
+    /// loops; a loop that's off is skipped with no pause for it.
+    @Test func threeLoopsThreePlaysOneSecondTwoSeconds() async throws {
+        let h = try await PlayerHarness.make()
+        let x = LoopSection(name: "X", start: 10, end: 14, repeatCount: 3, pauseBetweenRepeats: 1)
+        let y = LoopSection(name: "Y", start: 20, end: 24, repeatCount: 3, pauseBetweenRepeats: 1)
+        let z = LoopSection(name: "Z", start: 30, end: 34, repeatCount: 3, pauseBetweenRepeats: 1)
+        h.player.setLoops(TrackLoops(sections: [z, x, y], pauseBetweenSections: 2), for: h.ids[0])
+        h.player.play(h.ids)
+        var regions: [LoopRegion?] = [h.fake.loopRegion]
+        h.fake.finishLoopRegion()
+        regions.append(h.fake.loopRegion)
+        h.fake.finishLoopRegion()
+        regions.append(h.fake.loopRegion)
+        #expect(regions == [
+            LoopRegion(start: 10, end: 14, repeatCount: 3, pauseBetweenRepeats: 1, pauseAfter: 2),
+            LoopRegion(start: 20, end: 24, repeatCount: 3, pauseBetweenRepeats: 1, pauseAfter: 2),
+            LoopRegion(start: 30, end: 34, repeatCount: 3, pauseBetweenRepeats: 1, pauseAfter: 0),
+        ], "song order, 2 s between loops, none after the last")
+        h.fake.finishLoopRegion()
+        #expect(h.player.currentTrack?.id == h.ids[1])
+
+        var yOff = y
+        yOff.isEnabled = false
+        h.player.setLoops(TrackLoops(sections: [x, yOff, z], pauseBetweenSections: 2), for: h.ids[1])
+        h.player.play(h.ids, startingAt: 1)
+        #expect(h.fake.loopRegion == LoopRegion(start: 10, end: 14, repeatCount: 3, pauseBetweenRepeats: 1, pauseAfter: 2))
+        h.fake.finishLoopRegion()
+        #expect(h.fake.loopRegion == LoopRegion(start: 30, end: 34, repeatCount: 3, pauseBetweenRepeats: 1, pauseAfter: 0),
+                "Y is off: straight from X's pause to Z")
+    }
+
     @Test func playbackSkipsALoopThatIsOff() async throws {
         let h = try await PlayerHarness.make()
         var bridge = LoopSection(name: "Bridge", start: 25, end: 30, repeatCount: 2)
