@@ -452,6 +452,7 @@ struct PlayerControllerTests {
         #expect(h.player.unplayableTrackIDs == [h.ids[4]])
     }
 
+    /// PM-17: a queue of only broken songs is walked once and stops on the last one, under Repeat All too.
     @Test func brokenQueueIsWalkedOnceThenStops() async throws {
         let h = try await PlayerHarness.make(trackCount: 3)
         h.fake.failingURLs = Set(h.tracks.map(\.url))
@@ -460,6 +461,13 @@ struct PlayerControllerTests {
         #expect(h.player.unplayableTrackIDs.count == 3)
         #expect(h.fake.loadCount == 3, "each file tried once, no wrap-around")
         #expect(h.player.lastFailure != nil)
+        #expect(h.player.currentTrack?.id == h.ids[2])
+
+        h.player.setRepeatMode(.all)
+        h.player.play(h.ids)
+        #expect(!h.player.isPlaying)
+        #expect(h.fake.loadCount == 6, "Repeat All doesn't wrap the walk either")
+        #expect(h.player.currentTrack?.id == h.ids[2])
     }
 
     // MARK: Resume positions

@@ -92,6 +92,7 @@ When the countdown reaches zero:
 | A broken song, started directly (a song table's double-click or Return, a row's Play, a queue jump, a list's Play or Shuffle, Play on it as the current song) or reached by playback | One rule, as on Android (parity PM-8): it's marked and skipped, and the song after it plays. When it's the last or only song, playback stops with it current and its error in the player bar: no wrap to the first song, no dialog. Play tries it again. |
 | The flag is on and the user starts a broken song | The song after it plays and the flag applies to that song, as with any song picked while the flag is on. If nothing after it can play, the broken song stays current and stopped, and the flag **stays on** until Turn Off or until the next song that plays ends. Left as is (deep pass T1, risk #7). |
 | Open With (Finder) on a broken library file | The same rule: the file is marked and the song after it in the queue plays (`insertAndPlay`). |
+| A broken queue row double-clicked while paused | Ours plays the song after it, as a list's double-click does. Android makes that song current but leaves it paused (parity re-check; a healthy queue row tapped while paused plays). Not matched: the failure walk would need a second play state, and `skip(to:)` also serves a list's double-click on its existing queue (`jumpToChosenSong`), which plays on Android. **P2.** |
 
 ## Tests
 
