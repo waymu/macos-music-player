@@ -84,10 +84,12 @@ final class ReleaseYouTubeLiveTests: XCTestCase {
         XCTAssertTrue(field("tag.title").waitForExistence(timeout: 90), "the review step for the long video")
         startDownload()
         openDownloads()
-        let cancel = app.buttons["Cancel Download"].firstMatch
-        XCTAssertTrue(cancel.waitForExistence(timeout: 60), "the running download has a Cancel button")
+        // The newest download is the top row; cancel it while it's still fetching or downloading.
+        let row = rows.element(boundBy: 0)
+        let cancel = row.buttons.matching(NSPredicate(format: "label == %@ OR title == %@", "Cancel Download", "Cancel Download")).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 30), "the running download has a Cancel button")
         cancel.click()
-        XCTAssertTrue(app.anyItem("Cancelled").waitForExistence(timeout: 30), "the row says Cancelled, not an error")
+        XCTAssertTrue(row.staticTexts["Cancelled"].waitForExistence(timeout: 30), "the row says Cancelled, not an error")
         XCTAssertEqual(doneRows.count, 3, "the cancelled download didn't finish")
         // Leftover processes are checked by the script after the app quits.
     }

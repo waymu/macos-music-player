@@ -42,12 +42,23 @@ TEST_RUNNER_SMP_RELEASE_APP="$app" TEST_RUNNER_SMP_LIVE_YOUTUBE=1 TEST_RUNNER_SM
   -only-testing:SimpleMusicPlayerUITests/ReleaseYouTubeLiveTests > "$log" 2>&1 || status=$?
 grep -E "GATE-YT|Test Case .*(passed|failed|skipped)|error: -\[|XCTAssert" "$log" | sed -E 's/^.*GATE-YT /  /' || true
 
-sleep 3 # the service exits after the app quits
-if pgrep -fl 'yt-dlp|qjs|SimpleMusicPlayerDownloader'; then
-  echo "FAIL: downloader processes are still running"
+# No yt-dlp or QuickJS process may outlive the app (the service ends them when the app's connection closes).
+sleep 3
+if pgrep -fl 'yt-dlp|qjs'; then
+  echo "FAIL: yt-dlp or QuickJS processes are still running"
   status=1
 else
-  echo "No downloader processes left"
+  echo "No yt-dlp or QuickJS processes left"
+fi
+# The XPC service itself is launchd's: report how long it stays around (it has no tool processes left either way).
+for second in $(seq 1 30); do
+  pgrep -f 'SimpleMusicPlayerDownloader.xpc' > /dev/null || break
+  sleep 1
+done
+if pgrep -fl 'SimpleMusicPlayerDownloader.xpc'; then
+  echo "Note: the downloader service is still idle 33 s after the app quit (launchd stops it; no child processes)"
+else
+  echo "The downloader service exited ($((second + 3)) s after the app quit)"
 fi
 echo "Full log: $log"
 exit "$status"
