@@ -16,8 +16,8 @@ lessons, play them in order, and mark the phrases to repeat. Based on Anrimian's
 - **Mac basics:** media keys and AirPods controls, Now Playing, pause when headphones are unplugged, and a daily
   check for a new version.
 
-Version 2.0 removed the music library, playlists, queues, YouTube downloads, tag editing, lyrics and the equalizer
-(see the release notes). Version 1.0.0 is still available on the Releases page.
+Version 2.0 removed the music library, playlists, search, shuffle and repeat, tag editing, lyrics, the equalizer and
+the sleep timer (see the release notes). Version 1.0.0 is still available on the Releases page.
 
 ## Install
 
