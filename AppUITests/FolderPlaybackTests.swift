@@ -4,7 +4,7 @@ import XCTest
 /// folder that vanishes going up to its parent. The folder sort itself is unit-tested (LibraryViewLogicTests).
 ///
 /// Fixture (scripts/make-fixtures.sh): "Mira Solano/Desert Bloom/Disc 1/01 Mirage.flac" … (5 songs below Mira Solano);
-/// Songs in title order start with Afterglow; "Classical/Études" holds the Études album.
+/// Songs in title order start with Afterglow (Night Owls); "Classical/Études" holds the two Études.
 final class FolderPlaybackTests: CoverageTestCase {
     func testSongsPlayStartsTheFirstRow() {
         show(.songs)
@@ -28,27 +28,41 @@ final class FolderPlaybackTests: CoverageTestCase {
         waitUntil("all 5 songs below the folder") { Self.text(of: summary.value).hasPrefix("5 songs") }
     }
 
-    /// The open folder is moved away in Finder: the view goes up to its parent (the library folder) instead of
-    /// showing "Folder Not Found".
-    func testAVanishedFolderGoesUpToItsParent() throws {
-        let fixtures = URL(fileURLWithPath: UITest.fixtureFolder)
-        let folder = fixtures.appendingPathComponent("Classical")
-        // Parked next to the fixtures (the runner's own temporary folder is on the other side of its sandbox).
-        let parked = fixtures.deletingLastPathComponent().appendingPathComponent("SMPParked-Classical-\(UUID().uuidString)")
+    /// The open folder's songs are moved to the Trash, so the folder (and its parent, which only held it) leave the
+    /// library: the view goes up to the nearest folder still there (the library folder) instead of showing "Folder
+    /// Not Found". On copies: the runner can't change the fixtures, so the app copies two folders for itself.
+    func testAVanishedFolderGoesUpToItsParent() {
+        app.terminate()
+        app = UITest.makeApp()
+        app.launchArguments += ["-SMPWritableLibrary", "\(UITest.fixtureFolder)|Classical;Night Owls"]
+        app.launch()
+        waitFor(app.songRow("Afterglow", timeout: 20), "the copied library")
         openFolder("Classical")
-        waitFor(element("folders.table").item("Études"), "the folder's contents")
-        try FileManager.default.moveItem(at: folder, to: parked)
-        addTeardownBlock { try? FileManager.default.moveItem(at: parked, to: folder) }
-        waitFor(element("folders.table").item("Mira Solano"), "the parent folder's contents", timeout: 20)
+        openFolder("Études", fromRoot: false)
+        for title in ["Étude No. 1 in C", "Étude No. 2 in E"] {
+            let row = element("folders.table").item(title)
+            waitForSettledFrame(row, "“\(title)”")
+            row.rightClick()
+            let trash = app.menuItems["Move to Trash…"]
+            waitFor(trash, "Move to Trash… in the song menu")
+            trash.click()
+            let confirm = app.buttons["Move to Trash"]
+            waitFor(confirm, "the Move to Trash confirmation")
+            confirm.click()
+            waitForDisappearance(row, "“\(title)” leaving the folder", timeout: 15)
+        }
+        waitFor(element("folders.table").item("Night Owls"), "the library folder's contents", timeout: 20)
         XCTAssertFalse(mainWindow.staticTexts["Folder Not Found"].exists)
     }
 
-    /// Opens a library folder below the fixture root, from the Folders root.
-    private func openFolder(_ name: String) {
-        show(.folders)
-        let root = element("folders.roots").staticTexts.firstMatch
-        waitFor(root, "the library folder")
-        root.doubleClick()
+    /// Opens a library folder below the fixture root, from the Folders root (or a subfolder of the open folder).
+    private func openFolder(_ name: String, fromRoot: Bool = true) {
+        if fromRoot {
+            show(.folders)
+            let root = element("folders.roots").staticTexts.firstMatch
+            waitFor(root, "the library folder")
+            root.doubleClick()
+        }
         let row = element("folders.table").item(name)
         waitFor(row, "“\(name)”")
         waitForSettledFrame(row, "“\(name)”")
