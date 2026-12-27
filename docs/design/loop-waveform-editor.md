@@ -1,6 +1,6 @@
 # Loop waveform editor: UX + technical spec
 
-Status: draft for review (the reviewer approves before UI coding) · Release: v1.1.0 · Branch: `feature/loop-waveform` ·
+Status: **approved** (reviewer 2026-12-27 11:03, lead-accepted; its changes B1, B2, A1–A3 are applied below) · Release: v1.1.0 · Branch: `feature/loop-waveform` ·
 Brief: `smp-team/loop-waveform-brief.md` · Builds on `docs/design/ab-repeat.md`. The model, copy glossary, undo names,
 transport rules and edge cases there are unchanged unless §2.3 says otherwise.
 The UI copy follows the ab-repeat glossary: "loop", "start/end", "plays/times". In this doc, "region" means the drawn shape of
@@ -20,8 +20,10 @@ a loop and "draft" means a dragged range that isn't a loop yet. Neither word app
 
 **Non-goals for v1.1.0:** per-channel or stereo display; RMS or spectral layers; played-portion colouring (it would redraw
 every frame); sample editing; audible scrubbing; a beat/BPM grid; snapping to other loops or to the playhead; loop
-crossfades (an engine topic); a waveform in the player-bar seek bar; prefetching other songs' waveforms; per-song remembered
-zoom; a SwiftUI `Canvas` renderer.
+crossfades (an engine topic); snapping to zero crossings (reviewer B1: if clicks at loop seams turn out to matter, a few-ms
+gain ramp at region boundaries in the engine fixes every path at once, v1.2); sample-level drawing beyond level 0 (B2); a
+waveform in the player-bar seek bar; prefetching other songs' waveforms; per-song remembered zoom; a SwiftUI `Canvas`
+renderer.
 
 **Simplicity guard**
 - The first-time path is: **drag across the waveform → click Add Loop**. The loop starts playing, as every new loop does
@@ -110,7 +112,7 @@ fed back into the inspector.
 | §3 B, §4.2 "Drag on the timeline: releasing creates it" | Releasing leaves a **draft**; **Add Loop** (inline button, `+`, Return) creates it. This avoids accidental loops while panning or zooming on a trackpad, and lets you adjust the draft before it starts playing. |
 | §4.2 "Double-click a band: play that loop" | Double-click **selects it and focuses its Start field** (brief). Return, the row ▶ and the context menu still play it. |
 | §4.2 Only the selected loop has handles | Any visible loop's edges can be dragged. Ties go to the selected loop. |
-| §4.2 Drags snap to 0.1 s | The step depends on zoom (§4.4). Snap to zero crossings is optional. |
+| §4.2 Drags snap to 0.1 s | The step depends on zoom (§4.4). No zero-crossing snap (B1). |
 | §2 Controls-menu group | Moves to a new top-level **Loops** menu with unchanged shortcuts (§5). |
 | §10 Timeline accessibility: one element, children hidden | Each loop is an element with adjustable edges (§6) |
 | §11 Identifier `loops.timeline` | Becomes `loops.waveform` and its children (§9.2) |
@@ -129,9 +131,8 @@ chip, inline Add Loop button, Follow button).
 - **What's drawn:** the per-device-pixel min/max from the pyramid level that `WaveformViewport.level(in:displayScale:)`
   picks (the coarsest level whose buckets are ≤ 1 px), as one filled path: maxima left → right, then minima right → left.
   It's always at least 1 device pixel thick, so silence reads as a line, not a gap.
-- **Zoomed past level 0** (buckets wider than 4 pt, about > 690 pt/s at 44.1 kHz): draw the exact per-pixel min/max of
-  `WaveformAnalyzer.samples(of:in:)` for the visible range plus one view-width on each side (≤ 10 s). Fetch it again when
-  the view leaves that window (debounced 50 ms). Until it arrives, draw the level-0 envelope with linear interpolation.
+- **No sample-level drawing** (B2): the zoom stops where a level-0 bucket is about 4 pt wide (§4.5), so the envelope
+  always comes from the pyramid, one data source. `WaveformAnalyzer.samples(of:in:)` stays in PlayerCore, unused.
 - **Scale and colour:** linear, normalized to the song's absolute peak (the max |value| of the coarsest level), so quiet
   recordings still fill the lane; while loading, to the peak so far. `secondaryLabelColor`, or `labelColor` with Increase
   Contrast. The undecoded part shows the placeholder (§3.7).
@@ -146,8 +147,7 @@ chip, inline Add Loop button, Follow button).
 
 | Major | Minor | Label | Chosen from (pt/s, 56 pt spacing) |
 |---|---|---|---|
-| 0.05 s | 0.01 s | `m:ss.ss` | 1120 (max zoom is 2000) |
-| 0.1 s / 0.2 s / 0.5 s | 0.02 / 0.05 / 0.1 s | `m:ss.s` | 560 / 280 / 112 |
+| 0.1 s / 0.2 s / 0.5 s | 0.02 / 0.05 / 0.1 s | `m:ss.s` | 560 / 280 / 112 (max zoom ≈ 690, so 0.1 s is the finest step) |
 | 1 s / 2 s / 5 s | 0.25 / 0.5 / 1 s | `m:ss` | 56 / 28 / 11 |
 | 10 s / 15 s / 30 s | 2 / 5 / 10 s | `m:ss` | 5.6 / 3.7 / 1.9 |
 | 1 / 2 / 5 min | 15 s / 30 s / 1 min | `m:ss` | 0.93 / 0.47 / 0.19 |
@@ -235,6 +235,10 @@ chip, inline Add Loop button, Follow button).
 | **Pinch / scroll over the minimap** | Same as over the lane, anchored at the rectangle's centre |
 | **Two-finger click / ⌃-click** | Context menu (§4.7) |
 
+**Gesture phases** (reviewer notes): the axis lock is decided at `.began` (ignore `.mayBegin`) and holds for the whole
+gesture including its momentum events; `.cancelled` ends a gesture like `.ended` (spring-back included); a scroll gesture
+whose first event is `.changed` (no `.began` seen, e.g. right after the window activates) is treated as a pan.
+
 **Why ⌘-scroll, not plain vertical scroll:** the panel strip sits right above the scrolling list, so vertical scrolling
 that lands on it would zoom by accident, and diagonal trackpad swipes would mix pan and zoom. With ⌘-scroll, plain scrolling
 always moves through time, and pinch is the modifier-free zoom on trackpads. ⌃-scroll is the system's Accessibility Zoom.
@@ -247,7 +251,7 @@ always moves through time, and pinch is the modifier-free zoom on trackpads. ⌃
 | Ruler | Seek | Scrub: a ghost playhead follows; seek on release | — |
 | Unselected loop (body or chip) | Select it: its editor opens, no seek | Draw a new draft (overlaps are allowed) | Select and focus its Start field |
 | Selected loop body | — | **Move** it, keeping the length (`openHand` / `closedHand`) | Focus its Start field |
-| Any loop's edge | Select the loop and that edge | **Resize**: cursor `columnResize` (one-way at a limit), live time chip, snap (§4.4) | — |
+| Any loop's edge | Select the loop and that edge | **Resize**: cursor `columnResize` (one-way at a limit), live time chip, drag step (§4.4) | — |
 | Draft body / edges | — | Move / resize the draft | — |
 | Minimap rectangle body / edges | — | Pan / resize = zoom (the other edge stays put) | — |
 | Minimap outside the rectangle | Centre the view there (animated) | Jump there, then pan | — |
@@ -260,8 +264,8 @@ always moves through time, and pinch is the modifier-free zoom on trackpads. ⌃
   `LoopEditTarget.trackID` is checked again at commit (TEAM rule 4).
 - **Autoscroll:** dragging within 16 pt of the lane's side (or past it) pans at up to 1.5 view widths/s, proportional to
   depth. It runs on the display link and turns off Follow.
-- **Haptics (P1):** `NSHapticFeedbackManager` `.alignment` when a zero-crossing snap engages or an edge reaches the 0.5 s
-  minimum (only when that state changes).
+- **Haptics (P1):** `NSHapticFeedbackManager` `.alignment` when an edge reaches the 0.5 s minimum (only when that state
+  changes).
 
 ### 4.3 Hit-testing (priority order; points)
 
@@ -279,19 +283,18 @@ always moves through time, and pinch is the modifier-free zoom on trackpads. ⌃
   0…duration; edges can't cross. A draft can be any length, but Add Loop is disabled under 0.5 s.
 - **Overlaps** are allowed, with no warning. Playback order and "latest start wins" are unchanged (model); only hit-testing
   prefers narrower loops.
-- **Drag step** (applied to the pointer's time before any snap): 0.1 s below 20 pt/s (today's behaviour), 0.01 s at
-  20–200 pt/s, none above 200 pt/s (pointer resolution, 0.5 ms at max zoom).
-- **Snap to zero crossings** (Loops › Snap to Zero Crossings, defaults key `loops.snapsToZeroCrossings`, **default on**):
-  - applies at mouse-up to edge drags, both edges of a new draft, and moved loops;
-  - `WaveformAnalyzer.zeroCrossing(near:in:within: 0.01)` returns the frame-exact crossing within ±10 ms on the analyzer's
-    sample queue (typically < 20 ms). The commit waits up to 150 ms, then commits unsnapped; one undo step either way;
-  - **holding ⌘ while dragging** turns off all snapping for that drag (the Keynote/Pages convention). Typed values, keyboard
-    nudges and A/B are never snapped. Fields keep showing tenths; values are stored exact (ab-repeat §5.3).
+- **Drag step** (applied to the pointer's time): 0.1 s below 20 pt/s (today's behaviour), 0.01 s at 20–200 pt/s, none
+  above 200 pt/s (pointer resolution, about 1.5 ms at max zoom).
+- **No snap to zero crossings in v1.1.0** (reviewer B1): it would be jargon for this audience, it couldn't apply to typed
+  values, nudges and A/B anyway, and it would put an async step between mouse-up and the model write. Every drag commits
+  synchronously at mouse-up. Fields keep showing tenths; values are stored exact (ab-repeat §5.3).
 
 ### 4.5 Zoom limits and anchors
 
-- **Limits:** from fit (the whole song fills the time area, `minimumPointsPerSecond`) to **2000 pt/s**
-  (`WaveformViewport.defaultMaximumPointsPerSecond`, 0.5 ms per point). A song shorter than the view stays fitted.
+- **Limits:** from fit (the whole song fills the time area, `minimumPointsPerSecond`) to **level-0 resolution**: about 4 pt
+  per level-0 bucket, `WaveformViewport.maximumPointsPerSecond(sampleRate:bucketSize:)` (≈ 690 pt/s for 256-frame buckets
+  at 44.1 kHz, 1.45 ms per point; lower for long files whose buckets doubled, §7.1). Reviewer B2. A song shorter than the
+  view stays fitted.
 - **Steps:** ⌘+ / ⌘− zoom ×2 / ÷2, animated 0.2 s ease-out. Zoom to Selected Loop is `zoom(toShow:margin: 0.1)`.
 - **Anchors:** pinch, ⌘-scroll and smart zoom anchor at the pointer. Keyboard and menu zoom anchor at the playhead if it's
   visible, else at the selected loop's centre if visible, else at the view's centre.
@@ -319,7 +322,7 @@ always moves through time, and pinch is the modifier-free zoom on trackpads. ⌃
 |---|---|
 | A loop (selects it first) | Play Loop · Plays ▸ (Once, 2 times, 3 times, 4 times, 5 times, 10 times, Forever; current value ✓, added if it isn't in the list) · Pause Between Plays ▸ (No Pause, 1 sec, 2 sec, 3 sec, 5 sec; current ✓) · — · Zoom to Loop · Rename · — · Delete Loop |
 | The draft | Add Loop · Clear Selection · — · Zoom to Selection |
-| Empty lane or ruler | Add Loop Here (a 10 s loop from the click, `createLoop(from:to:)`, same clamping as `+`) · — · Zoom In · Zoom Out · Zoom to Fit · — · Follow Playhead ✓ · Snap to Zero Crossings ✓ |
+| Empty lane or ruler | Add Loop Here (a 10 s loop from the click, `createLoop(from:to:)`, same clamping as `+`) · — · Zoom In · Zoom Out · Zoom to Fit · — · Follow Playhead ✓ |
 
 Titles match the list's context menu ("Play Loop", "Rename", "Delete Loop") and the glossary; the brief's "Play This Loop /
 Repeat count / Pause" map to these. Plays and Pause go through `LoopActions.update` (`.changePlays` / `.changePause`), so
@@ -329,8 +332,11 @@ they learn defaults like the editor does.
 
 ### 5.1 The Loops menu (new top-level menu between Controls and Window)
 
-XCUITest drives everything through these items. Items marked **F** are enabled only while a waveform is the first responder.
-A disabled item doesn't take its key, so lists, outline views and text fields keep ←/→/⌫/⇥.
+XCUITest drives everything through these items. **Unmodified keys** (A, B, F, ⇥, ⇧⇥, ⌫, ←/→, Return, Esc) are handled by the
+waveform's own `keyDown` while it's the first responder, **never as menu key equivalents**, so a stale menu state can't
+swallow typing in a field, a list's type-select or a rename (reviewer recommendation). Their menu items carry no key
+equivalent; the keys are listed in the waveform's help tag and in the Edit Loops window. Items marked **F** are enabled only
+while a waveform has keyboard focus (`hasKeyboardFocus`, §7.4).
 
 | Item | Key | Enabled when |
 |---|---|---|
@@ -341,21 +347,21 @@ A disabled item doesn't take its key, so lists, outline views and text fields ke
 | Add Loop | — (Return in the waveform) | Song ≥ 1 s. Adds the draft if there is one, else 10 s at the playhead. |
 | Next Loop / Previous Loop | ⇧⌘→ / ⇧⌘← | As today *(moved)* |
 | — | | |
-| Select Next Loop / Select Previous Loop | ⇥ / ⇧⇥ | **F**, and a next/previous loop exists (no selection: Next selects the first loop) |
-| Set Start to Playhead / Set End to Playhead | A / B | **F** (§5.2) |
-| Nudge ▸ Left, Right / Left Slightly, Right Slightly / Left More, Right More | ← → / ⌥← ⌥→ / ⇧← ⇧→ | **F** |
-| Delete Loop | ⌫ | **F**, and a loop is selected |
+| Select Next Loop / Select Previous Loop | — (⇥ / ⇧⇥ in the waveform) | **F**, and a next/previous loop exists (no selection: Next selects the first loop) |
+| Set Start to Playhead / Set End to Playhead | — (A / B in the waveform) | **F** (§5.2) |
+| Delete Loop | — (⌫ in the waveform) | **F**, and a loop is selected |
 | — | | |
 | Zoom In / Zoom Out | ⌘+ / ⌘− | A waveform is in the key window and not at that limit |
 | Zoom to Fit | ⌘0 | Not fitted |
 | Zoom to Selected Loop | ⇧⌘0 | A loop is selected (brief: ⌘1, see §5.3) |
-| Follow Playhead ✓ | F | A waveform is in the key window |
-| Snap to Zero Crossings ✓ | — | Always (setting) |
+| Follow Playhead ✓ | — (F in the waveform) | A waveform is in the key window |
+
+Nudges (←/→ with ⌥ or ⇧) are keyboard-only, with no menu items: the field steppers and the VoiceOver actions cover them
+(reviewer recommendation; it keeps the menu short for this audience).
 
 ⌘+ must also fire for ⌘= (US layout, no ⇧); the UI test checks it, and if SwiftUI's `"+"` equivalent doesn't match ⌘=, the
 waveform handles ⌘= in `performKeyEquivalent`. Space stays Controls › Play/Pause and works while the waveform is focused.
-Return and Esc aren't menu items: the view handles them (§5.2) and passes Esc on to the panel's `onExitCommand` when it has
-nothing to cancel.
+Esc passes on to the panel's `onExitCommand` when the waveform has nothing to cancel.
 
 ### 5.2 Key rules
 
@@ -379,9 +385,9 @@ whole loop by keyboard is done with the fields or the VoiceOver actions (§6).
 | ⌘1–⌘5 | View › Songs … Folders (B16) | **⌘1 is taken.** Zoom to Selected Loop uses **⇧⌘0**: next to ⌘0 and free (open question 1). |
 | ⌘0, ⌘+, ⌘−, ⇧⌘0 | None | Free |
 | ⌘← ⌘→, ⌥⌘← ⌥⌘→, ⇧⌘← ⇧⌘→, ⌘↑ ⌘↓ | Previous/Next, skip ±10 s, Previous/Next Loop, volume | Not reused |
-| ← → ⌥← ⌥→ ⇧← ⇧→ | Lists, outline views, text editing | **F**-gated |
-| A, B, F, ⇥, ⇧⇥ | None (type-select in lists) | **F**-gated |
-| ⌫ | Song context menus (only while open), Loops list `onDeleteCommand` | **F**-gated; only one first responder at a time |
+| ← → ⌥← ⌥→ ⇧← ⇧→ | Lists, outline views, text editing | The waveform's `keyDown` only (no menu equivalent) |
+| A, B, F, ⇥, ⇧⇥ | None (type-select in lists) | The waveform's `keyDown` only |
+| ⌫ | Song context menus (only while open), Loops list `onDeleteCommand` | The waveform's `keyDown` only; one first responder at a time |
 | Space | Controls › Play/Pause | Unchanged |
 | ⌃-scroll | System Accessibility Zoom | Not used |
 
@@ -429,8 +435,8 @@ public struct WaveformAnalyzer: Sendable {                   // one shared insta
     public init(cache: WaveformCache? = nil)
     public func updates(for url: URL) -> AsyncThrowingStream<WaveformUpdate, any Error> // .partial(peaks, fraction) ~100 ms, then .complete
     public func waveform(for url: URL) async throws(WaveformError) -> WaveformPeaks
-    public func samples(of url: URL, in range: ClosedRange<TimeInterval>) async throws(WaveformError) -> WaveformSamples // ≤ 10 s
-    public func zeroCrossing(near: TimeInterval, in url: URL, within: TimeInterval = 0.01) async throws(WaveformError) -> TimeInterval
+    public func samples(of url: URL, in range: ClosedRange<TimeInterval>) async throws(WaveformError) -> WaveformSamples // ≤ 10 s; unused in v1.1.0 (B2)
+    public func zeroCrossing(near: TimeInterval, in url: URL, within: TimeInterval = 0.01) async throws(WaveformError) -> TimeInterval // unused in v1.1.0 (B1)
 }
 public struct WaveformPeaks   // Int16 min/max pyramid; levels[0] = 256-frame buckets; byteCount; levels[i].peak(in:) per pixel column
 public struct WaveformCache   // init(directory:sizeLimit: 100 MB); one entry per library path; stamp in the header; LRU trim
@@ -449,12 +455,17 @@ public enum WaveformError: LocalizedError { case fileNotFound, unsupportedFormat
 | `WaveformFollow.startTime(playhead:activeLoop:viewport:) -> TimeInterval?` | §4.6 paging; `nil` = stay |
 | `WaveformViewport.rubberBand(_ overscroll:dimension:)` | §4.1 curve; the viewport itself stays clamped, the view applies the offset as a translation |
 | `WaveformSnap.dragStep(pointsPerSecond:)` | §4.4 step table |
+| `WaveformViewport.maximumPointsPerSecond(sampleRate:bucketSize:)` (4 pt per level-0 bucket) | §4.5 zoom limit (B2) |
 | First partial sooner: ≤ 30 ms after the first decoded buffer, then every 100 ms | A fixed 100 ms first interval plus file open leaves little margin under the 150 ms first-paint budget |
 | Bucket size doubles until level 0 has ≤ 600 k buckets (about 58 min at 44.1 kHz, 53 min at 48 kHz) | The Int16 pyramid takes ~8 B per bucket: 60 min at 48 kHz would be 5.4 MB, over the 5 MB budget. With the cap, peaks are ≤ 4.8 MB at any length. The rule depends only on the AVAudioFile header, so a cache lookup before decoding still works. |
 | Format coverage: if `AVAssetReader` can't open a type the engine plays (`AudioFileTypes.defaultExtensions`, including ogg/opus/oga), decode it with `AVAudioFile` on the same queue | Formats the engine plays must never show "can't be shown" |
+| Fresh stamps for the cache key: `FileStamp(contentsOf:)`, which clears the URL's cached resource values since main ad0a7eb; `FileStamp.current(of:)` goes. Test: rewrite the file through the same `URL` object → miss | A re-tagged or replaced file must not read as unchanged (A3) |
+| A cache hit touches the entry's date only if it's older than a day | LRU needs day precision, not a metadata write per song change (reviewer note) |
+| `Log.waveform` moves to `Support/Log.swift` with the other categories | One log facade (A2) |
 
 The decode is already bounded by `AVAudioFile.length`, with alignment tests for AAC, FLAC and WAV. Add MP3 and Ogg when the
-fixture library is present.
+fixture library is present (`scripts/make-waveform-fixtures.sh`). For Ogg, the AVAssetReader decoder (drawing) and
+AVAudioFile (playback) differ by 128 frames, 2.9 ms: invisible at ≤ 690 pt/s, so it stays as is.
 
 ### 7.2 Threading rules for the analyzer (already followed; keep them)
 
@@ -501,7 +512,7 @@ focus bridging.
 
 | Layer | Redraw when | Cost target |
 |---|---|---|
-| Envelope (`drawsAsynchronously = true`, so rasterization is off main) | Viewport change (coalesced to one draw per CA commit), new peaks/samples, appearance | Path build ≤ 1 ms at 2000 pt wide |
+| Envelope (`drawsAsynchronously = true`, so rasterization is off main) | Viewport change (coalesced to one draw per CA commit), new peaks, appearance | Path build ≤ 1 ms at 2000 pt wide |
 | Ruler | Viewport change | ≤ 0.3 ms |
 | Region layers (fill, edges, chip `CATextLayer`; pooled, visible loops only) | Loops, selection or viewport change: frames only | ≤ 0.5 ms for 50 loops |
 | Playhead | Display-link tick: `position.x` only | ≈ commit only |
@@ -576,10 +587,11 @@ Measured on mbp2 in a Release build. Record the results in the last column (comm
 | First visible paint | ≤ 150 ms from the panel or window appearing (or a song change) | Signpost event "Waveform first paint" (`Log.signposter`) from the strip's `viewDidMoveToWindow`/request to the first envelope draw with data; Instruments › Points of Interest; logged once at `.info` | TBD |
 | Gestures | 120 Hz with no dropped frames at any zoom; no main-thread work > 8 ms per frame | Instruments Animation Hitches plus the "Waveform draw" signpost interval during scripted manual pinch, momentum pan and smart zoom on the 60-min song. `-SMPHangWatchdog 8` during the session. | TBD |
 | Memory | ≤ 5 MB of peaks per open song | `WaveformPeaks.byteCount` logged on completion; a unit test checks the bucket rule for a 3-hour frame count; Activity Monitor footprint delta on the 60-min song | TBD |
+| Playback CPU (A1) | ≤ +0.5 percentage points over today's ~2% while playing (cad9907) | Waveform visible and playing: the panel at fit, then the window at a mid zoom; `soak.sh`-style CPU sample over 60 s against the same song with the waveform hidden | TBD |
 | Idle CPU | 0 when nothing moves | Paused with the window and panel open: the display link is stopped (debug assertion plus a `.debug` log on start/stop); `soak.sh` CPU sample with the editor open and paused ≤ 0.5% | TBD |
 
-**Logging:** the `waveform` category (added by PlayerCore) logs analysis start and end (file name public, "cache hit" /
-"decoded", buckets, audio duration, elapsed ms), errors and damaged cache entries. The App logs first-paint ms once per song
+**Logging:** `Log.waveform` (in `Support/Log.swift`, A2) logs analysis start and end (file name `.public`, "cache hit" /
+"decoded", buckets, audio duration, elapsed ms), errors (`.public`) and damaged cache entries. The App logs first-paint ms once per song
 and display-link start/stop at `.debug` (`Log.ui`). Nothing logs per frame (Log.swift rule).
 
 ## 9. Test plan
@@ -594,7 +606,8 @@ and display-link start/stop at `.debug` (`Log.ui`). Nothing logs per frame (Log.
 | Viewport | `time(at: x(for: t)) == t`; zoom keeps the anchor time under the anchor x (randomized anchors and factors); clamping at both ends; limits; fit survives resize; level choice; visible buckets include partial edge buckets |
 | Additions | Ruler steps across the §3.3 table and both spacings; Follow (loop fits → stays; playhead leaves → 10%; fitted → nil); rubber band is monotonic and bounded below `d`; drag-step tiers |
 | Hit-testing, dragging *(largely written)* | Priority and ties; narrow loops keep a body; nested loops; the draft as a reserved-id section; edges stop 0.5 s apart and inside 0…duration; moves keep the length |
-| Snapping | Nearest crossing within the window; none → unchanged; exact frame; the sample read is clamped to the song |
+| Zoom limit | `maximumPointsPerSecond` is 4 pt per level-0 bucket (44.1/48 kHz, doubled buckets); the viewport never zooms past it |
+| Fresh stamps (A3) | Rewriting a file through the same `URL` object makes the next lookup a miss |
 
 App logic (`AppTests`): the label-text order (§3.5), tick label formatting, the A/B and arrow resolution (§5.2) as a pure
 function, the menu-enablement matrix, and the cross-window undo rule (two `UndoManager`s).
@@ -613,6 +626,7 @@ Loops-menu items; drags use `coordinate(withNormalizedOffset:).press(forDuration
 | Delete, undo | Click the loop, then Loops › Delete Loop | The row disappears; ⌘Z brings it back with an identical label |
 | Count advances | Make a 2 s loop, 3 plays | `loops.waveform.loop.0` value goes "Playing, 1 of 3" → "2 of 3" |
 | Keyboard via menu | Click the lane, then Loops › Set Start to Playhead, wait 2 s, Set End to Playhead | A loop is created (marking path) |
+| Keys don't leak (reviewer) | Focus the waveform, then: rename a loop from its context menu and type "ab f"; type-select in the list; type in the editor's Start field | The text arrives as typed; no loop edits, no Follow toggle |
 | Edit Loops window | Loops › Edit Loops…, create a loop there | The panel row appears (sync); close and reopen: same frame |
 | Shell menus | Update `CoverageShellTests` | The Loops › … paths and their enabled states |
 
@@ -631,7 +645,7 @@ make pinch or momentum, so those are manual.
    ⌘-scroll with a trackpad and a mouse wheel; plain vertical scroll over the strip doesn't zoom.
 2. The 60-min song: progressive load, memory delta ≤ 5 MB, smooth at max zoom. Also FLAC, MP3, M4A, Ogg and Opus, a damaged
    file (message shown, editing still works) and a missing file.
-3. Make a loop from scratch by dragging and Add Loop; adjust edges with snap on and off (⌘-drag); playback is seamless.
+3. Make a loop from scratch by dragging and Add Loop; adjust its edges; playback is seamless.
 4. Follow: the view holds still across repeats when the loop fits, pages for long loops, turns off when you pan, and comes
    back with Follow.
 5. Dark Mode, Increase Contrast, Reduce Motion; the VoiceOver flow (§6); the keyboard-only flow; idle CPU 0% while paused
@@ -642,13 +656,13 @@ make pinch or momentum, so those are manual.
 | # | Commit | Tests | Notes |
 |---|---|---|---|
 | 1 | PlayerCore: analyzer, peaks, cache, viewport, hit-testing, samples *(in progress)* | §9.1 rows marked "largely written" | Lead review against §7.1–7.3 |
-| 2 | PlayerCore additions: `WaveformRuler`, `WaveformFollow`, rubber band, drag step, long-file bucket rule, earlier first partial, format fallback | §9.1 "Additions", pyramid, coverage per extension | Pure; unused until 5 |
+| 2 | PlayerCore additions: `WaveformRuler`, `WaveformFollow`, rubber band, drag step, zoom limit, long-file bucket rule, earlier first partial, format fallback, fresh stamps, daily cache touch, `Log.waveform` move | §9.1 "Additions", pyramid, coverage per extension, zoom limit, fresh stamps | Pure; unused until 5 |
 | 3 | Perf fixtures (5-min MP3/M4A/FLAC; 60-min varied-amplitude song) and the `WaveformPerformance` suite | §9.3 | `make-perf-fixtures.sh` |
 | 4 | `Log`/signposts in the App, `WaveformStore`, cache directory wiring (ephemeral → temp) | AppTests: store shares one stream between two surfaces, cancels when both leave | — |
 | 5 | Strip views, drawing only: ruler, envelope, regions and chips, playhead with display link, minimap, states, appearance. Behind `-SMPLoopWaveform YES` (default off); the panel shows it instead of `LoopTimeline`. | AppTests for the label order and tick labels; manual idle CPU | Shippable: off by default |
-| 6 | Pointer: click/seek, ruler scrub, draft and inline Add Loop, edge/move drags, double-click, cursors, time chip, zero-crossing snap at mouse-up, autoscroll, context menus. Selection moves into `LoopsSession`. | UI: create, adjust, delete/undo (flag on in tests) | — |
-| 7 | Trackpad: pinch, smart zoom, pan with momentum and rubber band, ⌘-scroll, wheel; minimap pan/resize/jump; Follow and the Follow button; sample-level drawing when zoomed past level 0 | Unit: covered in 2; manual §9.4 1 and 4 | — |
-| 8 | Loops menu (moves the Controls group, adds §5.1), focus gating, key rules (§5.2) | UI: zoom via menu, keyboard via menu; `CoverageShellTests` paths | Shippable alone: the items are disabled without a waveform |
+| 6 | Pointer: click/seek, ruler scrub, draft and inline Add Loop, edge/move drags, double-click, cursors, time chip, autoscroll, context menus. Selection moves into `LoopsSession`. | UI: create, adjust, delete/undo (flag on in tests) | — |
+| 7 | Trackpad: pinch, smart zoom, pan with momentum and rubber band, ⌘-scroll, wheel; minimap pan/resize/jump; Follow and the Follow button | Unit: covered in 2; manual §9.4 1 and 4 | — |
+| 8 | Loops menu (moves the Controls group, adds §5.1), focus gating, key rules (§5.2) in the lane's `keyDown` | UI: zoom via menu, keyboard via menu, keys don't leak; `CoverageShellTests` paths | Shippable alone: the items are disabled without a waveform |
 | 9 | Accessibility tree and announcements. **Flip the default on**, delete `LoopTimeline*`, update ab-repeat.md (§2.3) and QA.md. | UI: waveform appears, count advances; VoiceOver manual pass | The reviewer re-checks the simplicity guard here |
 | 10 | Edit Loops… window: scene, autosaved frame, toolbar and transport, shared content, cross-window undo rule | UI: Edit Loops window; AppTests: undo rule | — |
 | 11 | Record the §8 results; HANDOFF status line "Loop editor"; release note | — | Release note (draft): "Loops: see the song's waveform while you make loops. Drag across it and click Add Loop, pinch or ⌘-scroll to zoom, and drag a loop's edges to fine-tune it. Loops › Edit Loops… opens a larger editor." |
@@ -662,8 +676,7 @@ make pinch or momentum, so those are manual.
    button and Return: still one gesture plus one click.
 4. **Double-click a loop: focus its numbers (brief) or play it (today)?** → **Focus its numbers.** Return, the row ▶ and the
    context menu play it.
-5. **Snap to zero crossings by default?** → **On.** The shift is ≤ 10 ms and inaudible, and it means fewer clicks at the
-   seam. ⌘-drag bypasses it and the menu toggle turns it off.
+5. **Snap to zero crossings by default?** → **Not in v1.1.0** (reviewer B1, lead-accepted; see §1 non-goals and §4.4).
 6. **Analyzer QoS: `.utility` (built) or `.background` (brief)?** → **`.utility`** for the song on screen (§7.2).
 7. **With Int16, peaks pass 5 MB for songs longer than about 55 min.** → **Cap level 0 at 600 k buckets** by doubling the
    bucket size (§7.1), rather than switching to Int8 (half the size, but quiet passages get coarse).
