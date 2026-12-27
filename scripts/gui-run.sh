@@ -40,7 +40,19 @@ if [ -n "$LOCK" ]; then
   # The lead's gate runs have priority (smp-team/DESKTOP-RULES.md): while a lead run waits it leaves LEAD-WAITING next
   # to the lock, and other owners don't take the desktop until it's gone (one older than LOCK_WAIT counts as stale).
   NEXT="$(dirname "$LOCK")/LEAD-WAITING"
-  if [ "${SMP_UI_OWNER:-}" = lead ]; then echo "$$" > "$NEXT"; trap 'rm -f "$NEXT"' EXIT; fi
+  # Several lead runs can wait at once (the lead's subagents): each leaves its own marker in LEAD-WAITING.d, and
+  # LEAD-WAITING itself goes only when no live lead run is waiting any more.
+  lead_wait_start() { mkdir -p "$NEXT.d"; : > "$NEXT.d/$$"; echo "$$" > "$NEXT"; }
+  lead_wait_end() {
+    rm -f "$NEXT.d/$$"
+    local marker alive=""
+    for marker in "$NEXT.d"/*; do
+      [ -e "$marker" ] || continue
+      if kill -0 "${marker##*/}" 2>/dev/null; then alive=1; else rm -f "$marker"; fi
+    done
+    [ -n "$alive" ] || rm -f "$NEXT"
+  }
+  if [ "${SMP_UI_OWNER:-}" = lead ]; then lead_wait_start; trap lead_wait_end EXIT; fi
   waited=0
   until { [ "${SMP_UI_OWNER:-}" = lead ] || [ ! -f "$NEXT" ] || [ -n "$(find "$NEXT" -mmin +$((LOCK_WAIT / 60)) 2>/dev/null)" ]; } \
     && ( set -o noclobber; echo "${SMP_UI_OWNER:-$(whoami)} (pid $$, $(date +%H:%M:%S)): $*" > "$LOCK" ) 2>/dev/null; do
@@ -59,7 +71,7 @@ if [ -n "$LOCK" ]; then
     [ "$waited" -eq 0 ] && echo "gui-run: waiting for the desktop: $(cat "$LOCK" 2>/dev/null)"
     sleep 10; waited=$((waited + 10))
   done
-  [ "${SMP_UI_OWNER:-}" = lead ] && rm -f "$NEXT"
+  [ "${SMP_UI_OWNER:-}" = lead ] && lead_wait_end
   trap '[ -n "${DONE:-}" ] && rm -f "$LOCK"' EXIT
 fi
 
