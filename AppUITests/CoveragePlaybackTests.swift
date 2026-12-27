@@ -209,7 +209,7 @@ final class CoveragePlaybackTests: CoverageTestCase {
         let row = app.songRow(title)
         XCTAssertTrue(row.waitForExistence(timeout: 5), "song “\(title)”", file: file, line: line)
         row.rightClick()
-        let menuItem = app.menuItems[item]
+        let menuItem = app.contextMenuItem(item)
         XCTAssertTrue(menuItem.waitForExistence(timeout: 5), "“\(item)” in the song menu", file: file, line: line)
         return menuItem
     }

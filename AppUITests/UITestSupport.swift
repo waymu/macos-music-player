@@ -140,3 +140,13 @@ extension XCUIElement {
         }
     }
 }
+
+extension XCUIApplication {
+    /// An item of the open context (or pop-up) menu, not the menu bar's item of the same name: the menu bar's items
+    /// are always in the accessibility tree, and the Song menu repeats the song context menu's items (Play Next, Add
+    /// to Queue, Add to Playlist, …), so `menuItems[title]` matches two. An open context menu is a menu directly
+    /// under the application; the menu bar's menus are under the menu bar.
+    func contextMenuItem(_ title: String) -> XCUIElement {
+        children(matching: .menu).descendants(matching: .menuItem)[title]
+    }
+}

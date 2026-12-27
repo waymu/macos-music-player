@@ -52,7 +52,7 @@ final class RowHeightTests: CoverageTestCase {
             let row = app.songRow(title)
             waitFor(row, "“\(title)”")
             row.rightClick()
-            let submenu = app.menuItems["Add to Playlist"]
+            let submenu = app.contextMenuItem("Add to Playlist")
             waitFor(submenu, "Add to Playlist")
             submenu.hover()
             let item = submenu.menuItems["Heights"]

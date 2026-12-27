@@ -142,7 +142,7 @@ class UIAuditTourTests: CoverageTestCase {
             let row = app.songRow(title)
             guard found(row, title) else { continue }
             row.rightClick()
-            let submenu = app.menuItems["Add to Playlist"]
+            let submenu = app.contextMenuItem("Add to Playlist")
             guard found(submenu, "Add to Playlist") else { continue }
             submenu.hover()
             let item = submenu.menuItems["Audit"]

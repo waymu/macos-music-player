@@ -153,7 +153,7 @@ final class CoverageQueuesTests: CoverageTestCase {
         makeSongsAndAlbumQueues() // Desert Bloom is current
         show(.songs)
         app.songRow("Polar Drift").rightClick()
-        let playNext = app.menuItems["Play Next"]
+        let playNext = app.contextMenuItem("Play Next")
         waitFor(playNext, "Play Next")
         playNext.click()
         let list = showAllQueues()
