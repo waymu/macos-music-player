@@ -200,6 +200,7 @@ apply, it also records:
 - **SO-14** Selection › Play all → a **new** queue named "**Created HH:MM**" ("Created 11:37"), the time it was
   created, holding the selected songs. A single song's menu › Play uses the list's queue instead (QM-15).
   [shot sel-play] [research: not in it]
+- **SO-15** The "Unsupported format" mark survives a force-stop and relaunch, and Settings › Rescan media storage.
 
 ## FD — Folders
 
@@ -361,6 +362,8 @@ apply, it also records:
   [research §11.2: confirmed; research §3.2 (BINARY collation): confirmed]
 - **SRT-4** Album, artist and genre detail have no Sorting. Album detail is always disc → track (untagged first).
   Genre detail looked like newest-added first.
+- **SRT-5** Albums › Sorting: By name, By artist, By track count (the default, with "More first"). The direction label
+  follows the option ("Z - A" for name and artist), as in Tracks.
 
 ## MP — Mini player and Now Playing
 
@@ -409,6 +412,11 @@ apply, it also records:
 - **MP-12** Show in folders from the panel's menu collapses the panel and opens Library › Folders at the song.
 - **MP-13** Back collapses the expanded panel. With nothing loaded, it shows "No current track", "Unknown author",
   00:00 / 00:00, and disabled controls.
+- **MP-14** Now playing with a broken song current: a placeholder cover, and the ☆, ⏱ and Equalizer buttons are
+  enabled. Tapping the cover does nothing (it stays stopped). `not reproduced:` the page with no song loaded; that
+  state can't be reached without emptying every queue. [shot np-broken]
+- **MP-15** "Display track file name instead of title" also applies to the notification and the media session
+  (lock screen), e.g. "U6.mp3".
 
 ## QM — Queues (multiple play queues)
 
@@ -493,6 +501,10 @@ apply, it also records:
 - **QM-25** Save as playlist keeps the queue's **displayed (shuffled) order** and its duplicates.
 - **QM-26** The queue list follows the current song: after ⏭ it scrolls back to show the new current song, even after
   you scrolled it away by hand.
+- **QM-27** Removing the playing song when it's the queue's **last** row behaves like reaching the end: the first song
+  becomes current, playing under Repeat play queue and **paused** under Do not repeat.
+- **QM-28** After a queue's only song is removed (QM-19 switches to another queue), **Undo puts the song back into the
+  emptied queue but doesn't switch back to it**.
 
 ## PM — Playback modes
 
@@ -551,6 +563,10 @@ apply, it also records:
 - **PM-16** ⏮ from the song after an unplayable one tries the unplayable song, which is skipped forward again, so
   playback ends up back on the same song. ⏮ doesn't jump over error-marked songs.
 - **PM-17** A queue of only unplayable songs under Repeat play queue **stops**; it doesn't loop endlessly.
+- **PM-18** Under Repeat play queue, when the **last** song is broken and the song before it ends naturally,
+  playback moves onto the broken song and **stops** there. It doesn't wrap to the first song.
+- **PM-19** A selection whose **first** song is broken (corrupt, untitled jam, waterloo › Play all) skips to the next
+  selected song and plays it.
 
 ## SLP — Sleep timer
 
@@ -587,6 +603,8 @@ apply, it also records:
 - **SLP-9** With 1 hour or more left, the chip shows H:MM:SS ("01:00:00"); otherwise mm:ss.
 - **SLP-10** The hours field takes two digits (0–99; typing "100" leaves "10"). "Stops around" shows only a clock time,
   even when the end is days away (99 h → "Stops around 3:31 PM").
+- **SLP-11** "+5 min" **adds** to the remaining time (00:30 → 05:30). It doesn't change the remembered duration: after
+  Stop, the dialog shows the original value again.
 
 ## SPD — Speed, pitch and playback options
 
@@ -604,6 +622,7 @@ apply, it also records:
   and the media session reports it.
 - **SPD-5** Settings › Player › Sound processing (SET-6): "Skip silence" (off) and "Sound balance". "Enabled media
   players" chooses the playback engines; "Android media player" notes "Does not support skipping silence".
+- **SPD-6** ⊖/⊕ **repeat while held** (holding ⊕ for 2.5 s went from 1.00x to 1.16x).
 
 ## EQZ — Equalizer and effects
 
@@ -706,6 +725,8 @@ apply, it also records:
 - **FAV-5** Liked songs are appended to Favorites in the order they were liked, the first at the top.
 - **FAV-6** Un-liking from inside Favorites (☆ in the entry menu) removes the row at once. The message 'Track
   "Afterglow" deleted from playlist "Favorites"' has no Undo or Cancel action. [shot unfav]
+- **FAV-7** ★ shows after the title in list and queue rows only. It doesn't appear in the mini-player or panel title,
+  or in the "Play queues" panel.
 
 ## LYR — Lyrics
 
@@ -759,6 +780,10 @@ apply, it also records:
   moves **word by word** ("Alpha" alone at 0:02). Speaker prefixes ("M: Hi there", "F: Yo back") are kept in the text,
   and the line's highlight takes a **different tint** (warm beige instead of blue-grey). [shot lyr-words-3s]
   [shot lyr-words-7s] [research §9.3: confirmed]
+- **LYR-12** Word-level LRC tints **only the current word**, with no karaoke fill of the earlier words ("Bravo" alone
+  at 0:03). Each speaker prefix has its own tint: "M:" lines warm beige, "F:" lines teal. In a gap left by an empty
+  stamp, the faint tint goes to the next **text** line, not the blank row. [shot lyr-words-35] [shot lyr-words-85]
+  [shot lyr-gap-11s]
 
 ## TAG — Tag editor
 
@@ -841,6 +866,8 @@ apply, it also records:
 - **TAG-20** **A file-name clash is resolved automatically:** renaming "Track 2" to "Track 1" next to an existing
   "Track 1.mp3" produced "Track 1 (1).mp3", with no message. A renamed file keeps its playlist and queue entries (it
   stayed in Favorites).
+- **TAG-21** WAV: a WAV with an album shows every row, including Album artist and Track/Disc (TAG-9). Editing its
+  title writes **both** a LIST/INFO chunk (IART, INAM, IPRD, …) and an "id3 " chunk (ID3v2.3) after the audio data.
 
 ## FIL — Files and library changes
 
@@ -978,6 +1005,9 @@ apply, it also records:
   - "Covers shape": rounded square (default) or circle, applied to all covers including the big Now playing cover;
   - changes apply instantly (the activity is recreated).
   [shot L2 83-follow-off] [shot L2 87-circle-covers]
+- **SET-10** Adding "txt" to Allowed file extensions is accepted without confirmation, and appears in the summary, but a
+  .txt file in the library folder is still **not listed**. Only files the system indexes as audio are considered, so
+  the list is a filter, not a way to add file types. Restored to default afterwards.
 
 ## SYS — System integration (mapping for the Mac in the gap matrix)
 
@@ -1017,6 +1047,8 @@ apply, it also records:
   The main queue is untouched. Closing the sheet keeps the file playing, while the main app still shows its own
   queue's song. Pressing ▶ in the main app goes back to the queue, and the external file stops. [shot open-with]
   [research §12.5: confirmed]
+- **SYS-9** `not reproduced:` Open with on two files at once. adb's VIEW carries one file, and the Files app's
+  multi-select "Open with" wasn't tried.
 
 ## PER — Persistence across relaunch (force-stop, then launch)
 
@@ -1042,6 +1074,8 @@ apply, it also records:
 - **PER-6** Also restored after relaunch (lane 2): the EQ band values and mode, and the last player page (Lyrics / Now
   playing / Play queue).
 - **PER-7** An open detail screen (album "Desert Bloom") is restored after a force-stop and relaunch.
+- **PER-8** Restored after a force-stop: an open artist detail ("Band A"), an open genre detail ("Jazz"), and a folder
+  three levels deep. Back then goes up one level, because the navigation stack is rebuilt.
 
 ## EDG — Edge cases and stress
 
