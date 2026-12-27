@@ -10,6 +10,11 @@ natively on macOS. The gap matrix keyed on these IDs is in `docs/review/android-
   `docs/research/android-features.md`, written from that source) are cross-checked: each entry says whether it
   confirms the research, differs from it, or isn't in it.
 - **Library:** `scripts/make-behavior-fixtures.sh` (identical files on the emulator, in `/sdcard/Music`, and in our app).
+  The first half of the pass (before 10:50 on 2026-12-27) used an equivalent parity set (1,046 files: two tagged
+  albums with covers, a multi-disc album, a compilation, "Rock;Pop;Jazz" / "Hip-Hop/Rap" / "Pop, Soul" genres,
+  plain/synced/sidecar lyrics, untagged files, long and non-Latin names, nested folders, five formats, short,
+  zero-length and corrupt files, 1,000 scale songs). The behaviors recorded don't depend on which set was used.
+- **Lanes:** two emulators (`smp-play` and its clone `smp-play-2`), explored in parallel by area.
 - **Screenshots** are kept locally on mbp2 only and are never committed. `[shot ID]` refers to one.
 - **Out of scope** (user decisions): cloud sync; the confirmed drop list in `docs/review/android-parity.md`.
 
@@ -37,30 +42,565 @@ apply, it also records:
 
 | Code | Area | Status |
 |---|---|---|
-| ON | First run, permissions, empty library | – |
-| NAV | Navigation and global patterns | – |
-| SO | Songs list | – |
-| FD | Folders | – |
-| AR | Artists (list and detail) | – |
-| AL | Albums (list and detail) | – |
-| GE | Genres (list and detail) | – |
-| SRC | Search | – |
-| SRT | Sorting and list display | – |
-| MP | Mini player and Now Playing | – |
-| QM | Queues | – |
-| PM | Playback modes (repeat, shuffle, stop-after, A-B, resume) | – |
-| SLP | Sleep timer | – |
-| SPD | Speed, pitch and playback options | – |
-| EQZ | Equalizer and effects | – |
-| PLS | Playlists | – |
-| FAV | Favorites | – |
-| LYR | Lyrics | – |
-| TAG | Tag editor | – |
-| FIL | Files and library changes | – |
-| SET | Settings | – |
-| SYS | System integration (each mapped to a Mac equivalent or dropped) | – |
-| PER | Persistence across relaunch | – |
-| EDG | Edge cases and stress | – |
-| ABT | About, help, misc | – |
+| ON | First run, permissions, empty library | done |
+| NAV | Navigation and global patterns | done |
+| SO | Songs list | done |
+| FD | Folders | partial (lane 2: rename/hide/delete) |
+| AR | Artists (list and detail) | done |
+| AL | Albums (list and detail) | done (lane 2: Edit) |
+| GE | Genres (list and detail) | done |
+| SRC | Search | partial (lane 2: other tabs) |
+| SRT | Sorting and list display | partial (lane 2: Albums) |
+| MP | Mini player and Now Playing | partial (lane 2: Now Playing) |
+| QM | Queues | done |
+| PM | Playback modes (repeat, shuffle, stop-after, A-B, resume) | done (A-B: not in the app) |
+| SLP | Sleep timer | done |
+| SPD | Speed, pitch and playback options | lane 2 |
+| EQZ | Equalizer and effects | lane 2 |
+| PLS | Playlists | done |
+| FAV | Favorites | done |
+| LYR | Lyrics | lane 2 |
+| TAG | Tag editor | lane 2 |
+| FIL | Files and library changes | done |
+| SET | Settings | lane 2 |
+| SYS | System integration (each mapped to a Mac equivalent or dropped) | done |
+| PER | Persistence across relaunch | done |
+| EDG | Edge cases and stress | done |
+| ABT | About, help, misc | lane 2 |
 
 <!-- One "## CODE — Area" section per area below, in the order above. -->
+
+
+## ON — First run, permissions, empty library
+
+- **ON-1** First launch → the system prompt "Allow Music Player to access music and audio on this device?" appears at
+  once. There's no welcome screen, onboarding or folder picker. [shot fr-01] [research: not in it]
+- **ON-2** Deny → the whole content area shows "Application can not work without file permission" and a "Try again"
+  button. Try again asks again; on the second ask the system's deny button is the "don't ask again" variant.
+  [shot fr-02-denied] [research: not in it]
+- **ON-3** Allow → Library › Tracks opens filled. The 1,046-file library appeared within seconds, with no progress UI.
+  [shot fr-03-allowed]
+  [research ui §A4.1: differs — research: a centered loading spinner; drawer shows "Scanning file tags: …"]
+- **ON-4** There is no "add folder" step. The library is every audio file the system media index knows on the device,
+  minus excluded folders and minus files shorter than 10 s (SET).
+  [research §2.1: confirmed; research also filters by an extension allow-list]
+- **ON-5** Empty states (exact text):
+  - Tracks: "No tracks found on the device".
+  - Playlists: "No playlists found on the device".
+  - Play queue: "Play queue is empty".
+  - Search: "No matching search results found".
+  - An empty playlist: "Playlist is empty. Tracks can be added to playlists on library screens."
+  [research §3.4: differs — research says "songs" where the app says "tracks"; other strings match]
+
+## NAV — Navigation and global patterns
+
+- **NAV-1** Drawer (☰):
+  - the header shows the cloud-sync state ("No connected cloud storages", plus a disabled "Run sync"; out of scope);
+  - items: Library, Playlists, Cloud storages, Settings, About; the current one is checked.
+  [research ui §A1: differs — research: no "Cloud storages" item; header shows scan/missing-files status]
+- **NAV-2** Library toolbar:
+  - the title is "Library", with the current tab as the subtitle and a ▾;
+  - tapping it opens the tab picker: Tracks, Folders, Artists, Albums, Genres;
+  - the actions are Search 🔍 and ⋮. [research ui §A1: differs — research names the first tab "Songs", not "Tracks"]
+- **NAV-3** List ⋮ menus:
+  - Tracks: Sorting, Sleep timer, Equalizer.
+  - Folders: Sorting, Excluded folders, Sleep timer, Equalizer.
+  - Artists / Albums / Genres: Sorting, Sleep timer, Equalizer.
+  - Playlists: Import playlist, Sleep timer, Equalizer.
+  - Album / artist / genre detail screens: only Sleep timer and Equalizer. Their own action is a toolbar button: Edit
+    (album) or Rename (artist, genre). [research ui §A5.3: confirmed]
+- **NAV-4** Rows: the cover (embedded art, else a tinted placeholder) with a ▶ overlay; the title in bold; a subtitle
+  "Artist • mm:ss"; and a ⋮ ("Open track menu: <title>").
+  - **Long titles wrap onto as many lines as needed.** Nothing is truncated with an ellipsis. [shot tracks-az]
+  - A favorite song shows ★ after its title in every list (FAV).
+  [research ui §A3: confirmed; title wrapping, the ★ and the menu label not in it]
+- **NAV-5** Floating button: on Tracks, Folders (inside a folder), album detail, artist detail and playlist detail, it
+  plays the whole list.
+  - It honors the current shuffle mode: the icon is ▶ when shuffle is off and 🔀 when it's on.
+  - **Long-pressing it toggles shuffle** without starting playback.
+  - On Playlists it is + (create playlist).
+  [shot album-fab] [shot fab-long] [research ui §A2: confirmed (re-checked: album detail FAB, long-press = shuffle)]
+- **NAV-6** Undo: destructive list actions show a snackbar with "Undo" or "Cancel". There are no confirmation dialogs
+  for queue or playlist-entry removal. File deletion and removing missing entries do confirm (FIL, lane 2).
+  - Rough lifetimes: "Queue item removed" ~5 s; "Playlist sorted" ~9 s.
+  [research ui §A4.10: differs — research: the playlist-entry snackbar lasts 10 s, the sort Undo 18 s]
+- **NAV-7** When missing files exist, a small ⓘ badge sits on the toolbar's drawer/back icon (FIL-4).
+  [shot file-not-found] [research §12.3: confirmed]
+- **NAV-8** Restored at launch (also after a force-stop):
+  - the last top-level section (Library or Playlists);
+  - the last library tab;
+  - the folder being browsed;
+  - the expanded play queue screen, if it was open. [research §1.3: confirmed]
+
+## SO — Songs list (Library › Tracks)
+
+- **SO-1** Tapping a row or its cover plays the list from that song, in the queue "All tracks" (QM-1). The row is
+  highlighted and its cover shows ❚❚. Tapping the current song again toggles play/pause. [shot after-tap-aurora]
+  [research §3.5: confirmed; the "All tracks" queue not in it]
+- **SO-2** The track menu (⋮) is a popup with two pages.
+  - The header shows the title, then "artist • mm:ss • size" (e.g. "83 kB"), then a ☆ favorite toggle.
+  - Page 1, in order: Play, Play next, Add to queue, Add to playlist, Edit tags, Show in folders, Send, Delete.
+  - Swiping the popup left shows page 2: "Back" and "Configure menu" (customizable menus; confirmed dropped,
+    FA-14).
+  [shot track-menu] [shot track-menu2] [research §3.6: confirmed; the ☆ toggle not in it]
+- **SO-3** Track menu › Play → the queue "All tracks" containing **only that song** (QM-15). [research: not in it]
+- **SO-4** Track menu › Show in folders → switches to Library › Folders inside the song's folder, with the song's row
+  highlighted. [shot show-in-folders] [research ui §A4.2: confirmed]
+- **SO-5** An unreadable file stays listed, greyed:
+  - the title is the file name, and the subtitle reads "Unknown author • 00:00 • Unknown file play error" (error part
+    in red);
+  - after a playback attempt the subtitle reads "… • Unsupported format".
+  [shot tracks-az] [research §13.4: confirmed]
+- **SO-6** Files shorter than 10 s and zero-length files are not listed (the Settings › Library default).
+  [research §2.1: confirmed]
+- **SO-7** Long-press a row → selection mode:
+  - The toolbar is tinted and shows the count, then Play all, Select all, Play next, and ⋮ (Add to queue, Add to
+    playlist, Send, Delete).
+  - Tapping rows toggles them.
+  - Add to playlist ends selection mode.
+  [shot multiselect] [research ui §A5.2: confirmed]
+- **SO-8** Newly added files can show "00:00" as their duration until the app has read them (seen right after 1,000
+  files reappeared). [research §2.6: confirmed; research also shows "Unknown file play error" until then]
+
+- **SO-9** Swiping a song row sideways (short or long) in Tracks = **Play next**, with the snackbar 'Track "'Til Dawn"
+  will be played next'. Into an empty queue, the song becomes the queue and is current. (The research says the same
+  for album, artist, genre, folder and playlist rows; only song rows were tested.) [shot swipe-row]
+  [research ui §A2: confirmed]
+- **SO-10** Missing tags:
+  - no artist → "Unknown author";
+  - no artist but an album artist → the album artist is shown as the artist ("Album Artist Only" / "Only Album
+    Artist");
+  - no title → the file name.
+- **SO-11** Odd files:
+  - a truncated MP3 with intact tags is listed normally (its duration comes from the tags);
+  - AAC data in a ".mp3" file is read and played as AAC;
+  - zero-length files and files shorter than 10 s are not listed (0.5 s, 3 s and 9 s absent; 11 s present).
+- **SO-12** Cover art comes only from tags. A "folder.jpg" next to an untagged song is **not** used (placeholder
+  shown). A 3000×3000 embedded cover displays normally. [shot covers-folder] [shot covers-huge]
+
+## FD — Folders
+
+- **FD-1** Root: one row, "Internal shared storage" / "storage/emulated/0 • N tracks".
+  - Inside a folder, the first row is a path header: a folder icon, the path ("storage/emulated/0/Music/Singles"),
+    and an icon at the right end.
+  - **Tapping the header goes up one level.** **The icon jumps to the storage root.** Back also goes up one level.
+  - Rows: subfolders first (with their recursive track count), then the songs.
+  - Hidden (dot) folders and folders with a .nomedia file don't appear.
+  [shot folders-music] [shot fd-mixed] [research ui §A4.2: confirmed (re-checked)]
+- **FD-2** Folder row menu: Play, Play next, Add to queue, Add to playlist, Rename folder, Send, Hide, Delete folder.
+  [shot folder-menu] [research ui §A5.1: confirmed]
+- **FD-3** Play (menu or floating button) → the queue "Folder: <folder name>", containing every song below the folder
+  (recursive) in the folder sort order. [research §3.5: confirmed; the "Folder:" queue name not in it]
+- **FD-4** Folders ⋮ › Sorting:
+  - options: By name, By file name, By date of addition (default), By duration, By size;
+  - a direction checkbox ("Later first" by default, checked);
+  - the "Display track file name instead of title" checkbox.
+  [research §3.2: differs — the checkbox reads "Display song file name…" in research; rest matches]
+- **FD-5** A folder renamed or moved outside the app is followed: the same entries appear under the new name, and
+  playlists and queues keep them (FIL-2). If the folder you were browsing disappears, Folders falls back to the root.
+  [research §2.5: confirmed; the fall-back to the root not in it]
+
+## AR — Artists
+
+- **AR-1** Row: name, then "N tracks • M albums". The albums part is omitted when 0.
+  - An album artist with no tracks of their own is listed with only "1 album" (e.g. "Various Artists" for a
+    compilation).
+  - Artist strings are not split: "Kai Tanaka feat. Mira Sol" and "Mira Sol & Kai Tanaka" are separate artists.
+  [research §3.4: differs — research says "N songs", not "N tracks"; the rules match]
+- **AR-2** Sorting: By name, or By track count (the default, with "More first" checked). The name order is
+  code-point order, case-sensitive (SRT-3).
+  - Artist identity is case-sensitive: "abba tribute" and "ABBA Tribute" are two artists.
+  - No separator splits an artist: "Alpha & Beta", "Alpha; Beta", "Alpha / Beta", "Alpha feat. Beta" and
+    "Alpha, Beta" are five separate artists.
+  [research §3.2: confirmed (BINARY collation; "By song count" wording)]
+- **AR-3** Artist detail:
+  - the toolbar shows the name and "N tracks • M albums", a Rename button, and ⋮;
+  - an "Albums" section is a horizontal carousel (cover, name, "N tracks");
+  - a "Tracks" section lists all the artist's songs;
+  - the floating button plays all → "Artist: <name>".
+  [shot artist-detail] [research ui §A4.4: differs — research: section "Songs" and "N songs", not "Tracks" / "N tracks"]
+- **AR-4** Artist row menu: Play, Play next, Add to queue, Add to playlist, Rename, Send. [research ui §A5.1: confirmed]
+
+## AL — Albums
+
+- **AL-1** Row: the cover, then "Artist • N tracks". [shot albums]
+  [research §3.4: differs — research says "N songs", not "N tracks"]
+- **AL-2** One album = album name + album artist (or the artist, when there's no album artist).
+  - A multi-disc album (CD1/CD2 folders) is one album.
+  - A stray copy in another folder with the same tags joins the album ("6 tracks").
+  - "Greatest Hits" by Band A and by Band B are two albums. "Mixed Bag" with two different artists and no album
+    artist is also **two** albums. A compilation with album artist "Various Artists" is one.
+  - An album with no artist shows only "N tracks".
+  [research §1.1: confirmed]
+- **AL-3** Album detail:
+  - the toolbar shows the album name, "Artist • N tracks", an Edit button, ⋮ (Sleep timer, Equalizer), and the
+    floating play button;
+  - rows are ordered by disc, then track number, with songs lacking a number first;
+  - the row subtitle is "Track N • Artist • mm:ss", or "Disc 2 • Track 1 • Artist • mm:ss" when a disc number is
+    tagged.
+  [shot album-detail] [shot album-fab] [research ui §A4.6: confirmed except wording ("N songs" in research)]
+- **AL-4** Album row menu: Play, Play next, Add to queue, Add to playlist, Edit, Send. [shot album-menu]
+  [research ui §A5.1: confirmed]
+- **AL-5** Playing an album → the queue "Album: <album>". [research: not in it]
+
+## GE — Genres
+
+- **GE-1** Row: name, then "N tracks • total mm:ss".
+  - Sorting: By name, or By track count (the default, with "More first").
+  [research §3.4: differs — research says "N songs" and "By song count"; the rules match]
+- **GE-2** Several genres in one tag are split on **commas**, and each part is trimmed. "Pop, Soul", "Funk,Disco"
+  and "Swing ,Bebop" each give two genres. "Electronic;Ambient", "Rock; Pop", "Rock/Pop", "Jazz;Latin" and
+  "Hip-Hop/Rap" each stay one genre.
+  [research §2.7: differs — research splits on ", " only; the app also splits "Funk,Disco"]
+- **GE-3** Genre detail: the name and "N tracks" in the toolbar, a Rename button, and ⋮ (Sleep timer, Equalizer).
+  - Genre row menu: Play, Play next, Add to queue, Add to playlist, Rename, Send.
+  - Playing a genre → "Genre: <name>". [shot genre-queue]
+  [research ui §A4.8: differs — research subtitle "N songs"; menu matches; the "Genre:" queue not in it]
+
+## SRC — Search
+
+- **SRC-1** 🔍 turns the toolbar into a text field that filters the current list as you type.
+  - In Tracks it matches title and artist, **not file names**: "aurora" found the song "Aurora" and every Aurora Lane
+    song; "truncated" found nothing.
+  - Matching is case-insensitive ("abba" finds "ABBA Tribute") but **accent-sensitive** ("emile" doesn't find
+    "Émile").
+  - Results keep the list's sort.
+  [shot search] [research §3.3: confirmed]
+- **SRC-2** Playing from results → the queue "Search: <query>", containing the results.
+  [research §3.5: confirmed; the "Search:" queue name not in it]
+- **SRC-3** No results: "No matching search results found". (Other tabs and the matching details: lane 2.)
+  [research §3.3: confirmed]
+
+## SRT — Sorting and list display
+
+- **SRT-1** Tracks › Sorting:
+  - options: By name, By file name, By date of addition (default), By duration, By size, By artist;
+  - one direction checkbox whose label depends on the option: date "Later first" (default, checked); name, file name
+    and artist "Z - A"; duration "Longest first"; size "Largest first";
+  - the checkbox state carries over when you change the option;
+  - below it, the checkbox "Display track file name instead of title" (the same setting as Settings › Display);
+  - Cancel / Ok.
+  [shot tracks-sorting] [research ui §A5.3b: differs — research lists By artist third; the checkbox says "song file name"]
+- **SRT-2** Playlist detail › Sorting is a **one-time reorder** of the playlist's entries: By name, By file name,
+  By artist or By duration. It has no direction option.
+  - Afterwards a snackbar "Playlist sorted" offers "Undo".
+  [shot pl-sorting] [shot pl-sorted] [research §8.2: differs — research: no By file name; has a reverse checkbox]
+- **SRT-3** **Name sorting is plain code-point order, case-sensitive:**
+  - punctuation and digits come first ("'Til Dawn", "(Interlude)", "99 Balloons"), then A–Z, then a–z ("Zebra (Remix)"
+    sorts before "zebra"; the artist "abba tribute" comes after "Zoë Laurent"), then accented Latin ("Émile",
+    "Été"), Greek, Cyrillic, Hebrew, Arabic, Devanagari, CJK and Hangul;
+  - there's no natural number order ("Track 1", "Track 10", "Track 2");
+  - leading "The" is not ignored.
+  - Artists, genres and albums sort the same way.
+  - Every list keeps its own sort, and it survives relaunch. Scroll position is kept per list while navigating.
+  [research §11.2: confirmed; research §3.2 (BINARY collation): confirmed]
+
+## MP — Mini player and Now Playing
+
+- **MP-1** Collapsed mini player: title, ⏮, ▶/❚❚ and ⏭ (disabled with no song).
+  - Tapping it (or dragging it up) opens the play queue screen, with the full player panel at the bottom.
+  [research ui §A6.2: confirmed; research also lists a cover]
+- **MP-2** Player panel:
+  - the cover, title, artist, and ⋮ (current-track menu);
+  - a seek bar, with the elapsed time on the left and the total on the right;
+  - a volume chip ("🔈 33%");
+  - a sleep-timer chip ("⏱ mm:ss"), shown only while a timer is set;
+  - a speed chip ("1.00x", disabled with no song);
+  - the buttons shuffle, ⏮, ▶/❚❚, ⏭ and repeat.
+  [shot q-tracks] [research ui §A6.1: confirmed]
+- **MP-3** The queue screen's toolbar title "Play queue ▾" switches between "Lyrics" and "Play queue" ("Now playing"
+  is added when enabled; lane 2). The subtitle is "N tracks".
+  [research ui §A6.3: differs — research subtitle "N songs"; no "Now playing" page]
+
+## QM — Queues (multiple play queues)
+
+- **QM-1** Every "play from a list" plays in **that list's queue**:
+  - Tracks → "All tracks";
+  - an album → "Album: <album>";
+  - an artist → "Artist: <name>";
+  - a genre → "Genre: <name>";
+  - a folder → "Folder: <folder name>";
+  - a playlist → "Playlist: <name>" (Favorites too);
+  - search results → "Search: <query>".
+  [research §4.2: differs — research: one queue, replaced by every play from a list]
+- **QM-2** Under the queue screen's toolbar is a header row: a queue icon and the queue's name, with " *" appended
+  when the queue has been modified (QM-7). Tapping the header opens or closes the **"Play queues"** panel over the
+  list. [shot queue-album] [shot recent-queues] [research: not in it]
+- **QM-3** "Play queues" panel:
+  - **Rows:** the name ("<name> • modified N minutes ago" when modified), then "N tracks • accessed N minutes ago",
+    then ⋮ (Save as playlist, Delete play queue).
+  - **Order:** the least recently accessed at the top, and the active queue last, highlighted. The panel opens scrolled
+    to the bottom.
+  [shot qlist-many] [shot qlist-modified] [research: not in it]
+- **QM-4** **At most 10 queues.** Creating an 11th silently drops the least recently accessed queue, modified or not.
+  There's no message. [research: not in it]
+- **QM-5** **Replaying a list whose queue is unmodified** reuses that queue.
+  - Its contents are brought up to date with the list (a song added to the playlist appeared: 3 → 4 tracks), and
+    playback starts at the chosen song.
+  - When the contents are unchanged and the queue is shuffled, the shuffled order is kept and playback jumps to the
+    chosen song. [shot replay-shuf]
+  [research §4.2: differs — research: every play rebuilds the queue with a fresh shuffle order]
+- **QM-6** **Replaying a list whose queue is modified** leaves that queue as it is and creates a **new** queue for the
+  list. Example: "All tracks" (1,043) appeared next to "All tracks • modified" (13). [research: not in it]
+- **QM-7** Edits that mark a queue modified: Play next, Add to queue, drag reorder, and removing a song (by menu or by
+  swipe). **Toggling shuffle does not.** [research: not in it]
+- **QM-8** Tapping a queue in the panel switches to it. Its current song and position come back (e.g. FLAC Song at
+  00:02). **Playback is paused after a switch, even if it was playing.** [shot ql3] [research: not in it]
+- **QM-9** ⋮ › Delete play queue (in the panel, or the queue screen's ⋮ for the current queue):
+  - **There's no confirmation.** A snackbar says "Play queue '<name>' deleted", with "Cancel".
+  - Deleting the active queue makes the most recently accessed remaining queue active, with its song and position,
+    **paused**.
+  - Cancel restores the deleted queue in the list **but doesn't switch back to it**.
+  [shot q-del-active] [research §4.7: differs — research: "Clear play queue" empties the only queue, with no undo]
+- **QM-10** Queues can't be renamed or merged anywhere in the UI. [research: not in it]
+- **QM-11** Queue item menu:
+  - the header: title, "artist • mm:ss • size", and ☆;
+  - the items: Add to playlist, Edit tags, Show in folders, Send, Delete from play queue, Delete.
+  - Delete from play queue → snackbar "Queue item removed" with **"Undo"** (~5 s); Undo puts the song back at the same
+    position.
+  [shot queue-item-menu] [shot q-del] [research §4.7: differs — research's snackbar action is "Cancel", not "Undo"]
+- **QM-12** In the queue:
+  - long-press a song and drag it to reorder (there are no handles);
+  - a long swipe sideways removes the song (same snackbar), while a short swipe does nothing;
+  - there's no multi-select;
+  - tapping another song plays it, even when paused, and tapping the current song toggles play/pause.
+  [research ui §A6.3: differs — research: a row tap keeps the play state; the app starts playback]
+- **QM-13** The queue screen's ⋮:
+  - Save as playlist (disabled when empty) → the "Create playlist" dialog with an **empty** name (PLS-1);
+  - Sleep timer;
+  - Equalizer;
+  - Delete play queue (disabled when empty).
+  [research ui §A5.3: differs — research's last item is "Clear play queue", not "Delete play queue"]
+- **QM-14** Play next inserts right after the current song (an album keeps its disc/track order). Add to queue
+  appends at the end. Both act on the active queue. [research §4.3: confirmed]
+- **QM-15** Track menu › Play on a single song → that list's queue ("All tracks"), containing just the song.
+  [research: not in it]
+- **QM-16** When songs are removed from the library, queues keep existing even when left empty ("0 tracks • accessed
+  43 minutes ago"); the player shows "No current track".
+  [research §5.7: differs — research says "No current song"; queues surviving empty not in it]
+- **QM-17** Shuffle is per queue (PM-7). A newly created queue takes the shuffle mode of the queue that was active.
+  [research §4.1: differs — research: one global shuffle flag; inheritance by new queues not in it]
+
+## PM — Playback modes
+
+- **PM-1** The repeat button opens a popup rather than cycling. The options: Repeat play queue, Repeat track, Do not
+  repeat (default), Play once.
+  - The mode is **global**: it stays the same when switching queues, and survives relaunch.
+  [shot repeat-menu]
+  [research ui §A6.1: differs — research labels it "Repeat song", not "Repeat track"; the rest matches]
+- **PM-2** Do not repeat, at the end of the last song → the first song of the queue, 00:00, paused. [shot end-of-queue]
+  [research §4.5: confirmed]
+- **PM-3** Repeat play queue, at the end of the last song → the first song, and playback continues.
+  [research §4.5: confirmed]
+- **PM-4** Repeat track, at the end → the same song restarts, and playback continues. [research §4.5: confirmed]
+- **PM-5** **Play once**, at the end of any song → paused at **00:00 of the same song** (it doesn't advance). Persists
+  as a mode. [research §4.5: confirmed]
+- **PM-6** ⏭/⏮ wrap around in every mode: ⏭ on the last song → the first; ⏮ on the first song (at 0 s) → the last. ⏭
+  under Repeat track moves on (Repeat track only applies at the natural end). [research §4.6: confirmed]
+- **PM-7** Shuffle:
+  - It's **per queue**: switching to another queue showed that queue's own setting.
+  - Turning it on moves the current song to the top and shuffles the rest below; the queue list shows the shuffled
+    order. Turning it off restores the original order.
+  - A new queue created while shuffle is on is shuffled at random, and the chosen song stays wherever it landed.
+  [shot shuffle-tap] [shot odyssey-new]
+  [research §4.4: differs — research: shuffle is one global flag; the on/off and new-queue rules match]
+- **PM-8** An unplayable song (corrupt or unsupported) is **skipped to the next song**, both when reached during
+  playback and when started directly. Its row then says "Unsupported format".
+  - When it's the last or only song, playback stops with the song current, and there's no dialog.
+  [shot corrupt-tap2] [shot corrupt-mid] [research §4.9: confirmed (re-checked)]
+- **PM-9** Resume:
+  - each queue resumes at its own song and position when switched to (QM-8);
+  - at launch, playback is paused at the saved song and position (PER-1).
+  [research §4.8: confirmed; per-queue resume not in it]
+- **PM-10** No A-B repeat exists in the app (not found in any menu). (Lane 2 covers seeking and long-pressing
+  ⏮/⏭.) [research: not in it]
+
+## SLP — Sleep timer
+
+- **SLP-1** Where it's started: ⋮ › Sleep timer, on the queue screen and every library/playlist screen.
+  - While a timer is set, the player panel shows a chip "⏱ mm:ss" with the remaining time. Tapping the chip opens the
+    dialog. There's no chip otherwise. [research ui §A6.1: confirmed]
+- **SLP-2** The dialog, when no timer is set:
+  - the title "Sleep timer";
+  - chips "15 min", "30 min", "45 min", "1 hour";
+  - an H : M : S picker with ▲/▼ and typing. Seconds step by 5; the default is 00:30:00;
+  - live text "Stops around 10:17 AM";
+  - a switch "**Play last track to the end**", off by default;
+  - Close / Start.
+  [shot sleep-timer] [research §7: differs — research: no preset chips, no "Stops around" text, no play-last switch]
+- **SLP-3** The dialog while a timer runs:
+  - chips "+5 min" and "+15 min";
+  - the fields are disabled and show the remaining time;
+  - the text "Stops around 9:49 AM, then finishes the track" when the switch is on;
+  - the switch can still be changed;
+  - Close / Stop.
+  [shot st-started]
+  [research ui §A7: differs — research: no +5/+15 chips; shows a "Playing will be stopped in:" countdown]
+- **SLP-4** **The countdown runs only while playing.** While paused it holds (00:10 stayed 00:10). At the end of the
+  queue it holds as well (14:59). [research §7: confirmed]
+- **SLP-5** When the timer fires with "Play last track to the end" on, the current song plays to its end. Then
+  playback pauses at **00:00 of that same song**, which stays current, and the chip disappears. [shot st-after]
+  [research §7: differs — research: no play-last option (its stored flag is unused); the timer just pauses]
+- **SLP-6** Stop → the timer is cancelled and the dialog stays open, back in its setup state.
+  [research §7: confirmed; the dialog staying open not in it]
+- **SLP-7** The dialog remembers the last duration and the switch setting. A running timer does **not** survive a
+  relaunch (PER-2). [research §7: confirmed; the switch not in it (its stored flag has no UI)]
+
+## PLS — Playlists
+
+- **PLS-1** Create: the + floating button on Playlists, or the + in the "Select playlist" picker, or queue ⋮ › Save as
+  playlist.
+  - All three open "Create playlist" with a "Name" field and Cancel / Create.
+  - An empty name: Create does nothing.
+  - An existing name: an inline error "Can not create playlist: playlist with this name already exists", and the
+    dialog stays open.
+  [shot new-playlist] [shot dup-name] [research ui §A7: confirmed]
+- **PLS-2** The Playlists list shows each name with "N tracks • mm:ss", **ordered by last modified, newest first**.
+  Favorites is not pinned. [research §8.3: differs — research says "N songs"; the order matches; Favorites not in it]
+- **PLS-3** Playlist row menu:
+  - non-empty: Play, Play next, Add to queue, Add to playlist, Rename, Save as .m3u file, Send, Delete playlist;
+  - empty: only Rename, Save as .m3u file, Delete playlist.
+  [research ui §A4.9: differs — research adds "Configure menu" on a second page; other items match]
+- **PLS-4** Playlist detail:
+  - the toolbar shows the name, "N tracks • total", 🔍, and ⋮ (Sorting [SRT-2], Rename, Save as .m3u file, Sleep
+    timer, Equalizer, Delete playlist);
+  - the floating button plays all;
+  - entry menu: ☆, Play, Play next, Add to queue, Add to playlist, Edit tags, Show in folders, Send, Delete from
+    playlist, Delete, and a second page (swipe left) with Back and Configure menu (SO-2).
+  [research ui §A4.10: confirmed except "N songs" wording; ☆ not in it]
+- **PLS-5** Reorder: long-press an entry and drag it (no handles). [shot pl-reorder] [research ui §A4.10: confirmed]
+- **PLS-6** Swiping a playlist entry sideways:
+  - a **short swipe = Play next**, with 'Track "X" will be played next';
+  - a **long swipe = remove**, with 'Track "Encore Berlin" deleted from playlist "Road Trip"' and "Cancel".
+  [shot pl-swipe] [research ui §A4.10: confirmed except "Song"→"Track" wording]
+- **PLS-7** Add to playlist (menus and selection) → the "Select playlist" sheet, with a + create button and the
+  playlists with their counts. New songs are appended at the end (the "insert at the beginning" setting is off).
+  [shot add-to-pl] [research §8.2: confirmed]
+- **PLS-8** "Duplicates detected" dialog. It appears when some songs are already in the playlist (the setting is on by
+  default).
+  - Text: "Some tracks already are in the playlist 'Road Trip'. Add them anyway?", then "Tracks:" and their titles.
+  - A checkbox "Check playlist for duplicates before adding new tracks" (checked).
+  - Buttons: Add without duplicates / Cancel / Add.
+  [shot dup] [research §8.2: differs — research says "songs" in the text and checkbox; no "Tracks:" label]
+- **PLS-9** Import: Playlists ⋮ › Import playlist → the system document picker, which opens in the last-used folder.
+  - The first line must be "#EXTM3U". Otherwise an error dialog says "Error: First line of the file should be #EXTM3U".
+  - The name comes from the file name, without the extension.
+  - If that name exists, a dialog asks "Playlist with this name already exists. Overwrite it?" (Cancel / Ok). Ok
+    replaces its contents. [research §8.5: confirmed; the error text not in it]
+- **PLS-10** How import resolves entries: an entry matches a library song when its path is a **suffix of the song's
+  storage path**, at folder granularity.
+  - These all matched: "Formats/MP3.mp3", "Edge Cases/Formats/FLAC.flac", "Music/Edge Cases/Formats/WAV.wav",
+    "Music/Singles/Duet.mp3" and "storage/emulated/0/Music/…" (the app's own export format).
+  - These don't: a bare file name, "/sdcard/…", "/storage/emulated/0/…" (with a leading slash), "file:///…", and
+    "../" paths, such as those relative to the .m3u8's own folder (the fixture `Playlists/Road Trip.m3u8` matched 0 of
+    4).
+  - Unresolved entries are dropped, with "Playlist was imported successfully, but N file(s) were not found in library"
+    (Ok). The playlist is created even when 0 songs match.
+  [shot import-result] [research §8.5: confirmed (re-checked)]
+- **PLS-11** Export: ⋮ › Save as .m3u file.
+  - It opens the system **folder** picker ("USE THIS FOLDER", then "Allow Music Player to access folder?").
+  - It writes "<name>.m3u" and confirms with a snackbar "… was saved to internal storage".
+  - File content: "#EXTM3U", "#EXT-VERSION:1", "#EXT-CREATE-DATE:<epoch ms>", "#EXT-MODIFY-DATE:<epoch ms>", then one
+    path per line, "storage/emulated/0/Music/…/file.mp3". There are no #EXTINF lines.
+  - Re-importing the exported file matches every song.
+  [shot save-m3u] [research §8.4: confirmed]
+
+## FAV — Favorites
+
+- **FAV-1** ☆ in the header of every song menu (library, queue, playlists) toggles favorite. Its accessibility label is
+  "Add to favorites" / "Remove from favorites". [research: not in it]
+- **FAV-2** The first like creates an ordinary playlist named "Favorites", with the message 'Track "Aurora" added to
+  playlist "Favorites"'. Liked songs are appended to it. [shot fav-after]
+  [research §13.5: differs — research's message starts "Song", not "Track"; Favorites not in it]
+- **FAV-3** Favorites behaves as a normal playlist:
+  - it can be renamed, deleted, sorted and exported;
+  - it is ordered among the playlists by last modified;
+  - playing it uses "Playlist: Favorites".
+  [shot playlists-fav] [research: not in it]
+- **FAV-4** Liked songs show ★ after their title in every list. [shot fav-detail] [research: not in it]
+
+## FIL — Files and library changes
+
+- **FIL-1** Songs are identified by their path (folder and file name). Moves and renames done outside the app are
+  detected through the system media index and followed.
+  [research §2.2: confirmed (re-checked; see FIL-7)]
+- **FIL-2** A file or folder moved or renamed outside the app keeps its entry. Playlists, favorites and queues are
+  unaffected (Music → MusicAway kept all 1,043 songs and "Road Trip" 4 tracks). [research §2.5: confirmed]
+- **FIL-3** A file that disappears (deleted by another app, or hidden by .nomedia) is **not removed**.
+  - Its rows everywhere (library, playlists, queues) turn grey, with "File not found" in red; title, artist and
+    duration are kept.
+  - It survives relaunch.
+  - Deleting the file of the song that's playing doesn't stop playback: the song plays to its end, is marked right
+    away, and then the next song plays.
+  [shot file-not-found] [shot playing-deleted]
+  [research §2.5: confirmed; a deleted playing file playing to its end not in it]
+- **FIL-4** Indicators: the ⓘ badge on the toolbar's navigation icon, and a first row in Settings, "ⓘ Missing audio
+  files detected(N)". [shot settings-missing]
+  [research §12.3: confirmed; research also shows it as a drawer-header banner]
+- **FIL-5** That row opens "Missing audio files detected" (Close / Remove). Its text, in order:
+  - "The Android system reports that these files are no longer available at their original locations. They might
+    have been moved, deleted by another app, or are on a disconnected SD card. You can remove these invalid entries
+    from your library."
+  - "Unavailable tracks (N):", then the first five paths as "• storage/emulated/0/…/file.mp3;", then "See more (N−5)".
+  [shot missing-files]
+  [research ui §A7: differs — research says "Unavailable songs (N):"; rest matches (5 shown when over 8)]
+- **FIL-6** Remove → "Delete missing tracks?", with Cancel / Delete. The text: "This will remove the selected N tracks
+  from your library. This may also delete the corresponding files from your cloud storage. This action cannot be
+  undone."
+  - After Delete, the entries are gone, and so are the indicators.
+  - Playlists stay but lose those songs (4 → 0).
+  - Queues stay with 0 tracks.
+  [shot delete-missing]
+  [research §12.3: differs — research: "Delete missing songs?" / "Delete N songs from your library? …"]
+- **FIL-7** A missing file that comes back:
+  - at the same path (e.g. put back, then a media scan): the old entry recovers, with the error cleared and still in
+    playlists and queues;
+  - at a different path (here: back in "Music" after the entries had been recorded under "MusicAway"): it's added as
+    a new song next to the old "File not found" one.
+  [research §12.3: confirmed]
+- **FIL-8** Settings › Rescan media storage: no progress UI. It updates the missing count.
+  [research §11.1: differs — research: a "Scanning completed" snackbar when done; tag-scan status in drawer]
+
+## SYS — System integration (mapping for the Mac in the gap matrix)
+
+- **SYS-1** The player notification:
+  - MediaStyle, showing title and artist;
+  - actions Previous, Play/Pause, Next;
+  - it stays put while playing. [research §12.6: confirmed; research's Shuffle and Repeat actions correspond to SYS-2]
+- **SYS-2** Media session custom actions shown by the system: "Play once" (the repeat mode), "Shuffle mode",
+  "Rewind", "Fast forward".
+  [research §12.6: differs — research's notification has Shuffle and cycling Repeat, no Rewind/Fast forward]
+- **SYS-3** Import and export go through the system document and folder pickers (PLS-9, PLS-11).
+  [research ui §A4.9: confirmed]
+
+- **SYS-4** *(Android only)* Playlist files the system media index knows about (.m3u/.m3u8) are imported **once per
+  install**: after a data reset, the fixture's "Road Trip.m3u8" showed up as a playlist. One added later did not
+  appear. [research §8.6: confirmed]
+
+## PER — Persistence across relaunch (force-stop, then launch)
+
+- **PER-1** Restored:
+  - the screen (NAV-8);
+  - the active queue, its current song and position (00:06);
+  - the repeat mode;
+  - each queue's shuffle;
+  - the queues list with access times;
+  - playlists and favorites.
+  Playback is not resumed automatically.
+  [research §4.8: confirmed; the queues list not in it (shuffle is global there, PM-7)]
+- **PER-2** Not restored: a running sleep timer, which is gone after relaunch. [research §7: confirmed]
+- **PER-3** The sleep-timer dialog's last duration and the "Play last track to the end" switch are remembered.
+  [research §7: confirmed; the switch not in it (its stored flag has no UI)]
+
+## EDG — Edge cases and stress
+
+- **EDG-1** Ten rapid ⏭ taps are all applied in order, without a crash or a skipped tap. [research: not in it]
+- **EDG-2** The sleep timer at the end of the queue: playback stops as usual (PM-2) while the timer stays set and
+  frozen (SLP-4). [research §7: confirmed]
+- **EDG-3** Deleting the playing file → FIL-3. Deleting a queued file → marked "File not found" and skipped when
+  reached. [research §4.9: confirmed]
+- **EDG-4** The library's 1,000+ songs: lists, the queue (1,043 songs) and the "Play queues" panel stay responsive. No
+  pagination or loading states were seen. [research: not in it]
+- **EDG-5** Undo after navigation: the "Queue item removed" snackbar survives collapsing and reopening the queue panel
+  within its lifetime (~4–5 s). After that, the removal is final.
+  [research §4.7: confirmed; survival across navigation not in it]
