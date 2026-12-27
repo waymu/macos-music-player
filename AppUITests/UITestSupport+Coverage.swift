@@ -246,6 +246,8 @@ extension CoverageTestCase {
         show(.songs, file: file, line: line)
         let row = app.songRow(title)
         XCTAssertTrue(row.waitForExistence(timeout: 5), "song “\(title)”", file: file, line: line)
+        // In a small window the row can exist below the visible rows; bring it into view first.
+        if !row.isHittable { element("songs.table").scrollUntilHittable(row) }
         waitForSettledFrame(row, "song “\(title)”", file: file, line: line)
         row.doubleClick()
         waitForLabel(element("player.title"), title, file: file, line: line)
@@ -299,4 +301,12 @@ extension XCUIElement {
 
     /// The vertical centre, for comparing row order.
     var midY: CGFloat { frame.midY }
+
+    /// Scrolls this table or list until `target` can be clicked (it may exist but sit outside the visible rows).
+    func scrollUntilHittable(_ target: XCUIElement, steps: Int = 12) {
+        for deltaY: CGFloat in Array(repeating: -120, count: steps) + Array(repeating: 120, count: steps * 2)
+        where !(target.exists && target.isHittable) {
+            scroll(byDeltaX: 0, deltaY: deltaY)
+        }
+    }
 }
