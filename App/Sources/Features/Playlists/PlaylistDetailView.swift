@@ -69,6 +69,7 @@ struct PlaylistDetailView: View {
                     selection: $selection,
                     columns: .playlist,
                     viewID: "playlist",
+                    stripesRows: false,
                     menuContext: .playlist,
                     onPlay: { app.play($0, in: queueSource) },
                     onDelete: { remove($0) },

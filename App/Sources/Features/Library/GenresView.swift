@@ -139,7 +139,7 @@ struct GenreDetailView: View {
                 ContentUnavailableView("No Songs", systemImage: "music.note")
             } else {
                 SongTable(
-                    rows: rows, selection: $selection, sort: $sort, viewID: "genreSongs",
+                    rows: rows, selection: $selection, sort: $sort, viewID: "genreSongs", stripesRows: false,
                     onPlay: { app.play($0, in: .genre(genre.name)) },
                     scrollRequest: scrollRequest
                 )

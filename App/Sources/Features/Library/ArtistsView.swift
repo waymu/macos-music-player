@@ -160,7 +160,7 @@ struct ArtistDetailView: View {
             } else {
                 SongTable(
                     rows: rows, selection: $selection, sort: $sort, columns: [.status, .title, .album, .time, .dateAdded, .size, .fileName],
-                    viewID: "artistSongs", onPlay: { app.play($0, in: .artist(artist.name)) },
+                    viewID: "artistSongs", stripesRows: false, onPlay: { app.play($0, in: .artist(artist.name)) },
                     scrollRequest: scrollRequest
                 )
                 .rebuiltWhenResorted(rowsSort)
