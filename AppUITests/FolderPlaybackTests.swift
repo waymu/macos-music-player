@@ -33,7 +33,8 @@ final class FolderPlaybackTests: CoverageTestCase {
     func testAVanishedFolderGoesUpToItsParent() throws {
         let fixtures = URL(fileURLWithPath: UITest.fixtureFolder)
         let folder = fixtures.appendingPathComponent("Classical")
-        let parked = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Classical-\(UUID().uuidString)")
+        // Parked next to the fixtures (the runner's own temporary folder is on the other side of its sandbox).
+        let parked = fixtures.deletingLastPathComponent().appendingPathComponent("SMPParked-Classical-\(UUID().uuidString)")
         openFolder("Classical")
         waitFor(element("folders.table").item("Études"), "the folder's contents")
         try FileManager.default.moveItem(at: folder, to: parked)
