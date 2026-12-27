@@ -1,3 +1,0 @@
-Usage: yt-dlp_macos [OPTIONS] URL [URL...]
-
-yt-dlp_macos: error: no such option: --js-runtimes

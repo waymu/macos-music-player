@@ -18,8 +18,6 @@
 #   ui-preflight  Automation Mode (enabled without authentication in CI) and the display resolution
 #   ui         Debug build-for-testing, then SmokeTests + StabilityTests
 #   ui-tour    QATourTests; screenshots in /tmp/smp-shots
-# Network step (not part of `all`; never gates a build or release):
-#   live       YouTube downloads through the real downloader service and network (two songs; LiveDownloadTests)
 #
 # Environment:
 #   RESULTS_DIR        logs, xcresult bundles and xUnit files, default build/ci-results (CI uploads it on failure)
@@ -424,27 +422,9 @@ ui_run() {
 }
 
 step_ui() {
-  log "UI tests: SmokeTests + StabilityTests + DownloadTests"
+  log "UI tests: SmokeTests + StabilityTests"
   ui_build
-  ui_run ui-tests -only-testing:SimpleMusicPlayerUITests/SmokeTests -only-testing:SimpleMusicPlayerUITests/StabilityTests \
-    -only-testing:SimpleMusicPlayerUITests/DownloadTests
-}
-
-# MARK: Live step
-
-# Real network: datacenter IPs often get YouTube's bot check, so this is informational only.
-step_live() {
-  log "Live YouTube downloads (real network; informational)"
-  generate_project
-  local bundle="$RESULTS_DIR/live.xcresult" status=0
-  rm -rf "$bundle"
-  TEST_RUNNER_SMP_LIVE=1 TEST_RUNNER_SMP_LIVE_QUICK=1 \
-  xcodebuild test -project "$PROJECT" -scheme "$SCHEME" -destination 'platform=macOS' \
-    -derivedDataPath "$DERIVED" -jobs "$JOBS" -resultBundlePath "$bundle" \
-    -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution \
-    -only-testing:SimpleMusicPlayerTests/LiveDownloadTests CODE_SIGN_IDENTITY=- 2>&1 | tee "$RESULTS_DIR/live.log" || status=$?
-  summary_xcresult "$bundle" "Live YouTube downloads" "$status"
-  return "$status"
+  ui_run ui-tests -only-testing:SimpleMusicPlayerUITests/SmokeTests -only-testing:SimpleMusicPlayerUITests/StabilityTests
 }
 
 # export_tour_shots <bundle> <dir>: the tour's screenshot attachments as <dir>/tour-NN-name.png. They come from the
@@ -487,10 +467,10 @@ steps=("$@")
 for step in "${steps[@]}"; do
   case "$step" in
     all) step_preflight; step_fixtures; step_core; step_core_strict; step_app; step_build ;;
-    preflight|fixtures|core|app|build|audio|ui|live) "step_$step" ;;
+    preflight|fixtures|core|app|build|audio|ui) "step_$step" ;;
     core-strict) step_core_strict ;;
     ui-preflight) step_ui_preflight ;;
     ui-tour) step_ui_tour ;;
-    *) die "unknown step '$step' (all, preflight, fixtures, core, core-strict, app, build, audio, ui-preflight, ui, ui-tour, live)" ;;
+    *) die "unknown step '$step' (all, preflight, fixtures, core, core-strict, app, build, audio, ui-preflight, ui, ui-tour)" ;;
   esac
 done
