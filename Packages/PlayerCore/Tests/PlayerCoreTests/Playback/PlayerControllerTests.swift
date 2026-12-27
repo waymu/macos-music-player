@@ -99,7 +99,8 @@ struct PlayerControllerTests {
     @Test func previousGoesBackSkippingUnplayable() async throws {
         let h = try await PlayerHarness.make()
         h.fake.failingURLs = [h.url(1)]
-        h.player.play(h.ids, startingAt: 1) // fails → skips to index 2
+        h.player.play(h.ids)
+        h.player.next() // fails → skips to index 2
         #expect(h.player.currentTrack?.id == h.ids[2])
         #expect(h.player.unplayableTrackIDs == [h.ids[1]])
         h.fake.currentTime = 3
@@ -289,6 +290,71 @@ struct PlayerControllerTests {
     }
 
     // MARK: Errors
+
+    /// Android PM-8: a broken song the user starts directly becomes current with playback stopped, and its error
+    /// shows in the player bar. Nothing walks on to the following song.
+    @Test func brokenSongPlayedDirectlyStaysCurrentAndStopped() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 0)
+        h.player.setLoops(TrackLoops(isEnabled: true, sections: [LoopSection(start: 10, end: 20, repeatCount: 2)]), for: h.ids[0])
+        h.fake.failingURLs = [h.url(2)]
+        let loads = h.fake.loadCount
+        h.player.play(h.ids, startingAt: 2)
+        #expect(h.player.currentTrack?.id == h.ids[2], "the chosen song stays current")
+        #expect(h.player.currentItem?.id == h.player.queue.items[2].id)
+        #expect(!h.player.isPlaying)
+        #expect(h.fake.loadedURL == nil, "stopped, nothing loaded")
+        #expect(h.fake.loadCount == loads + 1, "no other song was tried")
+        #expect(h.player.unplayableTrackIDs == [h.ids[2]])
+        #expect(h.player.lastFailure?.trackID == h.ids[2], "the error the player bar shows")
+        #expect(h.player.currentLoops == nil, "not the loops of the song before it")
+        #expect(h.player.loopState == .inactive)
+
+        h.player.resume()
+        #expect(h.player.currentTrack?.id == h.ids[2], "Play tries it again and stays on it")
+        #expect(!h.player.isPlaying)
+        h.player.next()
+        #expect(h.player.currentTrack?.id == h.ids[3], "Next moves on")
+    }
+
+    @Test func brokenQueueItemChosenDirectlyStaysCurrentAndStopped() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 0)
+        h.fake.failingURLs = [h.url(3)]
+        h.player.skip(to: h.player.queue.items[3].id)
+        #expect(h.player.currentTrack?.id == h.ids[3])
+        #expect(h.player.currentItem?.id == h.player.queue.items[3].id)
+        #expect(!h.player.isPlaying)
+        #expect(h.player.unplayableTrackIDs == [h.ids[3]])
+        #expect(h.player.lastFailure?.trackID == h.ids[3])
+    }
+
+    /// Playback still skips a broken song it reaches: at the end of the song before it, and with Next.
+    @Test func brokenSongReachedDuringPlaybackIsSkipped() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 0)
+        h.fake.failingURLs = [h.url(1), h.url(3)]
+        h.fake.finishItem()
+        #expect(h.player.currentTrack?.id == h.ids[2], "skipped to the next playable song")
+        #expect(h.player.isPlaying)
+        #expect(h.player.unplayableTrackIDs == [h.ids[1]])
+        h.player.next()
+        #expect(h.player.currentTrack?.id == h.ids[4])
+        #expect(h.player.isPlaying)
+        #expect(h.player.unplayableTrackIDs == [h.ids[1], h.ids[3]])
+    }
+
+    /// Without a chosen song (play from the start, shuffle) the player picks the first song, so a broken one is skipped.
+    @Test func brokenFirstSongWithoutAChosenSongIsSkipped() async throws {
+        let h = try await PlayerHarness.make()
+        h.fake.failingURLs = [h.url(0)]
+        h.player.play(h.ids)
+        #expect(h.player.currentTrack?.id == h.ids[1])
+        #expect(h.player.isPlaying)
+        h.player.shuffleAndPlay([h.ids[0], h.ids[1]])
+        #expect(h.player.currentTrack?.id == h.ids[1], "whichever comes first in the shuffle, the broken song is skipped")
+        #expect(h.player.isPlaying)
+    }
 
     @Test func brokenQueueIsWalkedOnceThenStops() async throws {
         let h = try await PlayerHarness.make(trackCount: 3)
