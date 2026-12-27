@@ -32,7 +32,7 @@ final class CoverageShellTests: CoverageTestCase {
         chip.click()
         let turnOff = app.popovers.buttons["Turn Off"]
         waitFor(turnOff, "Turn Off in the chip's popover")
-        XCTAssertTrue(app.popovers.staticTexts["Playback stops in"].exists, "the popover says when playback stops")
+        XCTAssertTrue(app.popovers.staticTexts["Until playback stops"].exists, "the popover says when playback stops")
         turnOff.click()
         waitForDisappearance(chip, "the chip after Turn Off")
     }

@@ -70,6 +70,10 @@ struct AppCommands: Commands {
                 navigator.isInspectorPresented.toggle()
             }
             .keyboardShortcut("i", modifiers: [.command, .option])
+            Button(navigator.isInspectorPresented && navigator.inspectorTab == .nowPlaying ? "Hide Now Playing" : "Show Now Playing") {
+                navigator.toggleInspector(.nowPlaying)
+            }
+            .keyboardShortcut("p", modifiers: [.command, .option])
             Button(navigator.isInspectorPresented && navigator.inspectorTab == .queue ? "Hide Queue" : "Show Queue") {
                 navigator.toggleInspector(.queue)
             }
@@ -177,33 +181,14 @@ extension AppCommands {
     }
 }
 
-/// Controls › Sleep Timer (docs/research/android-ui.md B10, docs/design/sleep-timer.md). The countdown only
-/// runs while playing; "Finish Current Song" lets the last song end instead of pausing mid-song.
+/// Controls › Sleep Timer (docs/research/android-ui.md B10, docs/design/sleep-timer.md).
 private struct SleepTimerCommands: View {
     let timer: SleepTimer
     let navigator: Navigator
-    static let presets: [TimeInterval] = [15 * 60, 30 * 60, 45 * 60, 60 * 60, 120 * 60]
 
     var body: some View {
         Menu("Sleep Timer") {
-            Picker("Sleep Timer", selection: Binding<TimeInterval>(
-                get: { timer.isRunning ? timer.duration : 0 },
-                set: { duration in duration == 0 ? timer.stop() : timer.start(duration: duration) }
-            )) {
-                Text("Off").tag(TimeInterval(0))
-                Divider()
-                ForEach(Self.presets, id: \.self) { duration in
-                    Text(Duration.seconds(duration).formatted(.units(allowed: [.hours, .minutes], width: .wide))).tag(duration)
-                }
-                if timer.isRunning, !Self.presets.contains(timer.duration) {
-                    Text(Duration.seconds(timer.duration).formatted(.units(allowed: [.hours, .minutes], width: .wide))).tag(timer.duration)
-                }
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-            Button("Custom…") { navigator.isSleepTimerSheetPresented = true }
-            Divider()
-            Toggle("Finish Current Song", isOn: Binding(get: { timer.finishesCurrentSong }, set: { timer.finishesCurrentSong = $0 }))
+            SleepTimerMenuItems(timer: timer, navigator: navigator)
         }
     }
 }

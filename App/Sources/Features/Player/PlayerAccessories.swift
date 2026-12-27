@@ -53,16 +53,15 @@ private struct InspectorToggles: View {
 
     var body: some View {
         HStack(spacing: Metrics.playerItemSpacing) {
-            toggle(.queue, symbol: "list.bullet", title: String(localized: "Queue"), identifier: "player.queue")
-            toggle(.lyrics, symbol: "quote.bubble", title: String(localized: "Lyrics"), identifier: "player.lyrics")
-            toggle(.loops, symbol: "point.forward.to.point.capsulepath", title: String(localized: "Loops"), identifier: "player.loops",
-                   isHighlighted: player.currentLoops?.isActive == true)
+            toggle(.queue, identifier: "player.queue")
+            toggle(.lyrics, identifier: "player.lyrics")
+            toggle(.loops, identifier: "player.loops", isHighlighted: player.currentLoops?.isActive == true)
         }
     }
 
-    private func toggle(_ tab: InspectorTab, symbol: String, title: String, identifier: String,
-                        isHighlighted: Bool = false) -> some View {
+    private func toggle(_ tab: InspectorTab, identifier: String, isHighlighted: Bool = false) -> some View {
         let isShowing = navigator.isInspectorPresented && navigator.inspectorTab == tab
+        let symbol = tab.symbol, title = tab.title
         return Button { navigator.toggleInspector(tab) } label: {
             Image(systemName: symbol)
                 .font(.system(size: Metrics.playerSymbolSize))

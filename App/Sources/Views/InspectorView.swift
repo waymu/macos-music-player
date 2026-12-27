@@ -1,17 +1,23 @@
 import PlayerCore
 import SwiftUI
 
-/// Trailing panel with the Queue, Lyrics and Loops tabs (docs/research/android-ui.md B8, ab-repeat.md §5).
+/// Trailing panel with the Now Playing, Queue, Lyrics and Loops tabs (docs/research/android-ui.md B8, ab-repeat.md §5;
+/// deep pass MP-9).
 struct InspectorView: View {
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
         @Bindable var navigator = navigator
         VStack(spacing: 0) {
+            // Symbols, named by help tags and VoiceOver: four text labels need 271 pt, the inspector can be 236 pt
+            // wide inside.
             Picker("Inspector", selection: $navigator.inspectorTab) {
-                Text("Queue").tag(InspectorTab.queue)
-                Text("Lyrics").tag(InspectorTab.lyrics)
-                Text("Loops").tag(InspectorTab.loops)
+                ForEach(InspectorTab.allCases, id: \.self) { tab in
+                    Label(tab.title, systemImage: tab.symbol)
+                        .labelStyle(.iconOnly)
+                        .help(tab.title)
+                        .tag(tab)
+                }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -21,6 +27,7 @@ struct InspectorView: View {
             Divider()
             Group {
                 switch navigator.inspectorTab {
+                case .nowPlaying: NowPlayingView()
                 case .queue: QueueView()
                 case .lyrics: LyricsView()
                 case .loops: LoopsPanel()
