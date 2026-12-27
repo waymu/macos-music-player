@@ -64,7 +64,7 @@ final class ReleaseYouTubeLiveTests: XCTestCase {
             let tags = getInfo(row: index) { [self] in tags() }
             report("Get Info row \(index): \(tags)")
         }
-        _ = getInfo(row: 0) { [self] in
+        _ = getInfo(row: 0) { [self] () -> String in
             replace(field("tag.album"), with: "Gate Album")
             return ""
         }
@@ -125,7 +125,7 @@ final class ReleaseYouTubeLiveTests: XCTestCase {
     }
 
     /// Opens Get Info for a Downloads row, reads (or edits) it, then OK or Cancel.
-    private func getInfo<T>(row index: Int, confirm: Bool = true, _ body: () -> T) -> T {
+    private func getInfo(row index: Int, confirm: Bool = true, _ body: () -> String) -> String {
         openDownloads()
         rows.element(boundBy: index).rightClick()
         app.menuItems["downloads.menu.getInfo"].click()
