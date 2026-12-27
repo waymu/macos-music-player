@@ -65,21 +65,21 @@ private struct SleepTimerPopover: View {
     let change: () -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
+        // The same pattern as the speed popover: a headline, the value, a caption (UI polish #48).
+        VStack(spacing: 10) {
             if sleepTimer.isRunning {
-                Text("Playback stops in")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                Text("Sleep Timer")
+                    .font(.headline)
                 Text(Formatting.duration((sleepTimer.remaining ?? 0).rounded(.up)))
-                    .font(.title.monospacedDigit())
-                if sleepTimer.finishesCurrentSong {
-                    Text("Lets the last song finish")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                    .font(.title2.monospacedDigit())
+                Text(sleepTimer.finishesCurrentSong ? "Until playback stops, then the song finishes" : "Until playback stops")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             } else {
+                Text("Stop After Current Song")
+                    .font(.headline)
                 Text("Playback stops after this song")
-                    .font(.subheadline)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
             HStack {

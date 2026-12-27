@@ -35,4 +35,12 @@ enum Metrics {
     /// Hit frame of inspector header buttons.
     static let inspectorHitSize: CGFloat = 22
     static let inspectorButtonSpacing: CGFloat = 4
+
+    // MARK: Now Playing tab (theme T-P1)
+
+    /// Inset around the tab's content; the artwork is the tab's width less twice this.
+    static let nowPlayingInset: CGFloat = 16
+    static let nowPlayingMinimumArtwork: CGFloat = 120
+    /// Hit frame of the action row's buttons.
+    static let nowPlayingActionSize: CGFloat = 32
 }

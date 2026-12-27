@@ -130,15 +130,19 @@ private struct NowPlayingInfo: View {
         } else if player.loopState != .inactive {
             LoopStatusLabel()
         } else {
-            Text(Self.subtitle(artist: track.artist, album: track.album))
+            Text(SongLine.artistAndAlbum(artist: track.artist, album: track.album))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
     }
 
+}
+
+/// The current song's second line, in the player bar and the Now Playing tab.
+enum SongLine {
     /// "Artist — Album", just "Artist" without an album, "Unknown Artist" without an artist.
-    static func subtitle(artist: String?, album: String?) -> String {
+    static func artistAndAlbum(artist: String?, album: String?) -> String {
         let artist = Formatting.artistName(artist)
         guard let album, !album.isEmpty else { return artist }
         return "\(artist) — \(album)"
