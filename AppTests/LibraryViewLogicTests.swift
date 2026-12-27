@@ -155,6 +155,20 @@ struct FolderContentTests {
         #expect(root.map(\.id) == [.folder("/M/Rock"), .folder("/M/Jazz"), .song(5)])
     }
 
+    /// Deep pass FD-11/12 (Q-D2): a song double-clicked in a folder plays everything below it, subfolders first,
+    /// from that song. The song menu's Play (one song) and a selection don't.
+    @Test func doubleClickingASongInAFolderPlaysTheWholeFolderFromIt() throws {
+        let rows = [index.tracks[1], index.tracks[0]].map { SongTableRow(track: $0) } // /M/Rock's own songs: 01, 02
+        let doubleClick = try #require(SongListLogic.playRequest(rows: rows, selected: [1]))
+        let whole = try #require(FolderContent.wholeFolder(for: doubleClick, in: index, path: "/M/Rock"))
+        #expect(whole.trackIDs == [3, 2, 1], "Live/x.mp3 first, then 01 and 02 by file name")
+        #expect(whole.start == 2, "from the clicked song")
+        let menu = try #require(SongListLogic.menuPlayRequest(rows: rows, selected: [1]))
+        #expect(FolderContent.wholeFolder(for: menu, in: index, path: "/M/Rock") == nil, "the song menu plays it alone")
+        let selection = try #require(SongListLogic.playRequest(rows: rows, selected: [1, 2]))
+        #expect(FolderContent.wholeFolder(for: selection, in: index, path: "/M/Rock") == nil)
+    }
+
     @Test func aFolderWhoseOnlyChildIsASubfolderListsIt() {
         // Regression for the Folders drill-down (level 2 looked empty): e.g. "Mira Solano" → "Desert Bloom".
         let nested = LibraryIndex(tracks: [
