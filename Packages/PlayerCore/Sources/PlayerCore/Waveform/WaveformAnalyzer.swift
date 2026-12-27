@@ -40,7 +40,8 @@ public struct WaveformAnalyzer: Sendable {
     }
 
     /// The waveform of `url`, delivered progressively: ``WaveformUpdate/partial(_:fractionCompleted:)`` updates
-    /// about every 100 ms while decoding (none on a cache hit), then ``WaveformUpdate/complete(_:)``.
+    /// while decoding (the first after about 50 ms of decoding, then every 100 ms; none on a cache hit), then
+    /// ``WaveformUpdate/complete(_:)``.
     ///
     /// Iterate it from any context (e.g. the main actor) to paint as it loads. Updates the consumer hasn't read
     /// yet are replaced by newer ones, so a busy consumer never piles them up. Fails with a ``WaveformError``.

@@ -20,7 +20,7 @@ struct WaveformDecoder {
     ] }
 
     /// The peaks of `track`'s mono mix. `onPartial` gets the peaks decoded so far (and the estimated fraction
-    /// done) at most every ``partialInterval``.
+    /// done) at most every ``partialInterval``, the first time after half of it.
     func decode(
         _ track: AVAssetTrack, of asset: AVURLAsset, onPartial: ((WaveformPeaks, Double) -> Void)?
     ) throws(WaveformError) -> WaveformPeaks {
@@ -49,7 +49,8 @@ struct WaveformDecoder {
         var sampleRate: Double = 0
         var expectedFrames: Int?
         let clock = ContinuousClock()
-        var nextPartial = clock.now + partialInterval
+        // The first partial comes after half the interval: the editor's first paint has a 150 ms budget.
+        var nextPartial = clock.now + partialInterval / 2
         // blocking-ok: analysis queue (a dispatch thread); copyNextSampleBuffer waits for CoreMedia to read and decode.
         while !cancellation.isCancelled, let buffer = output.copyNextSampleBuffer() {
             guard let format = CMSampleBufferGetFormatDescription(buffer),
