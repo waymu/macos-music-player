@@ -226,7 +226,9 @@ struct HeaderMoreMenu<Content: View>: View {
         .menuStyle(.button)
         .buttonStyle(.bordered)
         .buttonBorderShape(.circle)
-        .controlSize(.large) // a menu doesn't take the row's control size on macOS: set it, so it's as tall as Play
+        // As tall as the large Play and Shuffle buttons: on macOS a bordered menu button at the same control size is
+        // shorter (about 21 vs 29 pt), and only .extraLarge matches them.
+        .controlSize(.extraLarge)
         .menuIndicator(.hidden)
         .fixedSize()
         .help("More")
