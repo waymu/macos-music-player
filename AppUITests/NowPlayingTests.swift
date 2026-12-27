@@ -13,6 +13,10 @@ final class NowPlayingTests: CoverageTestCase {
         showNowPlaying()
         let artwork = element("nowPlaying.artwork")
         waitFor(artwork, "the artwork")
+        let shot = XCTAttachment(screenshot: mainWindow.screenshot()) // for the UI polish review
+        shot.name = "now-playing-tab"
+        shot.lifetime = .keepAlways
+        add(shot)
         artwork.click()
         waitUntil("paused by the artwork") { !self.isPlaying }
         artwork.click()
