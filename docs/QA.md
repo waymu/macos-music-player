@@ -196,7 +196,7 @@ End-to-end check of every feature before a release. Each step has an expected re
     *Expected:* every format draws (the 60-minute song stays smooth at full zoom); the damaged file shows its waveform up
     to the damage and a message, and editing still works; Activity Monitor shows ~0% CPU while paused with the editor open.
 
-## Now Playing, folders and row states (v1.1.0)
+## Now Playing, folders, row states and the Song menu (v1.1.0)
 
 63. **Now Playing.** Play "Morning Light" and press ⌥⌘P. Click the artwork twice, click the heart, then open Sleep
     Timer, the Equalizer and the song menu from the tab's buttons.
@@ -208,6 +208,11 @@ End-to-end check of every feature before a release. Each step has an expected re
 65. **Unreadable files.** Add `/private/tmp/SimpleMusicPlayerFixtures/.rowstates` as a library folder (type the path
     with ⇧⌘G in the Open panel; it holds `broken.mp3` and `lone song.mp3`).
     *Expected:* `broken.mp3` is listed, dimmed, as "Unreadable file", next to the playable song.
+
+66. **Song menu.** Select two songs in Songs and open the Song menu: Play Next, then Add to Queue; select one and use
+    Get Info and Show in Finder from it; then deselect (click below the last row) and open the menu again.
+    *Expected:* the songs are queued next and last; Get Info and Finder act on the selection; with nothing selected the
+    items are disabled.
 
 ## Stability spot checks (any step)
 
