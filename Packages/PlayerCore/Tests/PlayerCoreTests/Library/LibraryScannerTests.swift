@@ -407,7 +407,9 @@ struct ScanScopingTests {
             result = try await LibraryScanner().scan(ScanRequest(roots: [root], knownFiles: known, paths: paths))
         }
         #expect(result.removed.count == 5_000) // exactly the scoped ones; the other 15,000 are out of scope
-        #expect(elapsed < .seconds(5), "scoped scan took \(elapsed)")
+        // Quadratic scoping took minutes. Shared 3-core CI runners run this beside the rest of the suite (6.9 s seen),
+        // so CI gets a bound that still catches that, not a speed target.
+        #expect(elapsed < (TestEnvironment.isCI ? .seconds(30) : .seconds(5)), "scoped scan took \(elapsed)")
     }
 
     @Test(.enabled(if: Fixtures.isAvailable))
@@ -447,8 +449,9 @@ struct ScannerTimeoutAndWatcherEventTests {
         #expect(result.added.map(\.url.lastPathComponent) == ["fine.mp3"])
         #expect(result.unreadable.map(\.libraryPath) == [slow.libraryPath])
         // Finishing at all proves the timeout (the stuck read never returns); the bound checks it's the 200 ms one.
-        // On a one-thread pool the scan queues behind every other test, so only a generous bound applies there.
-        #expect(elapsed < (TestEnvironment.isStrictPool ? .seconds(60) : .seconds(5)))
+        // On a one-thread pool the scan queues behind every other test, and busy CI runners took 6.2 s, so only
+        // generous bounds apply there.
+        #expect(elapsed < (TestEnvironment.isStrictPool ? .seconds(60) : TestEnvironment.isCI ? .seconds(30) : .seconds(5)))
     }
 
     @Test func readsReturnTheirResult() async {
