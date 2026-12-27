@@ -19,6 +19,8 @@ final class AppModel {
     let navigator = Navigator()
     let textInput = TextInputMonitor()
     @ObservationIgnored let artwork: ArtworkProvider
+    /// Waveforms for the loop editor, shared by its surfaces (nothing loads until one is shown).
+    @ObservationIgnored let waveforms: WaveformStore
     /// How the app was launched (tests and demos use throwaway state).
     @ObservationIgnored let environment: LaunchEnvironment
     /// The defaults store for settings and UI state (a throwaway suite in test/demo runs).
@@ -88,6 +90,7 @@ final class AppModel {
         sleepTimer = SleepTimer(player: player, defaults: defaults)
         downloads = DownloadsModel(environment: environment, defaults: defaults, library: library)
         artwork = .shared
+        waveforms = WaveformStore(cacheDirectory: WaveformStore.cacheDirectory(for: environment))
         Log.app.info("Models ready \(Self.sinceLaunch, privacy: .public)")
     }
 
