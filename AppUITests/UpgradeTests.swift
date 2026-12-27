@@ -60,8 +60,8 @@ final class UpgradeTests: XCTestCase {
         }
 
         XCTAssertEqual(app.element("player.title").label, "Oasis", "the old queue's current song")
-        app.typeKey("u", modifierFlags: [.command, .option]) // the Queue inspector
         let queueName = app.element("queue.name")
+        if !queueName.waitForExistence(timeout: 3) { app.typeKey("u", modifierFlags: [.command, .option]) } // the Queue inspector (⌥⌘U toggles)
         XCTAssertTrue(queueName.waitForExistence(timeout: 10), "the queue's header")
         XCTAssertEqual(queueName.label.isEmpty ? (queueName.value as? String) : queueName.label, "Play Queue", "the first queue's name")
         let queue = app.element("queue.list")
@@ -78,7 +78,7 @@ final class UpgradeTests: XCTestCase {
         XCTAssertTrue(waitUntil { playPause.label == "Pause" }, "Play still works")
         playPause.click()
 
-        app.typeKey("o", modifierFlags: [.command, .option]) // the Loops inspector
+        if !app.element("loops.add").exists { app.typeKey("o", modifierFlags: [.command, .option]) } // the Loops inspector
         for song in ["Morning Light", "Polar Drift"] {
             play(song)
             XCTAssertTrue(app.element("loops.row.0").waitForExistence(timeout: 10), "the loop on “\(song)”")
