@@ -257,6 +257,35 @@ struct SongsMoreMenuItems: View {
     }
 }
 
+/// Library messages used in more than one place.
+enum LibraryText {
+    /// Removing a library folder (Folders › Remove from Library…, Settings › Library): its songs go everywhere.
+    static let removeFolderMessage = String(localized: "Its songs, and their loops, will be removed from your library, playlists and queues. The files stay on your Mac. This can’t be undone.")
+
+    static func removeFolderTitle(_ name: String) -> String {
+        String(localized: "Remove “\(name)” from your library?")
+    }
+
+    /// "Scanning Library…", with counts once the songs to read are known ("… 1,204 of 5,000 songs").
+    static func scanStatus(_ progress: ScanProgress?) -> String {
+        guard let progress, progress.phase == .reading else { return scanStatus(read: 0, of: 0) }
+        return scanStatus(read: progress.filesRead, of: progress.filesToRead)
+    }
+
+    /// `total` 0: the songs to read aren't known yet.
+    static func scanStatus(read: Int, of total: Int) -> String {
+        guard total > 0 else { return String(localized: "Scanning Library…") }
+        let done = min(read, total).formatted()
+        return String(localized: "Scanning Library… \(done) of \(total.formatted()) songs")
+    }
+
+    /// What a scan the user asked for found.
+    static func scanSummary(_ summary: LibraryModel.ScanSummary) -> String {
+        if summary.added > 0 { return String(localized: "Added \(Formatting.songCount(summary.added))") }
+        return summary.changed ? String(localized: "Library updated") : String(localized: "Library up to date")
+    }
+}
+
 /// Shows loading, error and empty-library states (UI spec B15) instead of `content` when they apply.
 struct LibraryContent<Content: View>: View {
     /// Shown when the library has songs but this view has nothing (e.g. no albums).
@@ -280,14 +309,18 @@ struct LibraryContent<Content: View>: View {
             ProgressView()
         } else if library.tracksByID.isEmpty {
             if library.isScanning {
-                ProgressView("Scanning Library…")
+                ProgressView(LibraryText.scanStatus(library.scanProgress))
             } else {
                 ContentUnavailableView {
                     Label("No Songs", systemImage: "music.note")
                 } description: {
                     Text("No songs were found in your music folders.")
                 } actions: {
-                    Button("Rescan") { library.scan() }
+                    // The music may be somewhere else: adding a folder must not need the menu bar.
+                    Button("Add Folder…") { FolderPicker.addFolder(to: library) }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("library.addFolder")
+                    Button("Rescan") { library.scan(announcing: true) }
                 }
             }
         } else if library.index.tracks.isEmpty {

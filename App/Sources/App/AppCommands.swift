@@ -47,7 +47,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(finderTargets.isEmpty)
             Divider()
-            Button("Rescan Library") { model.library.scan() }
+            Button("Rescan Library") { model.library.scan(announcing: true) }
         }
 
         // Edit › Find

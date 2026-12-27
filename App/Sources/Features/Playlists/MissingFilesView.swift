@@ -36,7 +36,7 @@ struct MissingFilesView: View {
         .padding(20)
         .frame(width: 560, height: 420)
         .confirmationDialog(
-            String(localized: "Remove \(missing.count) songs from your library?"),
+            String(localized: "Remove \(Formatting.songCount(missing.count)) from your library?"),
             isPresented: $isConfirmingRemoval
         ) {
             Button("Remove", role: .destructive) {

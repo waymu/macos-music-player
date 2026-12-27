@@ -362,3 +362,29 @@ struct NavigatorTests {
         #expect(navigator.path.isEmpty)
     }
 }
+
+@Suite("Library messages")
+@MainActor
+struct LibraryTextTests {
+    @Test func removingAFolderSaysWhereTheSongsGo() {
+        let message = LibraryText.removeFolderMessage
+        for word in ["library", "playlists", "queues", "loops", "can’t be undone"] {
+            #expect(message.contains(word), "mentions \(word)")
+        }
+        #expect(LibraryText.removeFolderTitle("Music") == "Remove “Music” from your library?")
+    }
+
+    @Test func scanStatusCountsOnceTheSongsToReadAreKnown() {
+        #expect(LibraryText.scanStatus(nil) == "Scanning Library…")
+        #expect(LibraryText.scanStatus(read: 0, of: 0) == "Scanning Library…") // still discovering
+        #expect(LibraryText.scanStatus(read: 1204, of: 5000) == "Scanning Library… 1,204 of 5,000 songs")
+        #expect(LibraryText.scanStatus(read: 5001, of: 5000) == "Scanning Library… 5,000 of 5,000 songs")
+    }
+
+    @Test func scanSummaryNamesWhatChanged() {
+        #expect(LibraryText.scanSummary(.init(added: 0, changed: false)) == "Library up to date")
+        #expect(LibraryText.scanSummary(.init(added: 0, changed: true)) == "Library updated")
+        #expect(LibraryText.scanSummary(.init(added: 1, changed: true)) == "Added 1 song")
+        #expect(LibraryText.scanSummary(.init(added: 12, changed: true)) == "Added 12 songs")
+    }
+}
