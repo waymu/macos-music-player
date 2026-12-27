@@ -23,7 +23,7 @@ struct FolderListView: View {
                 FileRow(
                     file: file, length: browser.durations[file.id],
                     cantPlay: browser.unreadable.contains(file.id) || player.unplayable.contains(file.id),
-                    isCurrent: player.currentTrack?.id == file.id, loopCount: loopCount(file)
+                    isCurrent: player.currentTrack?.id == file.id
                 )
                 .tag(Item.file(file))
                 .onAppear { browser.wantsLength(of: file) }
@@ -43,12 +43,6 @@ struct FolderListView: View {
         .onChange(of: browser.folder) { selection = nil }
         // A file that's gone (moved or deleted): the list is read again (§3).
         .onChange(of: player.lastFailure) { _, failure in if failure?.isMissing == true { browser.refresh() } }
-    }
-
-    /// The current file's loops change as they're edited (observed); the others' only change with it.
-    private func loopCount(_ file: Track) -> Int {
-        let loops = file.id == player.currentTrack?.id ? player.currentLoops : app.store.loops(for: file)
-        return loops?.sections.count ?? 0
     }
 }
 
@@ -76,7 +70,14 @@ private struct FileRow: View {
     let length: TimeInterval?
     let cantPlay: Bool
     let isCurrent: Bool
-    let loopCount: Int
+    @Environment(AppModel.self) private var app
+    @Environment(PlayerController.self) private var player
+
+    /// The current file's loops change as they're edited (observed here, so only its row follows the edits); the
+    /// others' only change while they're current.
+    private var loopCount: Int {
+        (isCurrent ? player.currentLoops : app.store.loops(for: file))?.sections.count ?? 0
+    }
 
     var body: some View {
         HStack(spacing: 8) {

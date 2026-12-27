@@ -3,13 +3,14 @@ import SwiftUI
 
 /// The practice bar (docs/design/v2-simple.md §1.3): playback, the waveform with its loops, the file's Loops switch
 /// and pause between loops, and every loop's line. All loop editing happens here: no window, popover or sheet.
+///
+/// What changes often has its own small view that reads it (Play/Pause, the playing loop, the times, the status line),
+/// so a loop starting or a press of Play doesn't evaluate the whole bar again (the 16 ms budget, §8).
 struct PracticeBar: View {
     /// The window's content height: the loop list never grows into the folder list's last three rows (§1.3).
     let windowHeight: CGFloat
-    @Environment(AppModel.self) private var app
     @Environment(PlayerController.self) private var player
     @Environment(FolderBrowser.self) private var browser
-    @Environment(\.undoManager) private var undoManager
     /// The loop list's height set with the divider; 0 fits the loops (remembered; double-click the divider to fit).
     @AppStorage("practiceBar.listHeight") private var customListHeight: Double = 0
     /// The height while the divider is being dragged (stored when the drag ends).
@@ -25,11 +26,20 @@ struct PracticeBar: View {
         let track = player.currentTrack
         VStack(spacing: 0) {
             divider
-            playbackRow
-            waveformRow(track)
+            playbackRow(track)
+            Group {
+                if let track {
+                    BarWaveform(track: track)
+                } else {
+                    Text("Double-click a file to play it")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: WaveformStripView.height)
+                }
+            }
+            .padding(.horizontal, 16)
             if let track {
-                PracticeBarLoops(track: track, loops: player.currentLoops, actions: LoopActions(player: player, undoManager: undoManager),
-                                 duration: player.duration, listHeight: listHeight)
+                PracticeBarLoops(track: track, loops: player.currentLoops, duration: player.duration, listHeight: listHeight)
             } else {
                 Color.clear.frame(height: 34 + PracticeBarLoops.rowHeight)
             }
@@ -37,11 +47,10 @@ struct PracticeBar: View {
         .background(.bar)
     }
 
-    private var playbackRow: some View {
-        let hasFile = player.currentTrack != nil
-        return HStack(spacing: 12) {
-            transport
-            title
+    private func playbackRow(_ track: Track?) -> some View {
+        HStack(spacing: 12) {
+            BarTransport()
+            title(track)
             Spacer(minLength: 12)
             PlaybackTimes()
             SpeedControl()
@@ -49,27 +58,8 @@ struct PracticeBar: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .disabled(!hasFile)
-        .opacity(hasFile ? 1 : 0.5)
-    }
-
-    @ViewBuilder
-    private func waveformRow(_ track: Track?) -> some View {
-        Group {
-            if let track {
-                LoopWaveformStrip(
-                    controller: app.waveform, track: track, duration: player.duration,
-                    content: .init(trackID: track.id, loops: player.currentLoops, activeLoopID: player.activeLoopSectionID,
-                                   selection: LoopsSession.shared.selection(in: track.id), isInteractive: player.duration >= 1)
-                )
-            } else {
-                Text("Double-click a file to play it")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: WaveformStripView.height)
-            }
-        }
-        .padding(.horizontal, 16)
+        .disabled(track == nil)
+        .opacity(track == nil ? 0.5 : 1)
     }
 
     /// The loop list's height now: the one being dragged or set with the divider, else the one that fits the loops;
@@ -114,7 +104,24 @@ struct PracticeBar: View {
             .accessibilityIdentifier("bar.divider")
     }
 
-    private var transport: some View {
+    /// The file name; clicking it shows its folder (§1.2).
+    private func title(_ track: Track?) -> some View {
+        Button(track?.name ?? "") {
+            if let folder = track?.folderURL { browser.show(folder) }
+        }
+        .buttonStyle(.plain)
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .help(track?.name ?? "")
+        .accessibilityIdentifier("bar.title")
+    }
+}
+
+/// Previous, Play/Pause and Next.
+private struct BarTransport: View {
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
         HStack(spacing: 6) {
             Button("Previous File", systemImage: "backward.fill") { player.previous() }
                 .accessibilityIdentifier("bar.previous")
@@ -130,17 +137,20 @@ struct PracticeBar: View {
         .buttonStyle(.borderless)
         .frame(minHeight: 28)
     }
+}
 
-    /// The file name; clicking it shows its folder (§1.2).
-    private var title: some View {
-        Button(player.currentTrack?.name ?? "") {
-            if let folder = player.currentTrack?.folderURL { browser.show(folder) }
-        }
-        .buttonStyle(.plain)
-        .lineLimit(1)
-        .truncationMode(.middle)
-        .help(player.currentTrack?.name ?? "")
-        .accessibilityIdentifier("bar.title")
+/// The waveform with the file's loops, the playing one and the selected one.
+private struct BarWaveform: View {
+    let track: Track
+    @Environment(AppModel.self) private var app
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        LoopWaveformStrip(
+            controller: app.waveform, track: track, duration: player.duration,
+            content: .init(trackID: track.id, loops: player.currentLoops, activeLoopID: player.activeLoopSectionID,
+                           selection: LoopsSession.shared.selection(in: track.id), isInteractive: player.duration >= 1)
+        )
     }
 }
 
