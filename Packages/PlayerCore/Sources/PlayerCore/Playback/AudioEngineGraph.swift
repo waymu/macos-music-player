@@ -34,9 +34,9 @@ final class AudioEngineGraph {
 
     /// Frames per audio I/O cycle. The player's play() and stop() wait for an I/O cycle on the calling (main) thread: at
     /// the usual 512 frames up to 11 ms each, so a restart (a loop jump, a seek, the next file) took up to ~30 ms on mbp2;
-    /// at 256 frames half that (v2 spec §8, no stall over 16 ms). That's 188 I/O cycles a second at 48 kHz, only while
-    /// playing.
-    nonisolated static let ioBufferFrames: UInt32 = 256
+    /// at 128 frames under 3 ms each (v2 spec §8, no stall over 16 ms). That's 375 I/O cycles a second at 48 kHz, only
+    /// while playing.
+    nonisolated static let ioBufferFrames: UInt32 = 128
 
     /// The engine with its nodes attached and the player connected for items at 44.1 kHz (without the time-pitch unit).
     /// Making them takes about 100 ms (mbp2), so ``AudioEngine/prepare()`` does it off the main thread and hands them over
