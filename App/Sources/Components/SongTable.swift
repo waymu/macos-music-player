@@ -48,6 +48,7 @@ struct SongTable: View {
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
     @Environment(PlayerController.self) private var player
+    @Environment(PlaylistsModel.self) private var playlists
     @Environment(\.requestTagEdit) private var requestTagEdit
     /// The column layout, in the app's defaults store (`.defaultAppStorage`).
     @AppStorage private var storedColumns: Data
@@ -110,7 +111,7 @@ struct SongTable: View {
             }
             if columns.contains(.title) {
                 TableColumn("Title", value: \.sortTitle) { row in
-                    SongTitleCell(track: row.track, showsArtwork: showsArtwork, showsFileName: showsFileNames, player: player)
+                    SongTitleCell(track: row.track, showsArtwork: showsArtwork, showsFileName: showsFileNames, player: player, playlists: playlists)
                 }
                 .width(min: 180, ideal: 320)
                 .disabledCustomizationBehavior(.visibility)

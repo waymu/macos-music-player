@@ -80,6 +80,7 @@ struct FolderTable: View {
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
     @Environment(PlayerController.self) private var player
+    @Environment(PlaylistsModel.self) private var playlists
     @Environment(LibraryModel.self) private var library
     @Environment(\.undoManager) private var undoManager
     @State private var trashRequest: [Track.ID]?
@@ -104,7 +105,7 @@ struct FolderTable: View {
                     Label(node.name, systemImage: "folder").lineLimit(1)
                         .accessibilityLabel(node.name)
                 case .song(let row):
-                    SongTitleCell(track: row.track, showsArtwork: showsArtwork, showsFileName: showsFileNames, player: player)
+                    SongTitleCell(track: row.track, showsArtwork: showsArtwork, showsFileName: showsFileNames, player: player, playlists: playlists)
                 }
             }
             .width(min: 180, ideal: 320)
