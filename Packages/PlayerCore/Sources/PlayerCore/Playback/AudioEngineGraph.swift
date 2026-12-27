@@ -20,8 +20,8 @@ final class AudioEngineGraph {
     private(set) var format: AVAudioFormat?
     /// Sample rate of the player's output connection.
     var sampleRate: Double { format?.sampleRate ?? 0 }
-    /// One second of silence in ``format``, reused for loop pauses.
-    private var secondOfSilence: AVAudioPCMBuffer?
+    /// One chunk of silence (``silenceChunk``) in ``format``, reused for loop pauses.
+    private var chunkOfSilence: AVAudioPCMBuffer?
 
     /// `true` when rendering offline (tests): no audio device is used.
     var isOffline: Bool { engine.isInManualRenderingMode }
@@ -59,7 +59,7 @@ final class AudioEngineGraph {
         guard sampleRate != self.sampleRate,
               let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)
         else { return }
-        secondOfSilence = nil
+        chunkOfSilence = nil
         self.format = format
         connectChain()
         Log.playback.debug("Audio graph connected at \(sampleRate) Hz")
@@ -106,10 +106,13 @@ final class AudioEngineGraph {
         isOffline ? 0 : max(0, engine.outputNode.presentationLatency)
     }
 
-    /// A silent buffer of `frameCount` frames in ``format``; full seconds share one buffer.
+    /// Loop pauses are scheduled as silence in steps of this many seconds (of player frames) at most.
+    static let silenceChunk: TimeInterval = 0.25
+
+    /// A silent buffer of `frameCount` frames in ``format``; full chunks (``silenceChunk``) share one buffer.
     func silence(frameCount: AVAudioFrameCount) -> AVAudioPCMBuffer? {
-        let isFullSecond = Double(frameCount) == sampleRate
-        if isFullSecond, let secondOfSilence { return secondOfSilence }
+        let isFullChunk = Double(frameCount) == (sampleRate * Self.silenceChunk).rounded()
+        if isFullChunk, let chunkOfSilence { return chunkOfSilence }
         guard let format, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount),
               let channels = buffer.floatChannelData
         else { return nil }
@@ -117,7 +120,7 @@ final class AudioEngineGraph {
         for channel in 0..<Int(format.channelCount) {
             channels[channel].update(repeating: 0, count: Int(frameCount))
         }
-        if isFullSecond { secondOfSilence = buffer }
+        if isFullChunk { chunkOfSilence = buffer }
         return buffer
     }
 

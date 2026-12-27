@@ -193,6 +193,26 @@ struct LoopSchedule {
         }
     }
 
+    /// The rate changed at `time` by `factor` (new / old). A pause playing then rendered its frames so far at the old
+    /// rate, so its elapsed frames are rescaled; the rest of it plays at the new rate. Silence already scheduled stays
+    /// as it is: a chunk or two (half a second or so) of the pause is off by the rate change.
+    mutating func rescalePause(at time: AVAudioFramePosition, by factor: Double) {
+        guard let index = steps.lastIndex(where: { $0.timelineStart <= time }), time < steps[index].timelineEnd else { return }
+        let playing = steps[index].cursor.advanced(by: time - steps[index].timelineStart)
+        guard case .pause(let rendered) = playing.phase, case .pause(let rescaled) = playing.rescaledPause(by: factor).phase else { return }
+        let shift = rescaled - rendered
+        let repeatNumber = playing.repeatNumber
+        let shifted = { (cursor: Cursor) -> Cursor in
+            guard cursor.repeatNumber == repeatNumber, case .pause = cursor.phase else { return cursor }
+            return cursor.advanced(by: shift)
+        }
+        for i in index..<steps.count {
+            let step = steps[i]
+            steps[i] = Step(token: step.token, cursor: shifted(step.cursor), frameCount: step.frameCount, timelineStart: step.timelineStart)
+        }
+        nextCursor = nextCursor.map(shifted)
+    }
+
     // MARK: Position
 
     func location(at time: AVAudioFramePosition) -> Location {
@@ -299,5 +319,12 @@ extension LoopSchedule.Cursor {
         case .audio(let from): Self(repeatNumber: repeatNumber, phase: .audio(from: from + frames))
         case .pause(let elapsed): Self(repeatNumber: repeatNumber, phase: .pause(elapsed: elapsed + frames))
         }
+    }
+
+    /// After a rate change by `factor` (new / old): a pause's elapsed frames at the new rate. Audio positions are item
+    /// frames and stay.
+    func rescaledPause(by factor: Double) -> Self {
+        guard case .pause(let elapsed) = phase else { return self }
+        return Self(repeatNumber: repeatNumber, phase: .pause(elapsed: AVAudioFramePosition((Double(elapsed) * factor).rounded())))
     }
 }
