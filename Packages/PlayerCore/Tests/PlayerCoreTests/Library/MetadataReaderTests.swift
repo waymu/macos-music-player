@@ -117,7 +117,7 @@ struct MetadataReaderTests {
     }
 
     @Test func everyFixtureIsReadable() async throws {
-        let files = try FileManager.default.subpathsOfDirectory(atPath: Fixtures.root.path)
+        let files = try Fixtures.libraryPaths()
             .filter { AudioFileTypes.defaultExtensions.contains(($0 as NSString).pathExtension.lowercased()) }
         #expect(files.count == Fixtures.audioFileCount)
         for file in files {
