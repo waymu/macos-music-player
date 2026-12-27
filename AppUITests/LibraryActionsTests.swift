@@ -10,6 +10,7 @@ final class LibraryActionsTests: CoverageTestCase {
         waitFor(add, "the sidebar's + menu")
         add.click()
         waitFor(app.menuItems["New Playlist"], "New Playlist in the + menu")
+        waitFor(app.menuItems["Import Playlist…"], "Import Playlist… in the + menu")
         waitFor(app.menuItems["Add Folder…"], "Add Folder… in the + menu")
         app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
     }
