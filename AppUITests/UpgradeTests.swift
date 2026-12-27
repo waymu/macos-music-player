@@ -80,11 +80,7 @@ final class UpgradeTests: XCTestCase {
 
         app.typeKey("o", modifierFlags: [.command, .option]) // the Loops inspector
         for song in ["Morning Light", "Polar Drift"] {
-            app.typeKey("1", modifierFlags: .command)
-            let row = app.songRow(song)
-            XCTAssertTrue(row.waitForExistence(timeout: 10), "“\(song)”")
-            row.doubleClick()
-            waitForTitle(song)
+            play(song)
             XCTAssertTrue(app.element("loops.row.0").waitForExistence(timeout: 10), "the loop on “\(song)”")
         }
         app.buttons["player.playPause"].click()
@@ -95,6 +91,7 @@ final class UpgradeTests: XCTestCase {
 
     /// ⌘N names a new playlist inline; then each song's menu › Add to Playlist adds it.
     private func makePlaylist(_ name: String, songs: [String]) {
+        guard !app.sidebar.item(name).waitForExistence(timeout: 2) else { return } // a rerun of the seed
         app.typeKey("n", modifierFlags: .command)
         app.typeText("\(name)\r")
         XCTAssertTrue(app.sidebar.item(name).waitForExistence(timeout: 10), "the playlist “\(name)”")
@@ -114,16 +111,23 @@ final class UpgradeTests: XCTestCase {
 
     /// Plays `song` and marks a loop from about 3 s to 6 s (⌥⌘[ / ⌥⌘]).
     private func addLoop(to song: String) {
-        app.typeKey("1", modifierFlags: .command)
-        let row = app.songRow(song)
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "“\(song)”")
-        row.doubleClick()
-        waitForTitle(song)
+        play(song)
         sleep(3)
         app.typeKey("[", modifierFlags: [.command, .option])
         sleep(3)
         app.typeKey("]", modifierFlags: [.command, .option])
         sleep(1)
+    }
+
+    /// Plays `song` from Songs with a click and Return: v1.0.0's rows can still be laid out at the wrong height
+    /// when Songs reappears, so a double-click's second click can land on the next row (fixed since).
+    private func play(_ song: String) {
+        app.typeKey("1", modifierFlags: .command)
+        let row = app.songRow(song)
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "“\(song)”")
+        row.click()
+        app.typeKey(XCUIKeyboardKey.return.rawValue, modifierFlags: [])
+        waitForTitle(song)
     }
 
     private func waitForTitle(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
