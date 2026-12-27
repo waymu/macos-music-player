@@ -207,6 +207,9 @@ public final class PlayerController {
     // MARK: Starting playback
 
     /// Replaces the queue with `trackIDs` (in display order) and plays from `index` (or the start).
+    ///
+    /// A list longer than ``PlayQueue/maxItems`` plays the songs around `index` (``PlayQueue/window(count:startingAt:limit:)``),
+    /// and ``queueNotice`` says so.
     public func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil) {
         // Views may hold ids of tracks removed by a concurrent rescan; keep only known tracks.
         let known = knownTracks(trackIDs)
@@ -215,11 +218,16 @@ public final class PlayerController {
             start = trackIDs[..<index].reduce(0) { count, id in tracks[id] != nil ? count + 1 : count }
         }
         saveCurrentPositionWhenSkipping()
+        let queued: Range<Int>
         do {
-            try queue.replace(with: known, startIndex: start)
+            queued = try queue.replace(with: known, startIndex: start)
         } catch {
             reportQueueFailure(error)
             return
+        }
+        if queued.count < known.count {
+            Log.playback.notice("Queued songs \(queued.lowerBound + 1)–\(queued.upperBound) of a \(known.count)-song list")
+            queueNotice = .listShortened(queued: queued, total: known.count)
         }
         queueGeneration += 1
         scheduleQueueSave()

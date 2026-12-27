@@ -23,7 +23,7 @@ Related: `docs/research/android-features.md` §4; `docs/review/android-parity.md
 | 4a | Global state | **Repeat mode and speed stay global**, as on Android, where both are player settings (`repeat_mode`, `playback_speed`). Volume, EQ and the sleep timer are global too. |
 | 5 | **UI** | A **Queues list inside the Queue inspector**, opened with the stack button in its header, or with Controls › Queues › Show All Queues. A sidebar section would need multi-selection in the sidebar, which isn't how the current window works. (Details below.) |
 | 6 | **Data** | One GRDB migration, `v3: multiple queues`, which only adds tables: `queue`, plus `savedQueueItem` for inactive queues. `queueItem` stays the active queue, so older builds and downgrades are safe. The existing queue becomes queue 1 ("Play Queue"), with no data loss. Resume points are stored per queue. Tested from the v1 and v2 schemas, and against an older build's save. No parallel system: it extends `QueueStore`, and `PlayQueue` is unchanged. |
-| 7 | Limits | **No cap** on the number of queues for now: they're deleted by hand, and the list is ordered by recent use. The Play app "keeps recent queues"; if the emulator check shows it caps them, we'll revisit. Each queue keeps the 30,000-song limit. |
+| 7 | Limits | **No cap** on the number of queues for now: they're deleted by hand, and the list is ordered by recent use. The Play app "keeps recent queues"; if the emulator check shows it caps them, we'll revisit. **Each queue holds up to 30,000 songs.** Playing a longer list queues 30,000 of them around the chosen song, with an alert; adding over the limit changes nothing, with an alert (see [Song limit](#song-limit-our-qm-11)). |
 
 ## UI
 
@@ -124,6 +124,25 @@ CREATE TABLE savedQueueItem (                                    -- items of ina
   - hidden tracks (excluded folders) drop out of a queue when it's loaded;
   - merges skip songs that aren't in the library.
 
+## Song limit (OUR-QM-11)
+
+- A queue holds up to `PlayQueue.maxItems` songs.
+- **Playing a longer list isn't an error.** `PlayQueue.replace` queues `PlayQueue.window(count:startingAt:)`:
+  - the limit's worth of songs from the chosen song on;
+  - moved back when the chosen song is near the end, so the queue is still full;
+  - from the top for a list's Play and Shuffle All.
+
+  `PlayerController.queueNotice` becomes `.listShortened`, and the main window shows the alert "Not All Songs Were
+  Added to the Queue" ("…so songs 3 to 30,002 of these 30,004 were added, including the one you chose.").
+- **Why a window, not an error.** The error came from `replace`, after `play(_:in:)` had already created or switched
+  to the list's queue. So playback stopped, an empty "Songs" queue was left behind, and the error was only logged.
+  Now nothing about the list can fail once a queue is touched: an empty list returns before any change, and a long
+  list is cut to fit.
+- **Adding over the limit** (Add to Queue, Play Next, dropping songs in, Open With, Merge) changes nothing. The
+  alert "Couldn’t Change the Queue" says "A queue can hold up to 30,000 songs."
+- The same alert shows any queue action that fails with no song to show it on: a queue that couldn't be created,
+  switched or saved. Song errors stay in the player bar.
+
 ## Tests
 
 - **`QueueStoreTests`:**
@@ -140,6 +159,9 @@ CREATE TABLE savedQueueItem (                                    -- items of ina
     queue, inactive target) plus undo;
   - names;
   - library deletions.
+- **`QueueLimitTests`:** a list over the limit (synthetic in-memory tracks) queues the window around the chosen
+  song, keeps the other queue and leaves nothing empty; near the end; Play and Shuffle All; adding and merging at
+  the limit change nothing and set the notice. **`PlayQueueTests`:** the window.
 - **AppTests (`ParityRegressionTests.queueSourceKeysRoundTripToTheirLists`):** source keys map back to their lists.
 - **UI (`ParityTests`):**
   - an album gets its own queue and the Songs queue stays (switch back by double-click);

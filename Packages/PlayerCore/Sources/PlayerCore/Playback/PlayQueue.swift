@@ -101,27 +101,44 @@ public struct PlayQueue: Sendable, Equatable {
 
     // MARK: Mutations
 
+    /// The part of a list of `count` songs that fits in a queue (OUR-QM-11): all of it, or the `limit` songs from
+    /// `start` on, moved back when `start` is near the end so the window stays full. Without `start`, the first
+    /// `limit` songs.
+    public static func window(count: Int, startingAt start: Int?, limit: Int = maxItems) -> Range<Int> {
+        guard count > limit else { return 0..<count }
+        let lower = min(max(start ?? 0, 0), count - limit)
+        return lower..<(lower + limit)
+    }
+
     /// Replaces the queue with `trackIDs` (in the given order) and makes the item at `startIndex` current.
     ///
     /// With shuffle on, a fresh shuffled order is generated and the start item is moved to its front,
     /// so the chosen track plays first and every other track follows exactly once.
     /// With `startIndex == nil`, playback starts at the first item of the active order.
-    public mutating func replace<R: RandomNumberGenerator>(with trackIDs: [Track.ID], startIndex: Int? = nil, using rng: inout R) throws(QueueError) {
+    /// A list longer than ``maxItems`` isn't an error: only its ``window(count:startingAt:limit:)`` around
+    /// `startIndex` is queued.
+    /// - Returns: The range of `trackIDs` that was queued.
+    @discardableResult
+    public mutating func replace<R: RandomNumberGenerator>(
+        with trackIDs: [Track.ID], startIndex: Int? = nil, using rng: inout R
+    ) throws(QueueError) -> Range<Int> {
         guard !trackIDs.isEmpty else { throw .empty }
-        guard trackIDs.count <= Self.maxItems else { throw .tooManyItems }
-        items = makeItems(trackIDs)
+        let window = Self.window(count: trackIDs.count, startingAt: startIndex)
+        items = makeItems(trackIDs[window])
         shuffledItems = items.shuffled(using: &rng)
-        if let startIndex, items.indices.contains(startIndex) {
-            currentItemID = items[startIndex].id
+        if let startIndex, window.contains(startIndex) {
+            currentItemID = items[startIndex - window.lowerBound].id
             moveCurrentToShuffledFront()
         } else {
             currentItemID = activeItems.first?.id
         }
+        return window
     }
 
-    public mutating func replace(with trackIDs: [Track.ID], startIndex: Int? = nil) throws(QueueError) {
+    @discardableResult
+    public mutating func replace(with trackIDs: [Track.ID], startIndex: Int? = nil) throws(QueueError) -> Range<Int> {
         var rng = SystemRandomNumberGenerator()
-        try replace(with: trackIDs, startIndex: startIndex, using: &rng)
+        return try replace(with: trackIDs, startIndex: startIndex, using: &rng)
     }
 
     /// Inserts tracks right after the current item in both orders ("Play Next").
@@ -257,7 +274,7 @@ public struct PlayQueue: Sendable, Equatable {
         return result
     }
 
-    private mutating func makeItems(_ trackIDs: [Track.ID]) -> [QueueItem] {
+    private mutating func makeItems(_ trackIDs: some Collection<Track.ID>) -> [QueueItem] {
         trackIDs.map { trackID in
             lastIssuedID += 1
             return QueueItem(id: lastIssuedID, trackID: trackID)
