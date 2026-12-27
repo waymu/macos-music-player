@@ -154,49 +154,6 @@ extension TemporaryFolder {
     var cacheDirectory: URL { url.appending(path: "Waveforms", directoryHint: .isDirectory) }
 }
 
-/// Values handed from a dispatch queue (analyzer hooks) to a test.
-final class Recorder<Value: Sendable>: Sendable {
-    private let storage = Mutex<[Value]>([])
-
-    func record(_ value: Value) {
-        storage.withLock { $0.append(value) }
-    }
-
-    var values: [Value] { storage.withLock { $0 } }
-}
-
-/// Holds an analyzer's queue inside its after-each-buffer hook until the test opens it, so a test can act at a
-/// known point of a decode, however busy the machine is.
-final class DecodeGate: Sendable {
-    private let semaphore = DispatchSemaphore(value: 0) // blocking-ok: waited on only in the hook, on the analyzer's queue
-    private let calls = Atomic<Int>(0)
-    private let (started, startedContinuation) = AsyncStream.makeStream(of: Void.self)
-
-    /// Calls after ``open()``.
-    let callsAfterOpening = Atomic<Int>(0)
-    private let isOpen = Atomic<Bool>(false)
-
-    /// The hook: the first call waits for ``open()``.
-    func hook(_: Int) {
-        if isOpen.load(ordering: .sequentiallyConsistent) {
-            callsAfterOpening.add(1, ordering: .sequentiallyConsistent)
-        }
-        guard calls.add(1, ordering: .sequentiallyConsistent).newValue == 1 else { return }
-        startedContinuation.yield()
-        semaphore.wait() // blocking-ok: runs on the analyzer's dispatch queue, never on the cooperative pool
-    }
-
-    /// Returns once the decode is held at its first buffer.
-    func waitUntilHeld() async {
-        for await _ in started { return }
-    }
-
-    func open() {
-        isOpen.store(true, ordering: .sequentiallyConsistent)
-        semaphore.signal()
-    }
-}
-
 extension WaveformAnalyzer {
     /// An analyzer for tests: partial updates after every buffer unless an interval is given (the first one then
     /// comes after the shorter of 30 ms and the interval, unless `firstPartialDelay` says otherwise).
@@ -214,25 +171,11 @@ extension WaveformAnalyzer {
     }
 }
 
-/// Every update of a stream, in order.
-func collect(_ stream: AsyncThrowingStream<WaveformUpdate, any Error>) async throws -> [WaveformUpdate] {
-    var updates: [WaveformUpdate] = []
-    for try await update in stream {
-        updates.append(update)
-    }
-    return updates
-}
-
 extension WaveformUpdate {
     var peaks: WaveformPeaks {
         switch self {
         case .partial(let peaks, _), .complete(let peaks): peaks
         }
-    }
-
-    var isComplete: Bool {
-        if case .complete = self { return true }
-        return false
     }
 }
 
