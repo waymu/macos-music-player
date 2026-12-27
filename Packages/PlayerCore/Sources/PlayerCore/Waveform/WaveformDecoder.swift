@@ -8,6 +8,8 @@ struct WaveformDecoder {
     let maximumBucketCount: Int
     /// Minimum time between partial results.
     let partialInterval: Duration
+    /// Time from the first decoded buffer to the first partial result.
+    let firstPartialDelay: Duration
     let cancellation: WaveformCancellation
     /// Test hook, called after each decoded sample buffer with the frames consumed so far.
     let afterEachBuffer: (@Sendable (Int) -> Void)?
@@ -22,7 +24,8 @@ struct WaveformDecoder {
     ] }
 
     /// The peaks of `track`'s mono mix. `onPartial` gets the peaks decoded so far (and the estimated fraction
-    /// done) at most every ``partialInterval``, the first time after half of it.
+    /// done): the first time ``firstPartialDelay`` after the first decoded buffer, then at most every
+    /// ``partialInterval``.
     func decode(
         _ track: AVAssetTrack, of asset: AVURLAsset, onPartial: ((WaveformPeaks, Double) -> Void)?
     ) throws(WaveformError) -> WaveformPeaks {
@@ -50,9 +53,7 @@ struct WaveformDecoder {
         var accumulator: WaveformPeakAccumulator?
         var sampleRate: Double = 0
         var expectedFrames: Int?
-        let clock = ContinuousClock()
-        // The first partial comes after half the interval: the editor's first paint has a 150 ms budget.
-        var nextPartial = clock.now + partialInterval / 2
+        var partials = WaveformPartialSender(firstDelay: firstPartialDelay, interval: partialInterval, onPartial: onPartial)
         // copyNextSampleBuffer waits for CoreMedia to read and decode.
         while !cancellation.isCancelled, let buffer = output.copyNextSampleBuffer() { // blocking-ok: analysis queue
             guard let format = CMSampleBufferGetFormatDescription(buffer),
@@ -70,18 +71,14 @@ struct WaveformDecoder {
             let mapped = Self.withSamples(of: buffer) { samples, frames, channels in
                 accumulator?.append(interleaved: samples, frames: frames, channels: channels)
             }
-            guard mapped else {
+            guard mapped, let accumulator else {
                 // Skipping it would shift the rest of the waveform in time.
                 reader.cancelReading()
                 Log.waveform.error("Can't access decoded samples of \(name, privacy: .public)")
                 throw .unreadableFile
             }
-            if let onPartial, let accumulator, clock.now >= nextPartial, accumulator.minimums.count > 0 {
-                let fraction = expectedFrames.map { min(1, Double(accumulator.frameCount) / Double($0)) } ?? 0
-                onPartial(Self.peaks(of: accumulator, sampleRate: sampleRate, frameCount: accumulator.completeFrameCount), fraction)
-                nextPartial = clock.now + partialInterval
-            }
-            afterEachBuffer?(accumulator?.frameCount ?? 0)
+            partials.bufferDecoded(accumulator, sampleRate: sampleRate, expectedFrames: expectedFrames)
+            afterEachBuffer?(accumulator.frameCount)
         }
         if cancellation.isCancelled {
             reader.cancelReading()
@@ -101,7 +98,7 @@ struct WaveformDecoder {
         WaveformPeaks.bucketSize(forFrameCount: frameCount ?? 0, base: bucketSize, maximumBuckets: maximumBucketCount)
     }
 
-    private static func peaks(of accumulator: WaveformPeakAccumulator, sampleRate: Double, frameCount: Int) -> WaveformPeaks {
+    static func peaks(of accumulator: WaveformPeakAccumulator, sampleRate: Double, frameCount: Int) -> WaveformPeaks {
         WaveformPeaks(
             sampleRate: sampleRate, frameCount: frameCount, bucketSize: accumulator.bucketSize,
             quantizedMinimums: accumulator.minimums, quantizedMaximums: accumulator.maximums
@@ -125,6 +122,36 @@ struct WaveformDecoder {
             body(data.assumingMemoryBound(to: Float.self), frames, channels)
         }
         return true
+    }
+}
+
+/// Sends a decoder's partial results: the first `firstDelay` after the first decoded buffer, then at most every
+/// `interval`. The first comes soon (30 ms by default) because the editor's first paint has a 150 ms budget that
+/// also has to cover opening the file, yet not on the very first buffer, which may hold only a few milliseconds of
+/// audio.
+struct WaveformPartialSender {
+    let firstDelay: Duration
+    let interval: Duration
+    let onPartial: ((WaveformPeaks, Double) -> Void)?
+    private let clock = ContinuousClock()
+    private var next: ContinuousClock.Instant?
+
+    init(firstDelay: Duration, interval: Duration, onPartial: ((WaveformPeaks, Double) -> Void)?) {
+        self.firstDelay = firstDelay
+        self.interval = interval
+        self.onPartial = onPartial
+    }
+
+    /// Call after each decoded buffer: sends the complete buckets so far if a partial is due (and there's one).
+    mutating func bufferDecoded(_ accumulator: WaveformPeakAccumulator, sampleRate: Double, expectedFrames: Int?) {
+        guard let onPartial else { return }
+        let now = clock.now
+        let due = next ?? now + firstDelay
+        next = due
+        guard now >= due, accumulator.minimums.count > 0 else { return }
+        let fraction = expectedFrames.map { min(1, Double(accumulator.frameCount) / Double($0)) } ?? 0
+        onPartial(WaveformDecoder.peaks(of: accumulator, sampleRate: sampleRate, frameCount: accumulator.completeFrameCount), fraction)
+        next = clock.now + interval
     }
 }
 

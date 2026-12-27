@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Synchronization
 import Testing
 @testable import PlayerCore
 
@@ -176,6 +177,64 @@ struct WaveformAnalyzerTests {
             #expect(abs(fraction - Double(partial.frameCount) / 200_000) < 0.05)
             previous = partial.frameCount
         }
+    }
+
+    /// What happened on the analysis queue, in order.
+    private enum Event: Equatable {
+        case buffer(frames: Int)
+        case partial(frames: Int)
+
+        var isPartial: Bool {
+            if case .partial = self { return true }
+            return false
+        }
+    }
+
+    @Test func theFirstPartialComesWithTheFirstBufferThenWaitsForTheInterval() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let url = try await WaveformTestAudio.write(to: folder.file("long.caf"), frames: 200_000,
+                                                    sample: WaveformTestAudio.sine(frequency: 441, amplitude: 0.5))
+        let events = Recorder<Event>()
+        var analyzer = WaveformAnalyzer.testing(partialInterval: .seconds(3_600), firstPartialDelay: .zero)
+        analyzer.afterEachBuffer = { events.record(.buffer(frames: $0)) }
+        let complete = try await analyzer.analyze(url) { peaks, _ in events.record(.partial(frames: peaks.frameCount)) }
+        let recorded = events.values
+        // Sent while handling the first buffer (just before its hook), then nothing until the hour is up.
+        guard recorded.count > 1, case .partial(let frames) = recorded[0], case .buffer(let firstBuffer) = recorded[1] else {
+            Issue.record("expected a partial, then the first buffer: \(recorded.prefix(3))")
+            return
+        }
+        #expect(frames > 0 && frames <= firstBuffer)
+        #expect(recorded.filter { $0.isPartial }.count == 1)
+        #expect(recorded.count > 3 && complete.frameCount == 200_000)
+    }
+
+    @Test func theFirstPartialIsDueThirtyMillisecondsAfterTheFirstBuffer() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let url = try await WaveformTestAudio.write(to: folder.file("long.caf"), frames: 200_000,
+                                                    sample: WaveformTestAudio.sine(frequency: 441, amplitude: 0.5))
+        // The shipping schedule (30 ms, then every 100 ms). The first buffer's hook takes 40 ms, so the partial is
+        // due by the second buffer however fast or slow the machine is; counted from the start of the analysis
+        // (opening the file included), as before, it could come later.
+        let events = Recorder<Event>()
+        let buffersSeen = Atomic<Int>(0)
+        var analyzer = WaveformAnalyzer(cache: nil, bucketSize: 256, partialInterval: WaveformAnalyzer.defaultPartialInterval)
+        #expect(analyzer.firstPartialDelay == .milliseconds(30))
+        analyzer.afterEachBuffer = { frames in
+            events.record(.buffer(frames: frames))
+            if buffersSeen.add(1, ordering: .relaxed).newValue == 1 {
+                Thread.sleep(forTimeInterval: 0.04) // blocking-ok: test hook on the analyzer's dispatch queue
+            }
+        }
+        _ = try await analyzer.analyze(url) { peaks, _ in events.record(.partial(frames: peaks.frameCount)) }
+        let recorded = events.values
+        let partialIndex = recorded.firstIndex { $0.isPartial }
+        let firstPartial = try #require(partialIndex, "a partial before the complete waveform")
+        let buffers = recorded.indices.filter { !recorded[$0].isPartial }
+        #expect(buffers.count >= 3)
+        #expect(firstPartial < buffers[1], "by the second buffer: \(recorded.prefix(4))")
     }
 
     @Test func streamEndsWithCompleteAfterGrowingPartials() async throws {

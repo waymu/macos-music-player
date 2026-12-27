@@ -19,6 +19,11 @@ public enum WaveformUpdate: Sendable {
 /// analyzed queues behind it and then hits the cache. Cancelling (the consuming task, or dropping the stream)
 /// stops decoding within one sample buffer.
 public struct WaveformAnalyzer: Sendable {
+    /// Default ``partialInterval``.
+    static let defaultPartialInterval: Duration = .milliseconds(100)
+    /// Default ``firstPartialDelay`` (when the interval is longer).
+    static let defaultFirstPartialDelay: Duration = .milliseconds(30)
+
     let cache: WaveformCache?
     /// Frames per level-0 bucket (the base: doubled for long tracks, see ``maximumBucketCount``).
     let bucketSize: Int
@@ -26,6 +31,8 @@ public struct WaveformAnalyzer: Sendable {
     let maximumBucketCount: Int
     /// Minimum time between partial updates.
     let partialInterval: Duration
+    /// Time from the first decoded buffer to the first partial update.
+    let firstPartialDelay: Duration
     /// Test hook, called on the analysis queue after each decoded sample buffer with the frames so far.
     var afterEachBuffer: (@Sendable (Int) -> Void)?
     private let analysisQueue = DispatchQueue(label: "dev.simplemusicplayer.waveform.analysis", qos: .utility)
@@ -33,18 +40,23 @@ public struct WaveformAnalyzer: Sendable {
 
     /// - Parameter cache: Where finished waveforms are saved and looked up; `nil` to always decode.
     public init(cache: WaveformCache? = nil) {
-        self.init(cache: cache, bucketSize: WaveformPeaks.defaultBucketSize, partialInterval: .milliseconds(100))
+        self.init(cache: cache, bucketSize: WaveformPeaks.defaultBucketSize, partialInterval: Self.defaultPartialInterval)
     }
 
-    init(cache: WaveformCache?, bucketSize: Int, maximumBucketCount: Int = WaveformPeaks.maximumBucketCount, partialInterval: Duration) {
+    /// `firstPartialDelay` defaults to ``defaultFirstPartialDelay`` or `partialInterval`, whichever is shorter.
+    init(
+        cache: WaveformCache?, bucketSize: Int, maximumBucketCount: Int = WaveformPeaks.maximumBucketCount,
+        partialInterval: Duration, firstPartialDelay: Duration? = nil
+    ) {
         self.cache = cache
         self.bucketSize = max(1, bucketSize)
         self.maximumBucketCount = max(1, maximumBucketCount)
         self.partialInterval = partialInterval
+        self.firstPartialDelay = firstPartialDelay ?? min(Self.defaultFirstPartialDelay, partialInterval)
     }
 
     /// The waveform of `url`, delivered progressively: ``WaveformUpdate/partial(_:fractionCompleted:)`` updates
-    /// while decoding (the first after about 50 ms of decoding, then every 100 ms; none on a cache hit), then
+    /// while decoding (the first 30 ms after the first decoded audio, then every 100 ms; none on a cache hit), then
     /// ``WaveformUpdate/complete(_:)``.
     ///
     /// Iterate it from any context (e.g. the main actor) to paint as it loads. Updates the consumer hasn't read
@@ -147,7 +159,7 @@ public struct WaveformAnalyzer: Sendable {
 
         let decoder = WaveformDecoder(
             bucketSize: bucketSize, maximumBucketCount: maximumBucketCount, partialInterval: partialInterval,
-            cancellation: cancellation, afterEachBuffer: afterEachBuffer
+            firstPartialDelay: firstPartialDelay, cancellation: cancellation, afterEachBuffer: afterEachBuffer
         )
         return try await analysisQueue.perform { () throws(WaveformError) -> (WaveformPeaks, String) in
             // A request queued behind an analysis of the same track finds its result here.
