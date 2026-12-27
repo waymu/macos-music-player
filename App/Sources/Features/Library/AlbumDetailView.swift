@@ -36,7 +36,7 @@ struct AlbumDetailView: View {
                 SongTable(
                     rows: rows, selection: $selection,
                     columns: album.hasMultipleArtists ? [.number, .status, .title, .artist, .time] : [.number, .status, .title, .time],
-                    viewID: "album", sectionsByDisc: true,
+                    viewID: "album", sectionsByDisc: true, showsRowArtwork: false, stripesRows: false,
                     onPlay: { app.play($0, in: .album(album.id)) },
                     scrollRequest: scrollRequest
                 )

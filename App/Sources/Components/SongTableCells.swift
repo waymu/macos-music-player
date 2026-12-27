@@ -1,27 +1,45 @@
 import PlayerCore
 import SwiftUI
 
-/// Status column: now-playing indicator, or a warning for missing/unplayable files saying why (UI spec B4.1; Android,
-/// deep pass SO-5, SO-15).
+/// A song's status (UI spec B4.1): the now-playing speaker, or a warning for a file that can't be played, saying why; nothing
+/// otherwise. Shown in the "#" cell instead of the number, over the row's artwork, or in the title cell's leading
+/// slot, so tables need no separate status column (UI polish #21, #30).
 ///
 /// Cells take the player explicitly (table cells can be rendered where environment objects aren't
 /// available) and each observes only the player state it shows, so track changes don't re-render the table.
-struct SongStatusCell: View {
+struct SongStatusGlyph: View {
     let track: Track
     let player: PlayerController
+    /// Drawn over the row's artwork: white on a dimmed cover, as the queue's rows do.
+    var overArtwork = false
     @Environment(\.backgroundProminence) private var backgroundProminence
 
     var body: some View {
-        if player.currentTrack?.id == track.id {
-            Image(systemName: player.isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
-                .foregroundStyle(SongCellText.currentStyle(backgroundProminence))
-                .accessibilityLabel(player.isPlaying ? Text("Playing") : Text("Paused"))
-        } else if let problem = Self.problem(track, player: player) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.secondary)
-                .help(problem)
-                .accessibilityLabel(problem)
+        if let symbol = Self.symbol(for: track, player: player) {
+            let image = Image(systemName: symbol)
+                .help(Self.text(for: track, player: player) ?? "")
+            if overArtwork {
+                ZStack {
+                    Color.black.opacity(0.35)
+                    image.font(.system(size: 11)).foregroundStyle(.white)
+                }
+                .clipShape(.rect(cornerRadius: 4))
+            } else {
+                image.foregroundStyle(player.currentTrack?.id == track.id ? SongCellText.currentStyle(backgroundProminence) : AnyShapeStyle(.secondary))
+            }
         }
+    }
+
+    static func symbol(for track: Track, player: PlayerController) -> String? {
+        if player.currentTrack?.id == track.id { return player.isPlaying ? "speaker.wave.2.fill" : "speaker.fill" }
+        return SongCellText.isBroken(track, player: player) ? "exclamationmark.triangle.fill" : nil
+    }
+
+    /// What the status says (help tag, VoiceOver): "Playing", "Paused", or why the file can't be played (Android,
+    /// deep pass SO-5, SO-15); `nil` for an ordinary row.
+    static func text(for track: Track, player: PlayerController) -> String? {
+        if player.currentTrack?.id == track.id { return player.isPlaying ? String(localized: "Playing") : String(localized: "Paused") }
+        return problem(track, player: player)
     }
 
     /// Why the song can't be played, if it can't.
@@ -36,6 +54,23 @@ struct SongStatusCell: View {
     }
 }
 
+/// The "#" column: the track or playlist position, or the song's status in its place (as Music.app's album pages do).
+struct SongNumberCell: View {
+    let number: Int?
+    let track: Track
+    let player: PlayerController
+
+    var body: some View {
+        if SongStatusGlyph.symbol(for: track, player: player) != nil {
+            SongStatusGlyph(track: track, player: player)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(SongStatusGlyph.text(for: track, player: player) ?? "")
+        } else {
+            SongCellText(text: number.map(String.init) ?? "", track: track, player: player, secondary: true, monospaced: true)
+        }
+    }
+}
+
 /// Title column: optional artwork plus the title (or file name), and a heart after it for a favorite (Android's ★,
 /// in the player bar's symbol); accent-coloured while playing. Like the player, the favorites are passed in and
 /// observed here, so a like re-renders cells, not the table.
@@ -43,6 +78,8 @@ struct SongTitleCell: View {
     let track: Track
     var showsArtwork: Bool
     var showsFileName: Bool
+    /// Shows the song's status: over the artwork, or else in a leading slot. Off where the "#" column shows it.
+    var showsStatus = true
     let player: PlayerController
     let playlists: PlaylistsModel
     @Environment(\.backgroundProminence) private var backgroundProminence
@@ -52,13 +89,19 @@ struct SongTitleCell: View {
     var body: some View {
         let isFavorite = playlists.favoriteTrackIDs.contains(track.id)
         HStack(spacing: 6) {
-            if showsArtwork { ArtworkView(track: track, size: 24) }
+            if showsArtwork {
+                ArtworkView(track: track, size: 24)
+                    .overlay { if showsStatus { SongStatusGlyph(track: track, player: player, overArtwork: true) } }
+            } else if showsStatus {
+                SongStatusGlyph(track: track, player: player).frame(width: 16) // reserved, so titles line up
+            }
             Text(title).lineLimit(1)
             if isFavorite { FavoriteMark(isCurrent: player.currentTrack?.id == track.id) }
         }
         .foregroundStyle(style)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isFavorite ? String(localized: "\(title), Favorite") : title)
+        .accessibilityValue(showsStatus ? SongStatusGlyph.text(for: track, player: player) ?? "" : "")
     }
 
     private var style: AnyShapeStyle {

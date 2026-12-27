@@ -31,6 +31,10 @@ struct SongTable: View {
     var columns: SongColumns
     /// Group rows into "Disc N" sections when they span several discs.
     var sectionsByDisc: Bool
+    /// Row artwork, when the setting shows it. Album pages say no: every row would repeat the album's cover (#31).
+    var showsRowArtwork: Bool
+    /// Alternating row backgrounds. Detail pages say no, so a short list doesn't trail empty stripes (#20).
+    var stripesRows: Bool
     var menuContext: SongMenuContext
     /// Double-click/Return: what to play. Pass `togglesIfCurrent` on to `AppModel.play`.
     var onPlay: (SongTablePlayRequest) -> Void
@@ -64,6 +68,7 @@ struct SongTable: View {
     init(
         rows: [SongTableRow], selection: Binding<Set<SongTableRow.ID>>, sort: Binding<SongSort>? = nil,
         columns: SongColumns = .library, viewID: String, sectionsByDisc: Bool = false,
+        showsRowArtwork: Bool = true, stripesRows: Bool = true,
         menuContext: SongMenuContext = .library, onPlay: @escaping (SongTablePlayRequest) -> Void,
         onDelete: ((Set<SongTableRow.ID>) -> Void)? = nil, onMove: ((IndexSet, Int) -> Void)? = nil,
         onInsert: (([Track.ID], Int) -> Void)? = nil, scrollRequest: ScrollRequest? = nil
@@ -73,6 +78,8 @@ struct SongTable: View {
         self.sort = sort
         self.columns = columns
         self.sectionsByDisc = sectionsByDisc
+        self.showsRowArtwork = showsRowArtwork
+        self.stripesRows = stripesRows
         self.menuContext = menuContext
         self.onPlay = onPlay
         self.onDelete = onDelete
@@ -93,39 +100,43 @@ struct SongTable: View {
     }
 
     private var table: some View {
-        let showsArtwork = settings.showsArtworkInLists
+        let showsArtwork = settings.showsArtworkInLists && showsRowArtwork
         let showsFileNames = settings.showsFileNames
+        // The status (playing, broken) goes in the "#" cell when there is one, else in the title cell (#21, #30).
+        let statusInNumber = columns.isSuperset(of: [.status, .number])
         return Table(of: SongTableRow.self, selection: $selection, sortOrder: sortOrder, columnCustomization: $customization) {
             if columns.contains(.number) {
                 TableColumn("#") { row in
-                    SongCellText(text: row.number.map(String.init) ?? "", track: row.track, player: player, secondary: true, monospaced: true)
+                    if statusInNumber {
+                        SongNumberCell(number: row.number, track: row.track, player: player)
+                    } else {
+                        SongCellText(text: row.number.map(String.init) ?? "", track: row.track, player: player, secondary: true, monospaced: true)
+                    }
                 }
                 .width(32)
                 .alignment(.trailing)
                 .customizationID("number")
             }
-            if columns.contains(.status) {
-                TableColumn("") { row in SongStatusCell(track: row.track, player: player) }
-                    .width(22)
-                    .disabledCustomizationBehavior(.visibility)
-                    .customizationID("status")
-            }
             if columns.contains(.title) {
                 TableColumn("Title", value: \.sortTitle) { row in
-                    SongTitleCell(track: row.track, showsArtwork: showsArtwork, showsFileName: showsFileNames, player: player, playlists: playlists)
+                    SongTitleCell(
+                        track: row.track, showsArtwork: showsArtwork, showsFileName: showsFileNames,
+                        showsStatus: columns.contains(.status) && !statusInNumber, player: player, playlists: playlists
+                    )
                 }
-                .width(min: 180, ideal: 320)
+                // Minimums small enough that the columns fit a narrow window and truncate with "…" (#28).
+                .width(min: 120, ideal: 320)
                 .disabledCustomizationBehavior(.visibility)
                 .customizationID("title")
             }
             if columns.contains(.artist) {
                 TableColumn("Artist", value: \.sortArtist) { row in ArtistCell(track: row.track, player: player) }
-                    .width(min: 100, ideal: 180)
+                    .width(min: 72, ideal: 180)
                     .customizationID("artist")
             }
             if columns.contains(.album) {
                 TableColumn("Album", value: \.sortAlbum) { row in SongCellText(text: row.track.album ?? "", track: row.track, player: player) }
-                    .width(min: 100, ideal: 180)
+                    .width(min: 72, ideal: 180)
                     .customizationID("album")
             }
             if columns.contains(.time) {
@@ -202,7 +213,8 @@ struct SongTable: View {
         }
         .trashConfirmation($trashRequest)
         .focusedValue(\.selectedSongs, selection.isEmpty ? nil : trackIDs(for: selection))
-        .fixedRowHeight(showsArtwork ? 32 : 24)
+        .alternatingRowBackgrounds(stripesRows ? .enabled : .disabled)
+        .fixedRowHeight(settings.showsArtworkInLists ? 32 : 24) // the setting's height, also without row artwork
         .accessibilityIdentifier(accessibilityID)
         .onAppear(perform: loadColumns)
         // Saved once the layout settles (a new change restarts the wait), when the table goes away and when the app
