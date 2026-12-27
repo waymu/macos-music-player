@@ -163,14 +163,12 @@ watched() {
   wait "$pid"
 }
 
-# run_core_tests <xunit name>: the PlayerCore suite with pinned packages. NSUnbufferedIO makes the test process write
-# each line as it happens; through a pipe its output is otherwise block-buffered, and a hang then hid the last
+# run_core_tests <xunit name>: the PlayerCore suite (no third-party packages). NSUnbufferedIO makes the test process
+# write each line as it happens; through a pipe its output is otherwise block-buffered, and a hang then hid the last
 # 4–16 KB of output, including which tests were still running (CI run 51955970457).
 run_core_tests() {
   cd Packages/PlayerCore
-  retry 3 swift package ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} --force-resolved-versions resolve
-  NSUnbufferedIO=YES swift test ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} --force-resolved-versions -j "$JOBS" \
-    --xunit-output "$RESULTS_DIR/$1.xml"
+  NSUnbufferedIO=YES swift test ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} -j "$JOBS" --xunit-output "$RESULTS_DIR/$1.xml"
 }
 
 # core_tests <title> <log name>: runs the suite under the hang guard and reports the result.
@@ -220,12 +218,7 @@ step_core_strict() {
 }
 
 generate_project() {
-  xcodegen generate -q
-  # The project is generated; seed its Package.resolved from the package's committed one.
-  mkdir -p "$PROJECT/project.xcworkspace/xcshareddata/swiftpm"
-  cp Packages/PlayerCore/Package.resolved "$PROJECT/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
-  retry 3 xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme "$SCHEME" \
-    -derivedDataPath "$DERIVED" -onlyUsePackageVersionsFromResolvedFile
+  xcodegen generate -q # PlayerCore is local, with no third-party dependencies: nothing to resolve
 }
 
 # summary_xcresult <bundle> <title> <exit status>: pass/fail counts and failing tests for the job summary.
@@ -256,7 +249,7 @@ step_app() {
   rm -rf "$bundle"
   xcodebuild test -project "$PROJECT" -scheme "$SCHEME" -destination 'platform=macOS' \
     -derivedDataPath "$DERIVED" -jobs "$JOBS" -resultBundlePath "$bundle" \
-    -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution \
+   \
     -only-testing:SimpleMusicPlayerTests CODE_SIGN_IDENTITY=- 2>&1 | tee "$RESULTS_DIR/app-tests.log" || status=$?
   summary_xcresult "$bundle" "App unit tests" "$status"
   return "$status"
@@ -404,7 +397,7 @@ ui_build() {
   generate_project
   # Debug: its entitlements let the app read the fixture library in /private/tmp.
   xcodebuild build-for-testing -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -destination 'platform=macOS' \
-    -derivedDataPath "$DERIVED" -jobs "$JOBS" -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution \
+    -derivedDataPath "$DERIVED" -jobs "$JOBS"\
     CODE_SIGN_IDENTITY=- 2>&1 | tee "$RESULTS_DIR/ui-build.log"
 }
 

@@ -29,9 +29,6 @@ public protocol AudioOutput: AnyObject {
     var volume: Float { get set }
     /// Playback speed, 0.25...2.0 (pitch is preserved).
     var rate: Float { get set }
-    /// Left/right balance, -1 (left) ... 1 (right).
-    var balance: Float { get set }
-    func apply(_ equalizer: EqualizerSettings)
 
     // MARK: A-B repeat
 

@@ -1,7 +1,7 @@
 import AVFoundation
 
-/// ``AudioOutput`` backed by `AVAudioEngine`: gapless playback, A-B repeat, pitch-preserving speed,
-/// a 10-band equalizer, balance and volume. See ``AudioEngineGraph`` for the node graph.
+/// ``AudioOutput`` backed by `AVAudioEngine`: gapless playback, A-B repeat, pitch-preserving speed and volume. See
+/// ``AudioEngineGraph`` for the node graph.
 ///
 /// Everything is scheduled on one player node; positions are derived from its timeline.
 /// - **Gapless:** ``setNext(_:)`` only stores the URL. ``preloadLeadTime`` before the current item
@@ -14,8 +14,6 @@ import AVFoundation
 public final class AudioEngine: AudioOutput {
     /// Allowed ``rate`` values.
     public static let rateRange: ClosedRange<Float> = 0.25...2
-    /// Allowed ``balance`` values.
-    public static let balanceRange: ClosedRange<Float> = -1...1
 
     public weak var delegate: (any AudioOutputDelegate)?
     public private(set) var isPlaying = false
@@ -51,14 +49,6 @@ public final class AudioEngine: AudioOutput {
                 graph.setRate(rate)
                 schedulePreload()
             }
-        }
-    }
-
-    /// Linear per-channel balance: b < 0 attenuates the right channel to 1 + b, b > 0 the left one to 1 − b.
-    public var balance: Float = 0 {
-        didSet {
-            balance = Self.sanitize(balance, in: Self.balanceRange, default: oldValue)
-            graph.setBalance(balance)
         }
     }
 
@@ -220,9 +210,6 @@ public final class AudioEngine: AudioOutput {
         }
     }
 
-    public func apply(_ equalizer: EqualizerSettings) {
-        graph.apply(equalizer)
-    }
 
     // MARK: Player control
 

@@ -173,7 +173,6 @@ final class AudioEngineTests {
     /// positions (and completion bookkeeping) were off by ~38 ms (22→44 kHz) to ~0.8 s (44→22 kHz).
     @Test func positionsStayExactAcrossSampleRateChanges() async throws {
         let (engine, _) = try TestAudio.makeEngine()
-        engine.balance = -1
         engine.volume = 0.5
         for (name, rate) in [("a", 22_050.0), ("b", 44_100.0), ("c", 22_050.0), ("d", 48_000.0)] {
             try engine.load(try tone(name, sampleRate: rate, seconds: 2), at: 0)
@@ -181,7 +180,7 @@ final class AudioEngineTests {
             let audio = try await engine.render(seconds: 0.5)
             #expect(abs(engine.currentTime - 0.5) < 0.05, "\(rate) Hz: \(engine.currentTime)")
             #expect(abs(audio.rms(channel: 0, in: 8_000..<22_050) - Float(0.25 / 2.squareRoot())) < 0.01, "volume kept")
-            #expect(audio.rms(channel: 1, in: 8_000..<22_050) < 0.001, "balance kept")
+            #expect(abs(audio.rms(channel: 1, in: 8_000..<22_050) - Float(0.25 / 2.squareRoot())) < 0.01, "both channels")
         }
     }
 
@@ -237,67 +236,6 @@ final class AudioEngineTests {
         #expect(engine.rate == 0.25 && graph.timePitch.rate == 0.25)
         engine.rate = 1
         #expect(!graph.usesTimePitch)
-
-        engine.balance = -3
-        #expect(engine.balance == -1 && graph.player.pan == -1)
-        engine.balance = 2
-        #expect(engine.balance == 1 && graph.player.pan == 1)
-    }
-
-    @Test func equalizerSettingsAreApplied() throws {
-        let (engine, _) = try TestAudio.makeEngine()
-        let eq = engine.graph.equalizer
-        #expect(eq.bands.map(\.frequency) == EqualizerSettings.frequencies)
-        #expect(eq.bands.allSatisfy { $0.filterType == .parametric && $0.bandwidth == 1 && !$0.bypass })
-        #expect(eq.bypass, "disabled by default")
-
-        var settings = EqualizerSettings(isEnabled: true, gains: [20, -20, 3, 0, 0, 0, 0, 0, 0, 1], preamp: -30)
-        engine.apply(settings)
-        #expect(!eq.bypass)
-        #expect(eq.bands.map(\.gain) == [15, -15, 3, 0, 0, 0, 0, 0, 0, 1])
-        #expect(eq.globalGain == -15)
-
-        settings.isEnabled = false
-        engine.apply(settings)
-        #expect(eq.bypass)
-
-        engine.apply(EqualizerSettings(isEnabled: true))
-        #expect(eq.bypass, "a flat curve is bypassed to save CPU")
-
-        engine.apply(EqualizerSettings(isEnabled: true, gains: [4]))
-        #expect(eq.bands.map(\.gain) == [4, 0, 0, 0, 0, 0, 0, 0, 0, 0], "malformed gains are tolerated")
-    }
-
-    @Test func equalizerShapesRenderedAudio() async throws {
-        let url = try tone("a", seconds: 2)
-        let window = 22_050..<44_100
-        let (flat, _) = try TestAudio.makeEngine()
-        try flat.load(url, at: 0)
-        try flat.play()
-        let reference = try await flat.render(seconds: 1).rms(channel: 0, in: window)
-
-        let (boosted, _) = try TestAudio.makeEngine()
-        var settings = EqualizerSettings(isEnabled: true)
-        settings.setGain(12, forBand: 4) // 500 Hz, near the 440 Hz tone
-        boosted.apply(settings)
-        try boosted.load(url, at: 0)
-        try boosted.play()
-        let level = try await boosted.render(seconds: 1).rms(channel: 0, in: window)
-        #expect(level / reference > 2.5)
-    }
-
-    /// Balance is a linear per-channel gain: the favored side keeps full gain, the other is scaled.
-    @Test(arguments: [(Float(-1), Float(1), Float(0)), (-0.5, 1, 0.5), (0, 1, 1), (0.5, 0.5, 1), (1, 0, 1)])
-    func balanceAppliesLinearChannelGains(balance: Float, left: Float, right: Float) async throws {
-        let (engine, _) = try TestAudio.makeEngine()
-        engine.balance = balance
-        try engine.load(try tone("a", seconds: 2), at: 0)
-        try engine.play()
-        let audio = try await engine.render(seconds: 1)
-        let window = 11_025..<44_100
-        let unity = Float(0.5 / 2.squareRoot())
-        #expect(abs(audio.rms(channel: 0, in: window) / unity - left) < 0.01)
-        #expect(abs(audio.rms(channel: 1, in: window) / unity - right) < 0.01)
     }
 
     @Test func monoIsPlayedOnBothChannelsAtUnityGain() async throws {

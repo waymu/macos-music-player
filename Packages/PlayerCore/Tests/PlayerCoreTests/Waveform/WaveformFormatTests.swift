@@ -34,7 +34,7 @@ struct WaveformFormatTests {
     private let lsb: Float = 1.5 / 32767
 
     @Test func everyLibraryTypeIsCovered() {
-        #expect(Set(Self.synthesized.keys).union(Self.fromFixtures.keys) == AudioFileTypes.defaultExtensions)
+        #expect(Set(Self.synthesized.keys).union(Self.fromFixtures.keys) == FolderListing.audioExtensions)
     }
 
     /// Decodes `url` with AVAssetReader and with the AVAudioFile fallback.

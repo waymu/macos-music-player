@@ -129,11 +129,6 @@ jobs:
         timeout-minutes: 5
         run: scripts/ci-test.sh fixtures
 
-      - name: Restore Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ matrix.xcode }}-${{ hashFiles('Packages/PlayerCore/Package.resolved') }}
 
       - name: PlayerCore tests
         timeout-minutes: 20
@@ -243,11 +238,6 @@ jobs:
         timeout-minutes: 5
         run: scripts/ci-test.sh fixtures
 
-      - name: Restore Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/org.swift.swiftpm
-          key: spm-${{ runner.os }}-26.6-${{ hashFiles('Packages/PlayerCore/Package.resolved') }}
 
       - name: Audio output device (BlackHole 2ch if there is none)
         timeout-minutes: 5

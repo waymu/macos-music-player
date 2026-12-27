@@ -2,7 +2,7 @@ import AVFoundation
 
 /// The AVAudioEngine node graph used by ``AudioEngine``:
 ///
-///     player ─(pan = balance)→ balanceMixer → [timePitch] → equalizer → mainMixer (volume) → output
+///     player → [timePitch] → mainMixer (volume) → output
 ///
 /// The time-pitch unit is only connected while the rate isn't 1: even bypassed it buffers ~70 ms,
 /// which makes the player run ahead of what's heard and delays every start.
@@ -10,17 +10,11 @@ import AVFoundation
 /// The player always outputs **stereo at the current item's sample rate**: it upmixes mono files to
 /// both channels at unity gain, and the mixers resample to the device rate in one continuous stream,
 /// so same-rate items can follow each other gaplessly regardless of their channel count.
-///
-/// Balance is the player's `pan` at the balance mixer's input. For a stereo bus `AVAudioMixerNode`
-/// applies it as linear per-channel gain (b < 0 scales right by 1 + b, b > 0 scales left by 1 − b).
-/// It has to be a dedicated mixer, because `mainMixerNode` ignores input pan.
 @MainActor
 final class AudioEngineGraph {
     let engine = AVAudioEngine()
     let player = AVAudioPlayerNode()
-    let balanceMixer = AVAudioMixerNode()
     let timePitch = AVAudioUnitTimePitch()
-    let equalizer = AVAudioUnitEQ(numberOfBands: EqualizerSettings.frequencies.count)
 
     /// Format of the player's output connection: stereo at the current item's sample rate.
     private(set) var format: AVAudioFormat?
@@ -50,17 +44,9 @@ final class AudioEngineGraph {
     }
 
     private func setUp() {
-        for node in [player, balanceMixer, timePitch, equalizer] as [AVAudioNode] {
+        for node in [player, timePitch] as [AVAudioNode] {
             engine.attach(node)
         }
-        for (band, frequency) in zip(equalizer.bands, EqualizerSettings.frequencies) {
-            band.filterType = .parametric
-            band.frequency = frequency
-            band.bandwidth = 1 // octaves
-            band.gain = 0
-            band.bypass = false
-        }
-        equalizer.bypass = true
         connect(sampleRate: 44_100)
     }
 
@@ -90,22 +76,15 @@ final class AudioEngineGraph {
     /// the rest of the engine's life.
     private func connectChain() {
         guard let format else { return }
-        let pan = player.pan
         let volume = engine.mainMixerNode.outputVolume
         engine.stop()
-        engine.connect(player, to: balanceMixer, format: format)
         if usesTimePitch {
-            engine.connect(balanceMixer, to: timePitch, format: format)
-            engine.connect(timePitch, to: equalizer, format: format)
+            engine.connect(player, to: timePitch, format: format)
+            engine.connect(timePitch, to: engine.mainMixerNode, format: format)
         } else {
-            engine.connect(balanceMixer, to: equalizer, format: format)
+            engine.connect(player, to: engine.mainMixerNode, format: format)
         }
-        engine.connect(equalizer, to: engine.mainMixerNode, format: format)
         engine.reset()
-        // A new connection resets the mixer bus's pan, but `pan` caches its value and ignores an
-        // identical assignment, so set a different value first.
-        player.pan = pan == 0 ? 1 : 0
-        player.pan = pan
         engine.mainMixerNode.outputVolume = volume
     }
 
@@ -188,17 +167,5 @@ final class AudioEngineGraph {
         guard requiresReconnect(forRate: rate) else { return }
         usesTimePitch = rate != 1
         connectChain()
-    }
-
-    func setBalance(_ balance: Float) {
-        player.pan = balance
-    }
-
-    func apply(_ settings: EqualizerSettings) {
-        for (index, band) in equalizer.bands.enumerated() {
-            band.gain = settings.gain(forBand: index)
-        }
-        equalizer.globalGain = settings.preamp.isFinite ? settings.preamp.clamped(to: EqualizerSettings.preampRange) : 0
-        equalizer.bypass = !settings.isEnabled || settings.isFlat
     }
 }

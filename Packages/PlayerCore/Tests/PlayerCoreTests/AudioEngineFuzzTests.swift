@@ -84,14 +84,14 @@ final class AudioEngineFuzzTests {
 
     enum Operation {
         case load, loadInvalid, play, pause, seek, seekNearEnd, setNext, loop, loopUpdate, clearLoop
-        case rate, balance, volume, equalizer, stop, configurationChange, render
+        case rate, volume, stop, configurationChange, render
     }
 
     private func randomOperation(_ random: inout SplitMix64) -> Operation {
         let weighted: [(Operation, Int)] = [
             (.render, 30), (.seek, 8), (.seekNearEnd, 6), (.play, 8), (.pause, 4), (.load, 7), (.loadInvalid, 2),
-            (.setNext, 7), (.loop, 6), (.loopUpdate, 4), (.clearLoop, 2), (.rate, 5), (.balance, 2), (.volume, 2),
-            (.equalizer, 3), (.stop, 2), (.configurationChange, 2),
+            (.setNext, 7), (.loop, 6), (.loopUpdate, 4), (.clearLoop, 2), (.rate, 5), (.volume, 2),
+            (.stop, 2), (.configurationChange, 2),
         ]
         var pick = Int(random.next() % UInt64(weighted.reduce(0) { $0 + $1.1 }))
         for (operation, weight) in weighted {
@@ -146,16 +146,8 @@ final class AudioEngineFuzzTests {
         case .rate:
             let values: [Float] = [1, 1, 0.5, 2, 1.25, 0.25, 0.1, 3, .nan, 0.8]
             engine.rate = values[random.index(values.count)]
-        case .balance:
-            engine.balance = [Float(-1), -0.4, 0, 0.7, 5, .nan][random.index(6)]
         case .volume:
             engine.volume = [Float(0), 0.3, 1, -1, 2, .nan][random.index(6)]
-        case .equalizer:
-            var settings = EqualizerSettings(isEnabled: random.bool(), preamp: [Float(0), -6, 20, .nan][random.index(4)])
-            if random.bool() { settings.select(EqualizerPreset.all[random.index(EqualizerPreset.all.count)]) }
-            if random.bool() { settings.gains[random.index(settings.gains.count)] = [Float.nan, .infinity, -40, 7][random.index(4)] }
-            if random.bool() { settings.gains = Array(settings.gains.prefix(random.index(10))) }
-            engine.apply(settings)
         case .stop:
             engine.stop()
             model.didStop()

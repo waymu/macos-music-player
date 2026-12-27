@@ -113,15 +113,7 @@ xcodegen generate -q
 # shellcheck disable=SC2016 # literal build-setting references
 /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString $(MARKETING_VERSION)' \
   -c 'Set :CFBundleVersion $(CURRENT_PROJECT_VERSION)' App/Info.plist
-# The project is generated, so seed its Package.resolved from the package's committed one (GRDB is the only
-# dependency) and refuse any other resolution.
-resolved_dir="$PROJECT/project.xcworkspace/xcshareddata/swiftpm"
-mkdir -p "$resolved_dir"
-cp Packages/PlayerCore/Package.resolved "$resolved_dir/Package.resolved"
-
-log "Resolving packages from Package.resolved"
-retry 3 xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme "$SCHEME" \
-  -derivedDataPath "$DERIVED" -onlyUsePackageVersionsFromResolvedFile
+# No package resolution: PlayerCore is local and has no third-party dependencies.
 
 # MARK: Build
 
@@ -134,7 +126,6 @@ if (( ! ADHOC )); then
 fi
 xcodebuild build -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
   -destination 'generic/platform=macOS' -derivedDataPath "$DERIVED" -jobs "$JOBS" \
-  -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" "${sign_settings[@]}"
 
 BUILT_APP="$DERIVED/Build/Products/Release/$APP_NAME.app"

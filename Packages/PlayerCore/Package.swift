@@ -7,13 +7,10 @@ let package = Package(
     products: [
         .library(name: "PlayerCore", targets: ["PlayerCore"]),
     ],
-    dependencies: [
-        .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1"),
-    ],
+    // No third-party dependencies (v2 brief).
     targets: [
         .target(
             name: "PlayerCore",
-            dependencies: [.product(name: "GRDB", package: "GRDB.swift")],
             swiftSettings: [
                 .enableUpcomingFeature("ExistentialAny"),
             ]
