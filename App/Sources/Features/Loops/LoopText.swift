@@ -185,6 +185,9 @@ enum LoopText {
         )
     }
 
+    /// The Loops header's subtitle for a song without loops.
+    static let noLoops = String(localized: "No loops", comment: "Loops panel header: the song has no loops")
+
     /// "1 loop", "3 loops".
     static func loopCount(_ count: Int) -> String {
         String(AttributedString(localized: "^[\(count) loop](inflect: true)").characters)
@@ -218,6 +221,16 @@ enum LoopText {
     }
 
     static let tooShortHint = String(localized: "Too short — a loop needs at least half a second.", comment: "Set End made a loop under 0.5 s")
+
+    /// The panel title's help tag: what loops are for and how to make one (the empty state keeps to one line).
+    static let howTo = String(
+        localized: """
+        Pick parts of a song to hear again, like a chorus, a guitar solo, or a sentence in a language lesson. \
+        Click Set Start when the part begins and Set End when it ends, or drag across the waveform and click Add Loop. \
+        Each part plays as many times as you like, then the next part plays.
+        """,
+        comment: "Help tag on the Loops panel's title"
+    )
 
     // MARK: Helpers
 

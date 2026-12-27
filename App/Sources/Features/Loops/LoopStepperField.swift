@@ -18,7 +18,8 @@ struct LoopStepperField<Field: Hashable>: View {
     let title: String
     /// The current value as shown (e.g. "0:42.3", "3", "1 sec").
     let text: String
-    let fieldWidth: CGFloat
+    /// One width for every stepper, so the − and + buttons line up in a column (docs/design/ui-polish.md #36).
+    var fieldWidth: CGFloat = 64
     var canDecrement = true
     var canIncrement = true
     var isFieldEnabled = true

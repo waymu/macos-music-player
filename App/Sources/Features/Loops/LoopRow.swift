@@ -11,7 +11,7 @@ struct LoopRow: View {
     let index: Int
     /// "Chorus" or "Loop N".
     let name: String
-    /// "Loop N", the name field's placeholder.
+    /// "Loop N", the name field's text while the loop has no name.
     let defaultName: String
     /// Index in time order (what playback uses), for the live status line.
     let playbackIndex: Int
@@ -79,7 +79,7 @@ struct LoopRow: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if isSelected {
-                    LoopNameField(section: section, placeholder: defaultName, target: target, focus: focus)
+                    LoopNameField(section: section, defaultName: defaultName, target: target, focus: focus)
                 } else {
                     Text(name)
                         .fontWeight(isActive ? .semibold : .regular)
@@ -109,9 +109,10 @@ struct LoopRow: View {
         .overlay(alignment: .bottomTrailing) {
             if isActive {
                 Button { target.actions.player.nextLoopSection() } label: {
+                    // `Color.secondary`, not `.secondary`: the hierarchical style dims a borderless label twice (ui-polish #51).
                     Image(systemName: "forward.end.fill")
                         .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                         .frame(width: 22, height: 18)
                         .contentShape(Rectangle())
                 }

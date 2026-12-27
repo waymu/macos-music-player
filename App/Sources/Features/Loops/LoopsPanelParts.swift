@@ -29,38 +29,16 @@ struct LoopMarkHint: View {
     }
 }
 
-/// The list area when the song has no loops (spec §5.4).
+/// The list area when the song has no loops (spec §5.4): a title and one line, like every other empty state
+/// (docs/design/ui-polish.md #38). The longer how-to is the help tag on the panel's title.
 struct LoopsEmptyState: View {
     let isTooShort: Bool
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 10) {
-                if isTooShort {
-                    Text("This song is too short for loops.")
-                } else {
-                    Image(systemName: LoopsStyle.symbol)
-                        .font(.system(size: 36))
-                        .foregroundStyle(.secondary)
-                    Text("Loop any part of this song")
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    Text("Hear a tricky part again and again, like a chorus, a guitar solo, or a sentence in a language lesson.")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("1. Play the song.")
-                        Text("2. Click **Set Start** when the part begins.")
-                        Text("3. Click **Set End** when it ends.")
-                    }
-                    Text("Or drag across the waveform, then click **Add Loop**.")
-                    Text("Your loop starts playing right away. Want the chorus 3 times with a short break? Change it in the list.")
-                }
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 240)
-            .padding(.vertical, 16)
-            .frame(maxWidth: .infinity)
+        if isTooShort {
+            ContentUnavailableView("No Loops", systemImage: LoopsStyle.symbol, description: Text("This song is too short for loops."))
+        } else {
+            ContentUnavailableView("No Loops", systemImage: LoopsStyle.symbol, description: Text("Click Set Start where the part begins, then Set End."))
         }
     }
 }

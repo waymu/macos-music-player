@@ -160,8 +160,8 @@ The UI passes these values explicitly; the model's init defaults (3, 0, 0) don't
 ```
 ┌──────────────────────────────────────────────┐
 │ [   Queue   |   Lyrics   |   Loops   ]       │  segmented Picker (B8)
-│ Loops                              ◉━  ⋯     │  .headline · Toggle(.switch,.small) · ellipsis.circle menu
-│ Golden Hour                                  │  song title, .subheadline .secondary, 1 line
+│ Golden Hour                       ◉━  ⤢  ⋯   │  InspectorHeader: song .headline · Toggle(.switch,.mini) · Edit Loops · ⋯ menu
+│ 3 loops                                      │  "3 loops" / "No loops", .subheadline .secondary, 1 line
 │ ┌──────────────────────────────────────────┐ │
 │ │  ░░░░░       ▓▓▓▓▓│▓▓▓▓       ░░░░       │ │  timeline (§4.2)
 │ └──────────────────────────────────────────┘ │
@@ -182,9 +182,12 @@ The UI passes these values explicitly; the model's init defaults (3, 0, 0) don't
 └──────────────────────────────────────────────┘
 ```
 - **Padding**: 12 pt horizontal. 8 pt between the header, timeline, and action row. 12 pt before the list. The list scrolls; the header, timeline, action row, and footer stay fixed.
-- **Header**:
-  - the switch is the Loops on/off control, hidden when the song has no loops;
-  - the `⋯` menu holds "Delete All Loops…" (§6).
+- **Header**: the shared `InspectorHeader` (docs/design/ui-polish.md #34, #35), like Queue and Lyrics:
+  - song / "3 loops", with the buttons in 22 pt hit frames on the title line, so the header keeps its height when the
+    first loop adds the switch;
+  - the switch (`.mini`) is the Loops on/off control, hidden when the song has no loops, with a help tag saying what it does;
+  - `⤢` opens the Edit Loops… window; the `⋯` menu holds "Edit Loops…" and "Delete All Loops…" (§6);
+  - the header's help tag is the how-to that used to be the empty state (§5.4).
 - **Set Start button**:
   - prominent (macOS 26 `.glassProminent`, accent) when there are no loops, or while it reads **Set End** (`flag.checkered`);
   - bordered (`.glass`) otherwise;
@@ -212,7 +215,7 @@ The UI passes these values explicitly; the model's init defaults (3, 0, 0) don't
 ### 5.3 Editor (selected row expands in place; one at a time)
 
 ```
-│ ▶  [Chorus                              ]    │  name: borderless TextField, placeholder "Loop 2"
+│ ▶  [Chorus                              ]    │  name: borderless TextField; an unnamed loop shows "Loop 2" as primary text (ui-polish #37)
 │    Playing 2 of 5                        ⏭   │  (only if this loop is playing)
 │      Start  [−][ 0:42.3 ][+]  ⚑              │  ⚑ = flag.fill: "Set start to the current position"
 │        End  [−][ 1:05.5 ][+]  🏁             │  🏁 = flag.checkered: "Set end to the current position"
@@ -245,18 +248,13 @@ The UI passes these values explicitly; the model's init defaults (3, 0, 0) don't
 |---|---|
 | No song loaded | `ContentUnavailableView("Not Playing", systemImage: <loop symbol>, description: "Play a song to add loops to it.")` |
 | Song has no loops | Header without the switch; the waveform with its hint; the prominent **Set Start**; then the empty state below |
-| Song < 1 s long | "This song is too short for loops." Set Start and `+` are disabled |
+| Song < 1 s long | `ContentUnavailableView("No Loops", …, description: "This song is too short for loops.")`. Set Start and `+` are disabled |
 
-**Empty state** (in the list area; title `.headline`, body `.subheadline .secondary`, centred, max 240 pt wide):
-> **Loop any part of this song**
-> Hear a tricky part again and again, like a chorus, a guitar solo, or a sentence in a language lesson.
-> 1. Play the song.
-> 2. Click **Set Start** when the part begins.
-> 3. Click **Set End** when it ends.
->
-> Or drag across the waveform, then click **Add Loop**.
->
-> Your loop starts playing right away. Want the chorus 3 times with a short break? Change it in the list.
+**Empty state** (in the list area; `ContentUnavailableView` like every other empty state, docs/design/ui-polish.md #38):
+`ContentUnavailableView("No Loops", systemImage: <loop symbol>, description: "Click Set Start where the part begins, then Set End.")`.
+The longer how-to is the help tag on the panel's "Loops" title: "Pick parts of a song to hear again, like a chorus, a
+guitar solo, or a sentence in a language lesson. Click Set Start when the part begins and Set End when it ends, or drag
+across the waveform and click Add Loop. Each part plays as many times as you like, then the next part plays."
 
 ### 5.5 Footer "what happens next" line (always visible when ≥ 1 loop)
 

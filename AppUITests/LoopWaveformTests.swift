@@ -2,16 +2,21 @@ import XCTest
 
 /// The loop editor's waveform (docs/design/loop-waveform-editor.md §9.2). Fixture: "Polar Drift", 30 s (near the top of the list: `play` needs the row on screen).
 final class LoopWaveformTests: CoverageTestCase {
-    /// The waveform loads (its value drops "Loading") and shows the whole song; loops appear on it.
+    /// The waveform loads (its value drops "Loading") and shows the whole song; loops appear on it. The first loop adds
+    /// the header's switch without moving anything below it (ui-polish #35).
     func testWaveformAppears() {
         let lane = openLoadedWaveform()
         saveScreenshot(of: lane, named: "empty")
+        XCTAssertTrue(app.staticTexts["No Loops"].exists, "the one-line empty state (ui-polish #38)")
+        let top = lane.frame.minY
 
         let add = element("loops.add")
         waitFor(add, "Add Loop")
         add.click()
         waitFor(element("loops.row.0"), "the new loop's row")
         waitUntil("the waveform to count the loop") { (lane.value as? String)?.contains("1 loop") == true }
+        waitFor(element("loops.enabledSwitch"), "the Loops switch")
+        XCTAssertEqual(lane.frame.minY, top, accuracy: 0.5, "the header keeps its height when the switch appears")
         saveScreenshot(of: lane, named: "one-loop")
     }
 
@@ -210,7 +215,9 @@ final class LoopWaveformTests: CoverageTestCase {
         } catch {
             print("SCREENSHOT \(name) not saved: \(error)")
         }
-        let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        let window = app.windows.firstMatch.screenshot()
+        try? window.pngRepresentation.write(to: url.deletingLastPathComponent().appending(path: "loop-waveform-window-\(name).png"))
+        let attachment = XCTAttachment(screenshot: window)
         attachment.name = "window-\(name)"
         attachment.lifetime = .keepAlways
         add(attachment)
