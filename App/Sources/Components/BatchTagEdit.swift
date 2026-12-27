@@ -30,13 +30,14 @@ nonisolated enum BatchTagEdit {
     }
 
     /// Rename Artist: in every given file, the artist and album artist tags are replaced where they equal
-    /// the old name exactly (Android §10.2).
+    /// the old name exactly (Android §10.2). A song listed under the artist through its album artist alone (SO-16)
+    /// keeps having no artist tag: its album artist is renamed.
     static func artistChanges(tracks: [Track], from old: String, to new: String) -> [Change] {
         let new = trimmed(new)
         guard !new.isEmpty, new != old else { return [] }
         return tracks.compactMap { track in
             var edit = TagEdit()
-            if track.artist == old { edit.artist = new }
+            if track.metadata.artist == old { edit.artist = new }
             if track.metadata.albumArtist == old { edit.albumArtist = new }
             return edit.isEmpty ? nil : Change(track: track, edit: edit)
         }

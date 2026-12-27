@@ -122,7 +122,7 @@ private struct NowPlayingInfo: View {
                 Button("Add Folder to Library…") { app.addFolder(containing: track.url) }
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([track.url]) }
             }
-        } else if let failure = player.lastFailure, failure.trackID == track.id, player.unplayableTrackIDs.contains(track.id) {
+        } else if let failure = player.lastFailure, failure.trackID == track.id, player.fileErrors[track.id] != nil {
             Label(failure.message, systemImage: "exclamationmark.triangle.fill")
                 .font(.subheadline)
                 .foregroundStyle(.red)

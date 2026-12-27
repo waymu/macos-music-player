@@ -232,6 +232,15 @@ extension AppDatabase {
             }
         }
 
+        migrator.registerMigration("v6: file errors") { db in
+            // Why a song can't be played (Android, deep pass SO-5, SO-15): 'unreadable' (its tags couldn't be read
+            // when it was added; listed under its file name) or 'unsupportedFormat' (it failed to load). A changed
+            // file clears it. Additive: older builds ignore the column (and list unreadable files as plain songs).
+            try db.alter(table: "track") { t in
+                t.add(column: "fileError", .text)
+            }
+        }
+
         return migrator
     }
 }

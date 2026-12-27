@@ -60,7 +60,7 @@ struct LoopsTrackPanel: View {
     private var sections: [LoopSection] { loops?.sections ?? [] }
     private var duration: TimeInterval { player.duration }
     private var isTooShort: Bool { duration > 0 && duration < 1 }
-    private var isBroken: Bool { player.unplayableTrackIDs.contains(track.id) || !player.hasCurrentItem }
+    private var isBroken: Bool { player.fileErrors[track.id] != nil || !player.hasCurrentItem }
     private var canCreate: Bool { !isTooShort && !isBroken }
     private var target: LoopEditTarget { LoopEditTarget(trackID: track.id, duration: duration, actions: actions) }
 

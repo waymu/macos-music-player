@@ -83,6 +83,21 @@ struct LibraryIndexTests {
         #expect(index.playableTrackIDs(for: neon) == [3, 2])
     }
 
+    /// A song with only an album-artist tag is that artist's song everywhere (deep pass SO-10, SO-16).
+    @Test func aSongTaggedOnlyWithAnAlbumArtistIsThatArtistsSong() throws {
+        let index = LibraryIndex(tracks: [
+            makeTrack(1, "/M/1.mp3", title: "Alone", album: "Solo", albumArtist: "Only Album Artist"),
+            makeTrack(2, "/M/2.mp3", title: "Bright", artist: "Beta"),
+            makeTrack(3, "/M/3.mp3", title: "Calm"),
+        ], roots: [])
+        #expect(index.track(1)?.artist == "Only Album Artist")
+        let artist = try #require(index.artist(named: "Only Album Artist"))
+        #expect(artist.trackIDs == [1], "counted in its Tracks section, not only through the album")
+        #expect(artist.albumCount == 1)
+        #expect(index.sortedTrackIDs([1, 2, 3], by: .artist) == [3, 2, 1], "sorted by it; no artist first")
+        #expect(index.searchTracks(SearchQuery("only album")) == [1])
+    }
+
     @Test func genresAndMissingTracks() throws {
         let index = LibraryIndex(tracks: [
             makeTrack(1, "/M/1.flac", artist: "B", genres: ["Jazz", "Latin"], duration: 100),

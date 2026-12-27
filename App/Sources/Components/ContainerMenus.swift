@@ -64,9 +64,10 @@ struct FolderMenu: View {
     var onRemoveRoot: (() -> Void)?
 
     @Environment(LibraryModel.self) private var library
+    @AppStorage("folders.sort") private var sort = SongSort.folders
 
     var body: some View {
-        ContainerPlayItems(source: .folder(path: path)) { [index = library.index] in index.allTrackIDs(inFolder: path) }
+        ContainerPlayItems(source: .folder(path: path)) { [index = library.index, sort] in index.folderTrackIDs(path, sort: sort) }
         Divider()
         Button("Show in Finder", systemImage: "arrow.right.circle") {
             NSWorkspace.shared.activateFileViewerSelecting([url])

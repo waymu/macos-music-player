@@ -44,7 +44,14 @@ struct SongsView: View {
         .navigationSubtitle(LibraryText.count(shown: rows?.count, total: library.index.tracks.count, searching: !search.isEmpty, format: Formatting.songCount))
         .searchable(text: $search, placement: .toolbar, prompt: "Search Songs")
         .toolbar {
-            ToolbarItem {
+            ToolbarItemGroup {
+                // The visible rows from the first, honoring the shuffle mode of a new queue (deep pass NAV-5).
+                Button("Play", systemImage: "play.fill") {
+                    app.play(rows?.map(\.track.id) ?? [], in: queueSource)
+                }
+                .help("Play All")
+                .disabled(rows?.isEmpty ?? true)
+                .accessibilityIdentifier("songs.play")
                 Button("Shuffle All", systemImage: "shuffle") {
                     app.shuffle(rows?.map(\.track.id) ?? [], in: queueSource)
                 }

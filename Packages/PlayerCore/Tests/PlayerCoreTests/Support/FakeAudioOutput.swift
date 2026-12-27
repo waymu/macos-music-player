@@ -22,13 +22,15 @@ final class FakeAudioOutput: AudioOutput {
 
     /// URLs whose `load` throws.
     var failingURLs: Set<URL> = []
+    /// What their `load` throws.
+    var loadFailure: (URL) -> any Error = { _ in FakeAudioError.unplayable }
     /// Per-URL durations (default 180 s).
     var durations: [URL: TimeInterval] = [:]
     private(set) var loadCount = 0
 
     func load(_ url: URL, at time: TimeInterval) throws {
         loadCount += 1
-        if failingURLs.contains(url) { throw FakeAudioError.unplayable }
+        if failingURLs.contains(url) { throw loadFailure(url) }
         loadedURL = url
         duration = durations[url] ?? 180
         currentTime = time

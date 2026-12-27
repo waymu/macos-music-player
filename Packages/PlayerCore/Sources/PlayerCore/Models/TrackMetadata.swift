@@ -61,11 +61,14 @@ public struct ScannedFile: Sendable, Hashable {
     public var metadata: TrackMetadata
     /// File-system identity (`URLResourceValues.fileIdentifier`), used to recognize moved/renamed files.
     public var fileID: UInt64?
+    /// The tags couldn't be read: a new file listed anyway, under its file name (Android, deep pass SO-5).
+    public var isUnreadable: Bool
 
-    public init(url: URL, stamp: FileStamp, metadata: TrackMetadata, fileID: UInt64? = nil) {
+    public init(url: URL, stamp: FileStamp, metadata: TrackMetadata, fileID: UInt64? = nil, isUnreadable: Bool = false) {
         self.url = url
         self.stamp = stamp
         self.metadata = metadata
         self.fileID = fileID
+        self.isUnreadable = isUnreadable
     }
 }

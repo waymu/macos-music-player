@@ -113,7 +113,7 @@ struct QueueView: View {
             let currentID = player.currentItem?.id
             let isPlaying = player.isPlaying
             let showsArtwork = settings.showsArtworkInLists
-            let unplayable = player.unplayableTrackIDs
+            let fileErrors = player.fileErrors
             let favorites = playlists.favoriteTrackIDs
             List(selection: $selection) {
                 ForEach(items) { item in
@@ -123,7 +123,7 @@ struct QueueView: View {
                         isCurrent: item.id == currentID,
                         isPlaying: item.id == currentID && isPlaying, // other rows don't change on play/pause
                         showsArtwork: showsArtwork,
-                        isUnplayable: track.map { unplayable.contains($0.id) || $0.isMissing } ?? true,
+                        isUnplayable: track.map { fileErrors[$0.id] != nil || $0.isMissing } ?? true,
                         isFavorite: favorites.contains(item.trackID)
                     )
                         .swipeActions(edge: .trailing) {

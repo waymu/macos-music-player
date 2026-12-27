@@ -1,7 +1,7 @@
 import PlayerCore
 import SwiftUI
 
-/// A song's status (UI spec B4.1): the now-playing speaker, or a warning for a missing or unplayable file; nothing
+/// A song's status (UI spec B4.1): the now-playing speaker, or a warning for a file that can't be played, saying why; nothing
 /// otherwise. Shown in the "#" cell instead of the number, over the row's artwork, or in the title cell's leading
 /// slot, so tables need no separate status column (UI polish #21, #30).
 ///
@@ -35,12 +35,22 @@ struct SongStatusGlyph: View {
         return SongCellText.isBroken(track, player: player) ? "exclamationmark.triangle.fill" : nil
     }
 
-    /// What VoiceOver says for the status: "Playing", "Paused", "File not found", "Unknown playback error"; `nil`
-    /// for an ordinary row.
+    /// What the status says (help tag, VoiceOver): "Playing", "Paused", or why the file can't be played (Android,
+    /// deep pass SO-5, SO-15); `nil` for an ordinary row.
     static func text(for track: Track, player: PlayerController) -> String? {
         if player.currentTrack?.id == track.id { return player.isPlaying ? String(localized: "Playing") : String(localized: "Paused") }
+        return problem(track, player: player)
+    }
+
+    /// Why the song can't be played, if it can't.
+    static func problem(_ track: Track, player: PlayerController) -> String? {
         if track.isMissing { return String(localized: "File not found") }
-        return player.unplayableTrackIDs.contains(track.id) ? String(localized: "Unknown playback error") : nil
+        return switch player.fileErrors[track.id] {
+        case .unreadable: String(localized: "Unreadable file")
+        case .unsupportedFormat: String(localized: "Unsupported format")
+        case .playbackFailed: String(localized: "Unknown playback error")
+        case nil: nil
+        }
     }
 }
 
@@ -137,7 +147,7 @@ struct SongCellText: View {
     }
 
     static func isBroken(_ track: Track, player: PlayerController) -> Bool {
-        track.isMissing || player.unplayableTrackIDs.contains(track.id)
+        track.isMissing || player.fileErrors[track.id] != nil
     }
 }
 

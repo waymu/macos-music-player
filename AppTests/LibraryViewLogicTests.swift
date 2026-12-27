@@ -169,6 +169,28 @@ struct FolderContentTests {
         #expect(FolderContent.wholeFolder(for: selection, in: index, path: "/M/Rock") == nil)
     }
 
+    /// Deep pass FD-3/FD-12 (T-L2): a folder plays in the visible sort, subfolders first, each depth-first.
+    @Test func aFolderPlaysInTheVisibleSort() {
+        let timed = LibraryIndex(tracks: [
+            track(1, "/M/Rock/a.mp3", duration: 100), track(2, "/M/Rock/b.mp3", duration: 300),
+            track(3, "/M/Rock/Live/c.mp3", duration: 50), track(4, "/M/Rock/Live/d.mp3", duration: 200),
+        ], roots: [URL(fileURLWithPath: "/M")])
+        #expect(timed.folderTrackIDs("/M/Rock", sort: .folders) == [3, 4, 1, 2], "file names, subfolder first")
+        #expect(timed.folderTrackIDs("/M/Rock", sort: SongSort(.duration, .reverse)) == [4, 3, 2, 1], "longest first")
+        let rows = [timed.tracks[1], timed.tracks[0]].map { SongTableRow(track: $0) }
+        let doubleClick = SongListLogic.playRequest(rows: rows, selected: [1])!
+        let whole = FolderContent.wholeFolder(for: doubleClick, in: timed, path: "/M/Rock", sort: SongSort(.duration, .reverse))
+        #expect(whole?.trackIDs == [4, 3, 2, 1])
+        #expect(whole?.start == 3)
+    }
+
+    /// Deep pass FD-5 (T-L2): an open folder that vanished goes up to the nearest folder still there.
+    @Test func aVanishedFolderGoesUpToTheNearestFolderStillThere() {
+        #expect(FolderPath.routesToNearestFolder(above: "/M/Rock/Live/2024", in: index) == [.folder(path: "/M"), .folder(path: "/M/Rock"), .folder(path: "/M/Rock/Live")])
+        #expect(FolderPath.routesToNearestFolder(above: "/M/Gone/Deeper", in: index) == [.folder(path: "/M")])
+        #expect(FolderPath.routesToNearestFolder(above: "/Elsewhere/x", in: index) == [], "the Folders root")
+    }
+
     @Test func aFolderWhoseOnlyChildIsASubfolderListsIt() {
         // Regression for the Folders drill-down (level 2 looked empty): e.g. "Mira Solano" → "Desert Bloom".
         let nested = LibraryIndex(tracks: [
@@ -252,11 +274,13 @@ struct BatchTagEditTests {
             song(1, artist: "Aurora", album: "X"),
             song(2, artist: "Guest", album: "X", albumArtist: "Aurora"),
             song(3, artist: "Aurora Fields"),
+            song(4, artist: nil, album: "Y", albumArtist: "Aurora"), // listed as Aurora's song (SO-16)
         ]
         let changes = BatchTagEdit.artistChanges(tracks: tracks, from: "Aurora", to: "Aurora Borealis")
-        #expect(changes.map(\.track.id) == [1, 2])
+        #expect(changes.map(\.track.id) == [1, 2, 4])
         #expect(changes[0].edit == TagEdit(artist: "Aurora Borealis"))
         #expect(changes[1].edit == TagEdit(albumArtist: "Aurora Borealis"))
+        #expect(changes[2].edit == TagEdit(albumArtist: "Aurora Borealis"), "no artist tag is added")
         #expect(BatchTagEdit.artistChanges(tracks: tracks, from: "Aurora", to: "Aurora").isEmpty)
         #expect(BatchTagEdit.artistChanges(tracks: tracks, from: "Aurora", to: "  ").isEmpty)
     }
