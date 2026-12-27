@@ -16,17 +16,22 @@ struct SongStatusGlyph: View {
 
     var body: some View {
         if let symbol = Self.symbol(for: track, player: player) {
-            let image = Image(systemName: symbol)
-                .help(Self.text(for: track, player: player) ?? "")
-            if overArtwork {
-                ZStack {
-                    Color.black.opacity(0.35)
-                    image.font(.system(size: 11)).foregroundStyle(.white)
+            let text = Self.text(for: track, player: player) ?? ""
+            let image = Image(systemName: symbol).help(text)
+            Group {
+                if overArtwork {
+                    ZStack {
+                        Color.black.opacity(0.35)
+                        image.font(.system(size: 11)).foregroundStyle(.white)
+                    }
+                    .clipShape(.rect(cornerRadius: 4))
+                } else {
+                    image.foregroundStyle(player.currentTrack?.id == track.id ? SongCellText.currentStyle(backgroundProminence) : AnyShapeStyle(.secondary))
                 }
-                .clipShape(.rect(cornerRadius: 4))
-            } else {
-                image.foregroundStyle(player.currentTrack?.id == track.id ? SongCellText.currentStyle(backgroundProminence) : AnyShapeStyle(.secondary))
             }
+            // Its own element, read as the status ("Playing", "Unreadable file"), as the old status column's cell was.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text)
         }
     }
 
@@ -63,8 +68,6 @@ struct SongNumberCell: View {
     var body: some View {
         if SongStatusGlyph.symbol(for: track, player: player) != nil {
             SongStatusGlyph(track: track, player: player)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(SongStatusGlyph.text(for: track, player: player) ?? "")
         } else {
             SongCellText(text: number.map(String.init) ?? "", track: track, player: player, secondary: true, monospaced: true)
         }
@@ -95,13 +98,15 @@ struct SongTitleCell: View {
             } else if showsStatus {
                 SongStatusGlyph(track: track, player: player).frame(width: 16) // reserved, so titles line up
             }
-            Text(title).lineLimit(1)
-            if isFavorite { FavoriteMark(isCurrent: player.currentTrack?.id == track.id) }
+            // The title (and heart) as one element; the status glyph is an element of its own beside it.
+            HStack(spacing: 6) {
+                Text(title).lineLimit(1)
+                if isFavorite { FavoriteMark(isCurrent: player.currentTrack?.id == track.id) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(isFavorite ? String(localized: "\(title), Favorite") : title)
         }
         .foregroundStyle(style)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isFavorite ? String(localized: "\(title), Favorite") : title)
-        .accessibilityValue(showsStatus ? SongStatusGlyph.text(for: track, player: player) ?? "" : "")
     }
 
     private var style: AnyShapeStyle {
