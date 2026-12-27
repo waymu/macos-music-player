@@ -141,7 +141,11 @@ struct ArtistDetailView: View {
             DetailHeader(
                 title: artist.name, subtitleLine: Formatting.artistSummary(artist), isEmpty: playable.isEmpty,
                 play: { app.play(playable, startingAt: 0, in: .artist(artist.name)) }, shuffle: { app.shuffle(playable, in: .artist(artist.name)) }
-            )
+            ) {
+                HeaderMoreMenu { SongsMoreMenuItems(trackIDs: playable) }
+                    .menuEnvironment(app)
+                    .disabled(playable.isEmpty)
+            }
             if !albums.isEmpty {
                 sectionTitle("Albums")
                 ScrollView(.horizontal) {

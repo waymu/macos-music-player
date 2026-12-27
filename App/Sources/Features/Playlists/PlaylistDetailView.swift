@@ -31,27 +31,34 @@ struct PlaylistDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let playlist {
-                PlaylistHeader(
-                    playlist: playlist,
-                    onPlay: { app.play(entries.map(\.trackID), in: queueSource) },
-                    onShuffle: { app.shuffle(entries.map(\.trackID), in: queueSource) },
-                    onSort: sort,
-                    onDelete: { isConfirmingDelete = true }
-                )
-                Divider()
+                DetailHeader(
+                    title: playlist.name,
+                    subtitleLine: Formatting.songsSummary(count: playlist.trackCount, duration: playlist.totalDuration),
+                    isEmpty: entries.isEmpty,
+                    play: { app.play(entries.map(\.trackID), in: queueSource) },
+                    shuffle: { app.shuffle(entries.map(\.trackID), in: queueSource) }
+                ) {
+                    HeaderMoreMenu {
+                        PlaylistMenuItems(playlist: playlist, onSort: sort, onDelete: { isConfirmingDelete = true })
+                    }
+                    .menuEnvironment(app)
+                }
             }
+            // The empty states fill the page, so the header stays at the top.
             if entries.isEmpty {
                 ContentUnavailableView {
                     Label("Playlist Is Empty", systemImage: "music.note.list")
                 } description: {
                     Text("Drag songs here, or use Add to Playlist in any song’s menu.")
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .dropDestination(for: TrackDragPayload.self) { payloads, _ in
                     insert(payloads.flatMap(\.trackIDs), at: 0)
                     return true
                 }
             } else if rows.isEmpty {
                 ContentUnavailableView.search(text: searchText)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 SongTable(
                     rows: rows,
@@ -68,6 +75,7 @@ struct PlaylistDetailView: View {
         }
         .navigationTitle(playlist?.name ?? "")
         .navigationSubtitle(playlist.map { Formatting.songsSummary(count: $0.trackCount, duration: $0.totalDuration) } ?? "")
+        .toolbar(removing: .title) // the header shows them (window title and Window menu keep them)
         .searchable(text: $searchText, placement: .toolbar, prompt: "Search Playlist")
         .task(id: playlistID) { await observeEntries() }
         .onChange(of: entries) { rebuildRows() }
@@ -151,55 +159,28 @@ struct PlaylistDetailView: View {
     }
 }
 
-private struct PlaylistHeader: View {
+/// The playlist page's "…" items.
+private struct PlaylistMenuItems: View {
     let playlist: Playlist
-    let onPlay: () -> Void
-    let onShuffle: () -> Void
     let onSort: (SongSortKey, SortOrder) -> Void
     let onDelete: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(playlist.name).font(.title).bold().lineLimit(1)
-                Text(Formatting.songsSummary(count: playlist.trackCount, duration: playlist.totalDuration))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(action: onPlay) { Label("Play", systemImage: "play.fill") }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("detail.play")
-            Button(action: onShuffle) { Label("Shuffle", systemImage: "shuffle") }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("detail.shuffle")
-            Menu {
-                Button("Rename") {
-                    navigator.renamingPlaylistID = playlist.id
-                }
-                Menu("Sort Playlist By") {
-                    Button("Name") { onSort(.title, .forward) }
-                    Button("Artist") { onSort(.artist, .forward) }
-                    Button("Album") { onSort(.album, .forward) }
-                    Button("Duration") { onSort(.duration, .forward) }
-                    Button("Date Added") { onSort(.dateAdded, .reverse) }
-                }
-                Button("Export Playlist…") { PlaylistExporter.export(playlist, app: app) }
-                Divider()
-                Button("Delete Playlist…", role: .destructive, action: onDelete)
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("More")
+        Button("Rename") {
+            navigator.renamingPlaylistID = playlist.id
         }
-        .controlSize(.large)
-        .disabled(false)
-        .padding(20)
+        Menu("Sort Playlist By") {
+            Button("Name") { onSort(.title, .forward) }
+            Button("Artist") { onSort(.artist, .forward) }
+            Button("Album") { onSort(.album, .forward) }
+            Button("Duration") { onSort(.duration, .forward) }
+            Button("Date Added") { onSort(.dateAdded, .reverse) }
+        }
+        Button("Export Playlist…") { PlaylistExporter.export(playlist, app: app) }
+        Divider()
+        Button("Delete Playlist…", role: .destructive, action: onDelete)
     }
 }
 

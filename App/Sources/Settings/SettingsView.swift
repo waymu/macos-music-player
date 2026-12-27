@@ -76,7 +76,7 @@ private struct LibrarySettingsView: View {
                         .accessibilityLabel("Remove Folder")
                         .disabled(selectedFolder == nil)
                     Spacer()
-                    Button("Rescan Library") { library.scan() }
+                    Button("Rescan Library") { library.scan(announcing: true) }
                         .disabled(library.isScanning)
                 }
                 .controlSize(.small)
@@ -136,13 +136,13 @@ private struct LibrarySettingsView: View {
         }
         .formStyle(.grouped)
         .confirmationDialog(
-            String(localized: "Remove this folder from your library?"),
+            folderToRemove.map { LibraryText.removeFolderTitle($0.url.lastPathComponent) } ?? "",
             isPresented: Binding(get: { folderToRemove != nil }, set: { if !$0 { folderToRemove = nil } }),
             presenting: folderToRemove
         ) { folder in
             Button("Remove", role: .destructive) { Task { await library.removeFolder(folder) } }
         } message: { _ in
-            Text("Its songs will be removed from your library and playlists. The files stay on your Mac.")
+            Text(LibraryText.removeFolderMessage)
         }
     }
 

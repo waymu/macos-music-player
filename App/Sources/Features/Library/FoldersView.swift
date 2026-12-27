@@ -35,7 +35,10 @@ struct FoldersView: View {
         .navigationSubtitle(Formatting.songCount(library.index.tracks.count))
         .searchable(text: $search, placement: .toolbar, prompt: "Search Folders")
         .toolbar {
-            ToolbarItem {
+            ToolbarItemGroup {
+                Button("Add Folder…", systemImage: "plus") { FolderPicker.addFolder(to: library) }
+                    .help("Add Folder…")
+                    .accessibilityIdentifier("folders.addFolder")
                 Button("Shuffle", systemImage: "shuffle") { app.shuffle(library.index.tracks.map(\.id), in: .songs) }
                     .help("Shuffle All")
                     .disabled(library.index.tracks.isEmpty)
@@ -49,14 +52,14 @@ struct FoldersView: View {
         }
         .onChange(of: search) { _, text in SearchMemory.set(text, for: "folders") }
         .alert(
-            folderToRemove.map { String(localized: "Remove “\($0.url.lastPathComponent)” from your library?") } ?? "",
+            folderToRemove.map { LibraryText.removeFolderTitle($0.url.lastPathComponent) } ?? "",
             isPresented: Binding(get: { folderToRemove != nil }, set: { if !$0 { folderToRemove = nil } }),
             presenting: folderToRemove
         ) { folder in
             Button("Remove", role: .destructive) { Task { await library.removeFolder(folder) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Its songs are removed from your library. The files stay on disk.")
+            Text(LibraryText.removeFolderMessage)
         }
     }
 
