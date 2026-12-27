@@ -39,7 +39,7 @@ final class CoverageQueuesTests: CoverageTestCase {
             self.app.songRow("Dune Sea").click()
         }
         app.songRow("Dune Sea").rightClick()
-        let playItem = app.menuItems["Play"]
+        let playItem = app.contextMenuItem("Play")
         waitFor(playItem, "Play in the song menu")
         playItem.click()
         waitForLabel(element("player.title"), "Boardwalk")
@@ -153,7 +153,7 @@ final class CoverageQueuesTests: CoverageTestCase {
         makeSongsAndAlbumQueues() // Desert Bloom is current
         show(.songs)
         app.songRow("Polar Drift").rightClick()
-        let playNext = app.menuItems["Play Next"]
+        let playNext = app.contextMenuItem("Play Next")
         waitFor(playNext, "Play Next")
         playNext.click()
         let list = showAllQueues()
@@ -258,6 +258,21 @@ final class CoverageQueuesTests: CoverageTestCase {
         app.typeKey("l", modifierFlags: .command)
         waitUntil("the album's page") { self.mainWindow.title.hasPrefix("Desert Bloom") }
         waitFor(app.buttons["detail.play"], "the album's Play button")
+    }
+
+    /// Controls › Queues also has Clear Queue (undoable) and Save Queue as Playlist…, like the queue's "…" (UI polish #10).
+    func testQueuesMenuClearsAndSavesTheQueue() {
+        play("Afterglow")
+        showInspector(.queue)
+        if element("queue.allQueues").exists { element("queue.showAll").click() }
+        menu("Controls", "Queues", "Clear Queue")
+        waitFor(mainWindow.staticTexts["Queue Is Empty"], "the cleared queue")
+        app.typeKey("z", modifierFlags: .command)
+        waitFor(element("queue.list").item("Boardwalk"), "the queue after undo")
+        menu("Controls", "Queues", "Save Queue as Playlist…")
+        app.typeText("Queue Mix\r") // the new playlist starts inline renaming
+        waitFor(app.sidebar.item("Queue Mix"), "the saved playlist in the sidebar")
+        waitFor(element("playlist.table").item("Boardwalk"), "its songs")
     }
 
     /// Controls › Queues lists recent queues; picking one switches to it.

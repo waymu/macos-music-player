@@ -1,9 +1,9 @@
 #!/bin/bash
 # The release gate's live YouTube check on a Release build (v1.1.0 gate step 4). ReleaseYouTubeLiveTests drives the
 # app: first-use setup, a YouTube Music song, a music video and a short link, tags in Get Info (and an edit), an
-# unavailable video, a private one (if SMP_LIVE_PRIVATE_URL is set), and cancelling a running download. This script
-# moves the downloader components aside so first-use setup runs, checks that no downloader process is left after the
-# app quits, and puts the components back.
+# unavailable video, a private one (if SMP_LIVE_PRIVATE_URL is set), and cancelling a song of an album while it
+# downloads. This script moves the downloader components aside so first-use setup runs, checks that no yt-dlp or
+# QuickJS process is left after the app quits (and reports when the idle service exits), and puts the components back.
 #
 #   scripts/release-youtube-check.sh "/path/to/Simple Music Player.app" [derived data with the UI tests built]
 #

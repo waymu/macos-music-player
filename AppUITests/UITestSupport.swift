@@ -140,3 +140,19 @@ extension XCUIElement {
         }
     }
 }
+
+extension XCUIApplication {
+    /// The item `title` of the open context (or pop-up) menu. The menu bar's items are always in the accessibility
+    /// tree too, and the Song menu repeats the song context menu's titles (Play Next, Add to Queue, Add to Playlist,
+    /// …), so `menuItems[title]` can match two. The open menu's item is the hittable one (a closed menu's aren't),
+    /// so this waits up to `timeout` for it.
+    func contextMenuItem(_ title: String, timeout: TimeInterval = 5) -> XCUIElement {
+        let matches = menuItems.matching(NSPredicate(format: "title == %@ OR label == %@", title, title))
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if let open = matches.allElementsBoundByIndex.first(where: { $0.isHittable }) { return open }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        } while Date() < deadline
+        return matches.firstMatch
+    }
+}
