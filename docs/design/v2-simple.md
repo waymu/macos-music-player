@@ -50,7 +50,8 @@ and 2 s between loops. Playback is in Y's pause after its first play.
   Japanese names sort correctly (`localizedStandardCompare`).
 - **Subfolder row:** folder icon, name, "8 files", and a **›**. Double-click it (or press Return) to open it.
 - **File row:** the name without its extension; a loop badge ("3 loops", shown only when the file has loops); and the
-  length ("2:10", shown once it's known). There are no tags and no artwork.
+  length ("2:10", shown once it's known). There are no tags and no artwork. Lengths are read in the background, and
+  only for the rows you can see.
 - **The playing file:** a speaker icon and an accent-coloured name. It still shows as playing when you browse away
   and come back.
 - **What's listed:** only files the Mac can play (MP3, M4A/AAC, WAV, AIFF, FLAC, CAF…). Hidden files and other files
@@ -134,7 +135,8 @@ and 2 s between loops. Playback is in Y's pause after its first play.
   - after the last loop, the file plays on to its end;
   - then the next file starts.
 - **With the switch off:** the file plays straight through. The loops are kept.
-- **Timing is exact:** the engine schedules every play and pause on the sample.
+- **Timing is exact:** the engine schedules every play and pause on the sample, also after a speed change or a move of
+  the playhead.
 - **The user's example:** loops X, Y, Z, each played 3 times, 1 s between plays, 2 s between loops. It plays
   X·1s·X·1s·X · 2s · Y·1s·Y·1s·Y · 2s · Z·1s·Z·1s·Z, then the rest of the file.
 
@@ -180,7 +182,7 @@ number of seconds.
 | State | What you see |
 |---|---|
 | First launch, no folder | In the middle: a big button **Open a Folder with Your Audio Files**, then "or drag a folder here". No practice bar yet. |
-| Dragging a folder over the window | An accent outline and "Drop to open this folder". |
+| Dragging a folder over the window | An accent outline and "Drop to open this folder". Dropping a folder on the app's Dock icon opens it too. |
 | Dropping files instead of a folder | A friendly line for a few seconds: "Drop the folder that holds your files, not the files themselves." Nothing else changes: the Mac only lets the app read what you drop. |
 | A folder is open, nothing played yet | The bar is dimmed, and the waveform area says "Double-click a file to play it". |
 | The folder has no audio files or subfolders | "No audio files in this folder", with an **Open Another Folder…** button. |
@@ -188,6 +190,8 @@ number of seconds.
 | The Mac no longer lets the app read it | "Open “Japanese Course” again to keep using it" · **Open Folder…** |
 | The waveform is still being drawn | A flat line with a soft shimmer. Clicking to move the playhead already works. |
 | A file can't be played | Its row is greyed: "Can't play this file". If you chose it, the bar says so for 3 s, then the next file plays. |
+| A file was moved or deleted while playing or waiting its turn | The bar says "“02 At the Station” isn't in the folder any more" for 3 s, then the next file plays. The list refreshes. |
+| The saved loops can't be read (a damaged file) | Once: "Your saved loops couldn't be opened, so the app started fresh. The old file was kept." with OK. The damaged file is set aside, never overwritten. |
 | The file has no loops | The loop list's one line: "Drag across the waveform to make a loop" |
 | Playing / pause countdown | The status line (§2.3) |
 
@@ -289,20 +293,43 @@ another loop (not every countdown tick).
 - an unreadable file;
 - files of 24–30 s.
 
-**UI suite (the helper writes it next, about 10 tests):**
-1. The first launch shows the empty state.
-2. `-SMPTestFolder` lists the folder in natural order, subfolders first.
-3. Open a subfolder, then go Back and use the path.
-4. Play, Next and Previous through the folder, which stops after the last file.
-5. Unreadable files are skipped.
-6. Dragging on the waveform makes a loop right away, and ⌘Z removes it.
-7. A repeat count set on a loop's line is honoured, and changing it from the line updates the band's "×N".
-8. A loop that's off is skipped. Its line and band are dimmed, and the status line never shows it.
-9. The user's example values (3 times, 1 s, 2 s) show "Loop 1 · 1 of 3 · next in 1 s" and then "Loop 2 next in 2 s".
-10. Speed steps and the speed shortcuts.
-11. A relaunch restores the folder, the file and its place, and the loops.
+With `FIXTURE_BIG=1`, it also makes `Big`: 1,000 copies of a 1 s file, for the listing budget (§8).
 
-## 8. Not in 2.0
+**UI suite: lean (user, amendment 2).** It has eight end-to-end flows; the details underneath are core tests.
+`docs/v2-tests.md` maps every test to the behavior it covers.
+1. The first launch.
+2. Browse a subfolder, then go back with Back, the path and ⌘[.
+3. Next and Previous through the folder, skipping an unplayable file.
+4. Drag makes a loop (⌘Z removes it), and its line edits it: plays, forever, pause, on/off, delete and undo.
+5. The user's example values, with the countdown.
+6. Speed.
+7. Every control has a label for VoiceOver (an accessibility audit).
+8. A relaunch restores the folder, the file and its place, the loops and the speed.
+
+There's also the opt-in perf test (§8).
+
+## 8. Lean and fast (user, amendment 2)
+
+The app does as little as possible, so it starts at once and runs cool. These are the budgets, for the Release build
+on mbp2. The lead measures them at the gate and records before and after.
+
+| Budget | How it's measured |
+|---|---|
+| Cold launch to a usable window < 0.5 s | Opt-in UI perf test `PracticePerfTests.testColdLaunch` (`SMP_PERF=1`, `XCTApplicationLaunchMetric`, median of 5) |
+| A folder of 1,000 files listed < 100 ms | Opt-in core perf test on the folder lister (1,000 files made in a temporary folder). Plus a gate step: open the `Big` fixture (1,000 copies of a 1 s file, `FIXTURE_BIG=1 scripts/make-fixtures.sh`) by dropping it on the Dock icon, and read the app's log line "Listed 1000 files in N ms" |
+| Idle CPU 0% (paused: no timers, polling or animation) | Gate step: a file paused for 60 s, `top -l 60 -s 1 -pid <pid>`. Mean ≤ 0.1% |
+| Playing ≤ 2% CPU, playhead included | Same, while playing with loops on (the playhead's display link runs only while playing) |
+| Memory < 60 MB | Gate step: `footprint <pid>` after a minute of playing with loops |
+| No main-thread stall > 16 ms | The app's hang watchdog (`-SMPHangWatchdog 16`, a log line per stall) during the full UI suite and the soak. Zero lines |
+
+How the app keeps to them:
+- the folder is read off the main thread;
+- lengths are read only for visible rows;
+- nothing runs while paused;
+- waveform peaks are bounded and cached on disk;
+- one JSON file is written atomically, at most once a second.
+
+## 9. Not in 2.0
 Library sections, playlists, multiple queues, search, shuffle and repeat modes, tags and artwork, lyrics, the queue
 and Now Playing panels, the equalizer, sleep timer, YouTube downloads, a settings window and loop names. Loops have
 no window, popover or sheet of their own, and no Edit Loops… command: everything is in the practice bar (user, 21:25).
