@@ -17,7 +17,8 @@ struct NowPlayingView: View {
     @State private var trashRequest: [Track.ID]?
 
     var body: some View {
-        Group {
+        // A container (not a Group, which would hand its identifier to each child): "nowPlaying" is the tab's root.
+        ZStack {
             if let track = player.currentTrack {
                 ScrollView {
                     VStack(spacing: 12) {
@@ -39,11 +40,13 @@ struct NowPlayingView: View {
                 }
             } else {
                 ContentUnavailableView("Not Playing", systemImage: InspectorTab.nowPlaying.symbol)
+                    .accessibilityIdentifier("nowPlaying.empty")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .trashConfirmation($trashRequest)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("nowPlaying")
     }
 

@@ -5,7 +5,8 @@ import XCTest
 final class NowPlayingTests: CoverageTestCase {
     func testNothingPlayingSaysSo() {
         showNowPlaying()
-        waitFor(element("nowPlaying").staticTexts["Not Playing"], "“Not Playing” in the tab")
+        waitFor(element("nowPlaying.empty"), "the tab's “Not Playing” state")
+        XCTAssertFalse(element("nowPlaying.artwork").exists, "no artwork without a song")
     }
 
     func testArtworkClickPausesAndPlays() {
