@@ -107,7 +107,7 @@ final class CoveragePlaylistsTests: CoverageTestCase {
         let row = app.songRow(title)
         XCTAssertTrue(row.waitForExistence(timeout: 5), "song “\(title)”", file: file, line: line)
         row.rightClick()
-        let submenu = app.menuItems["Add to Playlist"]
+        let submenu = app.contextMenuItem("Add to Playlist")
         XCTAssertTrue(submenu.waitForExistence(timeout: 5), "Add to Playlist", file: file, line: line)
         submenu.hover()
         let item = submenu.menuItems[playlist]

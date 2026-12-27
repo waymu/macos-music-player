@@ -197,28 +197,8 @@ struct QueueView: View {
     /// Removes items with undo ("Undo Remove from Queue" / "Undo Clear Queue").
     private func remove(_ ids: Set<QueueItem.ID>, actionName: LocalizedStringResource = "Remove from Queue") {
         guard !ids.isEmpty else { return }
-        let removed = player.removeFromQueue(ids)
+        QueueEdits.removeItems(ids, actionName: String(localized: actionName), player: player, undoManager: undoManager)
         selection.subtract(ids)
-        if let undoManager {
-            Self.registerUndo(of: removed, ids: ids, actionName: String(localized: actionName), player: player, undoManager: undoManager)
-        }
-    }
-
-    /// Undo restores the items and registers a redo that removes them again (which registers its own
-    /// undo), so undo/redo can alternate any number of times.
-    private static func registerUndo(
-        of removed: RemovedQueueItems, ids: Set<QueueItem.ID>, actionName: String,
-        player: PlayerController, undoManager: UndoManager
-    ) {
-        undoManager.registerUndo(withTarget: player) { player in
-            player.restoreQueueItems(removed)
-            undoManager.registerUndo(withTarget: player) { player in
-                let again = player.removeFromQueue(ids)
-                registerUndo(of: again, ids: ids, actionName: actionName, player: player, undoManager: undoManager)
-            }
-            undoManager.setActionName(actionName)
-        }
-        undoManager.setActionName(actionName)
     }
 
     /// Appends dropped songs, then moves them to the drop position.

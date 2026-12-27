@@ -162,6 +162,7 @@ private struct TrashConfirmation: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.requestTrash, TrashAction { ids in if !ids.isEmpty { request = ids } })
+            .focusedValue(\.trashSongs, TrashAction { ids in if !ids.isEmpty { request = ids } })
             .alert(title, isPresented: isPresented, presenting: request) { ids in
                 Button("Move to Trash", role: .destructive) {
                     Task { failures = await library.moveToTrash(ids) }

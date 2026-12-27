@@ -117,7 +117,7 @@ final class QueueLifecycleTests: CoverageTestCase {
         let row = app.songRow(title)
         waitForSettledFrame(row, "“\(title)”", file: file, line: line)
         row.rightClick()
-        let menuItem = app.menuItems[item]
+        let menuItem = app.contextMenuItem(item)
         waitFor(menuItem, "\(item) in the song menu", file: file, line: line)
         menuItem.click()
     }
@@ -177,7 +177,7 @@ final class QueueLifecycleTests: CoverageTestCase {
         let row = app.songRow(title)
         waitForSettledFrame(row, "“\(title)”")
         row.rightClick()
-        let submenu = app.menuItems["Add to Playlist"]
+        let submenu = app.contextMenuItem("Add to Playlist")
         waitFor(submenu, "Add to Playlist")
         submenu.hover()
         let item = submenu.menuItems[playlist]
