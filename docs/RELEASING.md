@@ -82,6 +82,29 @@ scripts/build-release.sh        # or: make dist VERSION=1.0.0 …
   - Inside another sandbox (such as an agent shell), set `SWIFTPM_DISABLE_SANDBOX=1`.
 - `app` launches the app (the unit tests are hosted). Count it as a GUI launch on a shared Mac.
 
+### Upgrade check (before every release that changes the database or settings)
+
+A user on the previous release installs the new one over it and keeps their library, playlists, loops and queue.
+Check it in a **clean VM** (see `smp-team/vm/README.md`): the container must be new, and the app's signature must
+match the previous release's. (The v1.1.0 check, with its evidence, is in `smp-team/gate/upgrade/`.)
+
+1. **Install the previous release** from its published DMG; verify the sha256 first. The first launch adds
+   `~/Music`, so copy the fixture library to `~/Music/Fixtures`.
+2. **Seed a user's data through that version's own UI:**
+   `TEST_RUNNER_SMP_UPGRADE_PHASE=seed xcodebuild test-without-building … -only-testing:SimpleMusicPlayerUITests/UpgradeTests/testSeed`.
+   It makes playlists and loops, plays an album and quits. Build the test runner with
+   `PRODUCT_BUNDLE_IDENTIFIER=dev.simplemusicplayer.upgradeharness`, so its Debug app can't stand in for the
+   installed one.
+3. **Install the new release over it**, then confirm `codesign -d -r-` shows the same certificate leaf for both
+   versions.
+4. **Run `…/UpgradeTests/testVerify` with `TEST_RUNNER_SMP_UPGRADE_PHASE=verify`**, then check the container's
+   `Library.sqlite` with sqlite3:
+   - every migration in `grdb_migrations`;
+   - unchanged counts of tracks, playlists, entries, loops and queue items;
+   - for the first multiple-queues release: one queue, "Play Queue", active.
+5. **Check for crash reports and the log:** none in `~/Library/Logs/DiagnosticReports`, and "Applied migrations: …"
+   in the log (in the VM's zsh, use `/usr/bin/log`).
+
 ## Signing certificate
 
 | | |
