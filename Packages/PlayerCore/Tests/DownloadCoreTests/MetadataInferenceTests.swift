@@ -101,6 +101,14 @@ struct MetadataInferenceTests {
         #expect(!info.lacksCompatibleFormat) // no format list at all isn't "incompatible"
     }
 
+    @Test func numbersWhereTextIsExpected() throws {
+        let json = #"{"id": 1e20, "title": 42, "channel": 1.5, "duration": 12}"#
+        let info = try VideoInfo.decode(Data(json.utf8)) // 1e20 doesn't fit Int64: must not trap
+        #expect(info.id == "1e+20")
+        #expect(info.title == "42")
+        #expect(info.channel == "1.5")
+    }
+
     @Test func albumPlaylist() throws {
         let info = try DownloadFixtures.info("album-playlist-flat")
         #expect(info.isPlaylist)

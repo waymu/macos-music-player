@@ -40,7 +40,7 @@ public struct DownloadPipeline: Sendable {
             Log.downloads.notice("Job \(request.id, privacy: .public): \(step, privacy: .public) took \((now - mark).components.seconds, privacy: .public) s")
             mark = now
         }
-        Log.downloads.notice("Job \(request.id, privacy: .public) started (\(request.infoJSON == nil ? "fetching info" : "info from the sheet", privacy: .public))")
+        Log.downloads.notice("Job \(request.id, privacy: .public) started as service job \(jobID, privacy: .public) (\(request.infoJSON == nil ? "fetching info" : "info from the sheet", privacy: .public))")
         phase(.preparing)
         var infoJSON = request.infoJSON
         if infoJSON == nil || Date.now.timeIntervalSince(request.infoFetchedAt ?? .distantPast) > Self.infoLifetime {
@@ -95,7 +95,9 @@ public struct DownloadPipeline: Sendable {
 
         lap("remux and tags")
         phase(.saving)
-        return try save(remuxed, tags: tags, to: request.destination, url: request.url)
+        let saved = try save(remuxed, tags: tags, to: request.destination, url: request.url)
+        Log.downloads.notice("Job \(request.id, privacy: .public) finished in \((ContinuousClock.now - started).components.seconds, privacy: .public) s: saved \(saved.lastPathComponent, privacy: .public)")
+        return saved
     }
 
     // MARK: Steps
@@ -158,7 +160,6 @@ public struct DownloadPipeline: Sendable {
                 let final = FilenameSanitizer.uniqueURL(in: folder, baseName: name)
                 do {
                     try FileManager.default.moveItem(at: temporary, to: final)
-                    Log.downloads.notice("Job \(url.suffix(11), privacy: .public): saved \(final.lastPathComponent, privacy: .public)")
                     return final
                 } catch CocoaError.fileWriteFileExists {
                     continue

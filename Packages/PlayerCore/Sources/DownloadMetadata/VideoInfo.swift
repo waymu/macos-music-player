@@ -141,7 +141,7 @@ extension KeyedDecodingContainer where Key == AnyKey {
     func string(_ key: String) -> String? {
         let k = AnyKey(stringValue: key)
         if let value = try? decodeIfPresent(String.self, forKey: k) { return value }
-        if let value = try? decodeIfPresent(Double.self, forKey: k) { return value.rounded() == value ? String(Int64(value)) : String(value) }
+        if let value = try? decodeIfPresent(Double.self, forKey: k) { return Int64(exactly: value).map(String.init) ?? String(value) }
         return nil
     }
 

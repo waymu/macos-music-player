@@ -17,7 +17,6 @@ actor ServiceEngine {
     /// The service's own temporary folder (staging, downloads in progress, process records).
     static let temporaryFolder = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: downloaderServiceName, directoryHint: .isDirectory)
     static var stagingFolder: URL { temporaryFolder.appending(path: "staging", directoryHint: .isDirectory) }
-    static var processRecords: URL { temporaryFolder.appending(path: "processes", directoryHint: .isDirectory) }
 
     let store = ToolStore(root: supportFolder.appending(path: "Tools", directoryHint: .isDirectory))
     private var jobs: [String: @Sendable () -> Void] = [:]
@@ -166,7 +165,7 @@ actor ServiceEngine {
             }
         } catch {
             let mapped = Self.setupError(error, url: binaryURL)
-            log.error("yt-dlp \(version, privacy: .public) not installed: \(mapped.details.note ?? mapped.kind.rawValue, privacy: .public)")
+            log.error("yt-dlp \(version, privacy: .public) not installed (\(mapped.kind.rawValue, privacy: .public)): \(mapped.details.note ?? "", privacy: .private)")
             throw mapped
         }
     }
@@ -184,7 +183,7 @@ actor ServiceEngine {
             }
         } catch {
             let mapped = Self.setupError(error, url: asset.url)
-            log.error("Runtime not installed: \(mapped.details.note ?? mapped.kind.rawValue, privacy: .public)")
+            log.error("Runtime not installed (\(mapped.kind.rawValue, privacy: .public)): \(mapped.details.note ?? "", privacy: .private)")
             throw mapped
         }
     }
@@ -269,7 +268,7 @@ actor ServiceEngine {
     /// Runs `work` as a job that ``cancel(jobID:)`` (or cancelling the caller) can end.
     private func runJob<T: Sendable>(_ jobID: String, _ work: @escaping @Sendable () async throws(DownloadError) -> T) async throws(DownloadError) -> T {
         if cancelled.remove(jobID) != nil { throw .cancelled }
-        log.info("Job \(jobID, privacy: .public) started")
+        log.notice("Job \(jobID, privacy: .public) started")
         let task = Task { () async -> Result<T, DownloadError> in
             do throws(DownloadError) { return .success(try await work()) } catch { return .failure(error) }
         }
@@ -278,8 +277,8 @@ actor ServiceEngine {
         jobs[jobID] = nil
         if cancelled.count > 100 { cancelled.removeAll() }
         switch result {
-        case .success: log.info("Job \(jobID, privacy: .public) finished")
-        case .failure(let error): log.info("Job \(jobID, privacy: .public) ended: \(error.kind.rawValue, privacy: .public)")
+        case .success: log.notice("Job \(jobID, privacy: .public) finished")
+        case .failure(let error): log.notice("Job \(jobID, privacy: .public) ended: \(error.kind.rawValue, privacy: .public)")
         }
         return try result.get()
     }
@@ -290,9 +289,10 @@ actor ServiceEngine {
     nonisolated static func sweepLeftovers() {
         try? FileManager.default.removeItem(at: stagingFolder)
         // yt-dlp_macos (PyInstaller) unpacks itself into _MEI* folders in its TMPDIR and removes them when it exits;
-        // a killed run leaves them (~40 MB each). No tool runs yet at this point, so they're all stale.
+        // a killed run leaves them (~40 MB each), as a killed install leaves install-*. Nothing runs yet at this point,
+        // so they're all stale.
         let entries = (try? FileManager.default.contentsOfDirectory(at: temporaryFolder, includingPropertiesForKeys: nil)) ?? []
-        for entry in entries where entry.lastPathComponent.hasPrefix("_MEI") {
+        for entry in entries where entry.lastPathComponent.hasPrefix("_MEI") || entry.lastPathComponent.hasPrefix("install-") {
             try? FileManager.default.removeItem(at: entry)
         }
         let toolsRoot = supportFolder.appending(path: "Tools").path
@@ -306,7 +306,11 @@ actor ServiceEngine {
         source.setEventHandler {
             let toolsRoot = supportFolder.appending(path: "Tools").path
             for pid in RunningTools.pids(under: toolsRoot) { kill(-pid, SIGTERM) }
-            Thread.sleep(forTimeInterval: 0.5) // blocking-ok: SIGTERM handler on a GCD queue, right before exit
+            // Up to 2 s for them to exit cleanly (PyInstaller removes its _MEI* folder on the way out).
+            let deadline = Date.now + 2
+            while Date.now < deadline, !RunningTools.pids(under: toolsRoot).isEmpty {
+                Thread.sleep(forTimeInterval: 0.1) // blocking-ok: SIGTERM handler on a GCD queue, right before exit
+            }
             for pid in RunningTools.pids(under: toolsRoot) { kill(-pid, SIGKILL); kill(pid, SIGKILL) }
             exit(0)
         }

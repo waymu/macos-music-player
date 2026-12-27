@@ -69,6 +69,15 @@ final class DownloadsModel {
         static let pinnedVersion = "downloads.debugPinnedVersion"
     }
 
+    /// The yt-dlp version to install instead of the latest: Debug builds only (live tests and QA).
+    private var pinnedVersion: String? {
+        #if DEBUG
+        defaults.string(forKey: Key.pinnedVersion)
+        #else
+        nil
+        #endif
+    }
+
     init(environment: LaunchEnvironment, defaults: UserDefaults, library: LibraryModel) {
         self.defaults = defaults
         self.library = library
@@ -111,9 +120,9 @@ final class DownloadsModel {
         Log.downloads.notice("Setting up the downloader components (channel \(self.channel.rawValue, privacy: .public), force \(force, privacy: .public))")
         let status: ToolStatus
         do throws(DownloadError) {
-            status = try await engine.install(channel: channel, version: defaults.string(forKey: Key.pinnedVersion), force: force, progress: progress)
+            status = try await engine.install(channel: channel, version: pinnedVersion, force: force, progress: progress)
         } catch {
-            Log.downloads.error("Setup failed: \(error.kind.rawValue, privacy: .public) \(error.details.note ?? "", privacy: .public)")
+            Log.downloads.error("Setup failed: \(error.kind.rawValue, privacy: .public) \(error.details.note ?? "", privacy: .private)")
             throw error
         }
         Log.downloads.notice("Set up: yt-dlp \(status.downloaderVersion ?? "?", privacy: .public), \(status.runtimeName, privacy: .public) \(status.runtimeVersion ?? "?", privacy: .public)")
@@ -123,7 +132,7 @@ final class DownloadsModel {
 
     /// The feature was used (sheet opened, download started): check for a yt-dlp update if one is due.
     func featureUsed() {
-        guard updatesAutomatically, !isUpdating, defaults.string(forKey: Key.pinnedVersion) == nil,
+        guard updatesAutomatically, !isUpdating, pinnedVersion == nil,
               UpdatePolicy.isCheckDue(lastCheck: lastUpdateCheck) else { return }
         Task {
             if toolStatus == nil { await refreshStatus() }
@@ -275,10 +284,13 @@ final class DownloadsModel {
         case .done(let url):
             Log.downloads.info("Done \(event.id, privacy: .public): \(url.lastPathComponent, privacy: .private)")
             items[index].savedURL = url
+            // A finished row can't be retried: free the video info and artwork it kept for that.
+            items[index].request.infoJSON = nil
+            items[index].request.artwork = nil
             if isInLibrary(url.deletingLastPathComponent()) { library.scan(paths: [url]) }
             announce(String(localized: "Downloaded “\(items[index].title)”"))
         case .failed(let error):
-            Log.downloads.error("Failed \(event.id, privacy: .public): \(error.kind.rawValue, privacy: .public) (exit \(error.details.exitStatus.map(String.init) ?? "-", privacy: .public))")
+            Log.downloads.error("Failed \(event.id, privacy: .public): \(error.kind.rawValue, privacy: .public) (exit \(error.details.exitStatus.map(String.init) ?? "-", privacy: .public)) \(error.details.note ?? "", privacy: .private)")
             announce(String(localized: "Couldn’t download “\(items[index].title)”: \(error.title)"))
         default:
             break

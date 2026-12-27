@@ -1,9 +1,13 @@
 import Darwin
 import DownloadCore
 import Foundation
+import os
 
 /// HTTPS downloads for the installer, with progress. Only `https` URLs are accepted.
 enum Fetcher {
+    /// Larger than any tool or checksum file (yt-dlp_macos is ~35 MB): a bigger download is cancelled.
+    static let sizeLimit: Int64 = 100_000_000
+
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
@@ -28,8 +32,13 @@ enum Fetcher {
     static func download(_ url: URL, into folder: URL, progress: @escaping @Sendable (Int64, Int64) -> Void) async throws -> URL {
         guard url.scheme == "https" else { throw URLError(.unsupportedURL) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let delegate = ProgressDelegate(progress: progress)
-        let (temporary, response) = try await session.download(for: URLRequest(url: url), delegate: delegate)
+        let delegate = ProgressDelegate(limit: sizeLimit, progress: progress)
+        let temporary: URL, response: URLResponse
+        do {
+            (temporary, response) = try await session.download(for: URLRequest(url: url), delegate: delegate)
+        } catch where delegate.exceededLimit {
+            throw DownloadError(.setupFailed, details: .init(url: url.absoluteString, note: "Larger than \(sizeLimit / 1_000_000) MB"))
+        }
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), http.url?.scheme == "https" else {
             try? FileManager.default.removeItem(at: temporary)
             throw DownloadError(.setupFailed, details: .init(url: url.absoluteString, note: "HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)"))
@@ -42,14 +51,24 @@ enum Fetcher {
 }
 
 private final class ProgressDelegate: NSObject, URLSessionDownloadDelegate, Sendable {
+    let limit: Int64
     let progress: @Sendable (Int64, Int64) -> Void
+    private let exceeded = OSAllocatedUnfairLock(initialState: false)
 
-    init(progress: @escaping @Sendable (Int64, Int64) -> Void) {
+    init(limit: Int64, progress: @escaping @Sendable (Int64, Int64) -> Void) {
+        self.limit = limit
         self.progress = progress
     }
 
+    var exceededLimit: Bool { exceeded.withLock { $0 } }
+
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        guard totalBytesWritten <= limit, totalBytesExpectedToWrite <= limit else {
+            exceeded.withLock { $0 = true }
+            downloadTask.cancel()
+            return
+        }
         progress(totalBytesWritten, max(totalBytesExpectedToWrite, 0))
     }
 

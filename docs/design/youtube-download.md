@@ -362,7 +362,7 @@ DMGs from `scripts/make-dmg.sh` (UDZO, zlib 9).
 
 ## 8. Merge plan and v1.1.0
 
-**Merge (after v1.0.0 is published, by the lead or on request):**
+**Merge (by the lead; v1.0.0 is published):**
 
 1. `git fetch && git merge origin/main` on `feature/youtube-download` (merge, never rebase), full local suite green
    (core, app, UI incl. `DownloadTests`, `SMP_LIVE=1` live suite on mbp2).
@@ -370,7 +370,13 @@ DMGs from `scripts/make-dmg.sh` (UDZO, zlib 9).
    (`live-smoke.yml`, plus `ci-test.sh`'s new `live` step and `DownloadTests` in the UI job), so don't merge it as a PR
    through gh (no `workflow` scope).
 3. CI green 3× on the merged `main` (same bar as v1.0.0); the UI job now also runs `DownloadTests` (offline fake engine).
-4. Release: `MARKETING_VERSION` comes from the tag, so tag `v1.1.0` (optionally `v1.1.0-rc.1` first) and let
+4. Before the tag, on the exact release artifact (the Release-built, hardened, self-signed service has only been
+   built, never run): `scripts/build-release.sh` with the real identity → install the DMG with its quarantine → Open
+   Anyway → first-use setup → one download → quit. Check that `codesign -dv` on the running
+   `SimpleMusicPlayerDownloader` shows `runtime`, that `log show --predicate 'subsystem == "dev.simplemusicplayer" &&
+   category == "downloads"'` shows the install and the job, and that `pgrep -fl 'yt-dlp|qjs|SimpleMusicPlayerDownloader'`
+   prints nothing after quitting.
+5. Release: `MARKETING_VERSION` comes from the tag, so tag `v1.1.0` (optionally `v1.1.0-rc.1` first) and let
    release.yml build, sign and publish. Then download the DMG, verify the checksum and signature, install it, and
    download one song end to end (first-use setup included).
 
