@@ -35,6 +35,7 @@ public extension PlayerController {
                 if let i = queues.firstIndex(where: { $0.id == active.id }) {
                     queues[i].name = name
                     queues[i].source = source.key
+                    queues[i].dateModified = nil
                 }
             } catch {
                 reportQueueFailure(error)

@@ -223,6 +223,15 @@ extension AppDatabase {
             try db.execute(sql: "CREATE UNIQUE INDEX playlist_favorites ON playlist(isFavorites) WHERE isFavorites")
         }
 
+        migrator.registerMigration("v5: queue edits") { db in
+            // docs/design/queues.md. When the user last edited a queue (Play Next, Add to Queue, reorder, remove,
+            // clear, a merge into it); NULL if never. Playing a list again refreshes its unedited queue, but keeps
+            // an edited one and makes a new queue. Additive, like v3: older builds ignore the column.
+            try db.alter(table: "queue") { t in
+                t.add(column: "dateModified", .datetime)
+            }
+        }
+
         return migrator
     }
 }

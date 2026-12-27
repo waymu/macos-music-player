@@ -31,6 +31,7 @@ struct QueueRecord: Codable, FetchableRecord, PersistableRecord, Sendable {
     var isShuffled: Bool
     var resumePositions: Data?
     var source: String?
+    var dateModified: Date?
 }
 
 /// A named play queue (docs/design/queues.md). Exactly one is active at a time.
@@ -49,6 +50,12 @@ public struct QueueSummary: Identifiable, Hashable, Sendable {
     /// Songs and their total length, as last saved (the active queue's live values are in `PlayQueue`).
     public var songCount: Int
     public var totalDuration: TimeInterval
+    /// When the user last edited the queue (Play Next, Add to Queue, reorder, remove, …); `nil` if they never
+    /// did. Playing its list again keeps an edited queue and makes a new one (docs/design/queues.md).
+    public var dateModified: Date? = nil
+
+    /// The user changed the queue since it was filled from its list.
+    public var isEdited: Bool { dateModified != nil }
 }
 
 /// Where a queue comes from: playing from a list plays in that list's queue (docs/design/queues.md).
@@ -100,6 +107,7 @@ public struct QueueSnapshot: Sendable, Equatable {
     public var source: String?
     public var queue: StoredQueue
     public var state: SavedQueueState
+    public var dateModified: Date? = nil
 }
 
 public extension AppDatabase {
@@ -117,6 +125,14 @@ public extension AppDatabase {
         try await writer.write { db in try Self.saveQueue(queue, db) }
     }
 
+    /// ``saveQueue(_:)`` plus the queue's Edited mark, in the same write, so the two can't get out of order.
+    func saveQueue(_ queue: StoredQueue, dateModified: Date?) async throws {
+        try await writer.write { db in
+            try Self.saveQueue(queue, db)
+            try db.execute(sql: "UPDATE queue SET dateModified = ? WHERE id = ?", arguments: [dateModified, queue.queueID])
+        }
+    }
+
     // MARK: Queues
 
     /// The active queue's id (1 if somehow none is marked active).
@@ -128,7 +144,7 @@ public extension AppDatabase {
     func fetchQueues() async throws -> [QueueSummary] {
         try await writer.read { db in
             let rows = try Row.fetchAll(db, sql: """
-                SELECT q.id, q.name, q.dateCreated, q.dateUsed, q.source,
+                SELECT q.id, q.name, q.dateCreated, q.dateUsed, q.source, q.dateModified,
                        CASE WHEN q.isActive
                             THEN (SELECT COUNT(t.id) FROM queueItem i JOIN track t ON t.id = i.trackId)
                             ELSE (SELECT COUNT(t.id) FROM savedQueueItem i JOIN track t ON t.id = i.trackId WHERE i.queueId = q.id)
@@ -143,7 +159,8 @@ public extension AppDatabase {
             return rows.map { row in
                 QueueSummary(
                     id: row["id"], name: row["name"], dateCreated: row["dateCreated"], dateUsed: row["dateUsed"],
-                    source: row["source"], songCount: row["songCount"], totalDuration: row["totalDuration"]
+                    source: row["source"], songCount: row["songCount"], totalDuration: row["totalDuration"],
+                    dateModified: row["dateModified"]
                 )
             }
         }
@@ -166,10 +183,10 @@ public extension AppDatabase {
         }
     }
 
-    /// Gives a queue a new name and source (an empty queue taken over by a new list).
+    /// Gives a queue a new name and source (an empty queue taken over by a new list); it's no longer Edited.
     func retargetQueue(_ id: QueueSummary.ID, name: String, source: String?) async throws {
         try await writer.write { db in
-            try db.execute(sql: "UPDATE queue SET name = ?, source = ? WHERE id = ?", arguments: [name, source, id])
+            try db.execute(sql: "UPDATE queue SET name = ?, source = ?, dateModified = NULL WHERE id = ?", arguments: [name, source, id])
         }
     }
 
@@ -207,7 +224,7 @@ public extension AppDatabase {
             guard let record = try QueueRecord.fetchOne(db, key: id) else { return nil }
             return QueueSnapshot(
                 id: id, name: record.name, dateCreated: record.dateCreated, dateUsed: record.dateUsed, source: record.source,
-                queue: try Self.loadQueue(id: id, db), state: Self.state(of: record)
+                queue: try Self.loadQueue(id: id, db), state: Self.state(of: record), dateModified: record.dateModified
             )
         }
     }
@@ -222,7 +239,8 @@ public extension AppDatabase {
                 try QueueRecord(
                     id: snapshot.id, name: snapshot.name, dateCreated: snapshot.dateCreated, dateUsed: snapshot.dateUsed,
                     isActive: snapshot.id == active, currentItemId: snapshot.state.currentItemID,
-                    isShuffled: snapshot.state.isShuffled, resumePositions: positions, source: snapshot.source
+                    isShuffled: snapshot.state.isShuffled, resumePositions: positions, source: snapshot.source,
+                    dateModified: snapshot.dateModified
                 ).save(db)
                 try Self.saveQueue(snapshot.queue, db)
             }

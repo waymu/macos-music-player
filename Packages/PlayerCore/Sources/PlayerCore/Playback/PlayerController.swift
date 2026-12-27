@@ -246,6 +246,7 @@ public final class PlayerController {
     public func playNext(_ trackIDs: [Track.ID]) {
         let wasEmpty = queue.isEmpty
         do { try queue.insertNext(knownTracks(trackIDs)) } catch { reportQueueFailure(error); return }
+        markQueueEdited()
         queueDidChange(wasEmpty: wasEmpty)
     }
 
@@ -260,6 +261,7 @@ public final class PlayerController {
         do { inserted = try queue.insertNext(known) } catch { reportQueueFailure(error); return }
         guard let first = inserted.first else { return }
         queue.select(first.id)
+        markQueueEdited()
         scheduleQueueSave()
         prepareCurrent(autoplay: true, startAt: 0)
     }
@@ -281,6 +283,7 @@ public final class PlayerController {
     public func addToQueue(_ trackIDs: [Track.ID]) {
         let wasEmpty = queue.isEmpty
         do { try queue.append(knownTracks(trackIDs)) } catch { reportQueueFailure(error); return }
+        markQueueEdited()
         queueDidChange(wasEmpty: wasEmpty)
     }
 
@@ -516,6 +519,7 @@ public final class PlayerController {
         let currentRemoved = queue.currentItemID.map(itemIDs.contains) ?? false
         let removed = queue.remove(itemIDs)
         resumePositions.retain(only: Set(queue.items.map(\.id)))
+        markQueueEdited()
         scheduleQueueSave()
         if currentRemoved, transientTrack == nil {
             prepareCurrent(autoplay: isPlaying)
@@ -535,6 +539,7 @@ public final class PlayerController {
 
     public func moveQueueItems(fromOffsets source: IndexSet, toOffset destination: Int) {
         queue.move(fromOffsets: source, toOffset: destination)
+        markQueueEdited()
         scheduleQueueSave()
         updateNextItem()
     }
@@ -542,6 +547,7 @@ public final class PlayerController {
     public func clearQueue() {
         queue.clear()
         resumePositions = ResumePositions()
+        markQueueEdited()
         scheduleQueueSave()
         unload()
     }
@@ -552,6 +558,14 @@ public final class PlayerController {
     }
 
     // MARK: - Internals
+
+    /// Marks the active queue Edited: playing its list again then keeps it and makes a new queue
+    /// (docs/design/queues.md). Only the user's own edits call this, not shuffle, renames or library changes.
+    /// The mark is written with the next queue save.
+    func markQueueEdited() {
+        guard let index = queues.firstIndex(where: { $0.id == activeQueueID }) else { return }
+        queues[index].dateModified = .now
+    }
 
     /// Removes items whose tracks aren't in the library (deleted, or hidden by an excluded folder).
     func dropUnknownTracksFromQueue() {
@@ -713,13 +727,18 @@ public final class PlayerController {
     func scheduleQueueSave() {
         persistPlayerState()
         let snapshot = StoredQueue(queueID: activeQueueID, items: queue.items, shuffledItems: queue.shuffledItems)
+        let summary = activeQueue // its Edited mark goes with the items (unknown only if the list failed to load)
         let previous = queueSaveTask
         previous?.cancel()
         queueSaveTask = Task { [database] in
             await previous?.value // keep writes ordered
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return } // superseded: a newer save follows
             do {
-                try await database.saveQueue(snapshot)
+                if let summary {
+                    try await database.saveQueue(snapshot, dateModified: summary.dateModified)
+                } else {
+                    try await database.saveQueue(snapshot)
+                }
             } catch {
                 Log.playback.error("Failed to save the play queue: \(error, privacy: .public)")
             }

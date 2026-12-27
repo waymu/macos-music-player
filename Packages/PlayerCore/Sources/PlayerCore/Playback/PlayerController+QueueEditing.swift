@@ -70,6 +70,7 @@ public extension PlayerController {
             }
             target.queue.items += items
             target.queue.shuffledItems += items
+            target.dateModified = .now // a merge edits its target
             do {
                 try await database.restoreQueues([target])
             } catch {
@@ -116,7 +117,8 @@ extension PlayerController {
                 result.append(QueueSnapshot(
                     id: id, name: summary.name, dateCreated: summary.dateCreated, dateUsed: .now, source: summary.source,
                     queue: StoredQueue(queueID: id, items: queue.items, shuffledItems: queue.shuffledItems),
-                    state: SavedQueueState(currentItemID: queue.currentItemID, isShuffled: queue.isShuffled, resumePositions: positions)
+                    state: SavedQueueState(currentItemID: queue.currentItemID, isShuffled: queue.isShuffled, resumePositions: positions),
+                    dateModified: summary.dateModified
                 ))
             } else {
                 do {

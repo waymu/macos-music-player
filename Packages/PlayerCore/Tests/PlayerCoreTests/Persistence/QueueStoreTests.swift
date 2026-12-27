@@ -40,7 +40,7 @@ struct QueueStoreTests {
         }
     }
 
-    @Test(arguments: ["v1", "v2: soft folder exclusion"])
+    @Test(arguments: ["v1", "v2: soft folder exclusion", "v4: favorites"])
     func migrationKeepsTheExistingQueueAsTheActiveQueue(from lastMigration: String) async throws {
         let dbQueue = try Self.legacyDatabase(upTo: lastMigration)
         let db = try AppDatabase(dbQueue) // runs the remaining migrations
@@ -49,6 +49,7 @@ struct QueueStoreTests {
         #expect(queues.map(\.id) == [1])
         #expect(queues.first?.name == QueueSummary.firstQueueName)
         #expect(queues.first?.songCount == 3)
+        #expect(queues.first?.isEdited == false, "v5 adds the Edited mark as NULL")
         #expect(try await db.activeQueueID() == 1)
 
         let stored = try await db.loadQueue()
