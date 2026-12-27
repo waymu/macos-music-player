@@ -13,7 +13,9 @@ final class FakeAudioOutput: AudioOutput {
     private(set) var duration: TimeInterval = 0
     private(set) var loadedURL: URL?
     private(set) var nextURL: URL?
-    private(set) var loopRegion: LoopRegion?
+    /// The loops given with ``setLoops(_:)``; ``loopRegion`` is the one playing.
+    private(set) var loops: LoopSequence?
+    var loopRegion: LoopRegion? { loops.map { $0.regions[$0.index] } }
     var loopStatus: LoopStatus?
     var volume: Float = 1
     var rate: Float = 1
@@ -33,7 +35,7 @@ final class FakeAudioOutput: AudioOutput {
         duration = durations[url] ?? 180
         currentTime = time
         nextURL = nil
-        loopRegion = nil
+        loops = nil
         isPlaying = false
     }
 
@@ -49,7 +51,7 @@ final class FakeAudioOutput: AudioOutput {
     func stop() {
         loadedURL = nil
         nextURL = nil
-        loopRegion = nil
+        loops = nil
         isPlaying = false
         currentTime = 0
         duration = 0
@@ -68,10 +70,11 @@ final class FakeAudioOutput: AudioOutput {
 
     private(set) var loopRegionChanges = 0
 
-    func setLoopRegion(_ region: LoopRegion?) {
+    func setLoops(_ sequence: LoopSequence?) {
         loopRegionChanges += 1
+        let region = sequence.map { $0.regions[$0.index] }
         let sameRange = region != nil && loopRegion.map { ($0.start, $0.end) == (region!.start, region!.end) } == true
-        loopRegion = region
+        loops = sequence
         guard let region else { loopStatus = nil; return }
         if currentTime >= region.end { currentTime = region.start }
         let leadIn = currentTime < region.start
@@ -94,11 +97,22 @@ final class FakeAudioOutput: AudioOutput {
         }
     }
 
-    /// Simulates the active loop region finishing all its repeats.
+    /// Simulates the playing region finishing all its plays and its pause: like the engine, playback goes on by
+    /// itself to the next region, or after the last one to the rest of the item.
     func finishLoopRegion() {
-        isPlaying = false
-        currentTime = loopRegion?.end ?? currentTime
-        delegate?.audioOutputDidFinishLoopRegion()
+        guard var sequence = loops else { return }
+        if sequence.index + 1 < sequence.regions.count {
+            sequence.index += 1
+            loops = sequence
+            currentTime = sequence.regions[sequence.index].start
+            loopStatus = LoopStatus(repeatNumber: 1, pauseRemaining: nil)
+            delegate?.audioOutputDidStartLoop(at: sequence.index)
+        } else {
+            currentTime = sequence.regions[sequence.index].end
+            loops = nil
+            loopStatus = nil
+            delegate?.audioOutputDidFinishLoops()
+        }
     }
 
     func changeDevice() { delegate?.audioOutputDeviceDidChange() }

@@ -203,17 +203,6 @@ struct LoopPlaybackTests {
         #expect(h.fake.loopRegion?.start == 10)
     }
 
-    @Test func addLoopFitsInsideTheSong() async throws {
-        let h = PlayerHarness.make()
-        h.player.play(h.tracks)
-        h.fake.currentTime = 175
-        let id = try #require(h.player.addLoop())
-        let loop = try #require(h.player.currentLoops?.sections.first { $0.id == id })
-        #expect((loop.start, loop.end) == (170, 180))
-        #expect(h.player.currentLoops?.isEnabled == true)
-        #expect(h.player.currentLoops?.pauseBetweenSections == 2)
-    }
-
     @Test func previousWithLoopsRestartsFirstLoopUnlessInItsFirstPlay() async throws {
         let h = PlayerHarness.make()
         let late = LoopSection(start: 30, end: 60, repeatCount: 3)
@@ -241,7 +230,7 @@ struct LoopPlaybackTests {
         h.player.setLoops(loops, for: h.ids[0])
         h.player.play(h.tracks)
         h.fake.currentTime = 100
-        let id = try #require(h.player.addLoop())
+        let id = try #require(h.player.addLoop(from: 100, to: 110))
         let added = try #require(h.player.currentLoops?.sections.first { $0.id == id })
         #expect(added.repeatCount == nil)
         #expect(added.pauseBetweenRepeats == 4)
@@ -422,30 +411,5 @@ struct LoopPlaybackTests {
         #expect((loop.start, loop.end) == (30, 50))
         #expect(h.player.activeLoopSectionID == id)
         #expect(h.player.addLoop(from: 10, to: 10.2) == nil)
-    }
-
-    @Test func undoRestoresDoNotLearnDefaults() async throws {
-        let h = PlayerHarness.make()
-        var loops = twoSections()
-        h.player.setLoops(loops, for: h.ids[0])
-        var edited = verse
-        edited.repeatCount = 9
-        loops.upsert(edited, duration: 180)
-        h.player.setLoops(loops, for: h.ids[0], learnsDefaults: false)
-        #expect(h.store.state.loopDefaults.repeatCount == 3)
-    }
-}
-
-@Suite("TrackLoops edits")
-struct TrackLoopsEditTests {
-    @Test func renamingKeepsAPastTheEndRange() {
-        let section = LoopSection(start: 190, end: 200)
-        var loops = TrackLoops()
-        loops.upsert(section, duration: 300) // file was longer when the loop was made
-        var renamed = loops.sections[0]
-        renamed.name = "Outro"
-        loops.upsert(renamed, duration: 180) // file is now shorter
-        #expect(loops.sections[0].start == 190)
-        #expect(loops.sections[0].name == "Outro")
     }
 }

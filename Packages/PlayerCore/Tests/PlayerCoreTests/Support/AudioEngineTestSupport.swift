@@ -13,8 +13,11 @@ final class AudioOutputDelegateSpy: AudioOutputDelegate {
     func audioOutputDidFail(_ error: any Error) { failures.append(error) }
     func audioOutputDeviceDidChange() { deviceChanges += 1 }
 
+    /// Times the output reported its loops done, and each next region it went on to.
     private(set) var loopFinishes = 0
-    func audioOutputDidFinishLoopRegion() { loopFinishes += 1 }
+    private(set) var startedLoops: [Int] = []
+    func audioOutputDidFinishLoops() { loopFinishes += 1 }
+    func audioOutputDidStartLoop(at index: Int) { startedLoops.append(index) }
 }
 
 /// Audio captured from an offline render.
@@ -62,6 +65,20 @@ extension AudioEngine {
             }
         }
         return RenderedAudio(channels: channels)
+    }
+
+    /// Renders `seconds` without letting the completion callbacks reach the main actor, as when it's busy for a moment
+    /// while the render thread goes on.
+    func renderWithoutCompletions(seconds: Double) throws {
+        let engine = graph.engine
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 1_024) else { throw RenderError.allocation }
+        var remaining = AVAudioFrameCount(seconds * engine.manualRenderingFormat.sampleRate)
+        while remaining > 0 {
+            let frames = min(remaining, 1_024)
+            let status = try engine.renderOffline(frames, to: buffer)
+            guard status == .success else { throw RenderError.status(status) }
+            remaining -= frames
+        }
     }
 
     enum RenderError: Error {
@@ -152,4 +169,11 @@ func waitUntil(timeout: Duration = .seconds(2), _ condition: () -> Bool) async -
 @MainActor
 func settle() async {
     try? await Task.sleep(for: .milliseconds(50))
+}
+
+extension AudioEngine {
+    /// Loops with one region (most engine tests): its plays and pauses, then the rest of the item.
+    func setLoopRegion(_ region: LoopRegion?) {
+        setLoops(region.map { LoopSequence(regions: [$0], index: 0) })
+    }
 }

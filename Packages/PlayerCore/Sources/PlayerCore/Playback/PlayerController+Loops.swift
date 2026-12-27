@@ -26,8 +26,6 @@ public struct LoopDefaults: Codable, Equatable, Sendable {
 public extension PlayerController {
     /// Marked starts are moved this much earlier to compensate for reaction time.
     static let loopMarkReactionTime: TimeInterval = 0.2
-    /// Length of a loop added with ``addLoop(length:)``.
-    static let defaultLoopLength: TimeInterval = 10
     /// "Previous Loop" restarts the current loop when more than this far into the current play.
     static let previousLoopRestartThreshold: TimeInterval = 2
 
@@ -131,7 +129,7 @@ public extension PlayerController {
     func markLoopStart() {
         guard isLoaded else { return }
         loopState = .marking(start: max(0, output.currentTime - Self.loopMarkReactionTime))
-        output.setLoopRegion(nil)
+        output.setLoops(nil)
     }
 
     /// Completes the loop being marked at the current position, turns loops on and jumps to it (playing only if playback was).
@@ -149,17 +147,6 @@ public extension PlayerController {
         guard case .marking = loopState else { return }
         loopState = .inactive
         reapplyLoops()
-    }
-
-    /// Adds a loop of `length` seconds at the current position, turns loops on and jumps to it (playing only if playback was).
-    @discardableResult
-    func addLoop(length: TimeInterval = PlayerController.defaultLoopLength) -> LoopSection.ID? {
-        guard isLoaded else { return nil }
-        let total = duration
-        var start = output.currentTime
-        if total > 0, start + length > total { start = max(0, total - length) }
-        let section = LoopSection(start: start, end: start + length, repeatCount: loopDefaults.repeatCount, pauseBetweenRepeats: loopDefaults.pauseBetweenRepeats)
-        return insertLoopAndPlay(section)
     }
 
     /// Adds a loop from `start` to `end` (e.g. drawn on a timeline), turns loops on and jumps to it (playing only if playback was).
@@ -213,7 +200,7 @@ extension PlayerController {
             activateLoop(at: next, of: loops, fresh: true)
         } else {
             loopState = .pastLastLoop
-            output.setLoopRegion(nil)
+            output.setLoops(nil)
         }
     }
 
@@ -239,7 +226,7 @@ extension PlayerController {
         guard let loops = currentLoops?.playback, loops.isActive else {
             if loopState != .inactive {
                 loopState = .inactive
-                output.setLoopRegion(nil)
+                output.setLoops(nil)
             }
             return
         }
@@ -252,18 +239,20 @@ extension PlayerController {
             activateLoop(at: index, of: loops, fresh: true)
         } else {
             loopState = .pastLastLoop
-            output.setLoopRegion(nil)
+            output.setLoops(nil)
         }
     }
 
-    /// Hands the loop at `index` to the output. `fresh` restarts its count even if it is already set.
+    /// Hands the file's loops to the output, playing the one at `index` (the output goes on to the later ones by
+    /// itself). `fresh` restarts its count even if it is already playing.
     func activateLoop(at index: Int, of loops: TrackLoops, fresh: Bool) {
         let id = loops.sections[index].id
-        if fresh, activeLoopSectionID == id { output.setLoopRegion(nil) }
+        if fresh, activeLoopSectionID == id { output.setLoops(nil) }
         loopState = .playing(id)
-        let region = loops.region(at: index)
+        let sequence = LoopSequence(regions: loops.sections.indices.map(loops.region(at:)), index: index)
+        let region = sequence.regions[index]
         Log.playback.info("Loop \(index + 1) of \(loops.sections.count): \(region.start, format: .fixed(precision: 2))–\(region.end, format: .fixed(precision: 2)) s, \(region.repeatCount.map(String.init) ?? "forever", privacy: .public) plays\(fresh ? "" : " (updated)", privacy: .public)")
-        output.setLoopRegion(region)
+        output.setLoops(sequence)
     }
 
     // MARK: Private helpers
@@ -271,7 +260,7 @@ extension PlayerController {
     /// After the last loop: playback goes on from its end to the end of the file.
     private func playPastLastLoop(from time: TimeInterval) {
         loopState = .pastLastLoop
-        output.setLoopRegion(nil)
+        output.setLoops(nil)
         output.seek(to: time)
         if isPlaying { resume() }
     }
@@ -318,15 +307,14 @@ extension PlayerController {
 // MARK: - AudioOutputDelegate (loops)
 
 extension PlayerController {
-    /// The active loop played all its times (and its pause after): the next loop, or after the last one the rest of
-    /// the file.
-    public func audioOutputDidFinishLoopRegion() {
-        guard let loops = currentLoops?.playback, loops.isActive, let id = activeLoopSectionID, let index = loops.index(of: id)
-        else { return finishCurrentItem() }
-        guard index + 1 < loops.sections.count else { return playPastLastLoop(from: loops.sections[index].end) }
-        // Only the loops play: jump over whatever lies between them.
-        activateLoop(at: index + 1, of: loops, fresh: true)
-        output.seek(to: loops.sections[index + 1].start)
-        if isPlaying { resume() }
+    /// The output went on to the next loop by itself (scheduled behind the previous one).
+    public func audioOutputDidStartLoop(at index: Int) {
+        guard let loops = currentLoops?.playback, loops.sections.indices.contains(index) else { return }
+        loopState = .playing(loops.sections[index].id)
+    }
+
+    /// The last loop is done: the rest of the file plays on, then the next file (spec §2.1).
+    public func audioOutputDidFinishLoops() {
+        if loopState != .pastLastLoop { loopState = .pastLastLoop }
     }
 }
