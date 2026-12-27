@@ -274,11 +274,13 @@ struct BatchTagEditTests {
             song(1, artist: "Aurora", album: "X"),
             song(2, artist: "Guest", album: "X", albumArtist: "Aurora"),
             song(3, artist: "Aurora Fields"),
+            song(4, artist: nil, album: "Y", albumArtist: "Aurora"), // listed as Aurora's song (SO-16)
         ]
         let changes = BatchTagEdit.artistChanges(tracks: tracks, from: "Aurora", to: "Aurora Borealis")
-        #expect(changes.map(\.track.id) == [1, 2])
+        #expect(changes.map(\.track.id) == [1, 2, 4])
         #expect(changes[0].edit == TagEdit(artist: "Aurora Borealis"))
         #expect(changes[1].edit == TagEdit(albumArtist: "Aurora Borealis"))
+        #expect(changes[2].edit == TagEdit(albumArtist: "Aurora Borealis"), "no artist tag is added")
         #expect(BatchTagEdit.artistChanges(tracks: tracks, from: "Aurora", to: "Aurora").isEmpty)
         #expect(BatchTagEdit.artistChanges(tracks: tracks, from: "Aurora", to: "  ").isEmpty)
     }

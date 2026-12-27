@@ -143,21 +143,49 @@ struct LibraryScannerTests {
         #expect(result.unreadable.isEmpty)
     }
 
-    @Test func unreadableFilesAreReportedNotAdded() async throws {
+    /// A new file whose tags can't be read is listed anyway, flagged, under its file name (Android, deep pass SO-5).
+    @Test func unreadableNewFilesAreListedFlagged() async throws {
         let folder = try TemporaryFolder()
         defer { folder.remove() }
         try folder.copyFixture("Unsorted/untitled jam.mp3", to: "good.mp3")
         let broken = try folder.write(String(repeating: "not audio ", count: 500), to: "broken.mp3")
         let result = try await scanner.scan(ScanRequest(roots: [folder.url]))
-        #expect(result.added.map(\.url.lastPathComponent) == ["good.mp3"])
-        #expect(result.unreadable.map(\.libraryPath) == [broken.libraryPath])
+        #expect(result.added.map(\.url.lastPathComponent) == ["broken.mp3", "good.mp3"])
+        #expect(result.added.map(\.isUnreadable) == [true, false])
+        #expect(result.added[0].metadata == TrackMetadata(), "no tags, no duration")
+        #expect(result.unreadable.isEmpty)
 
-        // A known file that becomes unreadable keeps its library entry.
+        // A known file that becomes unreadable keeps its library entry, unflagged (it may be being rewritten).
         var request = ScanRequest(roots: [folder.url], knownFiles: result.knownFiles())
         request.knownFiles[broken.libraryPath] = FileStamp(size: 1, modifiedAt: .distantPast)
         let again = try await scanner.scan(request)
         #expect(again.removed.isEmpty)
-        #expect(again.unreadable.count == 1)
+        #expect(again.added.isEmpty && again.updated.isEmpty)
+        #expect(again.unreadable.map(\.libraryPath) == [broken.libraryPath])
+    }
+
+    /// An unreadable file is read again by every scan, though it didn't change, until its tags can be read.
+    @Test func unreadableFilesAreReadAgainUntilTheyCanBe() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let busy = try folder.write(String(repeating: "x", count: 100), to: "busy.mp3")
+        let readable = Mutex(false)
+        let scanner = LibraryScanner { url in
+            guard readable.withLock({ $0 }) else { throw CocoaError(.fileReadCorruptFile) }
+            return TrackMetadata(title: "Busy", duration: 30)
+        }
+        let first = try await scanner.scan(ScanRequest(roots: [folder.url]))
+        #expect(first.added.map(\.isUnreadable) == [true])
+        let request = ScanRequest(roots: [folder.url], knownFiles: first.knownFiles(), unreadableFiles: [busy.libraryPath])
+        let stillUnreadable = try await scanner.scan(request)
+        #expect(!stillUnreadable.hasChanges, "failing again changes nothing")
+        #expect(stillUnreadable.unreadable.map(\.libraryPath) == [busy.libraryPath])
+        readable.withLock { $0 = true }
+        let read = try await scanner.scan(request)
+        #expect(read.updated.map(\.metadata.title) == ["Busy"])
+        #expect(read.updated.map(\.isUnreadable) == [false])
+        // Without the flag, an unchanged file isn't read.
+        #expect(try await scanner.scan(ScanRequest(roots: [folder.url], knownFiles: first.knownFiles())).unchangedCount == 1)
     }
 
     @Test func hiddenFilesAndFoldersAreSkipped() async throws {
@@ -427,7 +455,7 @@ struct ScanScopingTests {
 
 @Suite("Scanner read timeout and watcher events")
 struct ScannerTimeoutAndWatcherEventTests {
-    @Test func slowReadsTimeOutAndAreReportedUnreadable() async throws {
+    @Test func slowReadsTimeOutAndAreListedUnreadable() async throws {
         let folder = try TemporaryFolder()
         defer { folder.remove() }
         let slow = try folder.write(String(repeating: "x", count: 100), to: "stuck.mp3")
@@ -444,8 +472,9 @@ struct ScannerTimeoutAndWatcherEventTests {
         let clock = ContinuousClock()
         var result = ScanResult()
         let elapsed = try await clock.measure { result = try await scanner.scan(ScanRequest(roots: [folder.url])) }
-        #expect(result.added.map(\.url.lastPathComponent) == ["fine.mp3"])
-        #expect(result.unreadable.map(\.libraryPath) == [slow.libraryPath])
+        #expect(result.added.map(\.url.lastPathComponent) == ["fine.mp3", "stuck.mp3"])
+        #expect(result.added.last?.url.libraryPath == slow.libraryPath)
+        #expect(result.added.map(\.isUnreadable) == [false, true], "listed, flagged unreadable")
         // Finishing at all proves the timeout (the stuck read never returns); the bound checks it's the 200 ms one.
         // On a one-thread pool the scan queues behind every other test, so only a generous bound applies there.
         #expect(elapsed < (TestEnvironment.isStrictPool ? .seconds(60) : .seconds(5)))
