@@ -6,8 +6,20 @@ import Foundation
 /// Zoom is in points per second, from ``minimumPointsPerSecond`` (the whole track fills ``width``) to
 /// ``maximumPointsPerSecond``. Scrolling and zooming are clamped so the view never shows past either end.
 public struct WaveformViewport: Hashable, Sendable {
-    /// Default ``maximumPointsPerSecond``: 0.5 ms per point, enough to place a loop edge on a transient.
-    public static let defaultMaximumPointsPerSecond: Double = 2_000
+    /// Default ``maximumPointsPerSecond``: about 4 points per 256-frame level-0 bucket at 44.1 kHz (1.45 ms per
+    /// point). The view shows no detail finer than level 0, so zooming further would only stretch it.
+    public static let defaultMaximumPointsPerSecond: Double = 690
+    /// How wide a level-0 bucket gets at the deepest zoom, in points (``maximumPointsPerSecond(sampleRate:bucketSize:)``).
+    public static let maximumPointsPerBucket: Double = 4
+
+    /// The zoom limit for a waveform's level 0: ``maximumPointsPerBucket`` points per bucket, e.g. 689 pt/s for
+    /// 256-frame buckets at 44.1 kHz, 750 pt/s at 48 kHz, and half that for a long track's doubled buckets. Pass it
+    /// to ``init(duration:width:maximumPointsPerSecond:)``. Invalid input (a rate or bucket size ≤ 0, NaN) gives
+    /// ``defaultMaximumPointsPerSecond``.
+    public static func maximumPointsPerSecond(sampleRate: Double, bucketSize: Int) -> Double {
+        let limit = sampleRate / Double(bucketSize) * maximumPointsPerBucket
+        return bucketSize > 0 && limit.isFinite && limit > 0 ? limit : defaultMaximumPointsPerSecond
+    }
 
     /// Length of the track in seconds.
     public let duration: TimeInterval
@@ -117,6 +129,20 @@ public struct WaveformViewport: Hashable, Sendable {
             pointsPerSecond = clampedZoom(pointsPerSecond)
             clampStartTime()
         }
+    }
+
+    /// How far the content moves when a trackpad pan pushes `overscroll` points past an end of the track, in a view
+    /// `dimension` points wide: `0.55·d·x / (d + 0.55·x)` on |x|, keeping the sign (the iOS scroll-view curve).
+    ///
+    /// The viewport itself stays clamped; the view applies this as a translation and springs it back to 0 when the
+    /// gesture ends. It follows the finger 1 : 0.55 at first, then ever less, and never reaches `dimension`. Non-finite
+    /// input or a dimension ≤ 0 gives 0 (no rubber band).
+    public static func rubberBand(_ overscroll: Double, dimension: Double) -> Double {
+        guard overscroll.isFinite, dimension.isFinite, dimension > 0 else { return 0 }
+        // The same curve as d·c / (1 + c) with c = 0.55·|x| / d, which can't overflow for huge |x|.
+        let stretch = 0.55 * abs(overscroll) / dimension
+        let offset = stretch.isFinite ? dimension * stretch / (1 + stretch) : dimension
+        return overscroll < 0 ? -offset : offset
     }
 
     private func clampedZoom(_ pointsPerSecond: Double) -> Double {

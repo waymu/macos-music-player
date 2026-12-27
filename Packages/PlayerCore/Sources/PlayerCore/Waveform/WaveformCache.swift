@@ -6,12 +6,16 @@ import Foundation
 ///
 /// Entries are keyed by the track's path and checked against its ``FileStamp`` (size + modification date): an
 /// edited or replaced file misses, and its stale entry is deleted. Damaged entries are deleted too. Writes are
-/// atomic. After each write the least recently used entries are evicted down to ``sizeLimit``.
+/// atomic. After each write the least recently used entries are evicted down to ``sizeLimit``; an entry's
+/// modification date is its last use, to within a day (``useDateResolution``).
 ///
 /// Pass it to ``WaveformAnalyzer/init(cache:)``, which does all of the cache's file I/O on its own queue.
 public struct WaveformCache: Sendable {
     /// Default ``sizeLimit``: 100 MB, about 500 five-minute tracks.
     public static let defaultSizeLimit = 100 << 20
+    /// A hit marks its entry as used (sets its modification date) only if that's older than this: eviction only
+    /// needs a rough order, and a hit then costs a `stat`, not a metadata write on every song change.
+    static let useDateResolution: TimeInterval = 24 * 60 * 60
     static let fileExtension = "waveform"
 
     /// Where entries live (the app passes `Caches/<bundle id>/Waveforms`); created on the first write.
@@ -26,15 +30,16 @@ public struct WaveformCache: Sendable {
 
     // MARK: Blocking file I/O: call only on a dispatch queue (WaveformAnalyzer's), never on the cooperative pool.
 
-    /// The cached peaks of the track at `url`, if its entry matches `stamp` and `bucketSize`. Marks the entry
-    /// as recently used. Stale or damaged entries are deleted.
+    /// The cached peaks of the track at `url`, if its entry matches `stamp` and was made with `bucketSize` as the
+    /// base (its level 0 may be coarser for a long track). Marks the entry as recently used (``markUsed(_:now:)``).
+    /// Stale or damaged entries are deleted.
     func peaks(for url: URL, stamp: FileStamp, bucketSize: Int) -> WaveformPeaks? {
         let file = entryURL(for: url)
         // blocking-ok: analyzer queue; a ~200 KB read. A missing entry (the common miss) fails fast.
         guard let data = try? Data(contentsOf: file) else { return nil }
         do throws(WaveformCacheFile.Invalid) {
             let peaks = try WaveformCacheFile.decode(data, stamp: stamp, bucketSize: bucketSize)
-            try? FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: file.path) // blocking-ok: as above
+            markUsed(file)
             return peaks
         } catch .otherBucketSize {
             return nil // overwritten by the next store
@@ -45,6 +50,14 @@ public struct WaveformCache: Sendable {
             try? FileManager.default.removeItem(at: file) // blocking-ok: as above
             return nil
         }
+    }
+
+    /// Sets the modification date of the entry `file` to `now` unless it's within ``useDateResolution`` of it.
+    func markUsed(_ file: URL, now: Date = .now) {
+        // blocking-ok: analyzer queue; one stat (`file` is a new URL, so nothing cached).
+        let used = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        guard used.map({ abs(now.timeIntervalSince($0)) >= Self.useDateResolution }) ?? true else { return }
+        try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: file.path) // blocking-ok: as above
     }
 
     /// Saves `peaks` for the track at `url` as it was when `stamp` was read, then evicts old entries.

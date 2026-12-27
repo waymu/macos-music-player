@@ -1,7 +1,8 @@
 import Accelerate
 
 /// Mixes decoded audio down to mono and reduces it to level-0 peaks, one bucket at a time, so a track of any
-/// length streams through a buffer's worth of memory. Pure (no I/O): the decoder feeds it sample buffers.
+/// length streams through a buffer's worth of memory. Pure (no I/O): the decoder feeds it sample buffers,
+/// interleaved (AVAssetReader) or one per channel (AVAudioFile).
 struct WaveformPeakAccumulator {
     let bucketSize: Int
     /// Frames past this are ignored (decoder padding after the playable end); `nil` for no limit.
@@ -30,15 +31,50 @@ struct WaveformPeakAccumulator {
     /// Frames covered by the complete buckets so far.
     var completeFrameCount: Int { minimums.count * bucketSize }
 
-    /// Adds `frames` interleaved frames of `channels` channels, mixed down to their average.
+    /// Adds `frames` interleaved frames of `channels` channels (AVAssetReader's layout), mixed down to their average.
     mutating func append(interleaved samples: UnsafePointer<Float>, frames: Int, channels: Int) {
-        let frames = min(frames, (frameLimit ?? .max) - frameCount)
-        guard frames > 0, channels > 0 else { return }
-        frameCount += frames
+        let frames = take(frames, channels: channels)
+        guard frames > 0 else { return }
         guard channels > 1 else {
             reduce(UnsafeBufferPointer(start: samples, count: frames))
             return
         }
+        mixDown(frames: frames, channels: channels) { output, length in
+            let stride = vDSP_Stride(channels)
+            vDSP_vadd(samples, stride, samples + 1, stride, output, 1, length)
+            for channel in 2..<channels {
+                vDSP_vadd(samples + channel, stride, output, 1, output, 1, length)
+            }
+        }
+    }
+
+    /// Adds `frames` frames given as one buffer per channel (`AVAudioPCMBuffer.floatChannelData`, from the
+    /// AVAudioFile fallback), mixed down to their average.
+    mutating func append(deinterleaved channelData: UnsafePointer<UnsafeMutablePointer<Float>>, frames: Int, channels: Int) {
+        let frames = take(frames, channels: channels)
+        guard frames > 0 else { return }
+        guard channels > 1 else {
+            reduce(UnsafeBufferPointer(start: channelData[0], count: frames))
+            return
+        }
+        mixDown(frames: frames, channels: channels) { output, length in
+            vDSP_vadd(channelData[0], 1, channelData[1], 1, output, 1, length)
+            for channel in 2..<channels {
+                vDSP_vadd(channelData[channel], 1, output, 1, output, 1, length)
+            }
+        }
+    }
+
+    /// Counts up to `frames` new frames, stopping at ``frameLimit``; returns how many to use (0 for none).
+    private mutating func take(_ frames: Int, channels: Int) -> Int {
+        let frames = min(frames, (frameLimit ?? .max) - frameCount)
+        guard frames > 0, channels > 0 else { return 0 }
+        frameCount += frames
+        return frames
+    }
+
+    /// Reduces the average of `channels` channels, which `sum` adds up into the scratch buffer it's given.
+    private mutating func mixDown(frames: Int, channels: Int, sum: (UnsafeMutablePointer<Float>, vDSP_Length) -> Void) {
         if mono.count < frames {
             mono = [Float](repeating: 0, count: frames)
         }
@@ -47,11 +83,7 @@ struct WaveformPeakAccumulator {
         mix.withUnsafeMutableBufferPointer { buffer in
             guard let output = buffer.baseAddress else { return }
             let length = vDSP_Length(frames)
-            let stride = vDSP_Stride(channels)
-            vDSP_vadd(samples, stride, samples + 1, stride, output, 1, length)
-            for channel in 2..<channels {
-                vDSP_vadd(samples + channel, stride, output, 1, output, 1, length)
-            }
+            sum(output, length)
             var scale = 1 / Float(channels)
             vDSP_vsmul(output, 1, &scale, output, 1, length)
             reduce(UnsafeBufferPointer(start: output, count: frames))

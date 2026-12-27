@@ -77,7 +77,7 @@ extension WaveformAnalyzer {
 
     /// Blocking: runs on `sampleQueue`.
     private static func readSamples(of url: URL, from start: TimeInterval, to end: TimeInterval) throws(WaveformError) -> WaveformSamples {
-        guard FileStamp.current(of: url) != nil else { throw .fileNotFound } // blocking-ok: sample queue
+        guard FileStamp(contentsOf: url) != nil else { throw .fileNotFound } // blocking-ok: sample queue
         let file: AVAudioFile
         do {
             file = try AVAudioFile(forReading: url) // blocking-ok: sample queue

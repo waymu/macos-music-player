@@ -1,11 +1,5 @@
 import Foundation
-import os
 import Synchronization
-
-extension Log {
-    /// Waveform analysis, the waveform cache and on-demand sample reads.
-    static let waveform = Logger(subsystem: subsystem, category: "waveform")
-}
 
 /// A cancellation flag that blocking code on a dispatch queue can poll (it can't see Swift task cancellation).
 final class WaveformCancellation: Sendable {
@@ -37,18 +31,5 @@ extension DispatchQueue {
             }
         }
         return try result.get()
-    }
-}
-
-extension FileStamp {
-    /// The file's stamp as it is on disk now, or `nil` if it isn't a regular file.
-    ///
-    /// `URL` caches resource values per instance (shared by its copies), so a long-lived URL, like a library
-    /// track's, keeps reporting the size and date it had when first asked, and an edited file would hit its stale
-    /// cache entry. Clearing the cache first costs one `stat`.
-    static func current(of url: URL) -> FileStamp? {
-        var fresh = url
-        fresh.removeAllCachedResourceValues()
-        return FileStamp(contentsOf: fresh)
     }
 }

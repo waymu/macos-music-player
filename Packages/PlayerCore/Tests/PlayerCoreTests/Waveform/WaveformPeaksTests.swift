@@ -85,6 +85,62 @@ struct WaveformPeaksTests {
         #expect(level.peak(in: 2..<2) == .zero)
     }
 
+    // MARK: Long tracks: the bucket rule
+
+    @Test func bucketSizeDoublesUntilLevelZeroFits() {
+        let size = { (frames: Int) in WaveformPeaks.bucketSize(forFrameCount: frames) }
+        #expect(WaveformPeaks.maximumBucketCount == 600_000)
+        #expect(size(13_230_000) == 256, "5 minutes at 44.1 kHz")
+        #expect(size(58 * 60 * 44_100) == 256, "58 minutes at 44.1 kHz")
+        #expect(size(600_000 * 256) == 256, "exactly the maximum")
+        #expect(size(600_000 * 256 + 1) == 512, "one frame more")
+        #expect(size(60 * 60 * 44_100) == 512, "an hour at 44.1 kHz")
+        #expect(size(60 * 60 * 48_000) == 512, "an hour at 48 kHz")
+        #expect(size(3 * 3_600 * 48_000) == 1_024, "3 hours at 48 kHz")
+        for unknown in [0, -1, Int.min] {
+            #expect(size(unknown) == 256)
+        }
+    }
+
+    @Test func aThreeHourTrackStaysUnderFiveMegabytes() {
+        let frames = 3 * 3_600 * 48_000
+        let bucketSize = WaveformPeaks.bucketSize(forFrameCount: frames)
+        let buckets = (frames + bucketSize - 1) / bucketSize
+        #expect(buckets == 506_250)
+        let silence = [Float](repeating: 0, count: buckets)
+        let peaks = WaveformPeaks(sampleRate: 48_000, frameCount: frames, bucketSize: bucketSize, minimums: silence, maximums: silence)
+        #expect(peaks.duration == 10_800)
+        #expect(peaks.byteCount <= 5_000_000, "\(peaks.byteCount) bytes")
+        // The worst case, a track right at the maximum, is still under 5 MB (4.8 MB).
+        let full = [Float](repeating: 0, count: WaveformPeaks.maximumBucketCount)
+        let largest = WaveformPeaks(sampleRate: 48_000, frameCount: 600_000 * 1_024, bucketSize: 1_024, minimums: full, maximums: full)
+        #expect(largest.byteCount <= 5_000_000, "\(largest.byteCount) bytes")
+    }
+
+    /// For any frame count: base × 2^k, within the maximum, and the smallest such size.
+    @Test(arguments: [(256, 600_000), (256, 10), (3, 2), (100, 1), (4_096, 1_000)])
+    func bucketSizeIsTheSmallestPowerOfTwoMultipleThatFits(base: Int, maximum: Int) {
+        var state: UInt64 = 99
+        for index in 0..<500 {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            let frames = index < 20 ? index : Int(state >> (UInt64(index % 40) + 4))
+            let size = WaveformPeaks.bucketSize(forFrameCount: frames, base: base, maximumBuckets: maximum)
+            #expect(WaveformCacheFile.isPyramidMultiple(size, of: base), "\(frames) frames → \(size)")
+            guard frames > 0 else { continue }
+            #expect((frames - 1) / size + 1 <= maximum, "\(frames) frames → \(size)")
+            if size > base {
+                #expect((frames - 1) / (size / 2) + 1 > maximum, "\(size / 2) would have fit \(frames) frames")
+            }
+        }
+    }
+
+    @Test func bucketSizeSanitizesItsInput() {
+        #expect(WaveformPeaks.bucketSize(forFrameCount: 1_000, base: 0, maximumBuckets: 600_000) == 1)
+        #expect(WaveformPeaks.bucketSize(forFrameCount: 1_000, base: 256, maximumBuckets: 0) == 1_024, "at least one bucket")
+        let huge = WaveformPeaks.bucketSize(forFrameCount: .max, base: 256, maximumBuckets: 1)
+        #expect(WaveformCacheFile.isPyramidMultiple(huge, of: 256), "never overflows")
+    }
+
     // MARK: Accumulator
 
     private func accumulate(_ samples: [Float], channels: Int = 1, bucketSize: Int = 4, chunk: Int, frameLimit: Int? = nil) -> WaveformPeakAccumulator {
@@ -118,6 +174,49 @@ struct WaveformPeaksTests {
         let mix: [Float] = [0.1, 1.3 / 3, 0.5 / 3, -0.1]
         #expect(accumulator.minimums == [WaveformLevel.quantize(mix.min()!)])
         #expect(accumulator.maximums == [WaveformLevel.quantize(mix.max()!)])
+    }
+
+    @Test(arguments: [1, 2, 3, 6])
+    func deinterleavedChannelsMatchInterleaved(channels: Int) {
+        // The same audio in both layouts, fed in uneven chunks, gives identical peaks.
+        let frames = 1_000
+        let planes: [[Float]] = (0..<channels).map { channel in
+            (0..<frames).map { Float(sin(Double($0 * (channel + 1)) * 0.05)) * (0.9 - 0.1 * Float(channel)) }
+        }
+        let interleaved = (0..<frames).flatMap { frame in planes.map { $0[frame] } }
+        let expected = accumulate(interleaved, channels: channels, bucketSize: 64, chunk: 333)
+
+        var accumulator = WaveformPeakAccumulator(bucketSize: 64)
+        let pointers = planes.map { plane in
+            let pointer = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+            pointer.initialize(from: plane, count: frames)
+            return pointer
+        }
+        defer { pointers.forEach { $0.deallocate() } }
+        var frame = 0
+        while frame < frames {
+            let count = min(333, frames - frame)
+            let chunk = pointers.map { $0 + frame }
+            chunk.withUnsafeBufferPointer { accumulator.append(deinterleaved: $0.baseAddress!, frames: count, channels: channels) }
+            frame += count
+        }
+        accumulator.finish()
+        #expect(accumulator.frameCount == frames)
+        #expect(accumulator.minimums == expected.minimums && accumulator.maximums == expected.maximums)
+    }
+
+    @Test func deinterleavedFramesPastTheLimitAreIgnored() {
+        var left: [Float] = [0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.9, 0.9]
+        var right = left
+        var accumulator = WaveformPeakAccumulator(bucketSize: 4, frameLimit: 6)
+        left.withUnsafeMutableBufferPointer { l in
+            right.withUnsafeMutableBufferPointer { r in
+                [l.baseAddress!, r.baseAddress!].withUnsafeBufferPointer { accumulator.append(deinterleaved: $0.baseAddress!, frames: 8, channels: 2) }
+            }
+        }
+        accumulator.finish()
+        #expect(accumulator.frameCount == 6)
+        #expect(accumulator.maximums == [0.1, 0.2].map(WaveformLevel.quantize))
     }
 
     @Test func framesPastTheLimitAreIgnored() {

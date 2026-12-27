@@ -12,6 +12,8 @@ enum WaveformTestAudio {
         case floatCAF
         /// 16-bit WAV.
         case int16WAV
+        /// 16-bit big-endian AIFF (also written as AIFC with an `aifc` extension).
+        case int16AIFF
         /// AAC in M4A (encoded by AudioToolbox).
         case aac
         /// FLAC (encoded by AudioToolbox).
@@ -21,6 +23,7 @@ enum WaveformTestAudio {
             switch self {
             case .floatCAF: "caf"
             case .int16WAV: "wav"
+            case .int16AIFF: "aif"
             case .aac: "m4a"
             case .flac: "flac"
             }
@@ -35,12 +38,12 @@ enum WaveformTestAudio {
                 settings[AVLinearPCMIsFloatKey] = true
                 settings[AVLinearPCMIsNonInterleaved] = false
                 settings[AVLinearPCMIsBigEndianKey] = false
-            case .int16WAV:
+            case .int16WAV, .int16AIFF:
                 settings[AVFormatIDKey] = kAudioFormatLinearPCM
                 settings[AVLinearPCMBitDepthKey] = 16
                 settings[AVLinearPCMIsFloatKey] = false
                 settings[AVLinearPCMIsNonInterleaved] = false
-                settings[AVLinearPCMIsBigEndianKey] = false
+                settings[AVLinearPCMIsBigEndianKey] = self == .int16AIFF
             case .aac:
                 settings[AVFormatIDKey] = kAudioFormatMPEG4AAC
                 settings[AVEncoderBitRateKey] = 64_000 * channels
@@ -165,7 +168,7 @@ final class Recorder<Value: Sendable>: Sendable {
 /// Holds an analyzer's queue inside its after-each-buffer hook until the test opens it, so a test can act at a
 /// known point of a decode, however busy the machine is.
 final class DecodeGate: Sendable {
-    private let semaphore = DispatchSemaphore(value: 0)
+    private let semaphore = DispatchSemaphore(value: 0) // blocking-ok: waited on only in the hook, on the analyzer's queue
     private let calls = Atomic<Int>(0)
     private let (started, startedContinuation) = AsyncStream.makeStream(of: Void.self)
 
@@ -195,9 +198,19 @@ final class DecodeGate: Sendable {
 }
 
 extension WaveformAnalyzer {
-    /// An analyzer for tests: partial updates after every buffer unless an interval is given.
-    static func testing(cache: WaveformCache? = nil, partialInterval: Duration = .zero) -> WaveformAnalyzer {
-        WaveformAnalyzer(cache: cache, bucketSize: WaveformPeaks.defaultBucketSize, partialInterval: partialInterval)
+    /// An analyzer for tests: partial updates after every buffer unless an interval is given (the first one then
+    /// comes after the shorter of 30 ms and the interval, unless `firstPartialDelay` says otherwise).
+    static func testing(
+        cache: WaveformCache? = nil, bucketSize: Int = WaveformPeaks.defaultBucketSize,
+        maximumBucketCount: Int = WaveformPeaks.maximumBucketCount, partialInterval: Duration = .zero,
+        firstPartialDelay: Duration? = nil, alwaysUsesAudioFile: Bool = false
+    ) -> WaveformAnalyzer {
+        var analyzer = WaveformAnalyzer(
+            cache: cache, bucketSize: bucketSize, maximumBucketCount: maximumBucketCount, partialInterval: partialInterval,
+            firstPartialDelay: firstPartialDelay
+        )
+        analyzer.alwaysUsesAudioFile = alwaysUsesAudioFile
+        return analyzer
     }
 }
 

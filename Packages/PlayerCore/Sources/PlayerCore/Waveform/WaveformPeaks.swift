@@ -65,6 +65,29 @@ public struct WaveformLevel: Equatable, Sendable {
 public struct WaveformPeaks: Equatable, Sendable {
     /// Frames per bucket at level 0 unless configured otherwise.
     public static let defaultBucketSize = 256
+    /// The most buckets level 0 has (``bucketSize(forFrameCount:base:maximumBuckets:)``): about 58 minutes at
+    /// 44.1 kHz with the default bucket size. All levels together take about 8 bytes per level-0 bucket, so this
+    /// keeps any track's peaks under 5 MB (4.8 MB).
+    public static let maximumBucketCount = 600_000
+
+    /// The level-0 bucket size for a track of `frameCount` frames: `base`, doubled until level 0 has at most
+    /// `maximumBuckets` buckets. Longer tracks get coarser level-0 buckets instead of more memory; they still have
+    /// far more buckets than any view has pixels.
+    ///
+    /// The result is always `base` × 2^k, which lets the cache accept a long track's entry without opening its audio
+    /// file to learn the frame count (`WaveformCacheFile.decode`). A frame count ≤ 0 (unknown) gives `base`. `base`
+    /// and `maximumBuckets` are at least 1.
+    public static func bucketSize(
+        forFrameCount frameCount: Int, base: Int = defaultBucketSize, maximumBuckets: Int = maximumBucketCount
+    ) -> Int {
+        let maximumBuckets = max(1, maximumBuckets)
+        var size = max(1, base)
+        // Stops at one bucket for the whole track at the latest, and never overflows.
+        while size < frameCount, size <= Int.max / 2, (frameCount - 1) / size + 1 > maximumBuckets {
+            size *= 2
+        }
+        return size
+    }
 
     /// Decoded frames per second.
     public let sampleRate: Double

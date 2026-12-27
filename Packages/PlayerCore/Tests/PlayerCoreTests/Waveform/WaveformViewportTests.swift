@@ -149,6 +149,54 @@ struct WaveformViewportTests {
         }
     }
 
+    // MARK: Limits and rubber band
+
+    @Test func theZoomLimitIsFourPointsPerLevelZeroBucket() {
+        #expect(WaveformViewport.maximumPointsPerSecond(sampleRate: 44_100, bucketSize: 256) == 689.0625)
+        #expect(abs(WaveformViewport.defaultMaximumPointsPerSecond - 689.0625) < 1, "the default is the 44.1 kHz limit")
+        #expect(WaveformViewport.maximumPointsPerSecond(sampleRate: 48_000, bucketSize: 256) == 750)
+        #expect(WaveformViewport.maximumPointsPerSecond(sampleRate: 44_100, bucketSize: 1_024) == 172.265625, "a long track's doubled buckets")
+        for (sampleRate, bucketSize) in [(0.0, 256), (-44_100, 256), (.nan, 256), (.infinity, 256), (44_100, 0), (44_100, -256)] {
+            #expect(WaveformViewport.maximumPointsPerSecond(sampleRate: sampleRate, bucketSize: bucketSize) == 690)
+        }
+        // It limits a viewport like any maximum.
+        var viewport = WaveformViewport(duration: 300, width: 1_000,
+                                        maximumPointsPerSecond: WaveformViewport.maximumPointsPerSecond(sampleRate: 48_000, bucketSize: 512))
+        viewport.zoom(by: 1e6, around: 0)
+        #expect(viewport.pointsPerSecond == 375)
+    }
+
+    @Test func rubberBandFollowsTheCurve() {
+        #expect(WaveformViewport.rubberBand(0, dimension: 500) == 0)
+        #expect(isClose(WaveformViewport.rubberBand(100, dimension: 100), 0.55 * 100 * 100 / (100 + 0.55 * 100)))
+        #expect(abs(WaveformViewport.rubberBand(1e-6, dimension: 500) / 1e-6 - 0.55) < 1e-6, "1 : 0.55 at first")
+        // Odd: pulling past the start mirrors pulling past the end.
+        for overscroll in [0.1, 1, 37, 500, 12_345] {
+            #expect(WaveformViewport.rubberBand(-overscroll, dimension: 500) == -WaveformViewport.rubberBand(overscroll, dimension: 500))
+        }
+    }
+
+    @Test func rubberBandIsMonotonicAndStaysBelowTheDimension() {
+        for dimension in [1.0, 236, 1_000] {
+            var previous = 0.0
+            for step in 1...2_000 {
+                let overscroll = Double(step) * dimension / 100 // up to 20 widths
+                let offset = WaveformViewport.rubberBand(overscroll, dimension: dimension)
+                #expect(offset > previous && offset < dimension, "\(overscroll) in \(dimension)")
+                previous = offset
+            }
+            #expect(WaveformViewport.rubberBand(1e6 * dimension, dimension: dimension) < dimension)
+            #expect(WaveformViewport.rubberBand(1e300, dimension: dimension) <= dimension, "no overflow")
+            #expect(WaveformViewport.rubberBand(.greatestFiniteMagnitude, dimension: dimension) <= dimension)
+        }
+    }
+
+    @Test func rubberBandIgnoresInvalidInput() {
+        for (overscroll, dimension) in [(Double.nan, 500.0), (.infinity, 500), (-Double.infinity, 500), (50, 0), (50, -500), (50, .nan), (50, .infinity)] {
+            #expect(WaveformViewport.rubberBand(overscroll, dimension: dimension) == 0, "\(overscroll), \(dimension)")
+        }
+    }
+
     // MARK: Peaks
 
     private let fiveMinutes = WaveformPeaks(
@@ -162,7 +210,8 @@ struct WaveformViewportTests {
         #expect(fitted.level(in: fiveMinutes) == 5)
         #expect(fitted.level(in: fiveMinutes, displayScale: 2) == 4, "Retina: twice the pixels, one level finer")
         var zoomed = fitted
-        zoomed.zoom(toPointsPerSecond: 2_000, around: 0) // 22 frames per point: finer than level 0
+        zoomed.zoom(toPointsPerSecond: 2_000, around: 0) // capped at 690 pt/s, 64 frames per point: finer than level 0
+        #expect(zoomed.pointsPerSecond == WaveformViewport.defaultMaximumPointsPerSecond)
         #expect(zoomed.level(in: fiveMinutes) == 0)
         zoomed.zoom(toPointsPerSecond: 44_100.0 / 1_024, around: 0) // exactly 1,024 frames per point
         #expect(zoomed.level(in: fiveMinutes) == 2)
