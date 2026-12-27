@@ -29,15 +29,15 @@ struct PlayerTransportControls: View {
             .accessibilityIdentifier("player.previous")
             .disabled(!enabled)
 
-            // Primary like Previous and Next (it used to be the dimmest control), and Play whenever it's disabled.
+            // Play whenever it's disabled (an empty queue showed Pause).
             let showsPause = player.isPlaying && enabled
             Button { player.togglePlayPause() } label: {
                 Image(systemName: showsPause ? "pause.fill" : "play.fill")
                     .font(.system(size: Metrics.playerPrimarySymbolSize))
-                    .foregroundStyle(enabled ? .primary : .tertiary)
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: Metrics.playerPrimaryHitSize, height: Metrics.playerPrimaryHitSize)
             }
+            .buttonStyle(PrimaryTransportButtonStyle())
             .accessibilityLabel(showsPause ? "Pause" : "Play")
             .accessibilityIdentifier("player.playPause")
             .disabled(!enabled)
@@ -154,6 +154,19 @@ struct PlayerHoldButton<Label: View>: View {
 }
 
 /// Borderless look (dimmed while pressed) that reports press changes.
+/// Play/Pause: primary like Previous and Next, tertiary when disabled. A borderless button draws its label in its own
+/// lighter gray whatever the label's style, which made the main control the dimmest one in the bar.
+private struct PrimaryTransportButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isEnabled ? .primary : .tertiary)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(.rect)
+    }
+}
+
 private struct PressReportingButtonStyle: ButtonStyle {
     let onPressChange: (Bool) -> Void
     @Environment(\.isEnabled) private var isEnabled
