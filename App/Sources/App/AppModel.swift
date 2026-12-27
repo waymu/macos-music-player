@@ -123,11 +123,9 @@ final class AppModel {
         library.startMonitoring()
         startPlaylistBackup()
         isReadyToOpenFiles = true
-        if !pendingOpenURLs.isEmpty {
-            let urls = pendingOpenURLs
-            pendingOpenURLs = []
-            open(urls)
-        }
+        let urls = pendingOpenURLs + environment.openFiles
+        pendingOpenURLs = []
+        if !urls.isEmpty { open(urls) }
     }
 
     /// Playlist backup files next to the library database (not for in-memory test runs).
