@@ -7,6 +7,7 @@ import SwiftUI
 struct QueueView: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppModel.self) private var app
+    @Environment(PlaylistsModel.self) private var playlists
     @Environment(AppSettings.self) private var settings
     @Environment(Navigator.self) private var navigator
     @Environment(\.undoManager) private var undoManager
@@ -121,6 +122,7 @@ struct QueueView: View {
             let isPlaying = player.isPlaying
             let showsArtwork = settings.showsArtworkInLists
             let unplayable = player.unplayableTrackIDs
+            let favorites = playlists.favoriteTrackIDs
             List(selection: $selection) {
                 ForEach(items) { item in
                     let track = app.track(item.trackID)
@@ -129,7 +131,8 @@ struct QueueView: View {
                         isCurrent: item.id == currentID,
                         isPlaying: item.id == currentID && isPlaying, // other rows don't change on play/pause
                         showsArtwork: showsArtwork,
-                        isUnplayable: track.map { unplayable.contains($0.id) || $0.isMissing } ?? true
+                        isUnplayable: track.map { unplayable.contains($0.id) || $0.isMissing } ?? true,
+                        isFavorite: favorites.contains(item.trackID)
                     )
                         .swipeActions(edge: .trailing) {
                             Button("Remove", systemImage: "minus.circle", role: .destructive) { remove([item.id]) }
@@ -246,6 +249,7 @@ private struct QueueRow: View {
     let isPlaying: Bool
     let showsArtwork: Bool
     let isUnplayable: Bool
+    let isFavorite: Bool
 
     var body: some View {
         HStack(spacing: 8) {
@@ -264,9 +268,12 @@ private struct QueueRow: View {
                     }
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(track?.displayTitle ?? String(localized: "Unknown Song"))
-                    .fontWeight(isCurrent ? .semibold : .regular)
-                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(track?.displayTitle ?? String(localized: "Unknown Song"))
+                        .fontWeight(isCurrent ? .semibold : .regular)
+                        .lineLimit(1)
+                    if isFavorite { FavoriteMark() }
+                }
                 Text(Formatting.subtitle(Formatting.artistName(track?.artist), track.map { Formatting.duration($0.duration) }))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
