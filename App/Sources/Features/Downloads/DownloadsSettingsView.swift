@@ -49,6 +49,7 @@ struct DownloadsSettingsView: View {
                     Text("Stable").tag(UpdateChannel.stable)
                 }
                 Toggle("Update automatically", isOn: $bindable.updatesAutomatically)
+                    .accessibilityIdentifier("downloads.settings.autoUpdate")
                 Text("YouTube changes often, so the downloader updates itself (at most once a day, only when you use downloads). yt-dlp recommends nightly builds for regular users.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

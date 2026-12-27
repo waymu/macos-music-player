@@ -41,10 +41,33 @@ struct PlayQueueTests {
         #expect(currentTrack(q) == 10)
     }
 
-    @Test func replaceRejectsEmptyAndOversizedLists() throws {
+    @Test func replaceRejectsEmptyLists() throws {
         var q = PlayQueue()
         #expect(throws: QueueError.empty) { try q.replace(with: []) }
-        #expect(throws: QueueError.tooManyItems) { try q.replace(with: Array(repeating: 1, count: PlayQueue.maxItems + 1)) }
+    }
+
+    /// OUR-QM-11: a list longer than the limit queues the songs from the start item on, moved back near the end.
+    @Test func windowOfALongListStartsAtTheStartItemAndStaysFull() {
+        #expect(PlayQueue.window(count: 10, startingAt: 3, limit: 10) == 0..<10, "fits: all of it")
+        #expect(PlayQueue.window(count: 10, startingAt: 3, limit: 4) == 3..<7)
+        #expect(PlayQueue.window(count: 10, startingAt: 8, limit: 4) == 6..<10, "near the end: moved back, still full")
+        #expect(PlayQueue.window(count: 10, startingAt: nil, limit: 4) == 0..<4, "no start: from the top")
+        #expect(PlayQueue.window(count: 10, startingAt: 42, limit: 4) == 6..<10)
+        #expect(PlayQueue.window(count: 10, startingAt: -1, limit: 4) == 0..<4)
+    }
+
+    @Test func replaceWithAListOverTheLimitQueuesItsWindow() throws {
+        let tracks = (0...Int64(PlayQueue.maxItems)).map { $0 + 1 } // one too many
+        var q = PlayQueue()
+        let queued = try q.replace(with: tracks, startIndex: 1)
+        #expect(queued == 1..<tracks.count)
+        #expect(q.items.map(\.trackID) == Array(tracks.dropFirst()))
+        #expect(currentTrack(q) == tracks[1])
+
+        let shuffled = try queue(tracks, start: tracks.count - 1, shuffled: true)
+        #expect(shuffled.count == PlayQueue.maxItems)
+        #expect(shuffled.activeItems.first?.trackID == tracks.last, "the chosen song plays first")
+        #expect(Set(shuffled.shuffledItems.map(\.trackID)) == Set(tracks.dropFirst()))
     }
 
     @Test func shuffledReplacePutsTappedItemFirstAndContainsEveryItemOnce() throws {

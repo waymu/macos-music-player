@@ -33,6 +33,9 @@ public final class FakeDownloadEngine: DownloadEngine, @unchecked Sendable {
     private let lock = NSLock()
     private var installed: Bool
     private var updated = false
+    /// `.outdated`: YouTube "changed" after the app's own update check, so only an update after a failed download
+    /// helps (the Update Downloader recovery), not the routine check on first use.
+    private var failedOutdated = false
 
     public init(scenario: Scenario, duration: Double = 3) {
         self.scenario = scenario
@@ -57,7 +60,7 @@ public final class FakeDownloadEngine: DownloadEngine, @unchecked Sendable {
     }
 
     public func checkForUpdate(channel: UpdateChannel, install: Bool) async throws(DownloadError) -> UpdateCheck {
-        if install { lock.withLock { updated = true } }
+        if install { lock.withLock { if scenario != .outdated || failedOutdated { updated = true } } }
         return UpdateCheck(latestVersion: "2026.12.24", installedVersion: install ? "2026.12.24" : "2026.12.22", didInstall: install)
     }
 
@@ -90,6 +93,7 @@ public final class FakeDownloadEngine: DownloadEngine, @unchecked Sendable {
             throw YTDLPErrorClassifier.error(stderr: line, exitStatus: 1, details: .init(downloaderVersion: "2026.12.22", exitStatus: 1, stderrTail: line))
         }
         if scenario == .outdated, !lock.withLock({ updated }) {
+            lock.withLock { failedOutdated = true }
             let line = "ERROR: [youtube] dQw4w9WgXcQ: Signature solving failed: Some formats may be missing. Please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q="
             throw YTDLPErrorClassifier.error(stderr: line, exitStatus: 1, details: .init(downloaderVersion: "2026.12.22", exitStatus: 1, stderrTail: line))
         }

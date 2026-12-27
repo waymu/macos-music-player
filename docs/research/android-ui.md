@@ -1045,7 +1045,7 @@ These map to the Android editor errors.
   - The current track ID and `isPlaying` live in a separate small observable.
   - Library data lives in the store. Position ticks must never invalidate tables, the grid, or the sidebar.
 - **Search** is debounced (150 ms) and executed in the library actor (or via SQL `LIKE` in GRDB). Results are diffed by ID so selection is preserved.
-- **Queue** is a lazy `List`; with up to `PlayQueue.maxItems` = 30,000 it relies on ID-based diffing. Auto-scroll uses `ScrollViewReader.scrollTo(id)`.
+- **Queue** is a lazy `List`; with up to `PlayQueue.maxItems` = 100,000 it relies on ID-based diffing. Auto-scroll uses `ScrollViewReader.scrollTo(id)`.
 - **Lyrics**: parse once per track. The current line comes from a binary search over timestamps on each clock tick, and the view updates only when the index changes.
 - **Grid**: `LazyVGrid` with fixed tile metrics (no per-tile `GeometryReader`). Thumbnails are downsampled.
 - **Launch**: render from the persisted library immediately. Scanning runs in the background, with progress shown only in the sidebar status row.

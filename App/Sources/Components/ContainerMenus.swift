@@ -72,7 +72,7 @@ struct FolderMenu: View {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
         if let onRemoveRoot {
-            Button("Rescan Folder", systemImage: "arrow.clockwise") { library.scan(paths: [url]) }
+            Button("Rescan Folder", systemImage: "arrow.clockwise") { library.scan(paths: [url], announcing: true) }
             Divider()
             Button("Remove from Library…", systemImage: "minus.circle", action: onRemoveRoot)
         } else {

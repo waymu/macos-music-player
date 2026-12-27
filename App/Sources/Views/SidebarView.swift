@@ -129,7 +129,7 @@ private struct PlaylistSidebarRow: View {
     }
 }
 
-/// Scanning / missing-files status and the New Playlist button.
+/// Scanning / missing-files status, and the "+" menu (New Playlist, Add Folder…).
 private struct SidebarFooter: View {
     @Environment(AppModel.self) private var app
     @Environment(LibraryModel.self) private var library
@@ -140,11 +140,16 @@ private struct SidebarFooter: View {
             if library.isScanning {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("Scanning library…")
+                    Text(LibraryText.scanStatus(library.scanProgress)).monospacedDigit()
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("sidebar.scanning")
+            } else if let summary = library.scanSummary {
+                Label(LibraryText.scanSummary(summary), systemImage: "checkmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("sidebar.scanSummary")
             }
             if library.missingTrackCount > 0 {
                 Button {
@@ -157,14 +162,18 @@ private struct SidebarFooter: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
-            Button {
-                Task { await app.newPlaylist() }
+            Menu {
+                Button("New Playlist") { Task { await app.newPlaylist() } }
+                Button("Add Folder…") { FolderPicker.addFolder(to: library) }
             } label: {
                 Image(systemName: "plus")
             }
-            .buttonStyle(.borderless)
-            .help("New Playlist")
-            .accessibilityLabel("New Playlist")
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("New Playlist or Folder")
+            .accessibilityLabel("Add")
+            .accessibilityIdentifier("sidebar.add")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)

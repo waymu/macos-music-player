@@ -104,7 +104,6 @@ public struct LibraryScanner: Sendable {
             switch Self.classify(file, isNew: index < new.count, minimumDuration: request.minimumDuration) {
             case .add: result.added.append(file)
             case .update: result.updated.append(file)
-            case .exclude: result.excluded.append(job.url.libraryPath)
             case .skip: continue
             case .transient: result.unreadable.append(job.url)
             }
@@ -136,6 +135,7 @@ public struct LibraryScanner: Sendable {
                 let path = url.libraryPath
                 guard let root = availableRoots.first(where: { path.isWithin(libraryPath: $0) }),
                       !finder.isIgnored(path), !LibraryFileFinder.isHidden(path, below: root),
+                      !LibraryFileFinder.isInsideAppleMusicLibrary(path),
                       !LibraryFileFinder.isInsidePackage(path, below: root, cache: &packageCache)
                 else { return nil }
                 return (url, path)
@@ -177,11 +177,13 @@ public struct LibraryScanner: Sendable {
         }
     }
 
-    enum Classification: Equatable { case add, update, exclude, skip, transient }
+    enum Classification: Equatable { case add, update, skip, transient }
 
     /// What to do with a file whose tags were read. New files shorter than the minimum are skipped (Android).
-    /// A known file is only excluded for being short when that reading is trustworthy: a known duration and a
-    /// stamp that didn't change while reading. An unknown duration or a file still changing is transient
+    /// A known file is never dropped for being short: filters hide, never delete (docs/design/playlist-safety.md).
+    /// It's updated, and the library's minimum-length filter hides it, so lowering the minimum brings back the same
+    /// song with its playlist entries, favorite and loops. The update needs a trustworthy reading: a known duration
+    /// and a stamp that didn't change while reading. An unknown duration or a file still changing is transient
     /// (reported unreadable, its entry kept) — e.g. a file being rewritten by a tag editor or still copying.
     static func classify(
         _ file: ScannedFile, isNew: Bool, minimumDuration: TimeInterval,
@@ -194,7 +196,7 @@ public struct LibraryScanner: Sendable {
         guard duration > 0, currentStamp(file.url).map({ $0.isEquivalent(to: file.stamp) }) == true else {
             return .transient
         }
-        return duration < minimumDuration ? .exclude : .update
+        return .update
     }
 
     /// Reads tags for `urls`, at most ``maxConcurrentReads`` at a time. `nil` entries couldn't be read.

@@ -67,7 +67,7 @@ final class PlaylistBackupService {
         let tracks = Array(library.tracksByID.values)
         for orphan in orphans {
             let match = M3U.match(orphan.entries, relativeTo: backup.folder, in: tracks)
-            await playlists.create(named: orphan.name, trackIDs: match.trackIDs)
+            await playlists.create(named: orphan.name, trackIDs: match.trackIDs, isFavorites: orphan.isFavorites)
             Log.database.notice("Restored playlist \(orphan.name, privacy: .private) from its backup (\(match.trackIDs.count) songs, \(match.unmatchedCount) not found)")
         }
     }

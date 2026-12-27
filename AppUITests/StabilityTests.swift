@@ -533,7 +533,9 @@ final class StabilityTests: XCTestCase {
     }
 
     private func arrowThroughList(_ identifier: String) {
-        firstRow(in: element(identifier)).click()
+        // Clicked at the row's centre, as a user does: XCUITest reports these list rows themselves as not hittable
+        // (their cells are), though a click at a row's centre selects it (checked with a probe).
+        firstRow(in: element(identifier)).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         for _ in 0..<6 { app.typeKey(.downArrow, modifierFlags: []) }
         for _ in 0..<6 { app.typeKey(.upArrow, modifierFlags: []) }
     }

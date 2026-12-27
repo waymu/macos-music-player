@@ -54,7 +54,7 @@ public extension PlayerController {
             }
         }
         guard snapshots[0].queue.items.count + added.count <= PlayQueue.maxItems else {
-            report(QueueError.tooManyItems, track: nil)
+            reportQueueFailure(QueueError.tooManyItems)
             return nil
         }
 
@@ -73,7 +73,7 @@ public extension PlayerController {
             do {
                 try await database.restoreQueues([target])
             } catch {
-                report(error, track: nil)
+                reportQueueFailure(error)
                 return nil
             }
         }
@@ -88,7 +88,7 @@ public extension PlayerController {
         do {
             try await database.restoreQueues(undo.snapshots)
         } catch {
-            report(error, track: nil)
+            reportQueueFailure(error)
             return
         }
         await refreshQueues()
@@ -123,7 +123,7 @@ extension PlayerController {
                     guard let snapshot = try await database.loadQueueSnapshot(id) else { continue }
                     result.append(snapshot)
                 } catch {
-                    report(error, track: nil)
+                    reportQueueFailure(error)
                     return nil
                 }
             }
@@ -138,7 +138,7 @@ extension PlayerController {
         do {
             try await database.deleteQueues(ids)
         } catch {
-            report(error, track: nil)
+            reportQueueFailure(error)
         }
         await refreshQueues()
     }

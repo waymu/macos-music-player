@@ -18,6 +18,17 @@ final class LibraryModel {
     private(set) var isScanning = false
     /// Latest progress of the running scan, if reported yet.
     private(set) var scanProgress: ScanProgress?
+    /// What the last scan the user asked for found, shown briefly in the sidebar ("Library up to date",
+    /// "Added 12 songs"). Scans started by the folder watcher stay silent.
+    private(set) var scanSummary: ScanSummary?
+    /// A user-started scan is running or queued; its result (with any scans coalesced into it) is announced.
+    private var announcedScan: (added: Int, changed: Bool)?
+
+    struct ScanSummary: Equatable {
+        let added: Int
+        let changed: Bool
+        let id = UUID()
+    }
     /// `false` until the first load from the database finished.
     private(set) var isLoaded = false
     private(set) var loadError: String?
@@ -109,28 +120,46 @@ final class LibraryModel {
 
     /// Scans all music folders, or only `paths` (e.g. reported by the folder watcher).
     /// Requests made while a scan runs are coalesced into one follow-up scan.
-    func scan(paths: Set<URL>? = nil) {
+    /// - Parameter announcing: The user asked for it (Rescan): say what it found when it's done (``scanSummary``).
+    func scan(paths: Set<URL>? = nil, announcing: Bool = false) {
+        if announcing, announcedScan == nil { announcedScan = (0, false) }
         guard scanTask == nil else {
             pendingScan = Self.merge(pendingScan, with: paths)
             return
         }
         scanTask = Task { [weak self] in
-            await self?.runScan(paths: paths)
+            let outcome = await self?.runScan(paths: paths)
             guard let self else { return }
             self.scanTask = nil
+            if let outcome, let announced = self.announcedScan {
+                self.announcedScan = (announced.added + outcome.added, announced.changed || outcome.changed)
+            }
             if let pending = self.pendingScan {
                 self.pendingScan = nil
                 switch pending {
                 case .full: self.scan()
                 case .paths(let paths): self.scan(paths: paths)
                 }
+            } else if let announced = self.announcedScan {
+                self.announcedScan = nil
+                self.announce(ScanSummary(added: announced.added, changed: announced.changed))
             }
         }
     }
 
-    private func runScan(paths: Set<URL>?) async {
+    /// Shows `summary` for a few seconds.
+    private func announce(_ summary: ScanSummary) {
+        scanSummary = summary
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            if self?.scanSummary?.id == summary.id { self?.scanSummary = nil }
+        }
+    }
+
+    /// Runs one scan; returns what it applied (`nil` if it didn't run or failed).
+    private func runScan(paths: Set<URL>?) async -> (added: Int, changed: Bool)? {
         let roots = folders.map(\.url)
-        guard !roots.isEmpty else { return }
+        guard !roots.isEmpty else { return nil }
         let generation = foldersGeneration
         isScanning = true
         defer {
@@ -150,19 +179,21 @@ final class LibraryModel {
                     if self?.isScanning == true { self?.scanProgress = progress }
                 }
             }
-            guard result.hasChanges else { return }
+            guard result.hasChanges else { return (0, false) }
             guard generation == foldersGeneration else {
                 // Folders changed while scanning (removed/excluded/added): this result is stale.
                 Log.library.info("Folders changed during the scan; discarding its result and scanning again")
                 pendingScan = .full
-                return
+                return nil
             }
             try await database.apply(result)
             await reloadTracks()
+            return (result.added.count, true)
         } catch is CancellationError {
-            return
+            return nil
         } catch {
             Log.library.error("Library scan failed: \(error, privacy: .public)")
+            return nil
         }
     }
 

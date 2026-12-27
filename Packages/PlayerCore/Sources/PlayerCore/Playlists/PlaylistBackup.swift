@@ -21,6 +21,8 @@ public struct PlaylistBackup: Sendable {
         public var name: String
         /// The file's path entries, in order.
         public var entries: [String]
+        /// It was the Favorites playlist (`#SMP-FAVORITES`): restore it as Favorites if there's none yet.
+        public var isFavorites = false
     }
 
     /// Writes one file per playlist (named after it; unchanged files aren't rewritten) and deletes files of
@@ -32,7 +34,7 @@ public struct PlaylistBackup: Sendable {
         for playlist in playlists {
             let url = fileURL(for: playlist.name)
             keep.insert(url.lastPathComponent)
-            let text = Self.text(name: playlist.name, paths: playlist.paths)
+            let text = Self.text(name: playlist.name, paths: playlist.paths, isFavorites: playlist.isFavorites)
             if (try? String(contentsOf: url, encoding: .utf8)) != text {
                 try text.write(to: url, atomically: true, encoding: .utf8)
             }
@@ -49,15 +51,22 @@ public struct PlaylistBackup: Sendable {
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
             let name = Self.name(in: text) ?? url.deletingPathExtension().lastPathComponent
             guard !names.contains(name.lowercased()) else { return nil }
-            return Orphan(name: name, entries: M3U.entries(from: text))
+            return Orphan(name: name, entries: M3U.entries(from: text), isFavorites: Self.isFavorites(in: text))
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     // MARK: Format
 
-    static func text(name: String, paths: [String]) -> String {
-        (["#EXTM3U", "#PLAYLIST:\(name)"] + paths).joined(separator: "\n") + "\n"
+    /// The Favorites playlist's marker line (players skip `#` lines they don't know, so the file stays plain M3U).
+    static let favoritesMarker = "#SMP-FAVORITES"
+
+    static func text(name: String, paths: [String], isFavorites: Bool = false) -> String {
+        (["#EXTM3U", "#PLAYLIST:\(name)"] + (isFavorites ? [favoritesMarker] : []) + paths).joined(separator: "\n") + "\n"
+    }
+
+    static func isFavorites(in text: String) -> Bool {
+        text.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces) == favoritesMarker }
     }
 
     static func name(in text: String) -> String? {
@@ -82,23 +91,23 @@ public struct PlaylistBackup: Sendable {
 }
 
 extension AppDatabase {
-    /// Every playlist's name and its songs' file paths in order, hidden songs included.
-    func playlistsWithPaths() async throws -> [(name: String, paths: [String])] {
+    /// Every playlist's name, Favorites flag and its songs' file paths in order, hidden songs included.
+    func playlistsWithPaths() async throws -> [(name: String, paths: [String], isFavorites: Bool)] {
         try await writer.read { db in
             let rows = try Row.fetchAll(db, sql: """
-                SELECT p.id, p.name, t.path
+                SELECT p.id, p.name, p.isFavorites, t.path
                 FROM playlist p
                 LEFT JOIN playlistEntry e ON e.playlistId = p.id
                 LEFT JOIN track t ON t.id = e.trackId
                 ORDER BY p.id, e.position
                 """)
-            var result: [(id: Int64, name: String, paths: [String])] = []
+            var result: [(id: Int64, name: String, paths: [String], isFavorites: Bool)] = []
             for row in rows {
                 let id: Int64 = row["id"]
-                if result.last?.id != id { result.append((id, row["name"], [])) }
+                if result.last?.id != id { result.append((id, row["name"], [], row["isFavorites"])) }
                 if let path: String = row["path"] { result[result.count - 1].paths.append(path) }
             }
-            return result.map { ($0.name, $0.paths) }
+            return result.map { ($0.name, $0.paths, $0.isFavorites) }
         }
     }
 }

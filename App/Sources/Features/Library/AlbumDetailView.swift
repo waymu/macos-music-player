@@ -26,17 +26,12 @@ struct AlbumDetailView: View {
                     ArtworkView(track: album.artworkTrackID.flatMap(index.track), size: 180, cornerRadius: 8)
                         .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
                 } extra: {
-                    Menu("More", systemImage: "ellipsis") {
-                        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext(album.trackIDs) }
-                        Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { app.addToQueue(album.trackIDs) }
-                        AddToPlaylistMenu(trackIDs: album.trackIDs)
+                    HeaderMoreMenu {
+                        SongsMoreMenuItems(trackIDs: album.trackIDs)
                         Divider()
                         Button("Edit Album Info…", systemImage: "pencil") { tagEdit = .album(album.id) }
                     }
                     .menuEnvironment(app)
-                    .labelStyle(.iconOnly)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
                 }
                 SongTable(
                     rows: rows, selection: $selection,
@@ -48,6 +43,7 @@ struct AlbumDetailView: View {
             }
             .navigationTitle(album.name)
             .navigationSubtitle(Formatting.artistName(album.artist))
+            .toolbar(removing: .title) // the header shows them (window title and Window menu keep them)
             .tagEditing($tagEdit) { result in
                 // Follow the album if it was renamed while shown.
                 guard case .album(let id) = result, navigator.path.last == .album(artist: artist, name: name) else { return }

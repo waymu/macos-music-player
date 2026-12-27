@@ -20,6 +20,9 @@ public extension PlayerController {
     /// - Otherwise an empty active queue is filled, or a new queue named `source.name` is created.
     /// - Parameter index: The chosen song; `nil` plays from the start (shuffled: a fresh random order).
     func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil, in source: QueueSource, shuffled: Bool = false) async {
+        // Checked before any queue is created or switched, so playing can't stop or leave an empty queue behind
+        // (OUR-QM-11): an empty list is the only list that can't be queued; a list longer than the limit plays
+        // the songs around the chosen one (PlayQueue.window).
         guard !knownTracks(trackIDs).isEmpty else { return }
         if let key = source.key, let existing = queues.first(where: { $0.source == key }) {
             if existing.id != activeQueueID { await switchQueue(to: existing.id, autoplay: false) }
@@ -34,7 +37,7 @@ public extension PlayerController {
                     queues[i].source = source.key
                 }
             } catch {
-                report(error, track: nil)
+                reportQueueFailure(error)
             }
         } else {
             guard await createQueue(named: source.name, source: source.key, activate: true) != nil else { return }
@@ -67,7 +70,7 @@ public extension PlayerController {
             try await database.renameQueue(id, to: name)
             if let index = queues.firstIndex(where: { $0.id == id }) { queues[index].name = name }
         } catch {
-            report(error, track: nil)
+            reportQueueFailure(error)
         }
     }
 
@@ -125,7 +128,7 @@ extension PlayerController {
             if activate { await switchQueue(to: id, autoplay: false) }
             return id
         } catch {
-            report(error, track: nil)
+            reportQueueFailure(error)
             return nil
         }
     }
@@ -150,7 +153,7 @@ extension PlayerController {
             }
             incoming = switched
         } catch {
-            report(error, track: nil)
+            reportQueueFailure(error)
             return
         }
         let now = Date.now

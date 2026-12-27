@@ -23,28 +23,47 @@ struct SongStatusCell: View {
     }
 }
 
-/// Title column: optional artwork plus the title (or file name); accent-coloured while playing.
+/// Title column: optional artwork plus the title (or file name), and a heart after it for a favorite (Android's ★,
+/// in the player bar's symbol); accent-coloured while playing. Like the player, the favorites are passed in and
+/// observed here, so a like re-renders cells, not the table.
 struct SongTitleCell: View {
     let track: Track
     var showsArtwork: Bool
     var showsFileName: Bool
     let player: PlayerController
+    let playlists: PlaylistsModel
 
     private var title: String { showsFileName ? track.fileName : track.displayTitle }
 
     var body: some View {
+        let isFavorite = playlists.favoriteTrackIDs.contains(track.id)
         HStack(spacing: 6) {
             if showsArtwork { ArtworkView(track: track, size: 24) }
             Text(title).lineLimit(1)
+            if isFavorite { FavoriteMark(isCurrent: player.currentTrack?.id == track.id) }
         }
         .foregroundStyle(style)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
+        .accessibilityLabel(isFavorite ? String(localized: "\(title), Favorite") : title)
     }
 
     private var style: AnyShapeStyle {
         if player.currentTrack?.id == track.id { return AnyShapeStyle(.tint) }
         return SongCellText.isBroken(track, player: player) ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary)
+    }
+}
+
+/// The heart after a favorite song's title in lists, read as "Favorite"; accent on the current song's row, like its
+/// title.
+struct FavoriteMark: View {
+    var isCurrent = false
+
+    var body: some View {
+        Image(systemName: "heart.fill")
+            .font(.caption)
+            .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .help("Favorite")
+            .accessibilityLabel("Favorite")
     }
 }
 
