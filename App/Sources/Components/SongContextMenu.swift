@@ -20,7 +20,8 @@ enum SongMenuContext: Hashable {
 struct SongContextMenu: View {
     let trackIDs: [Track.ID]
     var context: SongMenuContext = .library
-    /// Overrides "Play" (the queue uses it to jump to the item).
+    /// Overrides "Play": song tables play one song in the list's queue (``SongListLogic/menuPlayRequest(rows:selected:)``),
+    /// the queue jumps to the item. Without it (the current song), the songs get a queue of their own.
     var onPlay: (() -> Void)?
     /// "Remove from Playlist" / "Remove from Queue" (playlist and queue contexts).
     var onRemove: (() -> Void)?

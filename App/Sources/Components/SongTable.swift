@@ -174,7 +174,11 @@ struct SongTable: View {
         }
         .contextMenu(forSelectionType: SongTableRow.ID.self) { ids in
             if !ids.isEmpty {
-                SongContextMenu(trackIDs: trackIDs(for: ids), context: menuContext, onRemove: onDelete.map { remove in { remove(ids) } })
+                SongContextMenu(
+                    trackIDs: trackIDs(for: ids), context: menuContext,
+                    onPlay: { if let request = SongListLogic.menuPlayRequest(rows: rows, selected: ids) { onPlay(request) } },
+                    onRemove: onDelete.map { remove in { remove(ids) } }
+                )
                     .menuEnvironment(app, trash: TrashAction { trashRequest = $0 }, tagEdit: requestTagEdit)
             }
         } primaryAction: { ids in

@@ -61,6 +61,22 @@ struct SongListLogicTests {
         #expect(SongListLogic.playRequest(rows: rows, selected: [99]) == nil)
     }
 
+    /// Deep pass QM-15, SO-3, SO-14: the song menu's Play on one song plays just it in the list's own queue; on
+    /// several, they get a queue of their own.
+    @Test func theSongMenusPlayUsesTheListsQueueForOneSong() throws {
+        let rows = index.tracks.map { SongTableRow(track: $0) }
+        let one = try #require(SongListLogic.menuPlayRequest(rows: rows, selected: [2]))
+        #expect(one.trackIDs == [2], "just that song")
+        #expect(one.start == 0)
+        #expect(!one.isSelection, "so AppModel plays it in the list's own queue")
+        #expect(!one.togglesIfCurrent, "a menu item always plays")
+        let several = try #require(SongListLogic.menuPlayRequest(rows: rows, selected: [3, 1]))
+        #expect(several.trackIDs == [1, 3], "table order")
+        #expect(several.isSelection)
+        #expect(SongListLogic.menuPlayRequest(rows: rows, selected: []) == nil)
+        #expect(SongListLogic.menuPlayRequest(rows: rows, selected: [99]) == nil, "a row that's no longer shown")
+    }
+
     @Test func dropsOfTheTablesOwnDragAreMoves() {
         // Drops may carry every dragged row's song, or just one of them.
         #expect(SongListLogic.isMove(dropped: [1, 3], dragged: [1, 3]))
