@@ -179,7 +179,8 @@ public extension PlayerController {
 // MARK: - Internals used by PlayerController
 
 extension PlayerController {
-    var loopDefaults: LoopDefaults {
+    /// The values new loops take (the ones the user last set); the bar uses its count when Forever is turned off.
+    public internal(set) var loopDefaults: LoopDefaults {
         get { store.state.loopDefaults }
         set { store.update { $0.loopDefaults = newValue } }
     }

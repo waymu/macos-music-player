@@ -14,11 +14,13 @@ struct MainWindow: View {
     @State private var showsDamagedStateAlert = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if browser.root != nil {
-                PracticeBar() // its own divider on top sets its height
+        GeometryReader { window in
+            VStack(spacing: 0) {
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if browser.root != nil {
+                    PracticeBar(windowHeight: window.size.height) // its own divider on top sets its height
+                }
             }
         }
         .frame(minWidth: 720, minHeight: 640)

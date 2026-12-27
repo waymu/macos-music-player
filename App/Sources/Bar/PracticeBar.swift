@@ -4,13 +4,22 @@ import SwiftUI
 /// The practice bar (docs/design/v2-simple.md §1.3): playback, the waveform with its loops, the file's Loops switch
 /// and pause between loops, and every loop's line. All loop editing happens here: no window, popover or sheet.
 struct PracticeBar: View {
+    /// The window's content height: the loop list never grows into the folder list's last three rows (§1.3).
+    let windowHeight: CGFloat
     @Environment(AppModel.self) private var app
     @Environment(PlayerController.self) private var player
     @Environment(FolderBrowser.self) private var browser
     @Environment(\.undoManager) private var undoManager
     /// The loop list's height set with the divider; 0 fits the loops (remembered; double-click the divider to fit).
     @AppStorage("practiceBar.listHeight") private var customListHeight: Double = 0
+    /// The height while the divider is being dragged (stored when the drag ends).
+    @State private var draggedHeight: CGFloat?
     @State private var dragStartHeight: CGFloat?
+
+    /// The bar without its loop list: divider, playback row, waveform and the Loops row.
+    private static let fixedHeight: CGFloat = 7 + 44 + WaveformStripView.height + 34
+    /// Three folder-list rows with the list's insets.
+    private static let folderListMinimum: CGFloat = 3 * 32 + 24
 
     var body: some View {
         let track = player.currentTrack
@@ -20,7 +29,7 @@ struct PracticeBar: View {
             waveformRow(track)
             if let track {
                 PracticeBarLoops(track: track, loops: player.currentLoops, actions: LoopActions(player: player, undoManager: undoManager),
-                                 duration: player.duration, listHeight: customListHeight > 0 ? customListHeight : nil)
+                                 duration: player.duration, listHeight: listHeight)
             } else {
                 Color.clear.frame(height: 34 + PracticeBarLoops.rowHeight)
             }
@@ -63,9 +72,17 @@ struct PracticeBar: View {
         .padding(.horizontal, 16)
     }
 
-    /// The loop list's height now: the one set with the divider, else the one that fits the loops.
+    /// The loop list's height now: the one being dragged or set with the divider, else the one that fits the loops;
+    /// never more than the window leaves after the folder list's three rows.
     private var listHeight: CGFloat {
-        customListHeight > 0 ? CGFloat(customListHeight) : PracticeBarLoops.fittedListHeight(count: player.currentLoops?.sections.count ?? 0)
+        let wanted = draggedHeight ?? (customListHeight > 0 ? CGFloat(customListHeight)
+            : PracticeBarLoops.fittedListHeight(count: player.currentLoops?.sections.count ?? 0))
+        return clamped(wanted)
+    }
+
+    private func clamped(_ height: CGFloat) -> CGFloat {
+        let room = windowHeight - Self.fixedHeight - Self.folderListMinimum
+        return min(max(height, PracticeBarLoops.rowHeight), max(PracticeBarLoops.rowHeight, room))
     }
 
     /// Above the bar: drag to set the loop list's height, double-click to fit the loops again (§1.3).
@@ -76,19 +93,23 @@ struct PracticeBar: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 3)
             .contentShape(Rectangle())
-            .onHover { inside in if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() } }
+            .pointerStyle(.rowResize)
             .gesture(DragGesture(minimumDistance: 2)
                 .onChanged { drag in
                     let start = dragStartHeight ?? listHeight
                     dragStartHeight = start
-                    customListHeight = Double(min(max(start - drag.translation.height, PracticeBarLoops.rowHeight), 420))
+                    draggedHeight = clamped(start - drag.translation.height)
                 }
-                .onEnded { _ in dragStartHeight = nil })
+                .onEnded { _ in
+                    if let draggedHeight { customListHeight = Double(draggedHeight) } // stored once, when the drag ends
+                    draggedHeight = nil
+                    dragStartHeight = nil
+                })
             .onTapGesture(count: 2) { customListHeight = 0 }
             .accessibilityRepresentation {
                 // A slider for VoiceOver: the loop list's height.
                 Slider(value: Binding(get: { Double(listHeight) }, set: { customListHeight = $0 }),
-                       in: Double(PracticeBarLoops.rowHeight)...420) { Text("Practice bar height") }
+                       in: Double(PracticeBarLoops.rowHeight)...Double(max(listHeight, clamped(.infinity)))) { Text("Practice bar height") }
             }
             .accessibilityIdentifier("bar.divider")
     }

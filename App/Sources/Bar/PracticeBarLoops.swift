@@ -164,7 +164,7 @@ struct PracticeBarLoops: View {
                     .opacity(section.repeatCount == nil ? 0.4 : 1) // Forever dims the number
                 Toggle("Forever", isOn: Binding(
                     get: { section.repeatCount == nil },
-                    set: { forever in update(section, .changePlays) { $0.repeatCount = forever ? nil : 3 } }
+                    set: { forever in update(section, .changePlays) { $0.repeatCount = forever ? nil : player.loopDefaults.repeatCount ?? 3 } }
                 ))
                 .toggleStyle(.checkbox)
                 .frame(width: Column.forever, alignment: .leading)
@@ -187,7 +187,8 @@ struct PracticeBarLoops: View {
         .background(selection == section.id ? Color.accentColor.opacity(0.15) : .clear)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { actions.play(section.id) }
-        .onTapGesture { LoopsSession.shared.select(section.id, in: track.id) }
+        // At once, not after the double-click wait.
+        .simultaneousGesture(TapGesture().onEnded { LoopsSession.shared.select(section.id, in: track.id) })
         .contextMenu {
             Button(section.isEnabled ? "Turn Off" : "Turn On") {
                 actions.setLoop(section.id, enabled: !section.isEnabled, in: track.id, duration: duration)
