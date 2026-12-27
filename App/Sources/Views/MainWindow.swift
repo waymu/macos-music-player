@@ -12,19 +12,30 @@ struct MainWindow: View {
     @State private var showsDropHint = false
     /// The saved state was damaged and set aside: said once, at launch (§3).
     @State private var showsDamagedStateAlert = false
+    /// The content's height, for the practice bar's loop list (the folder list keeps three rows).
+    @State private var windowHeight: CGFloat = 640
 
     var body: some View {
-        GeometryReader { window in
-            VStack(spacing: 0) {
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if browser.root != nil {
-                    PracticeBar(windowHeight: window.size.height) // its own divider on top sets its height
-                }
+        VStack(spacing: 0) {
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if browser.root != nil {
+                PracticeBar(windowHeight: windowHeight) // its own divider on top sets its height
             }
         }
         .frame(minWidth: 720, minHeight: 640)
-        .background(WindowTitle(title: browser.root?.lastPathComponent ?? "Simple Music Player"))
+        // Measured rather than read from a GeometryReader, which VoiceOver would see as an unnamed group.
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { windowHeight = $0 }
+        // The window's title is the opened folder's name (the Window menu, Mission Control); the toolbar shows the path.
+        // Its content view, a group for VoiceOver, takes the name too.
+        .onChange(of: browser.root, initial: true) { _, root in
+            let title = root?.lastPathComponent ?? "Simple Music Player"
+            DispatchQueue.main.async {
+                guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) else { return }
+                window.title = title
+                window.contentView?.setAccessibilityLabel(title)
+            }
+        }
         .toolbar(removing: .title)
         .toolbar { header }
         .alert("Your saved loops couldn’t be opened, so the app started fresh. The old file was kept.", isPresented: $showsDamagedStateAlert) {
@@ -163,17 +174,5 @@ private struct ProblemView: View {
         } actions: {
             Button("Open Folder…") { FolderPanel.choose(for: app) }
         }
-    }
-}
-
-/// The window's title is the opened folder's name (the Window menu, Mission Control), while the toolbar shows the
-/// path instead of a title.
-private struct WindowTitle: NSViewRepresentable {
-    let title: String
-
-    func makeNSView(context: Context) -> NSView { NSView() }
-
-    func updateNSView(_ view: NSView, context: Context) {
-        DispatchQueue.main.async { view.window?.title = title }
     }
 }

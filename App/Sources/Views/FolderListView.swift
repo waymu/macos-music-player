@@ -38,6 +38,7 @@ struct FolderListView: View {
             case .file(let file): app.play(file)
             }
         }
+        .accessibilityLabel(browser.folder?.lastPathComponent ?? String(localized: "Files"))
         .accessibilityIdentifier("folder.list")
         .onChange(of: browser.folder) { selection = nil }
         // A file that's gone (moved or deleted): the list is read again (§3).
@@ -66,6 +67,7 @@ private struct FolderRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text([folder.lastPathComponent, String(localized: "folder"), fileCount.map(Formatting.fileCount)].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityAddTraits(.isButton) // Return or a double-click opens it
     }
 }
 
@@ -101,6 +103,7 @@ private struct FileRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(label))
+        .accessibilityAddTraits(.isButton) // Return or a double-click plays it
     }
 
     /// "02 At the Station, 2 minutes 10 seconds, 3 loops, playing" (§5).
