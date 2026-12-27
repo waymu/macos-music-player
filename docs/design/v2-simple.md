@@ -143,8 +143,9 @@ It has four rows, always present, so the bar never changes height.
 | Marked a start with the keyboard | Loop start set · press ⌥⌘] at the end |
 | The file has loops, switch off | Loops are off |
 
-The seconds count down in whole seconds, rounded up. The status line is reserved space, so it never shifts the
-controls around it.
+These are the exact words ("s", not "sec"). The seconds count down in whole seconds, rounded up. The status line is
+reserved space, so it never shifts the controls around it. Tests check the start of the text and "next in", not the
+number of seconds.
 
 ## 3. Every state and its words
 
@@ -208,7 +209,9 @@ controls around it.
 | Time | Elapsed · Remaining | "0:42" · "1:28" |
 | Speed | Speed (with Slower and Faster buttons) | "0.8 times" |
 | Volume | Volume | percent |
-| Waveform | Waveform, adjustable | "0:42 of 2:10". Increment and decrement move 5 s. Each loop is a child: "Loop 2, 0:31 to 0:35, plays 3 times, on" |
+| Waveform | Waveform (a group) | "0:42 of 2:10, 3 loops" |
+| Playhead (in the waveform) | Playhead, adjustable | "0:42 of 2:10". Increment and decrement move 5 s |
+| Each loop (in the waveform) | "Loop 2, 0:31 to 0:35, plays 3 times, on" ("forever", "off") | Press selects it |
 | Loops switch | Loops | on / off |
 | Pause between loops | Pause between loops | "2 seconds" |
 | Selected loop | Loop 2 on · Times to play · Play forever · Pause between plays · Delete Loop 2 | "3" · "1 second" |
@@ -230,7 +233,9 @@ another loop (not every countdown tick).
 - Header: `header.back`, `header.path`, `header.openFolder`, `empty.openFolder`.
 - The list: `folder.list`. Its rows are found by name.
 - The bar: `bar.previous`, `bar.playPause` (label Play/Pause), `bar.next`, `bar.title`, `bar.elapsed`,
-  `bar.remaining`, `bar.slower`, `bar.speed` (value "0.8×"), `bar.faster`, `bar.volume`, `bar.waveform`.
+  `bar.remaining`, `bar.slower`, `bar.speed` (value "0.8×"), `bar.faster`, `bar.volume`.
+- The waveform: `bar.waveform` (a group); `bar.playhead` (its adjustable child); `bar.waveform.loop.N` (one child per
+  loop, N counted from 0 in time order; pressing it selects the loop).
 - Loops: `loops.toggle`, `loops.pauseBetween` (value "2 s"), `loops.status`.
 - The selected loop: `loop.title`, `loop.enabled`, `loop.times` (value), `loop.forever`, `loop.pause` (value),
   `loop.delete`.
