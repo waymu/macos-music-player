@@ -236,7 +236,8 @@ extension AudioEngine {
 
     var loopTiming: LoopSchedule.Timing {
         let sampleRate = graph.sampleRate
-        return .init(pauseFramesPerSecond: sampleRate * Double(rate), pauseChunk: AVAudioFramePosition(sampleRate))
+        return .init(pauseFramesPerSecond: sampleRate * Double(rate),
+                     pauseChunk: AVAudioFramePosition((sampleRate * AudioEngineGraph.silenceChunk).rounded()))
     }
 
     /// The region schedule playing at `time`: the next one once playback has reached its first step.

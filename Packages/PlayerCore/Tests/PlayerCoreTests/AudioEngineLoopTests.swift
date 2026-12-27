@@ -468,6 +468,30 @@ final class AudioEngineLoopTests {
         #expect(abs(total - (0.25 + 0.125 + 0.5 + 0.25 + 0.5 + 0.25)) < 0.2)
     }
 
+    /// A speed change during a pause keeps the pause as long as it was set (wall clock), the part already heard
+    /// counted at the old speed (v2 amendment 2): from 1×, which splices the time-pitch unit in, and between two other
+    /// speeds, which doesn't.
+    @Test(arguments: [(Float(1), Float(1.25)), (1.25, 1.5), (0.6, 0.5)])
+    func aSpeedChangeDuringAPauseKeepsItsLength(_ rates: (from: Float, to: Float)) async throws {
+        /// The silence heard: play 1, then a 2 s pause, at `from` until 1 s into the pause, then at `to`.
+        func pause(_ from: Float, _ to: Float) async throws -> Double {
+            let (engine, _) = try TestAudio.makeEngine()
+            try engine.load(try tone(seconds: region.end), at: region.start) // the region ends with the item
+            engine.rate = from
+            engine.setLoopRegion(loop(count: 2, between: 2))
+            try engine.play()
+            let before = try await engine.render(seconds: 0.5 / Double(from) + 1)
+            engine.rate = to
+            let after = try await engine.render(seconds: 5)
+            return Double(longestSilence(before.channels[0] + after.channels[0])) / sampleRate
+        }
+        // The time-pitch unit blurs each edge of a silence a little, depending on the speed: compare with the speeds
+        // unchanged. Silence already scheduled at the change (half a second or so) plays at the new speed.
+        let expected = try await (pause(rates.from, rates.from) + pause(rates.to, rates.to)) / 2
+        let changed = try await pause(rates.from, rates.to)
+        #expect(abs(changed - expected) < 0.03, "the pause lasted \(changed) s, \(expected) s expected")
+    }
+
     // MARK: Real time
 
     /// Short muted run on the audio device: render callbacks drive the steps, and the finish is

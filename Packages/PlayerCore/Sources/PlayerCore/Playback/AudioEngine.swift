@@ -46,9 +46,13 @@ public final class AudioEngine: AudioOutput {
         didSet {
             rate = Self.sanitize(rate, in: Self.rateRange, default: oldValue)
             guard rate != oldValue, let graph = builtGraph else { return }
+            let factor = Double(rate / oldValue)
             if graph.requiresReconnect(forRate: rate) {
-                restartPlayback { graph.setRate(rate) }
+                restartPlayback(scalingPausesBy: factor) { graph.setRate(rate) }
             } else {
+                let time = timelinePosition
+                loop?.rescalePause(at: time, by: factor)
+                queuedLoop?.rescalePause(at: time, by: factor)
                 if isPlaying { anchor = Anchor(sampleTime: playerSampleTime() ?? 0, rate: rate) }
                 graph.setRate(rate)
                 schedulePreload()
@@ -409,7 +413,8 @@ public final class AudioEngine: AudioOutput {
 
     /// Runs `reconfigure` (which stops the engine), then reschedules from the current position and
     /// resumes if playback was running.
-    private func restartPlayback(_ reconfigure: () -> Void) {
+    /// - Parameter factor: The rate change (new / old) for the elapsed part of a pause playing now.
+    private func restartPlayback(scalingPausesBy factor: Double = 1, _ reconfigure: () -> Void) {
         let wasPlaying = isPlaying
         let time = timelinePosition
         settleLoops(at: time)
@@ -417,7 +422,9 @@ public final class AudioEngine: AudioOutput {
         isPlaying = false
         reconfigure()
         if let loop {
-            if case .playing(let cursor) = loop.location(at: time) { startLoop(effectivePlan(for: loop), at: cursor) }
+            if case .playing(let cursor) = loop.location(at: time) {
+                startLoop(effectivePlan(for: loop), at: cursor.rescaledPause(by: factor))
+            }
         } else if item != nil, !hasFinished {
             startSegment(from: frame)
         }
