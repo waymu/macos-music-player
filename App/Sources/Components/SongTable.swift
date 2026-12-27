@@ -50,8 +50,9 @@ struct SongTable: View {
     @Environment(PlayerController.self) private var player
     @Environment(PlaylistsModel.self) private var playlists
     @Environment(\.requestTagEdit) private var requestTagEdit
-    /// The column layout, in the app's defaults store (`.defaultAppStorage`).
-    @AppStorage private var storedColumns: Data
+    /// The column layout's key in the app's defaults store. Read and written directly, not through `@AppStorage`:
+    /// each write would invalidate the table again, and a window resize changes the widths many times a second.
+    private let columnsKey: String
     @State private var customization = TableColumnCustomization<SongTableRow>()
     @State private var hasLoadedColumns = false
     @State private var drag = DragSession()
@@ -78,7 +79,7 @@ struct SongTable: View {
         self.onMove = onMove
         self.onInsert = onInsert
         self.scrollRequest = scrollRequest
-        _storedColumns = AppStorage(wrappedValue: Data(), "songTable.columns.\(viewID)")
+        columnsKey = "songTable.columns.\(viewID)"
         accessibilityID = "\(viewID).table"
     }
 
@@ -192,8 +193,15 @@ struct SongTable: View {
         .fixedRowHeight(showsArtwork ? 32 : 24)
         .accessibilityIdentifier(accessibilityID)
         .onAppear(perform: loadColumns)
-        .onChange(of: customization) { _, value in
-            if hasLoadedColumns, let data = try? JSONEncoder().encode(value) { storedColumns = data }
+        // Saved once the layout settles (a new change restarts the wait), when the table goes away and when the app
+        // quits: a 1.3 s window resize changed it 15 times (audit L2).
+        .task(id: customization) {
+            guard hasLoadedColumns, (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+            saveColumns()
+        }
+        .onDisappear { if hasLoadedColumns { saveColumns() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            if hasLoadedColumns { saveColumns() }
         }
     }
 
@@ -208,10 +216,15 @@ struct SongTable: View {
 
     private func loadColumns() {
         guard !hasLoadedColumns else { return }
-        if let stored = try? JSONDecoder().decode(TableColumnCustomization<SongTableRow>.self, from: storedColumns) {
+        if let data = app.defaults.data(forKey: columnsKey),
+           let stored = try? JSONDecoder().decode(TableColumnCustomization<SongTableRow>.self, from: data) {
             customization = stored
         }
         hasLoadedColumns = true
+    }
+
+    private func saveColumns() {
+        if let data = try? JSONEncoder().encode(customization) { app.defaults.set(data, forKey: columnsKey) }
     }
 
     /// Each row drags its own song and file (a multi-row drag carries one item per row, so Finder gets every
