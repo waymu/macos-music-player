@@ -1,3 +1,5 @@
+import DownloadCore
+import DownloadMetadata
 import PlayerCore
 import SwiftUI
 
@@ -38,6 +40,20 @@ struct MainWindow: View {
         .sheet(isPresented: $navigator.isMissingFilesPresented) {
             MissingFilesView().menuEnvironment(app)
         }
+        .sheet(item: $navigator.downloadSheetRequest) { request in
+            DownloadSheet(model: DownloadSheetModel(downloads: app.downloads, prefill: request.prefill)) {
+                navigator.downloadSheetRequest = nil
+            }
+            .menuEnvironment(app)
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Download", systemImage: "arrow.down.circle") { navigator.showDownloadSheet() }
+                    .help("Download from YouTube")
+                    .accessibilityIdentifier("toolbar.download")
+            }
+        }
+        .onDrop(of: [.url], delegate: YouTubeLinkDrop { link in navigator.showDownloadSheet(prefill: link) })
         .onAppear(perform: restoreSceneState)
         #if DEBUG
         // Performance check without a test driver attached: `-SMPDebugCycleSections <rounds>` switches through the
@@ -75,7 +91,8 @@ struct MainWindow: View {
         guard !app.environment.usesEphemeralDefaults else { return }
         navigator.inspectorTab = storedInspectorTab
         navigator.isInspectorPresented = storedInspectorShown
-        if let item = storedSelection.item { navigator.selection = item }
+        // Downloads are per session: a restored Downloads selection falls back to Songs.
+        if let item = storedSelection.item, item != .downloads { navigator.selection = item }
     }
 }
 
@@ -106,5 +123,24 @@ extension Binding where Value == Track.ID? {
             get: { wrappedValue.map { IdentifiableID(id: $0) } },
             set: { wrappedValue = $0?.id }
         )
+    }
+}
+
+/// A YouTube link dropped on the window opens the download sheet. File drops aren't taken (other views handle them).
+struct YouTubeLinkDrop: DropDelegate {
+    let open: @MainActor @Sendable (String) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool {
+        info.hasItemsConforming(to: [.url]) && !info.hasItemsConforming(to: [.fileURL])
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard let provider = info.itemProviders(for: [.url]).first else { return false }
+        let open = self.open
+        _ = provider.loadObject(ofClass: URL.self) { @Sendable url, _ in
+            guard let text = url?.absoluteString, YouTubeLink(text) != nil else { return }
+            Task { @MainActor in open(text) }
+        }
+        return true
     }
 }

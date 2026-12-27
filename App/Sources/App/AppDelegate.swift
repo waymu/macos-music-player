@@ -1,4 +1,6 @@
 import AppKit
+import DownloadCore
+import DownloadMetadata
 import PlayerCore
 import SwiftUI
 
@@ -10,17 +12,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model else { return .terminateNow }
+        let active = model.downloads.activeCount
+        if active > 0 {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Cancel ^[\(active) download](inflect: true) and quit?")
+            alert.informativeText = String(localized: "Songs that already finished downloading are kept.")
+            alert.addButton(withTitle: String(localized: "Quit"))
+            alert.addButton(withTitle: String(localized: "Don’t Quit"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        }
         Log.app.notice("Quitting")
         Task {
-            // Save playback state, but never let a stuck write keep the app from quitting.
-            let saved = await withTaskGroup(of: Bool.self) { group in
-                group.addTask { await model.saveState(); return true }
-                group.addTask { try? await Task.sleep(for: .seconds(3)); return false }
-                let saved = await group.next() ?? false
-                group.cancelAll()
-                return saved
+            // Save playback state and stop downloads, but never let a stuck write keep the app from quitting.
+            let saved = await Deadline.run(atMost: .seconds(3)) {
+                async let save: Void = model.saveState()
+                async let stop: Void = model.downloads.cancelAllForQuit()
+                _ = await (save, stop)
             }
-            if !saved { Log.app.error("Saving playback state took more than 3 s; quitting without waiting") }
+            if !saved { Log.app.error("Saving playback state (or stopping downloads) took more than 3 s; quitting without waiting") }
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
@@ -28,6 +37,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installSpaceKeyMonitor()
+        installPasteLinkMonitor()
+    }
+
+    /// ⌘V with no text field focused: a YouTube link on the pasteboard opens the download sheet, prefilled. The
+    /// pasteboard is only read on this key press. Anything else passes through unchanged.
+    private func installPasteLinkMonitor() {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.charactersIgnoringModifiers == "v",
+                  event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                  let window = event.window, window.identifier?.rawValue.hasPrefix(WindowID.main) == true,
+                  window.attachedSheet == nil, !(window.firstResponder is NSText),
+                  let model = self?.model,
+                  let text = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  YouTubeLink(text) != nil
+            else { return event }
+            model.navigator.showDownloadSheet(prefill: text)
+            return nil
+        }
     }
 
     /// Space toggles play/pause in the main window even when a song table has focus (tables consume Space

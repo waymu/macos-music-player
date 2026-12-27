@@ -147,6 +147,34 @@ End-to-end check of every feature before a release. Each step has an expected re
 50. **Playlist backup.** (Non-ephemeral run.) Quit, move `Library.sqlite` out of `~/Library/Containers/dev.simplemusicplayer.mac/Data/Library/Application Support/dev.simplemusicplayer.mac/`, relaunch and wait for the scan.
     *Expected:* every playlist comes back from the `Playlists` folder next to the database, with its songs.
 
+## YouTube downloads (docs/design/youtube-download.md)
+
+51. **First use.** Settings › Downloads shows "Not set up". ⇧⌘D, paste `https://youtu.be/dQw4w9WgXcQ?si=test`, Continue.
+    *Expected:* "Set Up YouTube Downloads" with the size; Set Up shows progress (about 40 MB) and Cancel; afterwards
+    "Getting info…" and the review step. Settings › Downloads then shows the yt-dlp and QuickJS versions.
+52. **Review and save.** Check the inferred fields (Title "Never Gonna Give You Up", Artist "Rick Astley"), the source
+    line (original title, channel, duration, "AAC … kbps", size, Open on YouTube) and the artwork; change the year;
+    pick a folder in Save to; Download.
+    *Expected:* the sheet closes at once; a Downloads row appears in the sidebar with progress, then "Saved to …";
+    the song appears in Songs with the edited year and artwork; Get Info edits round-trip.
+53. **YouTube Music and albums.** Download a music.youtube.com song link, then an album link
+    (`https://music.youtube.com/browse/MPREb_dcYZhAh5urI`); uncheck one song.
+    *Expected:* the song has album and year from YouTube Music and square album art; the album shows the checklist,
+    album fields and artwork; tracks get their album positions as track numbers.
+54. **Entry points.** Copy a YouTube link in Safari; in the app click a song row (no text field focused) and press ⌘V;
+    then drag a link from Safari onto the window; also try the toolbar's Download button.
+    *Expected:* each opens the sheet prefilled. ⌘V in the search field still pastes text. The sheet never reads the
+    pasteboard by itself: "Paste Link" only appears when a link is on the pasteboard.
+55. **Errors.** Try `https://www.youtube.com/watch?v=aaaaaaaaaaa`, `https://www.youtube.com/@apple` and a download
+    into a folder you delete before it finishes.
+    *Expected:* "Video Unavailable"; "This Isn't a YouTube Link"; "Folder Unavailable" with Choose Folder…. Show
+    Details lists the URL, versions, arguments and output; Copy Details copies it. No raw "ERROR: [youtube]" headline.
+56. **Cancel and quit.** Start a playlist download, cancel one row, then quit (⌘Q) with downloads running.
+    *Expected:* the row shows "Cancelled" (not an error); quitting asks "Cancel N downloads and quit?"; afterwards
+    `pgrep -fl 'yt-dlp|qjs'` prints nothing and no temporary files are left in the destination folder.
+57. **Remove components.** Settings › Downloads › Remove Downloader Components….
+    *Expected:* confirmation; the size goes to 0 and the next download offers Set Up again.
+
 ## Stability spot checks (any step)
 
 - Rapidly double-click songs, skip, seek and toggle Loops for 30 seconds: no crash, no stuck "playing" without sound.

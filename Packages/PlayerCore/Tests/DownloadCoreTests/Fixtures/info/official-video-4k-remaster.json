@@ -1,0 +1,752 @@
+{
+ "_type": "video",
+ "categories": [
+  "Music"
+ ],
+ "channel": "Rick Astley",
+ "channel_id": "UCuAXFkgsw1L7xaCfnd5JJOw",
+ "creators": null,
+ "duration": 213,
+ "extractor_key": "Youtube",
+ "formats": [
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mhtml",
+   "filesize_approx": null,
+   "format_id": "sb3",
+   "format_note": "storyboard",
+   "protocol": "mhtml",
+   "vcodec": "none"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mhtml",
+   "filesize_approx": null,
+   "format_id": "sb2",
+   "format_note": "storyboard",
+   "protocol": "mhtml",
+   "vcodec": "none"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mhtml",
+   "filesize_approx": null,
+   "format_id": "sb1",
+   "format_note": "storyboard",
+   "protocol": "mhtml",
+   "vcodec": "none"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mhtml",
+   "filesize_approx": null,
+   "format_id": "sb0",
+   "format_note": "storyboard",
+   "protocol": "mhtml",
+   "vcodec": "none"
+  },
+  {
+   "abr": null,
+   "ext": "mp4",
+   "format_id": "233",
+   "format_note": "Default, low, VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "none"
+  },
+  {
+   "abr": null,
+   "ext": "mp4",
+   "format_id": "234",
+   "format_note": "Default, high, VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "none"
+  },
+  {
+   "abr": 48.813,
+   "acodec": "mp4a.40.5",
+   "ext": "m4a",
+   "filesize": 1300631,
+   "filesize_approx": 1300616,
+   "format_id": "139",
+   "format_note": "low, VISI",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 46.234,
+   "acodec": "opus",
+   "ext": "webm",
+   "filesize": 1231355,
+   "filesize_approx": 1231332,
+   "format_id": "249",
+   "format_note": "low, TV-S",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 61.149,
+   "acodec": "opus",
+   "ext": "webm",
+   "filesize": 1628559,
+   "filesize_approx": 1628558,
+   "format_id": "250",
+   "format_note": "low, TV-S",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 129.502,
+   "acodec": "mp4a.40.2",
+   "ext": "m4a",
+   "filesize": 3449447,
+   "filesize_approx": 3449431,
+   "format_id": "140",
+   "format_note": "medium, TV-S",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 128.93,
+   "acodec": "opus",
+   "ext": "webm",
+   "filesize": 3433755,
+   "filesize_approx": 3433744,
+   "format_id": "251",
+   "format_note": "medium, TV-S",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "602",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.10.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "269",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D400C"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 2058142,
+   "filesize_approx": 2058126,
+   "format_id": "160",
+   "format_note": "144p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.4D400C"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "603",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.11.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 1540844,
+   "filesize_approx": 1540838,
+   "format_id": "278",
+   "format_note": "144p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 1505504,
+   "filesize_approx": 1505500,
+   "format_id": "394",
+   "format_note": "144p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.00M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "229",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D4015"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 4310122,
+   "filesize_approx": 4310118,
+   "format_id": "133",
+   "format_note": "240p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.4D4015"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "604",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.20.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 2706929,
+   "filesize_approx": 2706912,
+   "format_id": "242",
+   "format_note": "240p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 3095447,
+   "filesize_approx": 3095444,
+   "format_id": "395",
+   "format_note": "240p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.00M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "230",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D401E"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 8390921,
+   "filesize_approx": 8390899,
+   "format_id": "134",
+   "format_note": "360p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.4D401E"
+  },
+  {
+   "abr": null,
+   "acodec": "mp4a.40.2",
+   "ext": "mp4",
+   "filesize": null,
+   "filesize_approx": 11832459,
+   "format_id": "18",
+   "format_note": "360p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.42001E"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "605",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.21.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 6014765,
+   "filesize_approx": 6014758,
+   "format_id": "243",
+   "format_note": "360p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 5685561,
+   "filesize_approx": 5685558,
+   "format_id": "396",
+   "format_note": "360p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.01M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "231",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D401E"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 14103519,
+   "filesize_approx": 14103514,
+   "format_id": "135",
+   "format_note": "480p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.4D401E"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "606",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.30.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 9381481,
+   "filesize_approx": 9381456,
+   "format_id": "244",
+   "format_note": "480p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 9874826,
+   "filesize_approx": 9874803,
+   "format_id": "397",
+   "format_note": "480p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.04M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "232",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D401F"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 26455880,
+   "filesize_approx": 26455866,
+   "format_id": "136",
+   "format_note": "720p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.4D401F"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "609",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.31.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 17686717,
+   "filesize_approx": 17686713,
+   "format_id": "247",
+   "format_note": "720p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 17593076,
+   "filesize_approx": 17593056,
+   "format_id": "398",
+   "format_note": "720p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.05M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "270",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.640028"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 80911999,
+   "filesize_approx": 80911979,
+   "format_id": "137",
+   "format_note": "1080p, TV-S",
+   "protocol": "https",
+   "vcodec": "avc1.640028"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "614",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.40.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 30846580,
+   "filesize_approx": 30846567,
+   "format_id": "248",
+   "format_note": "1080p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 30415996,
+   "filesize_approx": 30415987,
+   "format_id": "399",
+   "format_note": "1080p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.08M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "620",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.50.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 151103346,
+   "filesize_approx": 151103333,
+   "format_id": "271",
+   "format_note": "1440p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 122168277,
+   "filesize_approx": 122168267,
+   "format_id": "400",
+   "format_note": "1440p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.12M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "625",
+   "format_note": "VISI",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.50.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 358608461,
+   "filesize_approx": 358608447,
+   "format_id": "313",
+   "format_note": "2160p, TV-S",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 240334643,
+   "filesize_approx": 240334631,
+   "format_id": "401",
+   "format_note": "2160p, TV-S",
+   "protocol": "https",
+   "vcodec": "av01.0.12M.08"
+  }
+ ],
+ "fulltitle": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+ "id": "dQw4w9WgXcQ",
+ "live_status": "not_live",
+ "original_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+ "release_year": null,
+ "thumbnail": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/maxresdefault.webp",
+ "thumbnails": [
+  {
+   "id": "0",
+   "preference": -37,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/3.jpg"
+  },
+  {
+   "id": "1",
+   "preference": -36,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/3.webp"
+  },
+  {
+   "id": "2",
+   "preference": -35,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/2.jpg"
+  },
+  {
+   "id": "3",
+   "preference": -34,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/2.webp"
+  },
+  {
+   "id": "4",
+   "preference": -33,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/1.jpg"
+  },
+  {
+   "id": "5",
+   "preference": -32,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/1.webp"
+  },
+  {
+   "id": "6",
+   "preference": -31,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/mq3.jpg"
+  },
+  {
+   "id": "7",
+   "preference": -30,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/mq3.webp"
+  },
+  {
+   "id": "8",
+   "preference": -29,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/mq2.jpg"
+  },
+  {
+   "id": "9",
+   "preference": -28,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/mq2.webp"
+  },
+  {
+   "id": "10",
+   "preference": -27,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/mq1.jpg"
+  },
+  {
+   "id": "11",
+   "preference": -26,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/mq1.webp"
+  },
+  {
+   "id": "12",
+   "preference": -25,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq3.jpg"
+  },
+  {
+   "id": "13",
+   "preference": -24,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/hq3.webp"
+  },
+  {
+   "id": "14",
+   "preference": -23,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq2.jpg"
+  },
+  {
+   "id": "15",
+   "preference": -22,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/hq2.webp"
+  },
+  {
+   "id": "16",
+   "preference": -21,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq1.jpg"
+  },
+  {
+   "id": "17",
+   "preference": -20,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/hq1.webp"
+  },
+  {
+   "id": "18",
+   "preference": -19,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/sd3.jpg"
+  },
+  {
+   "id": "19",
+   "preference": -18,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/sd3.webp"
+  },
+  {
+   "id": "20",
+   "preference": -17,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/sd2.jpg"
+  },
+  {
+   "id": "21",
+   "preference": -16,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/sd2.webp"
+  },
+  {
+   "id": "22",
+   "preference": -15,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/sd1.jpg"
+  },
+  {
+   "id": "23",
+   "preference": -14,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/sd1.webp"
+  },
+  {
+   "id": "24",
+   "preference": -13,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg"
+  },
+  {
+   "id": "25",
+   "preference": -12,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/default.webp"
+  },
+  {
+   "height": 180,
+   "id": "26",
+   "preference": -11,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg",
+   "width": 320
+  },
+  {
+   "id": "27",
+   "preference": -10,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/mqdefault.webp"
+  },
+  {
+   "id": "28",
+   "preference": -9,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/0.jpg"
+  },
+  {
+   "id": "29",
+   "preference": -8,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/0.webp"
+  },
+  {
+   "height": 94,
+   "id": "30",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg?sqp=-oaymwEbCKgBEF5IVfKriqkDDggBFQAAiEIYAXABwAEG&rs=AOn4CLDd2KtelLHaNSXrI9_5K-NvTscKNw",
+   "width": 168
+  },
+  {
+   "height": 110,
+   "id": "31",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg?sqp=-oaymwEbCMQBEG5IVfKriqkDDggBFQAAiEIYAXABwAEG&rs=AOn4CLBUpEOOWUXWkNyijQuZ4UPzp2BE-w",
+   "width": 196
+  },
+  {
+   "height": 138,
+   "id": "32",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg?sqp=-oaymwEcCPYBEIoBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLBCyhr8AqpJ1SxKVU6SyK5ODJ_IpA",
+   "width": 246
+  },
+  {
+   "height": 188,
+   "id": "33",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg?sqp=-oaymwEcCNACELwBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLB_p0PncTtkrhaNDZtntrE3gKkoYw",
+   "width": 336
+  },
+  {
+   "height": 360,
+   "id": "34",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+   "width": 480
+  },
+  {
+   "id": "35",
+   "preference": -6,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/hqdefault.webp"
+  },
+  {
+   "id": "36",
+   "preference": -5,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/sddefault.jpg"
+  },
+  {
+   "id": "37",
+   "preference": -4,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/sddefault.webp"
+  },
+  {
+   "height": 720,
+   "id": "38",
+   "preference": -3,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg",
+   "width": 1280
+  },
+  {
+   "id": "39",
+   "preference": -2,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/hq720.webp"
+  },
+  {
+   "height": 720,
+   "id": "40",
+   "preference": -1,
+   "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+   "width": 1280
+  },
+  {
+   "height": 1080,
+   "id": "41",
+   "preference": 0,
+   "url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/maxresdefault.webp",
+   "width": 1920
+  }
+ ],
+ "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+ "upload_date": "20091025",
+ "uploader": "Rick Astley",
+ "webpage_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+}

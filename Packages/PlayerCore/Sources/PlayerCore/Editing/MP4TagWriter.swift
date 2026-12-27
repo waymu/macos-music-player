@@ -99,7 +99,7 @@ struct MP4TagWriter: TagFormatWriter {
 ///
 /// Items replaced per field (inserted where the first old one was): title `©nam`, artist `©ART`, album `©alb`,
 /// album artist `aART`, genres `©gen` (one `", "`-joined string; a predefined-genre `gnre` is removed),
-/// track `trkn` / disc `disk` (keeping the stored total), comment `©cmt`, lyrics `©lyr`, artwork `covr`
+/// track `trkn` / disc `disk` (keeping the stored total), year `©day`, comment `©cmt`, lyrics `©lyr`, artwork `covr`
 /// (MP4 has no picture types, so the new image replaces all others).
 enum MP4ItemList {
     static func edit(in moov: inout MP4Box, applying edit: NormalizedEdit) throws {
@@ -130,6 +130,7 @@ enum MP4ItemList {
         replaceText(edit.genres.map { $0.joined(separator: ", ") }, name: "©gen", also: ["gnre"], in: &items)
         replaceNumber(edit.trackNumber, name: "trkn", length: 8, in: &items)
         replaceNumber(edit.discNumber, name: "disk", length: 6, in: &items)
+        replaceText(edit.year.map(NormalizedEdit.yearText), name: "©day", in: &items)
         replaceText(edit.comment, name: "©cmt", in: &items)
         replaceText(edit.lyrics, name: "©lyr", in: &items)
         switch edit.artwork {

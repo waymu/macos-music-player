@@ -6,6 +6,8 @@ import PlayerCore
 enum SidebarItem: Hashable, Codable, Sendable {
     case songs, artists, albums, genres, folders
     case playlist(Playlist.ID)
+    /// This session's YouTube downloads (shown once there are any).
+    case downloads
 
     static let libraryItems: [SidebarItem] = [.songs, .artists, .albums, .genres, .folders]
 }
@@ -50,6 +52,14 @@ final class Navigator {
     var queueToRename: QueueSummary?
     /// The Queue inspector shows all queues instead of the active queue's songs (docs/design/queues.md).
     var showsQueueList = false
+    /// Download from YouTube… (menu, toolbar, ⌘V or a dropped link), optionally with a link to fill in.
+    var downloadSheetRequest: DownloadSheetRequest?
+
+    /// Opens the download sheet, unless it's already open (a second request would replace it and lose its state).
+    func showDownloadSheet(prefill: String? = nil) {
+        guard downloadSheetRequest == nil else { return }
+        downloadSheetRequest = DownloadSheetRequest(prefill: prefill)
+    }
 
     struct RevealRequest: Equatable {
         let trackID: Track.ID
@@ -80,4 +90,10 @@ final class Navigator {
             isInspectorPresented = true
         }
     }
+}
+
+/// A request to present the download sheet.
+struct DownloadSheetRequest: Identifiable {
+    let id = UUID()
+    var prefill: String?
 }

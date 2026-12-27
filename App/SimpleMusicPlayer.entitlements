@@ -10,5 +10,8 @@
 	<true/>
 	<key>com.apple.security.assets.music.read-write</key>
 	<true/>
+	<!-- YouTube downloads: video info, artwork and the downloader components' update checks. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
 </dict>
 </plist>

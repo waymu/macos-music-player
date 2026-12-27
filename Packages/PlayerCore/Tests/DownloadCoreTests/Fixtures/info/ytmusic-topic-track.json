@@ -1,0 +1,705 @@
+{
+ "_type": "video",
+ "album": "Whenever You Need Somebody",
+ "artist": "Rick Astley",
+ "artists": [
+  "Rick Astley"
+ ],
+ "categories": [
+  "Music"
+ ],
+ "channel": "Rick Astley",
+ "channel_id": "UCwZEU0wAwIyZb4x5G_KJp2w",
+ "creator": "Rick Astley",
+ "creators": [
+  "Rick Astley"
+ ],
+ "duration": 234,
+ "extractor_key": "Youtube",
+ "formats": [
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mhtml",
+   "filesize_approx": null,
+   "format_id": "sb2",
+   "format_note": "storyboard",
+   "protocol": "mhtml",
+   "vcodec": "none"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mhtml",
+   "filesize_approx": null,
+   "format_id": "sb1",
+   "format_note": "storyboard",
+   "protocol": "mhtml",
+   "vcodec": "none"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mhtml",
+   "filesize_approx": null,
+   "format_id": "sb0",
+   "format_note": "storyboard",
+   "protocol": "mhtml",
+   "vcodec": "none"
+  },
+  {
+   "abr": null,
+   "ext": "mp4",
+   "format_id": "233",
+   "format_note": "Default, low",
+   "protocol": "m3u8_native",
+   "vcodec": "none"
+  },
+  {
+   "abr": null,
+   "ext": "mp4",
+   "format_id": "234",
+   "format_note": "Default, high",
+   "protocol": "m3u8_native",
+   "vcodec": "none"
+  },
+  {
+   "abr": 48.863,
+   "acodec": "mp4a.40.5",
+   "ext": "m4a",
+   "filesize": 1427211,
+   "filesize_approx": 1427202,
+   "format_id": "139",
+   "format_note": "low",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 48.513,
+   "acodec": "opus",
+   "ext": "webm",
+   "filesize": 1417095,
+   "filesize_approx": 1417070,
+   "format_id": "249",
+   "format_note": "low",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 64.24,
+   "acodec": "opus",
+   "ext": "webm",
+   "filesize": 1876484,
+   "filesize_approx": 1876458,
+   "format_id": "250",
+   "format_note": "low",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 129.557,
+   "acodec": "mp4a.40.2",
+   "ext": "m4a",
+   "filesize": 3784162,
+   "filesize_approx": 3784133,
+   "format_id": "140",
+   "format_note": "medium",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 128.324,
+   "acodec": "opus",
+   "ext": "webm",
+   "filesize": 3748382,
+   "filesize_approx": 3748360,
+   "format_id": "251",
+   "format_note": "medium",
+   "protocol": "https",
+   "vcodec": "none"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "602",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.10.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "269",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D400B"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 248565,
+   "filesize_approx": 248563,
+   "format_id": "160",
+   "format_note": "144p",
+   "protocol": "https",
+   "vcodec": "avc1.4D400B"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "603",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.11.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 520057,
+   "filesize_approx": 520053,
+   "format_id": "278",
+   "format_note": "144p",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 545282,
+   "filesize_approx": 545257,
+   "format_id": "394",
+   "format_note": "144p",
+   "protocol": "https",
+   "vcodec": "av01.0.00M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "229",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D400C"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 354636,
+   "filesize_approx": 354607,
+   "format_id": "133",
+   "format_note": "240p",
+   "protocol": "https",
+   "vcodec": "avc1.4D400C"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "604",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.20.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 591868,
+   "filesize_approx": 591839,
+   "format_id": "242",
+   "format_note": "240p",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 852675,
+   "filesize_approx": 852669,
+   "format_id": "395",
+   "format_note": "240p",
+   "protocol": "https",
+   "vcodec": "av01.0.00M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "230",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D4015"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 504071,
+   "filesize_approx": 504049,
+   "format_id": "134",
+   "format_note": "360p",
+   "protocol": "https",
+   "vcodec": "avc1.4D4015"
+  },
+  {
+   "abr": null,
+   "acodec": "mp4a.40.2",
+   "ext": "mp4",
+   "filesize": null,
+   "filesize_approx": 4273117,
+   "format_id": "18",
+   "format_note": "360p",
+   "protocol": "https",
+   "vcodec": "avc1.42001E"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "605",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.21.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 1063410,
+   "filesize_approx": 1063383,
+   "format_id": "243",
+   "format_note": "360p",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 1569212,
+   "filesize_approx": 1569184,
+   "format_id": "396",
+   "format_note": "360p",
+   "protocol": "https",
+   "vcodec": "av01.0.00M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "231",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D401E"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 701305,
+   "filesize_approx": 701299,
+   "format_id": "135",
+   "format_note": "480p",
+   "protocol": "https",
+   "vcodec": "avc1.4D401E"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "606",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.30.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 1412052,
+   "filesize_approx": 1412032,
+   "format_id": "244",
+   "format_note": "480p",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 2885557,
+   "filesize_approx": 2885541,
+   "format_id": "397",
+   "format_note": "480p",
+   "protocol": "https",
+   "vcodec": "av01.0.01M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "232",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.4D401F"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 1007395,
+   "filesize_approx": 1007368,
+   "format_id": "136",
+   "format_note": "720p",
+   "protocol": "https",
+   "vcodec": "avc1.4D401F"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "609",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.31.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 2256329,
+   "filesize_approx": 2256319,
+   "format_id": "247",
+   "format_note": "720p",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 4933727,
+   "filesize_approx": 4933717,
+   "format_id": "398",
+   "format_note": "720p",
+   "protocol": "https",
+   "vcodec": "av01.0.04M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "270",
+   "protocol": "m3u8_native",
+   "vcodec": "avc1.640020"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 3171316,
+   "filesize_approx": 3171312,
+   "format_id": "137",
+   "format_note": "1080p",
+   "protocol": "https",
+   "vcodec": "avc1.640020"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "614",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.40.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "webm",
+   "filesize": 3824191,
+   "filesize_approx": 3824190,
+   "format_id": "248",
+   "format_note": "1080p",
+   "protocol": "https",
+   "vcodec": "vp9"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "filesize": 10395075,
+   "filesize_approx": 10395052,
+   "format_id": "399",
+   "format_note": "1080p",
+   "protocol": "https",
+   "vcodec": "av01.0.08M.08"
+  },
+  {
+   "abr": 0,
+   "acodec": "none",
+   "ext": "mp4",
+   "format_id": "616",
+   "format_note": "Premium",
+   "protocol": "m3u8_native",
+   "vcodec": "vp09.00.40.08"
+  }
+ ],
+ "fulltitle": "Whenever You Need Somebody",
+ "id": "raBobo3GZYA",
+ "live_status": "not_live",
+ "original_url": "https://music.youtube.com/watch?v=raBobo3GZYA",
+ "release_date": "19871112",
+ "release_year": 1988,
+ "thumbnail": "https://i.ytimg.com/vi_webp/raBobo3GZYA/maxresdefault.webp",
+ "thumbnails": [
+  {
+   "height": 226,
+   "id": "0",
+   "preference": -39,
+   "url": "https://yt3.googleusercontent.com/eC9DfRcYSk4FE-fvDCJSu_4xsKdVMKxwmFTYFZwP8OqB7R4TKxAjKoR-Kp1lXeRi2WddPFYulSte4eW-=w226-h226-l90-rj",
+   "width": 226
+  },
+  {
+   "height": 302,
+   "id": "1",
+   "preference": -39,
+   "url": "https://yt3.googleusercontent.com/eC9DfRcYSk4FE-fvDCJSu_4xsKdVMKxwmFTYFZwP8OqB7R4TKxAjKoR-Kp1lXeRi2WddPFYulSte4eW-=w302-h302-l90-rj",
+   "width": 302
+  },
+  {
+   "height": 544,
+   "id": "2",
+   "preference": -39,
+   "url": "https://yt3.googleusercontent.com/eC9DfRcYSk4FE-fvDCJSu_4xsKdVMKxwmFTYFZwP8OqB7R4TKxAjKoR-Kp1lXeRi2WddPFYulSte4eW-=w544-h544-l90-rj",
+   "width": 544
+  },
+  {
+   "id": "3",
+   "preference": -37,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/3.jpg"
+  },
+  {
+   "id": "4",
+   "preference": -36,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/3.webp"
+  },
+  {
+   "id": "5",
+   "preference": -35,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/2.jpg"
+  },
+  {
+   "id": "6",
+   "preference": -34,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/2.webp"
+  },
+  {
+   "id": "7",
+   "preference": -33,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/1.jpg"
+  },
+  {
+   "id": "8",
+   "preference": -32,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/1.webp"
+  },
+  {
+   "id": "9",
+   "preference": -31,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/mq3.jpg"
+  },
+  {
+   "id": "10",
+   "preference": -30,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/mq3.webp"
+  },
+  {
+   "id": "11",
+   "preference": -29,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/mq2.jpg"
+  },
+  {
+   "id": "12",
+   "preference": -28,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/mq2.webp"
+  },
+  {
+   "id": "13",
+   "preference": -27,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/mq1.jpg"
+  },
+  {
+   "id": "14",
+   "preference": -26,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/mq1.webp"
+  },
+  {
+   "id": "15",
+   "preference": -25,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/hq3.jpg"
+  },
+  {
+   "id": "16",
+   "preference": -24,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/hq3.webp"
+  },
+  {
+   "id": "17",
+   "preference": -23,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/hq2.jpg"
+  },
+  {
+   "id": "18",
+   "preference": -22,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/hq2.webp"
+  },
+  {
+   "id": "19",
+   "preference": -21,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/hq1.jpg"
+  },
+  {
+   "id": "20",
+   "preference": -20,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/hq1.webp"
+  },
+  {
+   "id": "21",
+   "preference": -19,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/sd3.jpg"
+  },
+  {
+   "id": "22",
+   "preference": -18,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/sd3.webp"
+  },
+  {
+   "id": "23",
+   "preference": -17,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/sd2.jpg"
+  },
+  {
+   "id": "24",
+   "preference": -16,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/sd2.webp"
+  },
+  {
+   "id": "25",
+   "preference": -15,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/sd1.jpg"
+  },
+  {
+   "id": "26",
+   "preference": -14,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/sd1.webp"
+  },
+  {
+   "id": "27",
+   "preference": -13,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/default.jpg"
+  },
+  {
+   "id": "28",
+   "preference": -12,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/default.webp"
+  },
+  {
+   "height": 180,
+   "id": "29",
+   "preference": -11,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/mqdefault.jpg",
+   "width": 320
+  },
+  {
+   "id": "30",
+   "preference": -10,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/mqdefault.webp"
+  },
+  {
+   "id": "31",
+   "preference": -9,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/0.jpg"
+  },
+  {
+   "id": "32",
+   "preference": -8,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/0.webp"
+  },
+  {
+   "id": "33",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/hqdefault.jpg"
+  },
+  {
+   "height": 94,
+   "id": "34",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/hqdefault.jpg?sqp=-oaymwEbCKgBEF5IVfKriqkDDggBFQAAiEIYAXABwAEG&rs=AOn4CLBW87SLJUcjD4edL6Nfc2i4c2MbUA",
+   "width": 168
+  },
+  {
+   "height": 110,
+   "id": "35",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/hqdefault.jpg?sqp=-oaymwEbCMQBEG5IVfKriqkDDggBFQAAiEIYAXABwAEG&rs=AOn4CLDhBJ-Z2AGw6fDzwEssBQYU_c8rug",
+   "width": 196
+  },
+  {
+   "height": 138,
+   "id": "36",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/hqdefault.jpg?sqp=-oaymwEcCPYBEIoBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLDW5jXzqSM1xj2ghgHEVfL_qoZv7A",
+   "width": 246
+  },
+  {
+   "height": 188,
+   "id": "37",
+   "preference": -7,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/hqdefault.jpg?sqp=-oaymwEcCNACELwBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAUzwiHOYWCYRv3f0cWwePrvJg3rA",
+   "width": 336
+  },
+  {
+   "id": "38",
+   "preference": -6,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/hqdefault.webp"
+  },
+  {
+   "id": "39",
+   "preference": -5,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/sddefault.jpg"
+  },
+  {
+   "id": "40",
+   "preference": -4,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/sddefault.webp"
+  },
+  {
+   "height": 720,
+   "id": "41",
+   "preference": -3,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/hq720.jpg",
+   "width": 1280
+  },
+  {
+   "id": "42",
+   "preference": -2,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/hq720.webp"
+  },
+  {
+   "height": 720,
+   "id": "43",
+   "preference": -1,
+   "url": "https://i.ytimg.com/vi/raBobo3GZYA/maxresdefault.jpg",
+   "width": 1280
+  },
+  {
+   "height": 1080,
+   "id": "44",
+   "preference": 0,
+   "url": "https://i.ytimg.com/vi_webp/raBobo3GZYA/maxresdefault.webp",
+   "width": 1920
+  }
+ ],
+ "title": "Whenever You Need Somebody",
+ "track": "Whenever You Need Somebody",
+ "upload_date": "20210721",
+ "uploader": "Rick Astley",
+ "webpage_url": "https://www.youtube.com/watch?v=raBobo3GZYA"
+}

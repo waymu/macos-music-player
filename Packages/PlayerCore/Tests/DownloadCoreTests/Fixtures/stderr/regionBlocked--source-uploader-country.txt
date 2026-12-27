@@ -1,0 +1,6 @@
+[youtube] Extracting URL: https://www.youtube.com/watch?v=dQw4w9WgXcQ
+[youtube] dQw4w9WgXcQ: Downloading webpage
+[youtube] dQw4w9WgXcQ: Downloading tv client config
+[youtube] dQw4w9WgXcQ: Downloading player e03ac44d-tcl
+[youtube] dQw4w9WgXcQ: Downloading tv player API JSON
+ERROR: [youtube] dQw4w9WgXcQ: The uploader has not made this video available in your country

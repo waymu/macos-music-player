@@ -34,7 +34,10 @@ struct GetInfoView: View {
 
             Group {
                 switch tab {
-                case .details: DetailsTab(draft: $draft, placeholderTitle: track?.fileNameWithoutExtension ?? "", index: app.library.index)
+                case .details:
+                    Form { TagFields(draft: $draft, placeholderTitle: track?.fileNameWithoutExtension ?? "", showsComment: true, index: app.library.index) }
+                        .formStyle(.columns)
+                        .padding(.horizontal, 20)
                 case .artwork: ArtworkTab(draft: $draft)
                 case .lyrics: LyricsTab(lyrics: $draft.lyrics)
                 case .file: if let track { FileTab(track: track, baseName: $draft.fileName) }
@@ -126,104 +129,6 @@ struct GetInfoView: View {
         } catch {
             saveError = error.localizedDescription
         }
-    }
-}
-
-/// Editable copy of a song's tags.
-struct TagDraft: Equatable {
-    var title = ""
-    var artist = ""
-    var album = ""
-    var albumArtist = ""
-    /// Comma-separated genres ("Rock, Indie").
-    var genres = ""
-    var trackNumber = ""
-    var discNumber = ""
-    var comment = ""
-    var lyrics = ""
-    var artwork: Data?
-    /// The file name without its extension (renaming happens in the File tab).
-    var fileName = ""
-
-    init() {}
-
-    init(track: Track, lyrics: String?, artwork: Data?) {
-        let m = track.metadata
-        title = m.title ?? ""
-        artist = m.artist ?? ""
-        album = m.album ?? ""
-        albumArtist = m.albumArtist ?? ""
-        genres = m.genres.joined(separator: ", ")
-        trackNumber = m.trackNumber.map(String.init) ?? ""
-        discNumber = m.discNumber.map(String.init) ?? ""
-        comment = m.comment ?? ""
-        self.lyrics = lyrics ?? ""
-        self.artwork = artwork
-        fileName = track.fileNameWithoutExtension
-    }
-
-    /// The changes from `original`, field by field; empty text removes a field.
-    func edit(comparedTo original: TagDraft) -> TagEdit {
-        var edit = TagEdit()
-        func text(_ value: String) -> String? {
-            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
-        if title != original.title { edit.title = .some(text(title)) }
-        if artist != original.artist { edit.artist = .some(text(artist)) }
-        if album != original.album { edit.album = .some(text(album)) }
-        if albumArtist != original.albumArtist { edit.albumArtist = .some(text(albumArtist)) }
-        if genres != original.genres {
-            edit.genres = genres.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        }
-        if trackNumber != original.trackNumber { edit.trackNumber = .some(Int(trackNumber)) }
-        if discNumber != original.discNumber { edit.discNumber = .some(Int(discNumber)) }
-        if comment != original.comment { edit.comment = .some(text(comment)) }
-        if lyrics != original.lyrics { edit.lyrics = .some(lyrics.isEmpty ? nil : lyrics) }
-        if artwork != original.artwork { edit.artwork = artwork.map { .replace($0) } ?? .remove }
-        return edit
-    }
-}
-
-private struct DetailsTab: View {
-    @Binding var draft: TagDraft
-    let placeholderTitle: String
-    /// For completing artist and album names from the library (parity T-3). Suggestion popups are hosted
-    /// separately, so they get plain values.
-    let index: LibraryIndex
-
-    var body: some View {
-        Form {
-            TextField("Title", text: $draft.title, prompt: Text(placeholderTitle))
-            TextField("Artist", text: $draft.artist)
-                .textInputSuggestions(EditAlbumInfoSheet.artistSuggestions(for: draft.artist, in: index), id: \.self) { Text($0).textInputCompletion($0) }
-            TextField("Album", text: $draft.album)
-                .textInputSuggestions(EditAlbumInfoSheet.albumSuggestions(for: draft.album, in: index), id: \.self) { Text($0).textInputCompletion($0) }
-            TextField("Album Artist", text: $draft.albumArtist)
-                .textInputSuggestions(EditAlbumInfoSheet.artistSuggestions(for: draft.albumArtist, in: index), id: \.self) { Text($0).textInputCompletion($0) }
-            TextField("Genre", text: $draft.genres, prompt: Text("Rock, Indie"))
-            LabeledContent("Track") {
-                HStack {
-                    TextField("Track", text: digits($draft.trackNumber)).labelsHidden().frame(width: 56)
-                    Text("Disc").foregroundStyle(.secondary)
-                    TextField("Disc", text: digits($draft.discNumber)).labelsHidden().frame(width: 56)
-                    Spacer()
-                }
-            }
-            LabeledContent("Comment") {
-                TextEditor(text: $draft.comment)
-                    .font(.body)
-                    .frame(height: 54)
-                    .scrollContentBackground(.hidden)
-                    .background(.background, in: .rect(cornerRadius: 4))
-            }
-        }
-        .formStyle(.columns)
-        .padding(.horizontal, 20)
-    }
-
-    private func digits(_ binding: Binding<String>) -> Binding<String> {
-        Binding(get: { binding.wrappedValue }, set: { binding.wrappedValue = String($0.filter(\.isNumber).prefix(4)) })
     }
 }
 

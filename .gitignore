@@ -11,6 +11,7 @@ Packages/*/.build/
 
 # Generated
 App/Info.plist
+App/DownloaderService-Info.plist
 Fixtures/generated/
 
 # macOS
