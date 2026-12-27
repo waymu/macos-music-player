@@ -418,3 +418,26 @@ struct LibraryTextTests {
         #expect(LibraryText.scanSummary(.init(added: 12, changed: true)) == "Added 12 songs")
     }
 }
+
+@Suite("Inspector tabs")
+@MainActor
+struct InspectorTabTests {
+    /// The tab is remembered by its raw value (`layout.inspectorTab`), so the names must not change.
+    @Test func everyTabRoundTripsThroughItsStoredValue() {
+        for tab in InspectorTab.allCases { #expect(InspectorTab(rawValue: tab.rawValue) == tab) }
+        #expect(InspectorTab.allCases.map(\.rawValue) == ["nowPlaying", "queue", "lyrics", "loops"])
+        #expect(Set(InspectorTab.allCases.map(\.symbol)).count == InspectorTab.allCases.count, "each tab has its own symbol")
+    }
+
+    @Test func showNowPlayingShowsTheTabAndTogglesItAway() {
+        let navigator = Navigator()
+        navigator.isInspectorPresented = false
+        navigator.toggleInspector(.nowPlaying)
+        #expect(navigator.isInspectorPresented && navigator.inspectorTab == .nowPlaying)
+        navigator.toggleInspector(.nowPlaying)
+        #expect(!navigator.isInspectorPresented)
+        navigator.toggleInspector(.queue)
+        navigator.toggleInspector(.nowPlaying) // from another tab: switches, stays shown
+        #expect(navigator.isInspectorPresented && navigator.inspectorTab == .nowPlaying)
+    }
+}
