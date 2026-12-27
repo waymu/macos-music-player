@@ -18,13 +18,17 @@ public extension PlayerController {
     ///   it, playback jumps there and the queue stays as the user left it, otherwise it's refreshed from
     ///   `trackIDs`.
     /// - Otherwise an empty active queue is filled, or a new queue named `source.name` is created.
-    /// - Parameter index: The chosen song; `nil` plays from the start (shuffled: a fresh random order).
-    func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil, in source: QueueSource, shuffled: Bool = false) async {
+    /// - Parameters:
+    ///   - index: The song to start with; `nil` plays from the start (shuffled: a fresh random order).
+    ///   - chosen: The user picked that song (double-click or Play on a row): if it can't be played it stays
+    ///     current, stopped. A list's Play button leaves it `false`, so a broken song is skipped
+    ///     (``play(_:startingAt:chosen:)``).
+    func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil, chosen: Bool = false, in source: QueueSource, shuffled: Bool = false) async {
         guard !knownTracks(trackIDs).isEmpty else { return }
         if let key = source.key, let existing = queues.first(where: { $0.source == key }) {
             if existing.id != activeQueueID { await switchQueue(to: existing.id, autoplay: false) }
             guard activeQueueID == existing.id else { return }
-            if !shuffled, jumpToChosenSong(of: trackIDs, at: index) { return }
+            if !shuffled, jumpToChosenSong(of: trackIDs, at: index, chosen: chosen) { return }
         } else if queue.isEmpty, let active = activeQueue {
             let name = Self.isDefaultQueueName(active.name) || active.source != nil ? source.name : active.name
             do {
@@ -39,7 +43,7 @@ public extension PlayerController {
         } else {
             guard await createQueue(named: source.name, source: source.key, activate: true) != nil else { return }
         }
-        if shuffled { shuffleAndPlay(trackIDs) } else { play(trackIDs, startingAt: index) }
+        if shuffled { shuffleAndPlay(trackIDs) } else { play(trackIDs, startingAt: index, chosen: chosen) }
     }
 
     /// Makes another queue active. `autoplay` `nil` keeps the play state: if music was playing, the other queue
@@ -104,14 +108,15 @@ public extension PlayerController {
 }
 
 extension PlayerController {
-    /// Jumps to the chosen song if the active queue has it (resuming where it was). Returns `false` if not.
-    private func jumpToChosenSong(of trackIDs: [Track.ID], at index: Int?) -> Bool {
-        let chosen = index.flatMap { trackIDs.indices.contains($0) ? trackIDs[$0] : nil } ?? trackIDs.first
-        guard let chosen, let item = queue.activeItems.first(where: { $0.trackID == chosen }) else { return false }
+    /// Jumps to the song at `index` (or the first) if the active queue has it (resuming where it was). Returns
+    /// `false` if not.
+    private func jumpToChosenSong(of trackIDs: [Track.ID], at index: Int?, chosen: Bool) -> Bool {
+        let picked = index.flatMap { trackIDs.indices.contains($0) ? trackIDs[$0] : nil }
+        guard let song = picked ?? trackIDs.first, let item = queue.activeItems.first(where: { $0.trackID == song }) else { return false }
         if item.id == queue.currentItemID, loadedItemID == item.id {
             if !isPlaying { resume() }
         } else {
-            skip(to: item.id)
+            skip(to: item.id, skipsUnplayable: !chosen || picked == nil)
         }
         return true
     }

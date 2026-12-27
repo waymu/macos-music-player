@@ -52,6 +52,28 @@ struct MultipleQueuesTests {
         #expect(h.player.isPlaying)
     }
 
+    /// A list's Play button in the list's queue skips a broken first song, the first time (new queue) and when the
+    /// queue exists (jump); choosing that song stays on it, stopped (parity PM-8).
+    @Test func listPlaySkipsABrokenFirstSongInItsQueueButChoosingItStaysStopped() async throws {
+        let h = try await PlayerHarness.make(trackCount: 4)
+        h.player.play([h.ids[3]]) // something else in the migrated queue, so the album gets a queue of its own
+        h.fake.failingURLs = [h.url(0)]
+        let album = Array(h.ids[0..<3])
+        await h.player.play(album, startingAt: 0, in: Self.album)
+        #expect(h.player.activeQueue?.source == "album:a")
+        #expect(h.player.currentTrack?.id == h.ids[1], "the first playable song starts")
+        #expect(h.player.isPlaying)
+
+        await h.player.play(album, startingAt: 0, chosen: true, in: Self.album) // double-click on the broken row
+        #expect(h.player.currentTrack?.id == h.ids[0], "the chosen song stays current")
+        #expect(!h.player.isPlaying)
+        #expect(h.player.lastFailure?.trackID == h.ids[0])
+
+        await h.player.play(album, startingAt: 0, in: Self.album) // Play again: the queue exists, jump to its start
+        #expect(h.player.currentTrack?.id == h.ids[1], "skipped again")
+        #expect(h.player.isPlaying)
+    }
+
     @Test func replayingASourceWithANewSongRefreshesItsQueue() async throws {
         let h = try await PlayerHarness.make(trackCount: 4)
         await h.player.play([h.ids[0], h.ids[1]], startingAt: 0, in: Self.folder)

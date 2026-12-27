@@ -99,7 +99,8 @@ struct PlayerControllerTests {
     @Test func previousGoesBackSkippingUnplayable() async throws {
         let h = try await PlayerHarness.make()
         h.fake.failingURLs = [h.url(1)]
-        h.player.play(h.ids, startingAt: 1) // fails → skips to index 2
+        h.player.play(h.ids)
+        h.player.next() // fails → skips to index 2
         #expect(h.player.currentTrack?.id == h.ids[2])
         #expect(h.player.unplayableTrackIDs == [h.ids[1]])
         h.fake.currentTime = 3
@@ -155,23 +156,38 @@ struct PlayerControllerTests {
         #expect(h.player.isPlaying)
     }
 
-    /// "Stop After Each Song" ends every song the way Stop After Current Song does: paused at the start of the
-    /// next song (Android's "Play once" stayed on the song; one rule for both, docs/design/sleep-timer.md).
-    @Test func stopAfterEachSongPausesAtTheStartOfTheNextSong() async throws {
+    /// "Stop After Each Song" is Android's "Play once" (PM-5): every song ends paused at its own start, and the next
+    /// Play plays it again. Stop After Current Song ends the same way (one rule, docs/design/sleep-timer.md).
+    @Test func stopAfterEachSongStaysOnTheFinishedSongAtItsStart() async throws {
         let h = try await PlayerHarness.make()
         h.player.setRepeatMode(.stopAfterCurrent)
         h.player.play(h.ids, startingAt: 1)
         #expect(h.fake.nextURL == nil)
         h.fake.currentTime = 170
         h.fake.finishItem()
-        #expect(h.player.currentTrack?.id == h.ids[2])
+        #expect(h.player.currentTrack?.id == h.ids[1], "stays on the song that ended")
+        #expect(h.player.currentItem?.id == h.player.queue.items[1].id)
         #expect(!h.player.isPlaying)
         #expect(h.fake.currentTime == 0)
-        #expect(h.fake.nextURL == nil, "still stops after the next one")
+        #expect(h.fake.loadedURL == h.url(1))
+        #expect(h.player.repeatMode == .stopAfterCurrent, "a mode: stays on")
+        #expect(h.fake.nextURL == nil, "still stops after this one")
         h.player.resume()
+        #expect(h.player.isPlaying)
         h.fake.finishItem()
-        #expect(h.player.currentTrack?.id == h.ids[3])
+        #expect(h.player.currentTrack?.id == h.ids[1], "Play replays the song, and it stops there again")
         #expect(!h.player.isPlaying)
+        #expect(h.fake.currentTime == 0)
+    }
+
+    @Test func stopAfterEachSongAtTheEndOfTheQueueStaysOnTheLastSong() async throws {
+        let h = try await PlayerHarness.make(trackCount: 3)
+        h.player.setRepeatMode(.stopAfterCurrent)
+        h.player.play(h.ids, startingAt: 2)
+        h.fake.finishItem()
+        #expect(h.player.currentTrack?.id == h.ids[2], "no wrap to the first song")
+        #expect(!h.player.isPlaying)
+        #expect(h.fake.currentTime == 0)
     }
 
     // MARK: Open With
@@ -195,7 +211,7 @@ struct PlayerControllerTests {
 
     // MARK: Stop After Current Song (one-shot)
 
-    @Test func stopAfterCurrentSongCancelsGaplessNextAndStopsOnTheFollowingSong() async throws {
+    @Test func stopAfterCurrentSongCancelsGaplessNextAndStopsOnTheSameSongAtItsStart() async throws {
         let h = try await PlayerHarness.make()
         h.player.play(h.ids, startingAt: 1)
         #expect(h.fake.nextURL == h.url(2))
@@ -203,15 +219,32 @@ struct PlayerControllerTests {
         #expect(h.fake.nextURL == nil, "turning it on re-plans the gapless successor")
         h.fake.currentTime = 170
         h.fake.finishItem()
-        #expect(h.player.currentTrack?.id == h.ids[2], "ready to continue with the next song")
+        #expect(h.player.currentTrack?.id == h.ids[1], "stays on the song that ended")
+        #expect(h.player.currentItem?.id == h.player.queue.items[1].id)
         #expect(!h.player.isPlaying)
         #expect(h.fake.currentTime == 0)
+        #expect(h.fake.loadedURL == h.url(1))
         #expect(!h.player.stopsAfterCurrentSong, "one-shot: clears itself when it fires")
-        #expect(h.fake.nextURL == h.url(3), "the stopped-at song gets its successor again")
+        #expect(h.fake.nextURL == h.url(2), "the song gets its gapless successor again")
         h.player.resume()
+        #expect(h.player.currentTrack?.id == h.ids[1], "Play plays the same song again")
         h.fake.finishItem()
-        #expect(h.player.currentTrack?.id == h.ids[3])
+        #expect(h.player.currentTrack?.id == h.ids[2])
         #expect(h.player.isPlaying, "only the one song was affected")
+    }
+
+    @Test(arguments: [RepeatMode.off, .all])
+    func stopAfterCurrentSongAtTheEndOfTheQueueStaysOnTheLastSong(_ mode: RepeatMode) async throws {
+        let h = try await PlayerHarness.make(trackCount: 3)
+        h.player.setRepeatMode(mode)
+        h.player.play(h.ids, startingAt: 2)
+        h.player.stopsAfterCurrentSong = true
+        h.fake.finishItem()
+        #expect(h.player.currentTrack?.id == h.ids[2], "no wrap to the first song")
+        #expect(!h.player.isPlaying)
+        #expect(h.fake.currentTime == 0)
+        #expect(!h.player.stopsAfterCurrentSong)
+        #expect(h.fake.nextURL == (mode == .all ? h.url(0) : nil), "the repeat mode's own successor again")
     }
 
     @Test func stopAfterCurrentSongWithRepeatOneStaysOnTheSong() async throws {
@@ -222,8 +255,14 @@ struct PlayerControllerTests {
         h.fake.finishItem()
         #expect(h.player.currentTrack?.id == h.ids[1])
         #expect(!h.player.isPlaying)
+        #expect(h.fake.currentTime == 0)
+        #expect(!h.player.stopsAfterCurrentSong)
         #expect(h.player.repeatMode == .one, "repeat mode is untouched")
         #expect(h.fake.nextURL == h.url(1))
+        h.player.resume()
+        h.fake.finishItem()
+        #expect(h.player.currentTrack?.id == h.ids[1])
+        #expect(h.player.isPlaying, "Repeat One goes on as before once the flag has fired")
     }
 
     @Test func stopAfterCurrentSongStaysOnAcrossSkipsAndClearsWithTheQueue() async throws {
@@ -237,18 +276,95 @@ struct PlayerControllerTests {
         #expect(!h.player.stopsAfterCurrentSong)
     }
 
+    /// With loops on, the song "starts" at its first loop, so that's where it stops.
     @Test func stopAfterCurrentSongWithLoopsStopsAfterTheLastLoop() async throws {
         let h = try await PlayerHarness.make()
         h.player.play(h.ids)
         h.player.setLoops(TrackLoops(isEnabled: true, sections: [LoopSection(start: 10, end: 20, repeatCount: 2)]), for: h.ids[0])
         h.player.stopsAfterCurrentSong = true
         h.fake.finishLoopRegion()
-        #expect(h.player.currentTrack?.id == h.ids[1])
+        #expect(h.player.currentTrack?.id == h.ids[0], "stays on the song")
         #expect(!h.player.isPlaying)
+        #expect(h.fake.currentTime == 10, "ready at its first loop")
         #expect(!h.player.stopsAfterCurrentSong)
     }
 
     // MARK: Errors
+
+    /// Android PM-8: a broken song the user starts directly becomes current with playback stopped, and its error
+    /// shows in the player bar. Nothing walks on to the following song.
+    @Test func brokenSongPlayedDirectlyStaysCurrentAndStopped() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 0)
+        h.player.setLoops(TrackLoops(isEnabled: true, sections: [LoopSection(start: 10, end: 20, repeatCount: 2)]), for: h.ids[0])
+        h.fake.failingURLs = [h.url(2)]
+        let loads = h.fake.loadCount
+        h.player.play(h.ids, startingAt: 2, chosen: true) // double-click on its row
+        #expect(h.player.currentTrack?.id == h.ids[2], "the chosen song stays current")
+        #expect(h.player.currentItem?.id == h.player.queue.items[2].id)
+        #expect(!h.player.isPlaying)
+        #expect(h.fake.loadedURL == nil, "stopped, nothing loaded")
+        #expect(h.fake.loadCount == loads + 1, "no other song was tried")
+        #expect(h.player.unplayableTrackIDs == [h.ids[2]])
+        #expect(h.player.lastFailure?.trackID == h.ids[2], "the error the player bar shows")
+        #expect(h.player.currentLoops == nil, "not the loops of the song before it")
+        #expect(h.player.loopState == .inactive)
+
+        h.player.resume()
+        #expect(h.player.currentTrack?.id == h.ids[2], "Play tries it again and stays on it")
+        #expect(!h.player.isPlaying)
+        h.player.next()
+        #expect(h.player.currentTrack?.id == h.ids[3], "Next moves on")
+    }
+
+    @Test func brokenQueueItemChosenDirectlyStaysCurrentAndStopped() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 0)
+        h.fake.failingURLs = [h.url(3)]
+        h.player.skip(to: h.player.queue.items[3].id)
+        #expect(h.player.currentTrack?.id == h.ids[3])
+        #expect(h.player.currentItem?.id == h.player.queue.items[3].id)
+        #expect(!h.player.isPlaying)
+        #expect(h.player.unplayableTrackIDs == [h.ids[3]])
+        #expect(h.player.lastFailure?.trackID == h.ids[3])
+    }
+
+    /// Playback still skips a broken song it reaches: at the end of the song before it, and with Next.
+    @Test func brokenSongReachedDuringPlaybackIsSkipped() async throws {
+        let h = try await PlayerHarness.make()
+        h.player.play(h.ids, startingAt: 0)
+        h.fake.failingURLs = [h.url(1), h.url(3)]
+        h.fake.finishItem()
+        #expect(h.player.currentTrack?.id == h.ids[2], "skipped to the next playable song")
+        #expect(h.player.isPlaying)
+        #expect(h.player.unplayableTrackIDs == [h.ids[1]])
+        h.player.next()
+        #expect(h.player.currentTrack?.id == h.ids[4])
+        #expect(h.player.isPlaying)
+        #expect(h.player.unplayableTrackIDs == [h.ids[1], h.ids[3]])
+    }
+
+    /// A list's Play button picks no song, like Shuffle: a broken first song is skipped and the first playable one
+    /// starts. Choosing the broken song itself (double-click or Play on its row) stays on it, stopped.
+    @Test func listPlaySkipsABrokenFirstSongButChoosingItStaysStopped() async throws {
+        let h = try await PlayerHarness.make()
+        h.fake.failingURLs = [h.url(0)]
+        h.player.play(h.ids, startingAt: 0) // an album's Play button
+        #expect(h.player.currentTrack?.id == h.ids[1], "the first playable song starts")
+        #expect(h.player.isPlaying)
+        #expect(h.player.unplayableTrackIDs == [h.ids[0]])
+        h.player.play(h.ids) // a playlist's Play button
+        #expect(h.player.currentTrack?.id == h.ids[1])
+        #expect(h.player.isPlaying)
+        h.player.shuffleAndPlay([h.ids[0], h.ids[1]])
+        #expect(h.player.currentTrack?.id == h.ids[1], "whichever comes first in the shuffle, the broken song is skipped")
+        #expect(h.player.isPlaying)
+
+        h.player.play(h.ids, startingAt: 0, chosen: true)
+        #expect(h.player.currentTrack?.id == h.ids[0], "the chosen song stays current")
+        #expect(!h.player.isPlaying)
+        #expect(h.player.lastFailure?.trackID == h.ids[0])
+    }
 
     @Test func brokenQueueIsWalkedOnceThenStops() async throws {
         let h = try await PlayerHarness.make(trackCount: 3)

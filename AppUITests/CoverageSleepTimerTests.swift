@@ -4,8 +4,8 @@ import XCTest
 /// existing ParityTests check the menu, chip and sheet; these check what playback actually does. The timer tests use a
 /// 1-minute custom timer, so each takes about a minute and a half.
 final class CoverageSleepTimerTests: CoverageTestCase {
-    /// Controls › Stop After Current Song: playback stops when the song ends, ready at the start of the next song, and
-    /// the chip goes away.
+    /// Controls › Stop After Current Song: playback stops when the song ends, on that same song at 0:00 (deep pass
+    /// T1, Android PM-5), and the chip goes away.
     func testStopAfterCurrentSongStopsAtTheEndOfTheSong() {
         play("Afterglow")
         menu("Controls", "Stop After Current Song")
@@ -14,13 +14,13 @@ final class CoverageSleepTimerTests: CoverageTestCase {
         seek(to: 0.92)
         waitUntil("playback stopped at the end of the song", timeout: 10) { !self.isPlaying }
         waitForDisappearance(chip, "the chip after stopping")
-        waitForLabel(element("player.title"), "Boardwalk") // the next song is cued, not played
+        waitForLabel(element("player.title"), "Afterglow") // the same song stays current
         XCTAssertFalse(isPlaying, "still stopped")
-        waitForPosition("at the start of the next song") { $0 < 1 }
+        waitForPosition("back at the start of the song") { $0 < 1 }
     }
 
     /// With Finish Current Song, the song that's playing when the timer runs out plays to its end, then playback
-    /// pauses.
+    /// pauses on that song at 0:00 (Android SLP-5).
     func testFinishCurrentSongLetsTheSongEndAfterTheTimer() {
         play("Afterglow")
         startCustomTimer(minutes: 1, finishCurrentSong: true)
@@ -30,8 +30,11 @@ final class CoverageSleepTimerTests: CoverageTestCase {
             chip.exists && chip.label == "Stop After Current Song"
         }
         XCTAssertTrue(isPlaying, "the current song keeps playing after the timer runs out")
+        let finishing = playerTitle
         waitUntil("paused once the song ended", timeout: 35) { !self.isPlaying }
         waitForDisappearance(chip, "the chip once playback stopped")
+        XCTAssertEqual(playerTitle, finishing, "stopped on the song that was finishing")
+        waitForPosition("back at the start of the song") { $0 < 1 }
     }
 
     /// Without Finish Current Song, playback pauses as soon as the timer runs out.

@@ -82,9 +82,10 @@ final class FakeAudioOutput: AudioOutput {
 
     // MARK: Test drivers
 
-    /// Simulates the current item playing to its end.
+    /// Simulates the current item playing to its end. Like the engine, it doesn't start a successor it can't open
+    /// (`failingURLs`): the song just ends, and the controller loads (and skips) the broken one.
     func finishItem() {
-        if let next = nextURL {
+        if let next = nextURL, !failingURLs.contains(next) {
             loadedURL = next
             nextURL = nil
             currentTime = 0

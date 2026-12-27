@@ -53,8 +53,8 @@ public final class PlayerController {
     /// Pause when sound switches to the built-in speakers (headphones unplugged / Bluetooth gone).
     public var pausesWhenHeadphonesDisconnect = true
 
-    /// One-shot "Stop After Current Song": when the current song ends, move to the next one and pause there.
-    /// Clears itself when it fires; not persisted. Also set by the sleep timer's "Finish Current Song"
+    /// One-shot "Stop After Current Song": when the current song ends, playback stops on that song, paused at its
+    /// start. Clears itself when it fires; not persisted. Also set by the sleep timer's "Finish Current Song"
     /// (docs/design/sleep-timer.md).
     public var stopsAfterCurrentSong = false {
         didSet { if stopsAfterCurrentSong != oldValue { updateNextItem() } }
@@ -200,7 +200,11 @@ public final class PlayerController {
     // MARK: Starting playback
 
     /// Replaces the queue with `trackIDs` (in display order) and plays from `index` (or the start).
-    public func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil) {
+    ///
+    /// - Parameter chosen: The user picked the song at `index` (double-click or Play on a row): if it can't be
+    ///   played it stays current and stopped, with its error shown (Android PM-8). Otherwise (a list's Play
+    ///   button, shuffle) unplayable songs are skipped.
+    public func play(_ trackIDs: [Track.ID], startingAt index: Int? = nil, chosen: Bool = false) {
         // Views may hold ids of tracks removed by a concurrent rescan; keep only known tracks.
         let known = knownTracks(trackIDs)
         var start: Int?
@@ -216,7 +220,7 @@ public final class PlayerController {
         }
         queueGeneration += 1
         scheduleQueueSave()
-        prepareCurrent(autoplay: true, startAt: 0)
+        prepareCurrent(autoplay: true, startAt: 0, skipsUnplayable: !chosen || start == nil)
     }
 
     /// Turns shuffle on and plays `trackIDs` in a new random order.
@@ -262,12 +266,13 @@ public final class PlayerController {
         isPlaying ? pause() : resume()
     }
 
-    /// Starts or resumes playback of the current item.
+    /// Starts or resumes playback of the current item. A current item that isn't loaded failed before: it's
+    /// tried again, and stays current (stopped) if it still can't be played.
     public func resume() {
         if transientTrack != nil { return playOutput() }
         guard let current = queue.currentItemID else { return }
         guard loadedItemID == current else {
-            prepareCurrent(autoplay: true)
+            prepareCurrent(autoplay: true, skipsUnplayable: false)
             return
         }
         playOutput()
@@ -352,12 +357,18 @@ public final class PlayerController {
         prepareCurrent(autoplay: isPlaying)
     }
 
-    /// Plays a specific queue item (e.g. double-clicked in the queue).
+    /// Plays a specific queue item the user chose (e.g. double-clicked in the queue). If it can't be played it
+    /// stays current, stopped, with its error shown.
     public func skip(to itemID: QueueItem.ID) {
+        skip(to: itemID, skipsUnplayable: false)
+    }
+
+    /// Plays a specific queue item; `skipsUnplayable` as in ``prepareCurrent(autoplay:startAt:skipsUnplayable:)``.
+    func skip(to itemID: QueueItem.ID, skipsUnplayable: Bool) {
         guard queue.items.contains(where: { $0.id == itemID }) else { return }
         saveCurrentPositionWhenSkipping()
         queue.select(itemID)
-        prepareCurrent(autoplay: true)
+        prepareCurrent(autoplay: true, skipsUnplayable: skipsUnplayable)
     }
 
     /// Seeks within the current track. While loops are active: seeking into a loop makes it active
@@ -507,10 +518,15 @@ public final class PlayerController {
         }
     }
 
-    /// Loads the current item into the output. When an item can't be loaded it is marked unplayable and
-    /// the next item is tried; at the end of the queue playback stops (no wrap-around, so a queue of
-    /// broken files is walked once).
-    func prepareCurrent(autoplay: Bool, startAt: TimeInterval? = nil) {
+    /// Loads the current item into the output. When an item can't be loaded it is marked unplayable and the
+    /// next item is tried; at the end of the queue playback stops (no wrap-around, so a queue of broken files
+    /// is walked once).
+    ///
+    /// - Parameter skipsUnplayable: `false` for a song the user chose (``skip(to:)``, a `chosen` song in
+    ///   ``play(_:startingAt:chosen:)``, Play on the current song): if it can't be loaded it stays current and
+    ///   playback stops, with its error in ``lastFailure`` (Android PM-8). A list's Play button, shuffle and
+    ///   progression (a song's end, Next, Previous, queue and library edits, launch) skip it.
+    func prepareCurrent(autoplay: Bool, startAt: TimeInterval? = nil, skipsUnplayable: Bool = true) {
         if transientTrack != nil { transientTrack = nil } // anything from a queue ends the Finder file
         var startAt = startAt
         var attempts = 0
@@ -537,7 +553,7 @@ public final class PlayerController {
                 if let track, !unplayableTrackIDs.contains(track.id) { unplayableTrackIDs.insert(track.id) }
                 report(error, track: track)
                 attempts += 1
-                guard attempts < queue.count, let next = queue.itemAfterCurrent(), !next.wrapped else { break }
+                guard skipsUnplayable, attempts < queue.count, let next = queue.itemAfterCurrent(), !next.wrapped else { break }
                 queue.select(next.item.id)
                 startAt = 0
             }
@@ -552,7 +568,11 @@ public final class PlayerController {
         loadedStamp = nil
         scheduledNextItemID = nil
         loopState = .inactive
-        if !keepCurrentTrack {
+        if keepCurrentTrack {
+            // The current song couldn't be played: show its own loops, not those of the song loaded before it.
+            let loops = currentTrack.flatMap { loopsByTrack[$0.id] }
+            if currentLoops != loops { currentLoops = loops }
+        } else {
             currentTrack = nil
             currentLoops = nil
             if stopsAfterCurrentSong { stopsAfterCurrentSong = false }
@@ -668,15 +688,12 @@ extension PlayerController: AudioOutputDelegate {
         if let finished = queue.currentItemID { resumePositions.save(0, for: finished) }
         loopState = .inactive
         if stopsAtEndOfCurrentItem {
-            // Stop, ready to continue with the following song, so the next Play carries on where the listener
-            // left off (with Repeat One: this song again). One rule for the one-shot and the repeat mode.
-            if repeatMode != .one, let next = queue.itemAfterCurrent() {
-                queue.select(next.item.id)
-                resumePositions.save(0, for: next.item.id)
-            }
+            // Stop on the song that just ended, paused at its start (Android's "Play once"); the next Play plays it
+            // again. One rule for Stop After Current Song, Stop After Each Song and the sleep timer's Finish Current
+            // Song, whatever the repeat mode and wherever the song is in the queue (docs/design/sleep-timer.md).
             prepareCurrent(autoplay: false, startAt: 0)
             if stopsAfterCurrentSong {
-                stopsAfterCurrentSong = false // after loading, so the new item's gapless successor gets planned
+                stopsAfterCurrentSong = false // after loading, so the song's gapless successor gets planned again
                 Log.playback.notice("Stopped after the current song")
             }
             return
