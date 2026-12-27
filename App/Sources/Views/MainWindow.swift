@@ -9,8 +9,12 @@ struct MainWindow: View {
     @Environment(AppModel.self) private var app
     @Environment(Navigator.self) private var navigator
     @Environment(LibraryModel.self) private var library
-    @SceneStorage("inspectorTab") private var storedInspectorTab: InspectorTab = .queue
-    @SceneStorage("inspectorShown") private var storedInspectorShown = true
+    // Collapsed states, in the app's defaults store (a throwaway suite in tests) rather than scene storage: a normal
+    // quit doesn't restore the window ("Close windows when quitting an application" is on by default), and its scene
+    // storage goes with it. The sidebar's width is AppKit's split view autosave.
+    @AppStorage("layout.inspectorTab") private var storedInspectorTab = InspectorTab.queue
+    @AppStorage("layout.inspectorShown") private var storedInspectorShown = true
+    @AppStorage("layout.sidebarShown") private var sidebarShown = true
     @AppStorage("layout.inspectorWidth") private var inspectorWidth = 300.0
     @SceneStorage("sidebarSelection") private var storedSelection = SidebarSelectionStorage()
 
@@ -28,7 +32,7 @@ struct MainWindow: View {
             ) {
                 InspectorView()
             } content: {
-                NavigationSplitView {
+                NavigationSplitView(columnVisibility: sidebarVisibility) {
                     SidebarView()
                         .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 280)
                 } detail: {
@@ -60,6 +64,13 @@ struct MainWindow: View {
                     .help("Download from YouTube")
                     .accessibilityIdentifier("toolbar.download")
             }
+            ToolbarItem(placement: .primaryAction) {
+                Button(navigator.isInspectorPresented ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.right") {
+                    navigator.isInspectorPresented.toggle()
+                }
+                .help(navigator.isInspectorPresented ? "Hide Inspector" : "Show Inspector")
+                .accessibilityIdentifier("toolbar.inspector")
+            }
         }
         .onDrop(of: [.url], delegate: YouTubeLinkDrop { link in navigator.showDownloadSheet(prefill: link) })
         .onAppear(perform: restoreSceneState)
@@ -88,19 +99,20 @@ struct MainWindow: View {
             // After this update's actions, which include the split view popping the detail stack for the new selection.
             Task { @MainActor in navigator.applyPendingPath() }
         }
-        .onChange(of: navigator.inspectorTab) { _, tab in
-            if !app.environment.usesEphemeralDefaults { storedInspectorTab = tab }
-        }
-        .onChange(of: navigator.isInspectorPresented) { _, shown in
-            if !app.environment.usesEphemeralDefaults { storedInspectorShown = shown }
-        }
+        .onChange(of: navigator.inspectorTab) { _, tab in storedInspectorTab = tab }
+        .onChange(of: navigator.isInspectorPresented) { _, shown in storedInspectorShown = shown }
+    }
+
+    /// The sidebar's collapsed state (View › Hide Sidebar, ⌃⌘S, the toolbar button), remembered.
+    private var sidebarVisibility: Binding<NavigationSplitViewVisibility> {
+        Binding(get: { sidebarShown ? .all : .detailOnly }, set: { sidebarShown = $0 != .detailOnly })
     }
 
     private func restoreSceneState() {
-        // Test and demo runs share the bundle's saved state with real runs; never restore it there.
-        guard !app.environment.usesEphemeralDefaults else { return }
         navigator.inspectorTab = storedInspectorTab
         navigator.isInspectorPresented = storedInspectorShown
+        // Test and demo runs share the bundle's saved scene state with real runs; never restore it there.
+        guard !app.environment.usesEphemeralDefaults else { return }
         // Downloads are per session: a restored Downloads selection falls back to Songs.
         if let item = storedSelection.item, item != .downloads { navigator.selection = item }
     }

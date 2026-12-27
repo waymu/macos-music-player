@@ -64,6 +64,10 @@ struct AppCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character("\(offset + 1)")))
             }
             Divider()
+            Button(navigator.isInspectorPresented ? "Hide Inspector" : "Show Inspector") {
+                navigator.isInspectorPresented.toggle()
+            }
+            .keyboardShortcut("i", modifiers: [.command, .option])
             Button(navigator.isInspectorPresented && navigator.inspectorTab == .queue ? "Hide Queue" : "Show Queue") {
                 navigator.toggleInspector(.queue)
             }
