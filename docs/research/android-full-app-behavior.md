@@ -517,10 +517,18 @@ apply, it also records:
   - A new queue created while shuffle is on is shuffled at random, and the chosen song stays wherever it landed.
   [shot shuffle-tap] [shot odyssey-new]
   [research §4.4: differs — research: shuffle is one global flag; the on/off and new-queue rules match]
-- **PM-8** An unplayable song (corrupt or unsupported) is **skipped to the next song**, both when reached during
-  playback and when started directly. Its row then says "Unsupported format".
-  - When it's the last or only song, playback stops with the song current, and there's no dialog.
-  [shot corrupt-tap2] [shot corrupt-mid] [research §4.9: confirmed (re-checked)]
+- **PM-8** An unplayable song (corrupt or unsupported) is **skipped to the next song**, both when it's reached during
+  playback and when it's started directly. Its row then says "Unsupported format". Re-checked three ways with
+  "corrupt", followed by "untitled jam":
+  - **Tracks › tap the row** (even while paused) → "untitled jam" becomes current and **plays**.
+  - **Queue › tap the row:**
+    - while playing → the next song plays;
+    - **while paused** → the next song becomes current but **stays paused** (unlike a healthy row, QM-12);
+    - tapping the row's cover ▶ → the next song plays.
+  - **Track menu › Play** makes a one-song queue (QM-15), so this is the "only song" case: playback **stops** with
+    the broken song current, with no dialog and no error text in the panel (MP-10).
+  - When it's the last song, playback also stops. An all-broken queue under Repeat play queue stops too (PM-17).
+  [shot corrupt-tap2] [shot corrupt-mid] [shot pm8-a] [research §4.9: confirmed (re-checked 13:00)]
 - **PM-9** Resume:
   - each queue resumes at its own song and position when switched to (QM-8);
   - at launch, playback is paused at the saved song and position (PER-1).
