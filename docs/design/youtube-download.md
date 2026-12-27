@@ -136,13 +136,16 @@ entitlements) and prints its size; CI runs it on every push.
   network API at all. So the YouTube-served challenge code can compute, but can't touch files, run programs or open
   connections. The residual risk is a QuickJS engine bug (memory safety), in a process that isn't sandboxed. Deno
   would add its permission sandbox at +83 MB per install; the user's footprint requirement chose QuickJS (§2.1).
-  A `sandbox-exec` wrapper around `qjs` was considered and not done (deprecated API, more moving parts).
+  Accepted for v1.1.0 (lead, 2026-12-27). **v1.1.1 hardening:** run `qjs` through a `sandbox-exec` wrapper passed as
+  `--js-runtimes quickjs:<wrapper>` (deny network, deny file writes outside a per-run temp folder), kept only if it
+  passes the live check reliably (the API is deprecated, so it stays optional).
 - **yt-dlp's provenance.** Installs and updates come over HTTPS from `github.com/yt-dlp/…/releases` and are checked
   against that release's `SHA2-256SUMS` (integrity, not an independent signature). The release also publishes
   `SHA2-256SUMS.sig` (yt-dlp's signing key); verifying it would add provenance and is a candidate for v1.2. The brief's
   update policy is kept (§2 and §5: nightly by default, at most daily and only when the feature is used, Stable
   selectable), because YouTube breaks older builds every few weeks and a compiled-in seed would fail fresh installs
-  soon after each release.
+  soon after each release. Lead decision (2026-12-27): no seed pin; the wording everywhere is "verified against the
+  release's published SHA-256 checksums before use".
 - **The service re-checks its inputs** (defense in depth; it's only reachable by its own app): links must be https
   YouTube pages, and the info handed to it for a download must describe a YouTube page whose stream URLs are on
   `*.googlevideo.com` (or `*.ytimg.com` for storyboards). The link always comes after `--`, and no shell is involved.
@@ -393,9 +396,9 @@ DMGs from `scripts/make-dmg.sh` (UDZO, zlib 9).
 >   library right away.
 > - Songs are saved as AAC (.m4a) in the best quality YouTube offers, **without re-encoding**.
 > - Errors say what happened and what you can do, with details you can copy.
-> - **First use downloads a ~40 MB downloader component** (yt-dlp and QuickJS) from their official GitHub releases and checks
->   it before use. The app itself only grows by about 1 MB to download. The downloader updates itself; Settings › Downloads
->   shows its version and can remove it.
+> - **First use downloads a ~40 MB downloader component** (yt-dlp and QuickJS) from their official GitHub releases,
+>   verified against the releases' published SHA-256 checksums before use. The app itself only grows by about 1 MB to
+>   download. The downloader updates itself; Settings › Downloads shows its version and can remove it.
 > - Also new: **Year** is editable in Get Info and Edit Album Info.
 >
 > **Please note:** download only content you have the right to download, for your own personal use. Copy-protected (DRM)
