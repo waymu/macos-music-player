@@ -102,22 +102,23 @@ struct LibraryPerformanceTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        // Queue persistence, measured directly (30k items, both orders).
-        let queueTracks = tracks.prefix(PlayQueue.maxItems).map(\.id)
+        // Queue persistence, measured directly: the whole library (Songs), both orders. The queue limit itself is
+        // measured in queueAtTheLimit().
+        let queueTracks = tracks.map(\.id)
         let items = queueTracks.enumerated().map { QueueItem(id: Int64($0.offset + 1), trackID: $0.element) }
         let stored = StoredQueue(items: items, shuffledItems: items.shuffled())
-        try await Self.measure("saveQueue 30k") { try await db.saveQueue(stored) }
-        let loaded = try await Self.measure("loadQueue 30k") { try await db.loadQueue() }
-        #expect(loaded.items.count == PlayQueue.maxItems)
+        try await Self.measure("saveQueue 50k") { try await db.saveQueue(stored) }
+        let loaded = try await Self.measure("loadQueue 50k") { try await db.loadQueue() }
+        #expect(loaded.items.count == Self.trackCount)
 
         let player = PlayerController(output: FakeAudioOutput(), database: db, state: PlayerStateStore(defaults: defaults), outputRoute: { .unknown })
-        await Self.measure("PlayerController.restore (30k queue)") { await player.restore(library: library) }
-        await Self.measure("PlayerController.play 30k") { player.play(queueTracks, startingAt: 100) }
-        await Self.measure("setLibrary 50k, nothing gone (30k queue)") { player.setLibrary(library) }
+        await Self.measure("PlayerController.restore (50k queue)") { await player.restore(library: library) }
+        await Self.measure("PlayerController.play 50k") { player.play(queueTracks, startingAt: 100) }
+        await Self.measure("setLibrary 50k, nothing gone (50k queue)") { player.setLibrary(library) }
         var shrunk = library
         for id in queueTracks.suffix(2_000) { shrunk[id] = nil }
         await Self.measure("setLibrary 48k, 2k queue items gone") { player.setLibrary(shrunk) }
-        #expect(player.queue.items.count == PlayQueue.maxItems - 2_000)
+        #expect(player.queue.items.count == Self.trackCount - 2_000)
         await player.saveState()
 
         // Playlists: 100 × 500 entries, then the summary query the sidebar observes.

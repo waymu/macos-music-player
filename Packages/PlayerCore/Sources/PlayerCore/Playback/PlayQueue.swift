@@ -39,7 +39,9 @@ public enum RepeatMode: Int, Sendable, Codable, CaseIterable {
 /// A pure value type — all playback-independent queue rules live here so they can be unit tested.
 /// The active order is ``shuffledItems`` when ``isShuffled`` is on, else ``items``.
 public struct PlayQueue: Sendable, Equatable {
-    public static let maxItems = 30_000
+    /// Songs per queue: twice the library size we design for (50,000), so playing a whole library fits. Longer
+    /// lists play a window (``window(count:startingAt:limit:)``). Sizing: docs/design/queues.md, "Song limit".
+    public static let maxItems = 100_000
 
     /// Items in original (list) order.
     public private(set) var items: [QueueItem]
