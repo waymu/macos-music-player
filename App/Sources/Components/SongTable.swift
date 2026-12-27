@@ -175,7 +175,11 @@ struct SongTable: View {
         }
         .contextMenu(forSelectionType: SongTableRow.ID.self) { ids in
             if !ids.isEmpty {
-                SongContextMenu(trackIDs: trackIDs(for: ids), context: menuContext, onRemove: onDelete.map { remove in { remove(ids) } })
+                SongContextMenu(
+                    trackIDs: trackIDs(for: ids), context: menuContext,
+                    onPlay: { if let request = SongListLogic.menuPlayRequest(rows: rows, selected: ids) { onPlay(request) } },
+                    onRemove: onDelete.map { remove in { remove(ids) } }
+                )
                     .menuEnvironment(app, trash: TrashAction { trashRequest = $0 }, tagEdit: requestTagEdit)
             }
         } primaryAction: { ids in
@@ -186,6 +190,14 @@ struct SongTable: View {
         .onKeyPress(.delete, phases: .down) { press in
             guard press.modifiers.contains(.command), !selection.isEmpty else { return .ignored }
             trashRequest = trackIDs(for: selection)
+            return .handled
+        }
+        // ⌥↩ Play Next, ⇧⌥↩ Add to Queue (Controls menu, T-L8). Handled here so Return's primary action (play the
+        // selection) doesn't fire too.
+        .onKeyPress(.return, phases: .down) { press in
+            guard press.modifiers.contains(.option), !selection.isEmpty else { return .ignored }
+            let ids = trackIDs(for: selection.intersection(rows.map(\.id)))
+            if press.modifiers.contains(.shift) { app.addToQueue(ids) } else { app.playNext(ids) }
             return .handled
         }
         .trashConfirmation($trashRequest)

@@ -32,6 +32,8 @@ struct FormattingTests {
         #expect(Formatting.totalDuration(30) == "30 sec")
         #expect(Formatting.songsSummary(count: 38, duration: 8_040) == "38 songs · 2 hr, 14 min")
         #expect(Formatting.songsSummary(count: 0, duration: 0) == "0 songs")
+        #expect(Formatting.queueSummary(count: 38, duration: 8_040, isEdited: true) == "38 songs · 2 hr, 14 min · Edited")
+        #expect(Formatting.queueSummary(count: 2, duration: 0, isEdited: false) == "2 songs")
         #expect(Formatting.fileSize(4_200_000) == "4.2 MB")
     }
 

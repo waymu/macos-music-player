@@ -110,6 +110,14 @@ nonisolated enum SongListLogic {
         return chosen.isEmpty ? nil : SongTablePlayRequest(rows: chosen, start: 0, togglesIfCurrent: false, isSelection: true)
     }
 
+    /// The song menu's Play on `selected` rows (in table order): one song plays alone in the list's own queue
+    /// (deep pass QM-15, SO-3); several get a queue of their own (SO-14). `nil` when none of them is shown.
+    static func menuPlayRequest(rows: [SongTableRow], selected: Set<SongTableRow.ID>) -> SongTablePlayRequest? {
+        let chosen = rows.filter { selected.contains($0.id) }
+        guard !chosen.isEmpty else { return nil }
+        return SongTablePlayRequest(rows: chosen, start: 0, togglesIfCurrent: false, isSelection: chosen.count > 1)
+    }
+
     /// Whether songs dropped onto a table are that table's own drag coming back (a reorder): every dropped
     /// song is one of the dragged rows' songs, counting repeats. Accepts one or all of the dragged rows.
     static func isMove(dropped: [Track.ID], dragged: [Track.ID]) -> Bool {

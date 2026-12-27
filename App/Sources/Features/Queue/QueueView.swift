@@ -46,8 +46,10 @@ struct QueueView: View {
         let showsList = navigator.showsQueueList
         return InspectorHeader(
             title: showsList ? String(localized: "Queues") : player.activeQueue?.name ?? QueueSummary.firstQueueName,
-            subtitle: showsList ? Formatting.queueCount(player.queues.count) : Formatting.songsSummary(count: items.count, duration: totalDuration),
-            titleIdentifier: "queue.name"
+            subtitle: showsList ? Formatting.queueCount(player.queues.count)
+                : Formatting.queueSummary(count: items.count, duration: totalDuration, isEdited: player.activeQueue?.isEdited == true),
+            titleIdentifier: "queue.name",
+            subtitleIdentifier: "queue.summary"
         ) {
             // Next to "…" rather than before the title, with its own symbol (square.stack is Albums in the sidebar).
             Button { navigator.showsQueueList.toggle() } label: {

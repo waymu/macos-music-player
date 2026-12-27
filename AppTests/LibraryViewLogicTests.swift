@@ -61,6 +61,22 @@ struct SongListLogicTests {
         #expect(SongListLogic.playRequest(rows: rows, selected: [99]) == nil)
     }
 
+    /// Deep pass QM-15, SO-3, SO-14: the song menu's Play on one song plays just it in the list's own queue; on
+    /// several, they get a queue of their own.
+    @Test func theSongMenusPlayUsesTheListsQueueForOneSong() throws {
+        let rows = index.tracks.map { SongTableRow(track: $0) }
+        let one = try #require(SongListLogic.menuPlayRequest(rows: rows, selected: [2]))
+        #expect(one.trackIDs == [2], "just that song")
+        #expect(one.start == 0)
+        #expect(!one.isSelection, "so AppModel plays it in the list's own queue")
+        #expect(!one.togglesIfCurrent, "a menu item always plays")
+        let several = try #require(SongListLogic.menuPlayRequest(rows: rows, selected: [3, 1]))
+        #expect(several.trackIDs == [1, 3], "table order")
+        #expect(several.isSelection)
+        #expect(SongListLogic.menuPlayRequest(rows: rows, selected: []) == nil)
+        #expect(SongListLogic.menuPlayRequest(rows: rows, selected: [99]) == nil, "a row that's no longer shown")
+    }
+
     @Test func dropsOfTheTablesOwnDragAreMoves() {
         // Drops may carry every dragged row's song, or just one of them.
         #expect(SongListLogic.isMove(dropped: [1, 3], dragged: [1, 3]))
@@ -137,6 +153,20 @@ struct FolderContentTests {
         #expect(items.map(\.id) == [.folder("/M/Rock/Live"), .song(2), .song(1)])
         let root = FolderContent.items(in: index, path: "/M", sort: SongSort(.fileName, .reverse), search: "")
         #expect(root.map(\.id) == [.folder("/M/Rock"), .folder("/M/Jazz"), .song(5)])
+    }
+
+    /// Deep pass FD-11/12 (Q-D2): a song double-clicked in a folder plays everything below it, subfolders first,
+    /// from that song. The song menu's Play (one song) and a selection don't.
+    @Test func doubleClickingASongInAFolderPlaysTheWholeFolderFromIt() throws {
+        let rows = [index.tracks[1], index.tracks[0]].map { SongTableRow(track: $0) } // /M/Rock's own songs: 01, 02
+        let doubleClick = try #require(SongListLogic.playRequest(rows: rows, selected: [1]))
+        let whole = try #require(FolderContent.wholeFolder(for: doubleClick, in: index, path: "/M/Rock"))
+        #expect(whole.trackIDs == [3, 2, 1], "Live/x.mp3 first, then 01 and 02 by file name")
+        #expect(whole.start == 2, "from the clicked song")
+        let menu = try #require(SongListLogic.menuPlayRequest(rows: rows, selected: [1]))
+        #expect(FolderContent.wholeFolder(for: menu, in: index, path: "/M/Rock") == nil, "the song menu plays it alone")
+        let selection = try #require(SongListLogic.playRequest(rows: rows, selected: [1, 2]))
+        #expect(FolderContent.wholeFolder(for: selection, in: index, path: "/M/Rock") == nil)
     }
 
     @Test func aFolderWhoseOnlyChildIsASubfolderListsIt() {

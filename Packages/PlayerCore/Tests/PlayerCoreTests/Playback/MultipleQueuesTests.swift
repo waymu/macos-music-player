@@ -39,15 +39,14 @@ struct MultipleQueuesTests {
         let songs = Array(h.ids[0..<4])
         await h.player.play(songs, startingAt: 0, in: Self.album)
         let albumQueue = h.player.activeQueueID
-        h.player.moveQueueItems(fromOffsets: [3], toOffset: 0) // the user reorders it
-        let edited = h.player.queue.items
+        let items = h.player.queue.items
         await h.player.play([h.ids[5]], in: Self.folder)
         #expect(h.player.activeQueueID != albumQueue)
 
         await h.player.play(songs, startingAt: 2, in: Self.album)
         #expect(h.player.activeQueueID == albumQueue, "no duplicate queue")
         #expect(h.player.queues.count == 2)
-        #expect(h.player.queue.items == edited, "kept as the user left it")
+        #expect(h.player.queue.items == items, "the same queue, not refilled")
         #expect(h.player.currentTrack?.id == h.ids[2])
         #expect(h.player.isPlaying)
     }
@@ -135,7 +134,8 @@ struct MultipleQueuesTests {
         #expect(!h.player.isPlaying, "an empty queue has nothing to play")
 
         h.player.play([h.ids[4], h.ids[5]])
-        #expect(!h.player.isShuffled, "shuffle belongs to the queue")
+        #expect(h.player.isShuffled, "a new queue starts with the playing queue's mode (ShuffleCarryTests)")
+        h.player.setShuffled(false) // and the mode is the new queue's own
 
         await h.player.switchQueue(to: 1)
         #expect(h.player.queue.items == firstItems)

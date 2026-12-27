@@ -202,7 +202,16 @@ private struct FolderContentView: View {
                 items: items ?? (search.isEmpty ? FolderContent.items(in: library.index, path: path, sort: sort, search: "") : []),
                 selection: $selection, sort: $sort, scrollRequest: scrollRequest,
                 onOpen: { navigator.path = FolderPath.routes(to: $0.path, in: library.index) },
-                onPlay: { app.play($0, in: .folder(path: path)) }
+                onPlay: { request in
+                    // A song double-clicked: everything below the folder (subfolders' songs first, as the folder's
+                    // Play button queues it) from that song, in the folder's queue (deep pass FD-11/12; Q-D2).
+                    // The song menu's Play and several selected songs keep their own rules (QM-15, SO-14).
+                    if let whole = FolderContent.wholeFolder(for: request, in: library.index, path: path) {
+                        app.play(whole.trackIDs, startingAt: whole.start, in: .folder(path: path), togglesIfCurrent: true)
+                    } else {
+                        app.play(request, in: .folder(path: path))
+                    }
+                }
             )
             .rebuiltWhenResorted(itemsSort)
         }
@@ -247,5 +256,16 @@ enum FolderPath {
             return path
         }
         return "~" + path.dropFirst(home.count)
+    }
+}
+
+extension FolderContent {
+    /// A song double-clicked in a folder plays everything below the folder (subfolders' songs first, the order of
+    /// the folder's Play button) from that song (deep pass FD-11/12; Q-D2). `nil` for anything else: the song
+    /// menu's Play (one song alone) and several selected songs keep their own queue rules.
+    static func wholeFolder(for request: SongTablePlayRequest, in index: LibraryIndex, path: String) -> (trackIDs: [Track.ID], start: Int?)? {
+        guard request.togglesIfCurrent, !request.isSelection, request.rows.indices.contains(request.start) else { return nil }
+        let all = index.allTrackIDs(inFolder: path)
+        return (all, all.firstIndex(of: request.rows[request.start].track.id))
     }
 }

@@ -7,6 +7,8 @@ struct InspectorHeader<Trailing: View>: View {
     let subtitle: String
     /// Accessibility identifier of the title text (UI tests read the queue's name).
     var titleIdentifier: String?
+    /// Accessibility identifier of the subtitle text (UI tests read the queue's summary).
+    var subtitleIdentifier: String?
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
@@ -25,6 +27,7 @@ struct InspectorHeader<Trailing: View>: View {
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .lineLimit(1)
+                .modifier(OptionalIdentifier(identifier: subtitleIdentifier))
         }
         .padding(.horizontal, Metrics.inspectorPadding)
         .padding(.vertical, 8)

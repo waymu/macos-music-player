@@ -141,6 +141,13 @@ struct FolderTable: View {
             trashRequest = songs
             return .handled
         }
+        // ⌥↩ Play Next, ⇧⌥↩ Add to Queue on the selected songs (T-L8), instead of Return's open/play.
+        .onKeyPress(.return, phases: .down) { press in
+            let songs = songIDs(in: selection)
+            guard press.modifiers.contains(.option), !songs.isEmpty else { return .ignored }
+            if press.modifiers.contains(.shift) { app.addToQueue(songs) } else { app.playNext(songs) }
+            return .handled
+        }
         .trashConfirmation($trashRequest)
         .focusedValue(\.selectedSongs, selection.isEmpty ? nil : songIDs(in: selection))
         .accessibilityIdentifier("folders.table")
@@ -152,7 +159,7 @@ struct FolderTable: View {
             if case .folder(let node) = item, ids.contains(item.id) { node } else { nil }
         }
         if folders.isEmpty, !ids.isEmpty {
-            SongContextMenu(trackIDs: songIDs(in: ids), context: .folders)
+            SongContextMenu(trackIDs: songIDs(in: ids), context: .folders, onPlay: { playFromMenu(ids) })
         } else if folders.count == 1, ids.count == 1, let folder = folders.first {
             FolderMenu(path: folder.path, url: folder.url, undoManager: undoManager)
         } else if !ids.isEmpty {
@@ -173,6 +180,13 @@ struct FolderTable: View {
         })) {
             onPlay(request)
         }
+    }
+
+    /// The song menu's Play: one song alone in the folder's queue, several in a queue of their own.
+    private func playFromMenu(_ ids: Set<FolderItem.ID>) {
+        let songs = items.compactMap { item -> SongTableRow? in if case .song(let row) = item { row } else { nil } }
+        let selected = Set(ids.compactMap { id -> Track.ID? in if case .song(let trackID) = id { trackID } else { nil } })
+        if let request = SongListLogic.menuPlayRequest(rows: songs, selected: selected) { onPlay(request) }
     }
 
     /// A song drags itself and its file; a folder drags its songs (resolved when the drag starts). A multi-row
