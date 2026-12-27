@@ -137,7 +137,7 @@ final class AppModel {
         let folder = databaseURL.deletingLastPathComponent().appending(path: name == "Library" ? "Playlists" : "\(name) Playlists")
         let backup = PlaylistBackup(folder: folder, database: database)
         playlistBackup = PlaylistBackupService(backup: backup, playlists: playlists, library: library)
-        playlistBackup?.start()
+        playlistBackup?.start(restoresLostPlaylists: database.isNew)
     }
 
     /// Audio files opened from Finder ("Open With"). Held until the library has loaded on a cold launch.

@@ -30,9 +30,11 @@ database, and a damaged-database recovery (the file is moved aside and a fresh o
   - Writes happen after a change, debounced 2 s.
   - Deleting a playlist deletes its file.
 - **Restore.**
-  - It runs once per launch, after the first library scan has finished (track paths must resolve).
+  - It runs only when the database was created at launch (`AppDatabase.isNew`: a first launch, a damaged library
+    replaced by a fresh one, or a deleted library file), after the first library scan has finished (track paths
+    must resolve). With an existing database, a file without a playlist is one deleted or renamed less than 2 s
+    before quitting (the write is debounced), so the first sync deletes it rather than bringing the playlist back.
   - A backup file is imported only when no playlist has its name. The import uses the same matcher as Import
     Playlist.
-  - With a healthy database this does nothing: every file has its playlist.
 - Not doing: a two-way merge by modification date (upstream's reconciliation). The database is the source of
   truth, and the files only fill in what the database lost.

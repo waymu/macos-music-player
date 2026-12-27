@@ -16,12 +16,16 @@ final class PlaylistBackupService {
         self.library = library
     }
 
-    /// Restores first (once the launch scan is done, so song paths resolve), then keeps the files in sync.
-    /// Syncing first would delete the files of lost playlists.
-    func start() {
+    /// With a new database (`restoresLostPlaylists`), restores first, once the launch scan is done so song paths
+    /// resolve; syncing first would delete the files of lost playlists. Then keeps the files in sync.
+    ///
+    /// A database that already existed is the source of truth: a file without a playlist is one the user deleted
+    /// or renamed less than 2 s before quitting (the write is debounced), and restoring it would bring the
+    /// playlist back. The first sync deletes such files instead.
+    func start(restoresLostPlaylists: Bool) {
         Task {
             await library.waitUntilIdle()
-            await restoreLostPlaylists()
+            if restoresLostPlaylists { await restoreLostPlaylists() }
             observe()
             scheduleSync(after: .zero)
         }
