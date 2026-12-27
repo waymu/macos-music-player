@@ -83,6 +83,18 @@ struct UpdateCheckTests {
         #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
     }
 
+    /// Opt-in (`SMP_LIVE_UPDATES=1`, network): the real GitHub feed parses and its latest release is at least 1.0.0.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SMP_LIVE_UPDATES"] == "1"))
+    func theRealFeedParses() async throws {
+        let (data, response) = try await URLSession(configuration: .ephemeral).data(for: UpdateFeed.request(UpdateFeed.latestURL, appVersion: "1.0.0"))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        #expect(UpdateFeed.error(forStatus: status) == nil, "HTTP \(status)")
+        let latest = try #require(UpdateFeed.latest(in: try UpdateFeed.releases(from: data), includingPrereleases: false))
+        print("Latest release on GitHub: \(latest.version), download \(latest.downloadURL)")
+        #expect(latest.version >= AppVersion("1.0.0")!)
+        #expect(latest.downloadURL.pathExtension == "dmg")
+    }
+
     // MARK: Policy
 
     private let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
