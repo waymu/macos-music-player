@@ -139,6 +139,20 @@ final class Navigator {
         if pending.item == selection { path = pending.path }
     }
 
+    /// The part of `routes` that still resolves in `index`, for reopening where the user was (deep pass NAV-8,
+    /// PER-7): an album or folder gone since, and everything pushed on top of it, is dropped.
+    static func resolved(_ routes: [Route], in index: LibraryIndex) -> [Route] {
+        var result: [Route] = []
+        for route in routes {
+            switch route {
+            case .album(let artist, let name): guard index.album(Album.ID(artist: artist, name: name)) != nil else { return result }
+            case .folder(let path): guard index.folder(at: path) != nil else { return result }
+            }
+            result.append(route)
+        }
+        return result
+    }
+
     func reveal(_ trackID: Track.ID) {
         revealRequest = RevealRequest(trackID: trackID)
     }

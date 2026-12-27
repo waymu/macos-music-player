@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
         }
         Log.app.notice("Quitting")
+        model.isQuitting = true
         Task {
             // Save playback state and stop downloads, but never let a stuck write keep the app from quitting.
             let saved = await Deadline.run(atMost: .seconds(3)) {

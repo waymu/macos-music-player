@@ -470,5 +470,26 @@ struct InspectorTabTests {
         navigator.toggleInspector(.queue)
         navigator.toggleInspector(.nowPlaying) // from another tab: switches, stays shown
         #expect(navigator.isInspectorPresented && navigator.inspectorTab == .nowPlaying)
+@Suite("Reopening where the user was")
+@MainActor
+struct ReopenPathTests {
+    private let songs = [
+        Track(id: 1, url: URL(fileURLWithPath: "/m/Mira Solano/Desert Bloom/01.mp3"),
+              metadata: TrackMetadata(title: "Mirage", artist: "Mira Solano", album: "Desert Bloom", duration: 100),
+              stamp: FileStamp(size: 1, modifiedAt: .distantPast), dateAdded: .distantPast, dateModified: .distantPast),
+    ]
+
+    @Test func theStoredPathRoundTrips() {
+        let routes: [Route] = [.folder(path: "/m/Mira Solano"), .album(artist: "Mira Solano", name: "Desert Bloom"), .album(artist: nil, name: "Loose")]
+        #expect(RouteStorage(rawValue: RouteStorage(routes: routes).rawValue)?.routes == routes)
+        #expect(RouteStorage(rawValue: "not json")?.routes == [], "a damaged value restores nothing")
+    }
+
+    @Test func pagesThatNoLongerResolveAreDroppedWithEverythingAfterThem() {
+        let index = LibraryIndex(tracks: songs, roots: [URL(fileURLWithPath: "/m")])
+        let album = Route.album(artist: "Mira Solano", name: "Desert Bloom")
+        #expect(Navigator.resolved([album], in: index) == [album])
+        #expect(Navigator.resolved([.album(artist: "Gone", name: "Gone"), album], in: index).isEmpty)
+        #expect(Navigator.resolved([.folder(path: "/m/Mira Solano"), .folder(path: "/m/Gone"), album], in: index) == [.folder(path: "/m/Mira Solano")])
     }
 }

@@ -98,9 +98,10 @@ final class PanelTests: CoverageTestCase {
 
     // MARK: Helpers
 
+    /// One snapshot, so the sidebar can't vanish between the existence check and the frame read (VM runs).
     private var isSidebarShown: Bool {
-        let sidebar = app.sidebar
-        return sidebar.exists && sidebar.isHittable && sidebar.frame.width > 50
+        guard let sidebar = try? app.sidebar.snapshot() else { return false }
+        return sidebar.frame.width > 50 && app.sidebar.isHittable
     }
 
     /// From the inspector's divider to the window's trailing edge.
