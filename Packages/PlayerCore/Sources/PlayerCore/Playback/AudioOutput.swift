@@ -32,27 +32,41 @@ public protocol AudioOutput: AnyObject {
 
     // MARK: A-B repeat
 
-    /// Restricts playback of the current item to `region`, repeating it as configured (A-B repeat).
+    /// Plays the current item's loops (A-B repeat): `sequence.regions` from `sequence.index` on, each its number of
+    /// times with its pauses (its `pauseAfter` before the next one), then the rest of the item.
     ///
-    /// - Repeats and pauses are scheduled sample-accurately (pauses are rendered as silence), so a
-    ///   pause of 0 loops seamlessly and pausing/resuming playback mid-gap works naturally. Pauses last
-    ///   their duration in wall-clock seconds at any playback ``rate``.
-    /// - Position handling when the region is set:
-    ///   - inside `start..<end`: playback continues from there (editing the active loop doesn't jump);
-    ///     re-setting a region with the same `start`/`end` keeps the current repeat number, a different
-    ///     range restarts at repeat 1;
-    ///   - before `start`: playback continues from the current position and enters the region at
-    ///     `start` seamlessly ("lead-in"; it doesn't count as a repeat);
+    /// - The whole sequence is scheduled sample-accurately on the running player, a little ahead of playback: no stop
+    ///   and no restart from one repeat, pause or loop to the next, or into the rest of the item. Pauses are rendered as
+    ///   silence and last their duration in wall-clock seconds at any playback ``rate``.
+    /// - Position handling for the region at `index`:
+    ///   - inside `start..<end`: playback continues from there (editing the playing loop doesn't jump); setting the
+    ///     same `start`/`end` again keeps the current repeat number, a different range restarts at repeat 1;
+    ///   - before `start`: playback continues from the current position and enters the region at `start` seamlessly
+    ///     ("lead-in"; it doesn't count as a repeat);
     ///   - at or after `end`: playback moves to `start`.
-    /// - ``seek(to:)`` follows the same rules: inside keeps the current repeat, before `start` is a
-    ///   lead-in, at/after `end` moves to `start`.
-    /// - After the last repeat and `region.pauseAfter`, ``AudioOutputDelegate/audioOutputDidFinishLoopRegion()``
-    ///   is called and the output stays paused at `region.end` until told what to do next.
-    /// - While a region is set, gapless "next" scheduling is suspended.
+    /// - ``seek(to:)`` follows the same rules for the region playing then.
+    /// - ``AudioOutputDelegate/audioOutputDidStartLoop(at:)`` reports each next region as playback reaches it, and
+    ///   ``AudioOutputDelegate/audioOutputDidFinishLoops()`` the end of the last one's plays and pause. An item that
+    ///   ends with its last region then ends as usual (``AudioOutputDelegate/audioOutputDidFinishItem(startedNext:)``).
+    /// - While loops are set, gapless "next" scheduling waits for the rest of the item after the last region.
     /// - `nil` returns to normal playback from the current position. ``load(_:at:)`` and ``stop()`` clear it.
-    func setLoopRegion(_ region: LoopRegion?)
-    /// Progress through the active loop region, or `nil` when none is set. Not observable; poll it.
+    func setLoops(_ sequence: LoopSequence?)
+    /// Progress through the region playing now, or `nil` when no loops are set (or past the last one). Not observable;
+    /// poll it.
     var loopStatus: LoopStatus? { get }
+}
+
+/// The loops of the current item as the output plays them (``AudioOutput/setLoops(_:)``): the regions in item order
+/// and the one to play now.
+public struct LoopSequence: Equatable, Sendable {
+    public var regions: [LoopRegion]
+    /// The region to play now.
+    public var index: Int
+
+    public init(regions: [LoopRegion], index: Int) {
+        self.regions = regions
+        self.index = index
+    }
 }
 
 /// A section of the current item that is played repeatedly (A-B repeat).
@@ -104,6 +118,8 @@ public protocol AudioOutputDelegate: AnyObject {
     func audioOutputDidFail(_ error: any Error)
     /// The output device configuration changed (e.g. headphones unplugged).
     func audioOutputDeviceDidChange()
-    /// The active loop region played all its repeats (and its trailing pause).
-    func audioOutputDidFinishLoopRegion()
+    /// Playback went on from one loop to the next: the region at `index` of the sequence plays now.
+    func audioOutputDidStartLoop(at index: Int)
+    /// The last loop's plays and pause are over: the rest of the item plays on.
+    func audioOutputDidFinishLoops()
 }

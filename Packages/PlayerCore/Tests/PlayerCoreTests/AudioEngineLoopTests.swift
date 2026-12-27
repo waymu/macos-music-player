@@ -43,7 +43,7 @@ final class AudioEngineLoopTests {
 
     // MARK: Repeats and finishing
 
-    @Test func repeatsTheRegionAndFinishesAtItsEnd() async throws {
+    @Test func repeatsTheRegionThenPlaysTheRestOfTheItem() async throws {
         let (engine, spy) = try TestAudio.makeEngine()
         try engine.load(try tone(), at: region.start)
         engine.setLoopRegion(loop(count: 3))
@@ -56,13 +56,15 @@ final class AudioEngineLoopTests {
         #expect(engine.loopStatus?.repeatNumber == 2)
         #expect(abs(engine.currentTime - 1.1) < 0.01)
 
-        let rest = try await engine.render(seconds: 2)
+        let rest = try await engine.render(seconds: 1.2) // the rest of play 2, play 3, then 0.3 s of the rest
         #expect(spy.loopFinishes == 1)
-        #expect(abs(Double(rest.channels[0].count) / sampleRate - 0.9) < 0.03, "finishes right after the 3rd repeat")
-        #expect(!engine.isPlaying && !engine.graph.isRunning)
-        #expect(engine.currentTime == region.end)
-        #expect(engine.loopStatus == LoopStatus(repeatNumber: 3, pauseRemaining: nil))
-        #expect(spy.finishes.isEmpty)
+        #expect(engine.isPlaying, "the rest of the item plays on, without a stop")
+        #expect(engine.loopStatus == nil)
+        #expect(abs(engine.currentTime - (region.end + 0.3)) < 0.01)
+        #expect(longestSilence(rest.channels[0]) < 3, "no gap after the last play")
+        let tail = try await engine.render(seconds: 3)
+        #expect(spy.finishes == [false], "then the item ends")
+        #expect(abs(Double(tail.channels[0].count) / sampleRate - (4 - region.end - 0.3)) < 0.03)
     }
 
     @Test func repeatsAreSampleAccurateAndSeamless() async throws {
@@ -84,7 +86,7 @@ final class AudioEngineLoopTests {
 
     @Test func pausesAreSilentAndReportedWhileCountingDown() async throws {
         let (engine, spy) = try TestAudio.makeEngine()
-        try engine.load(try tone(), at: region.start)
+        try engine.load(try tone(seconds: region.end), at: region.start) // the region ends with the item
         engine.setLoopRegion(loop(count: 2, between: 0.5, after: 0.3))
         try engine.play()
 
@@ -115,20 +117,6 @@ final class AudioEngineLoopTests {
         #expect(spy.loopFinishes == 0 && engine.isPlaying)
     }
 
-    @Test func playAfterFinishingRestartsTheRegion() async throws {
-        let (engine, spy) = try TestAudio.makeEngine()
-        try engine.load(try tone(), at: region.start)
-        engine.setLoopRegion(loop(count: 1))
-        try engine.play()
-        try await engine.render(seconds: 1)
-        #expect(spy.loopFinishes == 1)
-        try engine.play()
-        #expect(engine.loopStatus == LoopStatus(repeatNumber: 1, pauseRemaining: nil))
-        // Until the next render the position is extrapolated from the wall clock since play(), so allow the few
-        // frames that pass before this line on a busy machine (exact equality failed under a starved thread pool).
-        #expect(abs(engine.currentTime - region.start) < 0.05)
-    }
-
     // MARK: Pausing
 
     @Test func pauseAndResumeMidGap() async throws {
@@ -152,11 +140,73 @@ final class AudioEngineLoopTests {
         #expect(abs(engine.currentTime - 1.2) < 0.01)
     }
 
+    // MARK: Sequences
+
+    /// The user's example (v2 spec §2.1), scaled down: loops X, Y and Z, each played 3 times with a pause between
+    /// plays and a longer one between loops, then the rest of the file. Every sample lands where it should: the
+    /// sequence is one continuous schedule on the running player.
+    @Test func theUsersExampleIsOneSampleAccurateSchedule() async throws {
+        let seconds = 2.0
+        let url = try ramp(seconds: seconds)
+        let total = frames(seconds)
+        let (engine, spy) = try TestAudio.makeEngine()
+        let between = 0.1, betweenLoops = 0.2
+        let regions = [(0.5, 0.7), (1.0, 1.2), (1.5, 1.7)].enumerated().map { index, range in
+            LoopRegion(start: range.0, end: range.1, repeatCount: 3, pauseBetweenRepeats: between, pauseAfter: index < 2 ? betweenLoops : 0)
+        }
+        try engine.load(url, at: 0.5)
+        engine.setLoops(LoopSequence(regions: regions, index: 0))
+        try engine.play()
+        let output = try await engine.render(seconds: 5).channels[0]
+
+        #expect(spy.startedLoops == [1, 2], "Y, then Z, by themselves")
+        #expect(spy.loopFinishes == 1)
+        #expect(spy.finishes == [false], "then the rest of the file, then its end")
+        // Expected: for each loop 3 plays with `between` silence, `betweenLoops` after X and Y; then 1.7–2.0 s.
+        var expected: [Int?] = [] // a source frame, or nil for silence
+        for (index, region) in regions.enumerated() {
+            for play in 1...3 {
+                expected += (frames(region.start)..<frames(region.end)).map { $0 }
+                expected += Array(repeating: nil, count: frames(play < 3 ? between : (index < 2 ? betweenLoops : 0)))
+            }
+        }
+        expected += (frames(1.7)..<total).map { $0 }
+        #expect(output.count >= expected.count && output.count - expected.count < frames(0.03), "\(output.count) frames rendered, \(expected.count) expected")
+        let tolerance = 0.25 * 0.9 / Float(total)
+        var mismatches = 0
+        for (index, source) in expected.prefix(output.count).enumerated() {
+            let value = source.map { TestAudio.rampValue($0, frames: total) } ?? 0
+            if abs(output[index] - value) > tolerance { mismatches += 1 }
+        }
+        #expect(mismatches == 0, "every play, pause and the rest of the file exactly in place")
+    }
+
+    /// Changing a later loop while it's already queued behind the playing one reschedules from the current position:
+    /// the change applies, with nothing played twice.
+    @Test func changingTheNextLoopWhileItIsQueued() async throws {
+        let (engine, spy) = try TestAudio.makeEngine()
+        try engine.load(try tone(seconds: 3), at: 0.5)
+        let first = LoopRegion(start: 0.5, end: 0.7, repeatCount: 1, pauseBetweenRepeats: 0, pauseAfter: 0.5)
+        var second = LoopRegion(start: 1.0, end: 1.2, repeatCount: 1)
+        engine.setLoops(LoopSequence(regions: [first, second], index: 0))
+        try engine.play()
+        try await engine.render(seconds: 0.4) // in the pause after the first loop: the second is queued
+        #expect(engine.loopStatus?.pauseRemaining != nil)
+        second.repeatCount = 2
+        engine.setLoops(LoopSequence(regions: [first, second], index: 0))
+        try await engine.render(seconds: 0.4) // the rest of the pause, then the second loop's first play
+        #expect(spy.startedLoops == [1])
+        try await engine.render(seconds: 0.2)
+        #expect(engine.loopStatus?.repeatNumber == 2, "the new count applies")
+        try await engine.render(seconds: 3)
+        #expect(spy.loopFinishes == 1 && spy.finishes == [false])
+    }
+
     // MARK: Changing the region
 
     @Test func resettingTheSameRegionKeepsTheCurrentRepeatWithoutInterruption() async throws {
         let (engine, spy) = try TestAudio.makeEngine()
-        try engine.load(try tone(), at: region.start)
+        try engine.load(try tone(seconds: region.end), at: region.start) // the region ends with the item
         engine.setLoopRegion(loop(count: 3))
         try engine.play()
         let before = try await engine.render(seconds: 0.7)
@@ -227,8 +277,8 @@ final class AudioEngineLoopTests {
     }
 
     @Test func leadInEntersTheRegionSeamlessly() async throws {
-        let url = try ramp()
-        let total = frames(4)
+        let url = try ramp(seconds: region.end) // the region ends with the item
+        let total = frames(region.end)
         let (engine, spy) = try TestAudio.makeEngine()
         try engine.load(url, at: 0.5)
         engine.setLoopRegion(loop(count: 2))
@@ -346,7 +396,7 @@ final class AudioEngineLoopTests {
     @Test(arguments: [Float(0.5), 2])
     func pausesAreWallClockAtAnyRate(_ rate: Float) async throws {
         let (engine, spy) = try TestAudio.makeEngine()
-        try engine.load(try tone(), at: region.start)
+        try engine.load(try tone(seconds: region.end), at: region.start) // the region ends with the item
         engine.rate = rate
         engine.setLoopRegion(loop(count: 2, between: 1))
         try engine.play()
@@ -366,7 +416,7 @@ final class AudioEngineLoopTests {
     /// plays are time-stretched, the pauses stay wall-clock, and it still finishes after the 3rd play (v2 amendment 2).
     @Test func aSpeedChangeMidLoopKeepsTheCountAndPauses() async throws {
         let (engine, spy) = try TestAudio.makeEngine()
-        try engine.load(try tone(), at: region.start)
+        try engine.load(try tone(seconds: region.end), at: region.start) // the region ends with the item
         engine.setLoopRegion(loop(count: 3, between: 0.5))
         try engine.play()
         try await engine.render(seconds: 0.25) // halfway through play 1 at 1×
@@ -392,7 +442,7 @@ final class AudioEngineLoopTests {
         let spy = AudioOutputDelegateSpy()
         engine.delegate = spy
         engine.volume = 0
-        try engine.load(try tone(), at: region.start)
+        try engine.load(try tone(seconds: 1.3), at: region.start) // the region ends with the item
         engine.setLoopRegion(LoopRegion(start: 1, end: 1.3, repeatCount: 2, pauseBetweenRepeats: 0.2))
         let started = ContinuousClock.now
         try engine.play()
@@ -402,7 +452,8 @@ final class AudioEngineLoopTests {
         let expected = Duration.seconds(0.8 + engine.graph.outputLatency + 0.05)
         #expect(elapsed >= expected - .milliseconds(100), "finished early: \(elapsed), expected ≥ \(expected)")
         #expect(elapsed < expected + .seconds(3), "finished late: \(elapsed), expected about \(expected)")
-        #expect(!engine.isPlaying && !engine.graph.isRunning)
+        #expect(!engine.isPlaying)
+        #expect(engine.graph.isRunning, "audio I/O idles a while before it pauses")
         engine.stop()
     }
 

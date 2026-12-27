@@ -13,8 +13,11 @@ final class AudioOutputDelegateSpy: AudioOutputDelegate {
     func audioOutputDidFail(_ error: any Error) { failures.append(error) }
     func audioOutputDeviceDidChange() { deviceChanges += 1 }
 
+    /// Times the output reported its loops done, and each next region it went on to.
     private(set) var loopFinishes = 0
-    func audioOutputDidFinishLoopRegion() { loopFinishes += 1 }
+    private(set) var startedLoops: [Int] = []
+    func audioOutputDidFinishLoops() { loopFinishes += 1 }
+    func audioOutputDidStartLoop(at index: Int) { startedLoops.append(index) }
 }
 
 /// Audio captured from an offline render.
@@ -152,4 +155,11 @@ func waitUntil(timeout: Duration = .seconds(2), _ condition: () -> Bool) async -
 @MainActor
 func settle() async {
     try? await Task.sleep(for: .milliseconds(50))
+}
+
+extension AudioEngine {
+    /// Loops with one region (most engine tests): its plays and pauses, then the rest of the item.
+    func setLoopRegion(_ region: LoopRegion?) {
+        setLoops(region.map { LoopSequence(regions: [$0], index: 0) })
+    }
 }

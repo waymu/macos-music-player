@@ -44,7 +44,7 @@ struct PlayerControllerFuzzTests {
             case 11: h.player.previousLoopSection()
             case 12: h.player.markLoopStart()
             case 13: h.player.markLoopEnd()
-            case 14: h.player.addLoop(length: Double.random(in: -5...30, using: &rng))
+            case 14: h.player.addLoop(from: Double.random(in: -5...200, using: &rng), to: Double.random(in: -5...200, using: &rng))
             case 15: if let id = h.player.currentLoops?.sections.randomElement(using: &rng)?.id { h.player.playLoopSection(id) }
             case 16: h.fake.failingURLs = Bool.random(using: &rng) ? [h.tracks.randomElement(using: &rng)!.url] : []
             case 17: h.player.skipForward()

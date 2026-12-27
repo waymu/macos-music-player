@@ -8,8 +8,10 @@ import AVFoundation
 ///   ends, the next file is scheduled right behind it if it has the same sample rate. Otherwise the
 ///   item ends with `startedNext: false` and the controller loads the next one.
 /// - **A-B repeat:** ``LoopSchedule`` plans region repeats and pauses (silent buffers), which are
-///   scheduled a few steps ahead from render callbacks. Repeats are sample-accurate.
-/// - **Energy:** whenever nothing plays, the engine is paused, so no audio I/O keeps the Mac awake.
+///   scheduled a few steps ahead from render callbacks, region after region, then the rest of the item. Repeats are
+///   sample-accurate, and the player doesn't stop between them.
+/// - **Energy:** a few seconds after playback stops (``idleTimeBeforeIOPause``), audio I/O pauses, so nothing keeps
+///   the Mac awake; until then, playing again doesn't have to restart it (which takes 6–30 ms of the main thread).
 @MainActor
 public final class AudioEngine: AudioOutput {
     /// Allowed ``rate`` values.
@@ -26,7 +28,9 @@ public final class AudioEngine: AudioOutput {
     public var duration: TimeInterval { item?.duration ?? 0 }
 
     public var loopStatus: LoopStatus? {
-        loop?.status(at: timelinePosition, timing: loopTiming)
+        let time = timelinePosition
+        if let tail, time >= tail.timelineStart { return nil }
+        return loopSchedule(at: time)?.status(at: time, timing: loopTiming)
     }
 
     public var volume: Float = 1 {
@@ -54,6 +58,8 @@ public final class AudioEngine: AudioOutput {
 
     /// How long before the end of the current item its successor is scheduled.
     var preloadLeadTime: TimeInterval = 5
+    /// How long audio I/O keeps running after playback stopped.
+    var idleTimeBeforeIOPause: TimeInterval = 5
 
     /// The node graph, made on first use (the first file loaded): creating and connecting AVAudioEngine takes about
     /// 90 ms, which launch doesn't wait for. Volume and rate set before then are applied when it's made.
@@ -86,7 +92,16 @@ public final class AudioEngine: AudioOutput {
     var nextURL: URL?
     /// The current item played to its end (normal playback); ``play()`` restarts it.
     var hasFinished = false
+    /// The loop region playing now.
     var loop: LoopSchedule?
+    /// Its index in the sequence given to ``setLoops(_:)``.
+    var loopIndex = 0
+    /// The regions after it, not scheduled yet.
+    var followingLoops: [LoopSchedule.Plan] = []
+    /// The next region, scheduled right behind the playing one's last step.
+    var queuedLoop: LoopSchedule?
+    /// The rest of the item after the last region, scheduled right behind it.
+    var tail: Segment?
     /// A same-range region update that replans once the pause after `token`'s step starts.
     var deferredLoopPlan: (plan: LoopSchedule.Plan, token: Int)?
     var loopFinishTask: Task<Void, Never>?
@@ -98,6 +113,7 @@ public final class AudioEngine: AudioOutput {
     private var resumeRetryTask: Task<Void, Never>?
     var lastToken = 0
     var preloadTask: Task<Void, Never>?
+    private var ioPauseTask: Task<Void, Never>?
 
     public init() {}
 
@@ -117,6 +133,7 @@ public final class AudioEngine: AudioOutput {
         preloadTask?.cancel()
         resumeRetryTask?.cancel()
         loopFinishTask?.cancel()
+        ioPauseTask?.cancel()
         if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
         builtGraph?.stop()
     }
@@ -132,7 +149,7 @@ public final class AudioEngine: AudioOutput {
         haltPlayer()
         stopRendering()
         nextURL = nil
-        loop = nil
+        clearLoops()
         graph.connect(sampleRate: file.processingFormat.sampleRate)
         let item = Item(url: url, file: file)
         self.item = item
@@ -151,22 +168,23 @@ public final class AudioEngine: AudioOutput {
         }
     }
 
-    /// Starts or resumes playback. After the item (or loop region) ended, it restarts it.
+    /// Starts or resumes playback. After the item ended, it restarts it.
     /// - Throws: ``AudioEngineError/outputUnavailable`` if audio output can't start.
     public func play() throws(AudioEngineError) {
         cancelResumeRetry()
         guard !isPlaying, item != nil else { return }
-        if let loop, loop.isFinished {
-            let plan = effectivePlan(for: loop)
-            startLoop(plan, at: .init(repeatNumber: 1, phase: .audio(from: plan.start)))
-        } else if loop == nil, hasFinished {
+        ioPauseTask?.cancel()
+        ioPauseTask = nil
+        if loop == nil, hasFinished {
             startSegment(from: 0)
-        } else if isPlayerPaused {
+        } else if isPlayerPaused, graph.usesTimePitch {
             // Resuming a paused player loses the completions of what's already scheduled while the
             // time-pitch unit is connected (they never fire), which would stall gapless transitions,
-            // item ends and loops. Rescheduling from the paused position avoids it.
+            // item ends and loops. Rescheduling from the paused position avoids it. At normal speed the
+            // player just resumes (no stop and restart of the player: Play after Pause stays quick).
             rescheduleFromPausedPosition()
         }
+        isPlayerPaused = false
         do {
             try graph.start()
         } catch {
@@ -184,6 +202,7 @@ public final class AudioEngine: AudioOutput {
         cancelResumeRetry()
         guard isPlaying else { return }
         pausedSampleTime = timelinePosition
+        settleLoops(at: pausedSampleTime)
         cancelPreload()
         graph.player.pause()
         isPlayerPaused = true
@@ -192,6 +211,7 @@ public final class AudioEngine: AudioOutput {
 
     /// Schedules afresh from where playback was paused (normal or loop playback).
     private func rescheduleFromPausedPosition() {
+        settleLoops(at: pausedSampleTime)
         if let loop {
             if case .playing(let cursor) = loop.location(at: pausedSampleTime) { startLoop(effectivePlan(for: loop), at: cursor) }
         } else if item != nil {
@@ -205,10 +225,12 @@ public final class AudioEngine: AudioOutput {
         isPlaying = false
         item = nil
         segment = nil
-        loop = nil
+        clearLoops()
         nextURL = nil
         hasFinished = false
         pausedSampleTime = 0
+        ioPauseTask?.cancel()
+        ioPauseTask = nil
         graph.stop()
     }
 
@@ -217,6 +239,7 @@ public final class AudioEngine: AudioOutput {
     public func seek(to time: TimeInterval) {
         guard let item else { return }
         let frame = Self.frame(for: time, in: item)
+        settleLoops(at: timelinePosition)
         if let loop {
             let plan = effectivePlan(for: loop)
             startLoop(plan, at: LoopSchedule.entry(at: frame, in: plan, repeatNumber: currentRepeatNumber(in: loop)))
@@ -251,11 +274,21 @@ public final class AudioEngine: AudioOutput {
         startRenderTime = graph.lastRenderSampleTime
     }
 
-    /// Pauses audio I/O (the player keeps its position) when nothing should be heard.
+    /// Nothing should be heard now. Audio I/O pauses after ``idleTimeBeforeIOPause`` unless playback goes on; offline
+    /// (tests) at once.
     func stopRendering() {
         guard isPlaying else { return }
         isPlaying = false
-        graph.pause()
+        ioPauseTask?.cancel()
+        guard !graph.isOffline else { return graph.pause() }
+        let delay = idleTimeBeforeIOPause
+        ioPauseTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self, !self.isPlaying else { return }
+            self.ioPauseTask = nil
+            self.graph.pause()
+            Log.playback.debug("Audio I/O paused (idle)")
+        }
     }
 
     func cancelPreload() {
@@ -278,7 +311,13 @@ public final class AudioEngine: AudioOutput {
 
     var currentFrame: AVAudioFramePosition {
         guard let item else { return 0 }
-        if let loop { return loop.frame(at: timelinePosition) }
+        if let loop {
+            let time = timelinePosition
+            if let tail, time >= tail.timelineStart {
+                return (tail.startFrame + time - tail.timelineStart).clamped(to: tail.startFrame...item.length)
+            }
+            return (loopSchedule(at: time) ?? loop).frame(at: time)
+        }
         guard let segment else { return hasFinished ? item.length : 0 }
         let frame = segment.startFrame + timelinePosition - segment.timelineStart
         return frame.clamped(to: segment.startFrame...item.length)
@@ -304,7 +343,10 @@ public final class AudioEngine: AudioOutput {
     /// Completion callbacks are still due for audio the player already rendered (lets tests wait for them).
     var hasOverdueCompletions: Bool {
         guard let time = renderedSampleTime else { return false }
-        if let loop { return loop.hasUnrenderedStep(endingBy: time) }
+        if let loop {
+            return loop.hasUnrenderedStep(endingBy: time) || queuedLoop?.hasUnrenderedStep(endingBy: time) == true
+                || tail.map { $0.timelineEnd <= time } == true
+        }
         return segment.map { $0.timelineEnd <= time } ?? false
     }
 
@@ -321,7 +363,7 @@ public final class AudioEngine: AudioOutput {
         if let loop {
             parts.append("plan \(loop.plan)")
             parts.append("steps \(loop.steps.map { "\($0.token):\($0.timelineStart)+\($0.frameCount)" })")
-            parts.append("rendered steps \(loop.renderedStepCount), next \(String(describing: loop.nextCursor)), finished \(loop.isFinished)")
+            parts.append("rendered steps \(loop.renderedStepCount), next \(String(describing: loop.nextCursor))")
             parts.append("deferred \(deferredLoopPlan.map { "\($0.token)" } ?? "-")")
         }
         return parts.joined(separator: ", ")
@@ -370,6 +412,7 @@ public final class AudioEngine: AudioOutput {
     private func restartPlayback(_ reconfigure: () -> Void) {
         let wasPlaying = isPlaying
         let time = timelinePosition
+        settleLoops(at: time)
         let frame = currentFrame
         isPlaying = false
         reconfigure()

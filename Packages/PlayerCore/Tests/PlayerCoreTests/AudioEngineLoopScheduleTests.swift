@@ -103,9 +103,6 @@ struct LoopScheduleTests {
         #expect(schedule.status(at: 13, timing: timing) == LoopStatus(repeatNumber: 1, pauseRemaining: 0.7))
         #expect(schedule.frame(at: 25) == 15)
         #expect(schedule.location(at: 31) == .finished(repeatNumber: 2))
-        schedule.markFinished()
-        #expect(schedule.frame(at: 0) == 20)
-        #expect(schedule.status(at: 0, timing: timing) == LoopStatus(repeatNumber: 2, pauseRemaining: nil))
     }
 
     @Test func lookaheadAndRenderTracking() throws {
