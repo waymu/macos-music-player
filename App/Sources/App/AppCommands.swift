@@ -57,6 +57,7 @@ struct AppCommands: Commands {
         }
 
         // View
+        SidebarCommands() // Show/Hide Sidebar, ⌃⌘S (without it there was neither)
         CommandGroup(before: .sidebar) {
             ForEach(Array(SidebarItem.libraryItems.enumerated()), id: \.offset) { offset, item in
                 Button(item.title) { navigator.show(item) }
