@@ -50,14 +50,6 @@ struct WaveformCacheTests {
         #expect(cache.peaks(for: track, stamp: rounded, bucketSize: 256) != nil)
     }
 
-    private func setUseDate(_ date: Date, of track: URL, in cache: WaveformCache) throws {
-        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: cache.entryURL(for: track).path)
-    }
-
-    private func useDate(of track: URL, in cache: WaveformCache) throws -> Date {
-        try #require(try cache.entryURL(for: track).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-    }
-
     @Test(arguments: DamageKind.allCases)
     func damagedEntriesMissAndAreDeleted(damage: DamageKind) throws {
         let folder = try TemporaryFolder()
