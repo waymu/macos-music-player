@@ -21,6 +21,11 @@ struct AppCommands: Commands {
     }
 
     var body: some Commands {
+        // Simple Music Player › Check for Updates…, under About (the update notifier)
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { model.updates.checkNow() }
+        }
+
         // File
         CommandGroup(replacing: .newItem) {
             Button("New Playlist") { Task { await model.newPlaylist() } }

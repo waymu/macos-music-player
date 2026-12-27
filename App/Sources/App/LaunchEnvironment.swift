@@ -18,6 +18,15 @@ struct LaunchEnvironment {
     }
     /// `-SMPFakeDownloader <scenario>`: a deterministic, offline download engine (UI tests).
     var fakeDownloader: String?
+    /// `-SMPUpdateFeedURL <url>`: a local releases JSON (`file:` or `data:` only) the update check reads instead of GitHub
+    /// (tests and demos).
+    var updateFeedURL: URL?
+    /// Debug only, for UI tests: `-SMPUpdateAutoCheck YES` runs the automatic update check a second after launch even
+    /// in a test run and whenever it was last done; `-SMPUpdateCurrentVersion 1.1.0` stands in for the app's version;
+    /// `-SMPUpdateDryRun YES` copies Download's link to the pasteboard instead of opening it.
+    var forcesAutomaticUpdateCheck = false
+    var updateCurrentVersion: String?
+    var isUpdateDryRun = false
     /// Files opened at launch as if from Finder's Open With, in this order (`-SMPOpenFiles path:path`; Debug only, for
     /// UI tests: XCUITest can't open several files with the app at once).
     var openFiles: [URL] = []
@@ -29,6 +38,11 @@ struct LaunchEnvironment {
 
     /// `true` when hosting unit tests: never touch the user's library or settings then.
     var isHostingUnitTests = false
+
+    /// Automatic update checks are off in test and demo runs (no network, no surprise window), unless forced.
+    var allowsAutomaticUpdateChecks: Bool {
+        forcesAutomaticUpdateCheck || !(usesEphemeralDefaults || isHostingUnitTests || scratchStateName != nil)
+    }
     /// Log main-thread stalls longer than this many milliseconds (``HangWatchdog``); soak and performance runs.
     var hangWatchdogMilliseconds = 0
 
@@ -48,7 +62,11 @@ struct LaunchEnvironment {
             }
         }
         environment.fakeDownloader = arguments.string(forKey: "SMPFakeDownloader")
+        environment.updateFeedURL = Self.updateFeedURL(arguments.string(forKey: "SMPUpdateFeedURL"))
         #if DEBUG
+        environment.forcesAutomaticUpdateCheck = arguments.bool(forKey: "SMPUpdateAutoCheck")
+        environment.updateCurrentVersion = arguments.string(forKey: "SMPUpdateCurrentVersion")
+        environment.isUpdateDryRun = arguments.bool(forKey: "SMPUpdateDryRun")
         // UI tests check tag edits written back to files. Their runner is sandboxed read-only, so the app copies the
         // files into its writable test folder: `-SMPWritableLibrary "<fixture folder>|<relative path>;<relative path>"`.
         if let spec = arguments.string(forKey: "SMPWritableLibrary"), let folder = Self.prepareWritableLibrary(spec) {
@@ -63,6 +81,12 @@ struct LaunchEnvironment {
             environment.resetsScratchState = arguments.bool(forKey: "SMPResetScratchState")
         }
         return environment
+    }
+
+    /// `-SMPUpdateFeedURL`: only a local feed (`file:` or `data:`), so a launch argument can't point the check elsewhere.
+    static func updateFeedURL(_ string: String?) -> URL? {
+        guard let string, let url = URL(string: string), ["file", "data"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        return url
     }
 
     #if DEBUG

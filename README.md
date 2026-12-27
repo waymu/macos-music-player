@@ -64,6 +64,11 @@ To check the download, compare its checksum with the `.dmg.sha256` file publishe
 shasum -a 256 Simple-Music-Player-<version>.dmg
 ```
 
+**New versions.** Simple Music Player checks GitHub for a new release once a day (and with **Simple Music Player ›
+Check for Updates…**). When there is one, it shows what's new and a Download button that opens the release's DMG;
+nothing installs by itself. The check sends only the app's version (as its User-Agent): no account, no cookies, no
+tracking. Turn it off in **Settings › General › Updates**.
+
 Updates install the same way. Every release is signed with the same certificate (SHA-1
 `CD8EE0C8C50C5ACD2D68AC014229FFC5D944F48B`), so macOS treats each new version as the same app and keeps your
 library, settings and folder permissions. If you ran a build signed differently before (for example one you built
