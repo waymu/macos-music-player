@@ -554,6 +554,8 @@ Android app (`docs/review/android-parity.md`, the deep-pass spec) unless a desig
 | Stop / sleep | Stop After Current Song, Stop After Each Song and Sleep Timer › Finish Current Song end paused at 0:00 of the song that finished; broken songs are skipped like Android | `docs/design/sleep-timer.md` |
 | YouTube | Download sheet, Downloads list, Settings › Downloads; an unsandboxed XPC helper runs yt-dlp and QuickJS (~40 MB, fetched and checksum-verified on first use) | `docs/design/youtube-download.md` |
 | Loop editor | Waveform in the Loops panel and the Edit Loops… window; Loops menu | `docs/design/loop-waveform-editor.md`, §14 above |
+| Now Playing | Inspector tab (⌥⌘P): artwork, song, favorite, Sleep Timer, Equalizer, song menu | `docs/design/ui-polish.md` (#48), deep-pass T-P1 |
+| Folders and rows | Play in the Songs and Folders toolbars; folders play in their visible sort; a vanished folder goes to its parent; unreadable and unsupported files are listed and marked (migration v6); album-artist fallback | deep-pass T-L2, T-L7 (`docs/review/android-parity.md`) |
 | Favorites | ♥ in every list, Favorites playlist (migration v4) | `docs/design/favorites.md` |
 | Open With | Several Finder files play in Finder order as their own sequence; queues untouched | `docs/design/open-with.md` |
 | Library safety | Filters hide, never delete; the scan's changed-while-reading check; playlist backups next to the database | `docs/design/playlist-safety.md` |

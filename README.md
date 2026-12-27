@@ -20,6 +20,8 @@ features, redesigned for the Mac with SwiftUI.
   forever) and pause between repeats, and there's a pause between loops. Loops › Edit Loops… opens a larger editor.
   Loop boundaries are sample-accurate.
 - **Favorites**: a ♥ next to favorite songs in every list, collected in a Favorites playlist.
+- **Now Playing**: an inspector tab with the song's artwork (click to play or pause) and quick buttons for favorite,
+  sleep timer, equalizer and the song menu.
 - **Lyrics**: embedded plain or synced (LRC) lyrics; the current line is highlighted and you can
   click a line to jump to it.
 - **Playlists**: create and name them inline, drag to reorder, undo, sort permanently, and import or

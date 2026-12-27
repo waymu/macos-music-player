@@ -196,6 +196,19 @@ End-to-end check of every feature before a release. Each step has an expected re
     *Expected:* every format draws (the 60-minute song stays smooth at full zoom); the damaged file shows its waveform up
     to the damage and a message, and editing still works; Activity Monitor shows ~0% CPU while paused with the editor open.
 
+## Now Playing, folders and row states (v1.1.0)
+
+63. **Now Playing.** Play "Morning Light" and press ⌥⌘P. Click the artwork twice, click the heart, then open Sleep
+    Timer, the Equalizer and the song menu from the tab's buttons.
+    *Expected:* the tab shows the artwork, title and artist; the artwork click pauses, then plays; the heart matches the
+    player bar's; each button opens its popover, window or menu. ⌥⌘P again hides the inspector.
+64. **Folders play what you see.** ⌘5, open "Mira Solano", sort by Title descending, then press Play in the toolbar;
+    right-click a subfolder › Play Next.
+    *Expected:* songs play in the order shown, and Play Next queues the subfolder in that order too.
+65. **Unreadable files.** Add `/private/tmp/SimpleMusicPlayerFixtures/.rowstates` as a library folder (type the path
+    with ⇧⌘G in the Open panel; it holds `broken.mp3` and `lone song.mp3`).
+    *Expected:* `broken.mp3` is listed, dimmed, as "Unreadable file", next to the playable song.
+
 ## Stability spot checks (any step)
 
 - Rapidly double-click songs, skip, seek and toggle Loops for 30 seconds: no crash, no stuck "playing" without sound.
