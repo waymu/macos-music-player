@@ -23,7 +23,10 @@ struct TrackListView: View {
             ScrollViewReader { proxy in
                 List(selection: $selection) {
                     ForEach(browser.tracks) { track in
-                        TrackRow(track: track, cantPlay: player.unplayable.contains(track.id), isCurrent: player.currentTrack?.id == track.id)
+                        TrackRow(
+                            track: track, cantPlay: player.unplayable.contains(track.id),
+                            isCurrent: player.currentTrack?.id == track.id, isSelected: selection == track.id
+                        )
                             // No .tag or .id: the ForEach's ids select and scroll, and explicit ones make SwiftUI read
                             // every row of a long list on each change (650 ms for 10,000 rows, §8).
                             .onAppear { onScreen.appeared(track.id, in: browser) }
@@ -86,10 +89,10 @@ private struct TrackRow: View {
     let track: Track
     let cantPlay: Bool
     let isCurrent: Bool
-    @Environment(\.backgroundProminence) private var prominence
+    let isSelected: Bool
 
     /// The playing row is accent-coloured, except on the selection's accent background, where the speaker marks it.
-    private var accented: Bool { isCurrent && prominence != .increased }
+    private var accented: Bool { isCurrent && !isSelected }
 
     var body: some View {
         HStack(spacing: 8) {
