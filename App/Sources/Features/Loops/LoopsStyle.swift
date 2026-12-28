@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 
 /// Shared visual constants of the Loops UI.
 enum LoopsStyle {
@@ -35,22 +34,5 @@ extension LoopsStyle {
         guard let rgb = accent.usingColorSpace(.sRGB), rgb.saturationComponent > 0.2 else { return .systemOrange }
         let hue = rgb.hueComponent
         return hue < 0.17 || hue > 0.94 ? .systemBlue : .systemOrange
-    }
-}
-
-/// The small square − / + buttons of the loop steppers (22×22, 10 pt semibold glyph).
-struct LoopNudgeButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 10, weight: .semibold))
-            .frame(width: 22, height: 22)
-            .background(
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(configuration.isPressed ? HierarchicalShapeStyle.tertiary : .quaternary)
-            )
-            .contentShape(Rectangle())
-            .opacity(isEnabled ? 1 : 0.4)
     }
 }

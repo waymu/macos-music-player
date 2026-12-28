@@ -1,8 +1,8 @@
+import AppKit
 import PlayerCore
-import SwiftUI
 
-/// The practice bar's measures and shared state (docs/design/v2-simple.md §1.4). The bar itself is AppKit
-/// (``PracticeBarController``); its loop rows are still SwiftUI (``BarLoopsSection``) until they move to AppKit too.
+/// The practice bar's measures and shared state (docs/design/v2-simple.md §1.4). The bar itself is
+/// ``PracticeBarController``, its loop rows ``LoopsController``.
 enum PracticeBar {
     static let dividerHeight: CGFloat = 7
     static let titleHeight: CGFloat = 22
@@ -21,12 +21,12 @@ enum PracticeBar {
     /// The loop list's height: the one being dragged or set with the divider (`custom`, 0 for none), else the one that
     /// fits `count` loops; never more than the window leaves after the track list's three rows.
     static func loopListHeight(count: Int, custom: Double, dragged: CGFloat?, windowHeight: CGFloat) -> CGFloat {
-        clamped(dragged ?? (custom > 0 ? CGFloat(custom) : PracticeBarLoops.fittedListHeight(count: count)), windowHeight: windowHeight)
+        clamped(dragged ?? (custom > 0 ? CGFloat(custom) : LoopListMetrics.fittedHeight(count: count)), windowHeight: windowHeight)
     }
 
     static func clamped(_ height: CGFloat, windowHeight: CGFloat) -> CGFloat {
         let room = windowHeight - fixedHeight - trackListMinimum
-        return min(max(height, PracticeBarLoops.rowHeight), max(PracticeBarLoops.rowHeight, room))
+        return min(max(height, LoopListMetrics.rowHeight), max(LoopListMetrics.rowHeight, room))
     }
 }
 
@@ -50,29 +50,6 @@ enum PlaybackPosition {
     /// "0:42 of 2:10" (VoiceOver, §5).
     static func spokenPosition(_ elapsed: TimeInterval, of duration: TimeInterval) -> String {
         String(localized: "\(Formatting.duration(elapsed)) of \(Formatting.duration(duration))", comment: "VoiceOver: playback position")
-    }
-}
-
-/// The bar's loop rows in their hosting view: the Loops row and the loop list, for the current file. The list
-/// follows a file change a frame later (``ShownFile``).
-struct BarLoopsSection: View {
-    let layout: BarLayout
-    let room: BarRoom
-    @Environment(PlayerController.self) private var player
-    @State private var shown = ShownFile()
-
-    var body: some View {
-        Group {
-            if let track = player.currentTrack {
-                PracticeBarLoops(track: shown.track ?? track, duration: shown.track == nil ? player.duration : shown.duration,
-                                 layout: layout, room: room)
-            } else {
-                Color.clear
-            }
-        }
-        // The bar sets the slot's height for the current file; in the frame before the list follows, it may differ.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onChange(of: player.currentTrack, initial: true) { shown.follow(player) }
     }
 }
 

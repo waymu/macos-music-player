@@ -199,7 +199,7 @@ final class BarDividerView: NSView {
     // MARK: Accessibility
 
     override func accessibilityValue() -> Any? { Double(listHeight) }
-    override func accessibilityMinValue() -> Any? { Double(PracticeBarLoops.rowHeight) }
+    override func accessibilityMinValue() -> Any? { Double(LoopListMetrics.rowHeight) }
     override func accessibilityMaxValue() -> Any? { Double(maximumHeight) }
 
     override func setAccessibilityValue(_ value: Any?) {
@@ -211,7 +211,7 @@ final class BarDividerView: NSView {
     override func accessibilityPerformDecrement() -> Bool { step(-1) }
 
     private func step(_ sign: CGFloat) -> Bool {
-        let range = maximumHeight - PracticeBarLoops.rowHeight
+        let range = maximumHeight - LoopListMetrics.rowHeight
         layout.customHeight = Double(PracticeBar.clamped(listHeight + sign * max(range / 10, 1), windowHeight: room.windowHeight))
         return true
     }
