@@ -23,8 +23,9 @@ final class AudioEngineGraph {
     /// One chunk of silence (``silenceChunk``) in ``format``, reused for loop pauses.
     private var chunkOfSilence: AVAudioPCMBuffer?
 
-    /// `true` when rendering offline (tests): no audio device is used.
-    var isOffline: Bool { engine.isInManualRenderingMode }
+    /// `true` when rendering offline (tests): no audio device is used. (Kept, not asked of the engine: it may be starting
+    /// on another thread.)
+    let isOffline: Bool
 
     /// `.dataPlayedBack` waits for the output's presentation latency. It never fires during
     /// offline manual rendering, where `.dataRendered` is the equivalent.
@@ -72,6 +73,7 @@ final class AudioEngineGraph {
         player = parts.player
         timePitch = parts.timePitch
         format = parts.format
+        isOffline = parts.engine.isInManualRenderingMode
     }
 
     /// Renders to the default output device (made right here: see ``makeParts()``).
