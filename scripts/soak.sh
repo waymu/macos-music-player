@@ -7,9 +7,10 @@
 #
 #   scripts/gui-run.sh -t 1800 -- scripts/soak.sh 20
 #
-# The app opens a copy of Course (-SMPTestFolder) on scratch state seeded here: every file has loops X, Y and Z
-# (3 plays, 1 s between plays, 2 s between loops), and the last file's Z plays forever, so playback goes through the
-# folder (including its unreadable file) and then keeps looping. Volume 0 unless SOAK_VOLUME is set (0...1).
+# The app opens a copy of Course (-SMPTestFolder) on scratch state seeded here: the files before the last one have no
+# loops, so playback goes through the folder (including its unreadable file); the last one has loops X, Y and Z
+# (3 plays, 1 s between plays, 2 s between loops), which repeat as a set from then on (a file with loops never advances
+# by itself, §2.1). Volume 0 unless SOAK_VOLUME is set (0...1).
 #
 # Environment: APP (default build/DerivedData/Build/Products/Debug/AB Loop Player.app), FIXTURES
 # (/private/tmp/ABLoopPlayerFixtures), OUT (build/soak/<stamp>), WARMUP_MINUTES (2), MAX_CPU (2, percent, median
@@ -42,15 +43,12 @@ python3 -I - "$COURSE" "$STATE" "${SOAK_VOLUME:-0}" <<'PY'
 import json, os, sys, uuid
 course, state, volume = sys.argv[1], sys.argv[2], float(sys.argv[3])
 files = sorted(f for f in os.listdir(course) if f.lower().endswith((".mp3", ".m4a")))
-def loop(start, forever=False):
-    section = {"id": str(uuid.uuid4()), "start": start, "end": start + 4, "pauseBetweenRepeats": 1, "isEnabled": True}
-    if not forever: section["repeatCount"] = 3
-    return section
+def loop(start):
+    return {"id": str(uuid.uuid4()), "start": start, "end": start + 4, "repeatCount": 3, "pauseBetweenRepeats": 1, "isEnabled": True}
 loops = {}
-for index, name in enumerate(files):
-    last = index == len(files) - 1
-    loops[f"/soak-seed/{name}"] = {"fileName": name, "size": os.path.getsize(os.path.join(course, name)),
-        "loops": {"isEnabled": True, "pauseBetweenSections": 2, "sections": [loop(2), loop(9), loop(16, forever=last)]}}
+name = files[-1]
+loops[f"/soak-seed/{name}"] = {"fileName": name, "size": os.path.getsize(os.path.join(course, name)),
+    "loops": {"isEnabled": True, "pauseBetweenSections": 2, "sections": [loop(2), loop(9), loop(16)]}}
 json.dump({"volume": volume, "rate": 1, "loops": loops}, open(state, "w"))
 PY
 
