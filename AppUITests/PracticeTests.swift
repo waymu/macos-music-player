@@ -22,14 +22,19 @@ final class PracticeTests: PracticeTestCase {
     func testTheSidebarTreeAndTheRecursiveListPlayAcrossSubfolders() {
         XCTAssertEqual(app.windows.firstMatch.title, "Course", "the window is named after the selected folder")
         waitFor(sidebarFolder("Course"), "the course in the sidebar")
-        // One sidebar toggle, in the same place whether the sidebar shows or not, and no toolbar to overflow (§1).
-        let toggle = element("window.sidebarToggle"), toggles = app.windows.firstMatch.buttons.matching(NSPredicate(format: "label ENDSWITH ' Sidebar'"))
+        // One sidebar toggle, the toolbar's own, in the same place whether the sidebar shows or not; the toolbar holds
+        // nothing else, so it can't overflow (§1).
+        let toolbar = app.windows.firstMatch.toolbars.firstMatch, toggle = toolbar.buttons.firstMatch
+        let toggles = app.windows.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'sidebar'"))
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "the toolbar's sidebar toggle")
         let place = toggle.frame.minX
+        print("SIDEBAR-TOGGLE label=\(toggle.label) identifier=\(toggle.identifier) x=\(place)")
         toggle.click()
         waitForDisappearance(element("sidebar.list"), "the sidebar, hidden")
         XCTAssertEqual(toggles.count, 1, "one toggle while the sidebar is hidden")
+        XCTAssertEqual(toolbar.buttons.count, 1, "nothing else in the toolbar")
         XCTAssertEqual(toggle.frame.minX, place, "in the same place")
-        XCTAssertEqual(app.windows.firstMatch.toolbars.count, 0, "nothing that can overflow")
+        print("SIDEBAR-TOGGLE hidden x=\(toggle.frame.minX)")
         app.typeKey("s", modifierFlags: [.control, .command]) // View › Show Sidebar
         waitFor(sidebarFolder("Course"), "the sidebar again")
         XCTAssertEqual(toggles.count, 1, "one toggle while it shows")

@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false
         )
         window.identifier = NSUserInterfaceItemIdentifier("main") // the key monitor and the window lookups go by it
-        window.title = String(localized: "Simple Music Player")
+        window.title = "" // the selected folder's name once there is one, never the app's (the HIG)
         window.isReleasedWhenClosed = false
         window.contentViewController = WindowLayoutController(app: model, sidebar: sidebar)
         // At least 900 × 600 pt with the title bar (its content reaches under it): it fits a 13" Mac at Larger Text
