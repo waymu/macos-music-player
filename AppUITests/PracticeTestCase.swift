@@ -2,9 +2,9 @@ import XCTest
 
 /// Base for the v2 UI suite (docs/v2-tests.md). Each test opens a copy of the fixture course on a throwaway store.
 ///
-/// Fixture (scripts/make-fixtures.sh, "Course"), in list order: "Lesson 1" (a subfolder: "1 Dialogue" 30 s,
-/// "2 Review" 28 s), "1 Greetings" 27 s, "2 Numbers" 24 s, "10 Shopping" 25 s, "broken" (not audio), "さくら" 24 s.
-/// "notes.txt" isn't listed.
+/// Fixture (scripts/make-fixtures.sh, "Course"), in list order: "1 Greetings" 27 s, "2 Numbers" 24 s, "10 Shopping"
+/// 25 s, "broken" (not audio), then Lesson 1's "1 Dialogue" 30 s, "2 Review" 28 s and Lesson 1/Extra's "1 Bonus" 30 s,
+/// then "さくら" 24 s. "notes.txt" isn't listed.
 @MainActor
 class PracticeTestCase: XCTestCase {
     var app: XCUIApplication!
@@ -33,6 +33,9 @@ class PracticeTestCase: XCTestCase {
     // MARK: Elements
 
     func element(_ identifier: String) -> XCUIElement { app.element(identifier) }
+
+    /// A sidebar folder by name: its row's text. Not `item(_:)`: the outline's groups carry names too.
+    func sidebarFolder(_ name: String) -> XCUIElement { element("sidebar.list").staticTexts[name] }
 
     /// A row of the track list by name (its label is the name, or "name, Lesson 1, 2 minutes 10 seconds, 3 loops").
     func row(_ name: String) -> XCUIElement { element("tracks.list").item(name) }
