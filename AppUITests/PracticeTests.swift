@@ -6,43 +6,46 @@ final class PracticeFirstLaunchTests: PracticeTestCase {
 
     func testTheFirstLaunchShowsTheEmptyState() {
         let open = element("empty.addFolder")
-        waitFor(open, "the big Open Folder button")
-        XCTAssertEqual(open.label, "Open a Folder with Your Audio Files")
+        waitFor(open, "the big Add a Folder button")
+        XCTAssertEqual(open.label, "Add a Folder with Your Audio Files")
         XCTAssertTrue(app.staticTexts["or drag a folder here"].exists, "the drag hint")
-        XCTAssertFalse(element("bar.playPause").exists, "no practice bar before a folder is open")
+        XCTAssertFalse(element("bar.playPause").exists, "no practice bar before a folder is added")
     }
 }
 
 /// End-to-end flows through the window (v2-simple.md §1–§5; docs/v2-tests.md maps each test to its behaviors). The
 /// details underneath (sorting, the queue's end, loop schedules, persistence) are core tests, not repeated here.
 final class PracticeTests: PracticeTestCase {
-    /// The opened folder lists its subfolder and files; a subfolder opens with Return, and Back, the path and ⌘[ go
-    /// up again. There's no Back in the folder you opened.
-    func testBrowseASubfolderAndGoBack() {
-        XCTAssertEqual(app.windows.firstMatch.title, "Course", "the window is named after the folder")
-        XCTAssertFalse(element("header.back").exists, "no Back in the folder you opened")
-        open("Lesson 1")
-        waitFor(row("1 Dialogue"), "the subfolder's files")
-        waitFor(element("header.back"), "Back")
-        element("header.back").click()
-        waitFor(row("1 Greetings"), "the course again, after Back")
+    /// The sidebar holds the course as a tree. A folder's list is every file below it, in Finder's order walked
+    /// depth-first (loose files and folders sorted together); a subfolder shows its own part, with the Folder column.
+    /// Playing goes on across subfolders to the list's end, and selecting another folder doesn't change it (§1.2, §1.3).
+    func testTheSidebarTreeAndTheRecursiveListPlayAcrossSubfolders() {
+        XCTAssertEqual(app.windows.firstMatch.title, "Course", "the window is named after the selected folder")
+        let sidebar = element("sidebar.list")
+        waitFor(sidebar.item("Course"), "the course in the sidebar")
+        let everything = ["1 Greetings", "2 Numbers", "10 Shopping", "broken", "1 Dialogue", "2 Review", "1 Bonus", "さくら"]
+        waitUntil("the course's list: every file below it, in order (is \(trackNames))") { self.trackNames == everything }
 
-        open("Lesson 1")
-        waitFor(row("1 Dialogue"), "the subfolder's files")
-        let course = element("header.path").descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Course")).firstMatch
-        waitFor(course, "“Course” in the path")
-        course.click()
-        waitFor(row("1 Greetings"), "the course again, from the path")
+        sidebar.item("Lesson 1").click()
+        waitUntil("Lesson 1's own list (is \(trackNames))") { self.trackNames == ["1 Dialogue", "2 Review", "1 Bonus"] }
+        XCTAssertEqual(app.windows.firstMatch.title, "Lesson 1")
+        XCTAssertTrue(row("1 Bonus").label.contains("Extra"), "the Folder column names the subfolder: \(row("1 Bonus").label)")
 
-        open("Lesson 1")
-        waitFor(row("1 Dialogue"), "the subfolder's files")
-        app.typeKey("[", modifierFlags: .command)
-        waitFor(row("1 Greetings"), "the course again, after ⌘[")
+        play("2 Review")
+        element("bar.next").click()
+        waitForTitle("1 Bonus")
+        waitUntil("Next dimmed on the list's last track") { !self.element("bar.next").isEnabled }
+
+        sidebar.item("Course").click()
+        XCTAssertTrue(isPlaying, "browsing doesn't stop playback")
+        for _ in 0..<50 where trackNames != everything { Thread.sleep(forTimeInterval: 0.1) }
+        XCTAssertEqual(trackNames, everything, "the course's list again")
+        XCTAssertEqual(barTitle, "1 Bonus", "browsing doesn't change what plays")
     }
 
-    /// Next goes through the folder in name order ("2" before "10") and skips a file that can't be played; it's dimmed
-    /// on the last file. Previous goes back a file (after restarting the current one, if it's past its first 3 s). The
-    /// bar's playback slider moves the place in the file (§1.4).
+    /// Next goes through the list in its order ("2" before "10", on into a subfolder) and skips a file that can't be
+    /// played; it's dimmed on the last file. Previous goes back a file (after restarting the current one, if it's past
+    /// its first 3 s). The bar's playback slider moves the place in the file (§1.4).
     func testNextAndPreviousGoThroughTheFolder() {
         play("2 Numbers")
         pause()
@@ -56,11 +59,12 @@ final class PracticeTests: PracticeTestCase {
         element("bar.next").click()
         waitForTitle("10 Shopping")
         element("bar.next").click()
-        waitForTitle("さくら") // "broken" can't be played: skipped
+        waitForTitle("1 Dialogue") // "broken" can't be played: skipped; then on into Lesson 1 (the list is recursive)
+        play("さくら") // the list's last file
         waitUntil("Next dimmed on the last file") { !self.element("bar.next").isEnabled }
         element("bar.previous").click()
         if barTitle == "さくら" { element("bar.previous").click() } // the first press restarted it
-        waitForTitle("10 Shopping")
+        waitForTitle("1 Bonus")
     }
 
     /// A drag across the waveform makes a loop as soon as it ends (no Add button), on the waveform and as a line in

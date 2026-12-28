@@ -36,12 +36,12 @@ struct MainWindow: View {
         .frame(minWidth: 900, minHeight: 640)
         // Measured rather than read from a GeometryReader, which VoiceOver would see as an unnamed group.
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { windowHeight = $0 }
-        // The window's content view, a group for VoiceOver, takes the title too.
-        .onChange(of: browser.selectedName, initial: true) { _, name in
-            let title = name ?? "Simple Music Player"
-            DispatchQueue.main.async {
-                NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.contentView?.setAccessibilityLabel(title)
-            }
+        // VoiceOver names for the window's groups that SwiftUI and the split view leave unnamed (§5, the audit): once
+        // their views exist, after each selection.
+        .task(id: browser.selectedName) {
+            try? await Task.sleep(for: .milliseconds(300))
+            let title = browser.selectedName ?? "Simple Music Player"
+            NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.contentView?.nameUnnamedGroups(title)
         }
         .alert("Your saved loops couldn’t be opened, so the app started fresh. The old file was kept.", isPresented: $showsDamagedStateAlert) {
             Button("OK") {}
@@ -148,5 +148,43 @@ private struct ProblemView: View {
             Button("Remove from Sidebar") { browser.remove(root.id) }
                 .accessibilityIdentifier("folder.remove")
         }
+    }
+}
+
+private extension NSView {
+    /// Names this view and every unnamed group below it: in the sidebar's column "Folders" inside its list and
+    /// "Sidebar" around it; `title` elsewhere. Groups named here before are named again (the title changes).
+    func nameUnnamedGroups(_ title: String) {
+        setAccessibilityLabel(title)
+        let sidebar = (firstSubview { $0 is NSSplitView } as? NSSplitView)?.arrangedSubviews.first
+        var stack = subviews
+        while let view = stack.popLast() {
+            stack.append(contentsOf: view.subviews)
+            let namedHere = view.accessibilityIdentifier() == Self.namedHere
+            guard view.accessibilityRole() == .group, namedHere || (view.accessibilityLabel() ?? "").isEmpty else { continue }
+            let inSidebar = sidebar.map { view.isDescendant(of: $0) } ?? false
+            let inList = view.firstSuperview(of: NSOutlineView.self) != nil
+            view.setAccessibilityLabel(inSidebar ? String(localized: inList ? "Folders" : "Sidebar") : title)
+            view.setAccessibilityIdentifier(Self.namedHere)
+        }
+    }
+
+    private static let namedHere = "smp.named"
+
+    func firstSubview(where matches: (NSView) -> Bool) -> NSView? {
+        for subview in subviews {
+            if matches(subview) { return subview }
+            if let match = subview.firstSubview(where: matches) { return match }
+        }
+        return nil
+    }
+
+    func firstSuperview<View: NSView>(of type: View.Type) -> View? {
+        var view = superview
+        while let current = view {
+            if let match = current as? View { return match }
+            view = current.superview
+        }
+        return nil
     }
 }

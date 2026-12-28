@@ -163,6 +163,7 @@ private struct TrackRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(label))
         .accessibilityAddTraits(.isButton) // Return or a double-click plays it
+        .accessibilityIdentifier("tracks.row")
     }
 
     /// "02 At the Station, Lesson 1, 2 minutes 10 seconds, 3 loops, playing" (§5).

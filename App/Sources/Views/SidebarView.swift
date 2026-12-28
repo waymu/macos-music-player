@@ -12,7 +12,7 @@ struct SidebarView: View {
         List(selection: Binding(get: { browser.selection }, set: { path in
             if let path { browser.show(URL(fileURLWithPath: path, isDirectory: true)) }
         })) {
-            Section("Folders") {
+            Section {
                 ForEach(browser.roots) { root in
                     if let scan = root.scan {
                         FolderNode(folder: scan)
@@ -20,9 +20,15 @@ struct SidebarView: View {
                         RootRow(root: root).tag(root.id)
                     }
                 }
+            } header: {
+                // VoiceOver hears "Folders" from the list itself; the header's own group would be an unnamed one.
+                Text("Folders").accessibilityHidden(true)
             }
         }
         .listStyle(.sidebar)
+        // On the list itself, before the inset: otherwise its + button takes these too.
+        .accessibilityLabel("Folders")
+        .accessibilityIdentifier("sidebar.list")
         .contextMenu(forSelectionType: String.self) { paths in
             if let path = paths.first, browser.roots.contains(where: { $0.id == path }) {
                 Button("Remove from Sidebar") { browser.remove(path) }
@@ -41,8 +47,6 @@ struct SidebarView: View {
             }
             .padding(.horizontal, 10).padding(.bottom, 8)
         }
-        .accessibilityLabel("Folders")
-        .accessibilityIdentifier("sidebar.list")
     }
 }
 
