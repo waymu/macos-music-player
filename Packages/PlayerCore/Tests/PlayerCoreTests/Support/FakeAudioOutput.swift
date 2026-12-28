@@ -106,21 +106,14 @@ final class FakeAudioOutput: AudioOutput {
     }
 
     /// Simulates the playing region finishing all its plays and its pause: like the engine, playback goes on by
-    /// itself to the next region, or after the last one to the rest of the item.
+    /// itself to the next region, after the last one to the first.
     func finishLoopRegion() {
         guard var sequence = loops else { return }
-        if sequence.index + 1 < sequence.regions.count {
-            sequence.index += 1
-            loops = sequence
-            currentTime = sequence.regions[sequence.index].start
-            loopStatus = LoopStatus(repeatNumber: 1, pauseRemaining: nil)
-            delegate?.audioOutputDidStartLoop(at: sequence.index)
-        } else {
-            currentTime = sequence.regions[sequence.index].end
-            loops = nil
-            loopStatus = nil
-            delegate?.audioOutputDidFinishLoops()
-        }
+        sequence.index = (sequence.index + 1) % sequence.regions.count
+        loops = sequence
+        currentTime = sequence.regions[sequence.index].start
+        loopStatus = LoopStatus(repeatNumber: 1, pauseRemaining: nil)
+        delegate?.audioOutputDidStartLoop(at: sequence.index)
     }
 
     func changeDevice() { delegate?.audioOutputDeviceDidChange() }

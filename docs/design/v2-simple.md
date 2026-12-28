@@ -173,17 +173,26 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 - **From one loop to the next**, the file's **pause between loops** (0–60 s) applies.
 - **Order:** loops play in the order they start in the file.
 - **Loops that are off** are skipped, with no pause for them.
-- **With the Loops switch on:**
-  - playback stays in the loop you're in; before or between loops it goes to the next one, and after the last
-    one to the first. A seek into a loop starts it at play 1; a seek to before a loop plays on into it;
+- **With the Loops switch on and at least one loop on, playback never leaves the loops** (decision 43):
+  - it stays in the loop you're in; before or between loops it goes to the next one, and after the last one to
+    the first. A seek into a loop starts it at play 1; a seek to before a loop plays on into it; a seek after the
+    last loop goes to the first;
   - it jumps from loop to loop;
-  - after the last loop, the file plays on to its end;
-  - then the next file starts.
-- **With the switch off:** the file plays straight through. The loops are kept.
+  - after the last play of the last loop that's on, the file's pause between loops applies, then the first loop
+    that's on starts again at play 1, every count starting over, and so on (a single loop repeats with itself);
+  - it ends only when you stop, pause, pick another file or turn the loops off: the file never plays to its end
+    on its own, and the next file never starts on its own;
+  - a file that has loops on starts at its first loop (a relaunch keeps the place it was at);
+  - Next Loop on the last loop goes to the first.
+- **While playing:** turning the switch off plays on from where you are, then the next file. Turning the loop that's
+  playing off, or deleting it, goes on to the next loop that's on, after the last to the first; with none left on,
+  the file plays straight through.
+- **With the switch off, or every loop off or deleted:** the file plays straight through, then the next file. The
+  loops are kept.
 - **Timing is exact:** the engine schedules every play and pause on the sample, also after a speed change or a move of
   the playhead.
 - **The user's example:** loops X, Y, Z, each played 3 times, 1 s between plays, 2 s between loops. It plays
-  X·1s·X·1s·X · 2s · Y·1s·Y·1s·Y · 2s · Z·1s·Z·1s·Z, then the rest of the file.
+  X·1s·X·1s·X · 2s · Y·1s·Y·1s·Y · 2s · Z·1s·Z·1s·Z · 2s · X·1s·X… and so on.
 
 ### 2.2 Making and changing loops
 - **Make one:** drag across the waveform, at least half a second. **The loop exists as soon as you let go**, with
@@ -214,8 +223,7 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 | Playing a loop | Loop 2 · 1 of 3 |
 | A loop set to Forever | Loop 2 · play 4 · forever |
 | Pause between plays | Loop 2 · 1 of 3 · next in 1 s |
-| Pause between loops | Loop 3 next in 2 s |
-| After the last loop | Loops done |
+| Pause between loops (after the last, before the first) | Loop 3 next in 2 s |
 | Marked a start with the keyboard | Loop start set · press ⌥⌘] at the end |
 | End Loop Here less than half a second after the start | Too short · press ⌥⌘] a bit later (for 3 s; the start stays marked) |
 | Playing up to a loop (after a seek) | Loop 2 next |
