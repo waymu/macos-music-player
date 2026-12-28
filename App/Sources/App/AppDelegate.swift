@@ -42,10 +42,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.title = String(localized: "Simple Music Player")
         window.isReleasedWhenClosed = false
         window.contentViewController = WindowLayoutController(app: model, sidebar: sidebar)
-        window.contentMinSize = NSSize(width: 900, height: 640)
+        // At least 900 × 600 pt with the title bar (its content reaches under it): it fits a 13" Mac at Larger Text
+        // with the Dock shown (DEFAULT TAKEN). The bar keeps its height; the sidebar and the list shrink.
+        window.contentMinSize = NSSize(width: 900, height: 600)
         window.setContentSize(NSSize(width: 900, height: 692))
         window.center()
         window.setFrameAutosaveName("main")
+        if window.frame.width < 900 || window.frame.height < 600 { // a saved frame from elsewhere never goes below it
+            window.setContentSize(NSSize(width: max(window.frame.width, 900), height: max(window.frame.height, 600)))
+        }
         window.makeKeyAndOrderFront(nil)
         self.window = window
         model.browser.follow(model.player)
