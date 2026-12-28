@@ -21,11 +21,6 @@ enum UITest {
             "-ApplePersistenceIgnoreState", "YES",
             // Uncaught exceptions crash (with a report) instead of being swallowed, which can leave the app wedged.
             "-NSApplicationCrashOnExceptions", "YES",
-            // The split view's saved frames, as AppKit restores them: a sidebar 120 pt wide (how preview 1 opened on
-            // the user's Mac), which the app widens to 220 pt. Also keeps a sidebar collapsed in an earlier run from
-            // carrying over.
-            "-NSSplitView Subview Frames main, SidebarNavigationSplitView",
-            #"("0, 0, 120, 440, NO, NO", "0, 0, 780, 440, NO, NO")"#,
         ]
         if let folder { app.launchArguments += ["-SMPTestFolder", folder] }
         // Extra launch arguments for diagnostic runs, e.g. `TEST_RUNNER_SMP_UITEST_EXTRA_ARGS="-Flag YES" xcodebuild test…`.

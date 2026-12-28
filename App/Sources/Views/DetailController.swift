@@ -81,11 +81,50 @@ final class DetailController: NSViewController {
             subview.topAnchor.constraint(equalTo: view.topAnchor), subview.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
     }
+}
 
-    /// Applies `value` now and each time it changes.
-    private func follow<Value>(_ value: @escaping @Sendable @MainActor () -> Value, apply: @escaping @Sendable @MainActor (Value) -> Void) {
-        apply(withObservationTracking(value) {
-            Task { @MainActor [weak self] in self?.follow(value, apply: apply) }
-        })
+/// First launch, no folders (§3).
+private struct EmptyStateView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Button {
+                FolderPanel.choose(for: app)
+            } label: {
+                Label("Add a Folder with Your Audio Files", systemImage: "folder.badge.plus")
+                    .font(.title2)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.extraLarge)
+            .accessibilityIdentifier("empty.addFolder")
+            Text("or drag a folder here").foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// A sidebar folder is gone, or the Mac no longer lets the app read it (§3).
+private struct ProblemView: View {
+    let root: FolderBrowser.Root
+    let problem: FolderBrowser.Root.Problem
+    @Environment(FolderBrowser.self) private var browser
+
+    var body: some View {
+        ContentUnavailableView {
+            switch problem {
+            case .missing: Label("Can’t find “\(root.name)”", systemImage: "questionmark.folder")
+            case .noAccess: Label("Add “\(root.name)” again to keep using it", systemImage: "lock")
+            }
+        } description: {
+            if problem == .missing {
+                Text("It may have been moved or renamed, or its drive isn’t connected.")
+            }
+        } actions: {
+            Button("Locate…") { if let url = FolderPanel.chooseFolder(prompt: String(localized: "Locate")) { browser.locate(root.id, at: url) } }
+                .accessibilityIdentifier("folder.locate")
+            Button("Remove from Sidebar") { browser.remove(root.id) }
+                .accessibilityIdentifier("folder.remove")
+        }
     }
 }
