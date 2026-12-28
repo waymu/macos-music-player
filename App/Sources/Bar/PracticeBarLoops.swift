@@ -3,22 +3,23 @@ import SwiftUI
 
 /// The practice bar's loop rows (docs/design/v2-simple.md §1.4, rows 4–5): the file's Loops switch, its pause between
 /// loops and the status line; then every loop, one line each in time order, edited in place. Selection is shared with
-/// the waveform through ``LoopsSession``. What changes while playing (the playing loop's ▶, the selection, the status
+/// the waveform through ``LoopsModel``. What changes while playing (the playing loop's ▶, the selection, the status
 /// line) is read by small views of its own, so a loop starting doesn't evaluate every line again.
 struct PracticeBarLoops: View {
     let track: Track
-    let loops: TrackLoops?
-    let duration: TimeInterval
-    /// The loop list's height (the bar's divider sets it; it fits up to four lines by default, then scrolls).
-    let listHeight: CGFloat
+    /// The divider's drag, for the loop list's height (it fits up to four lines by default, then scrolls).
+    let layout: BarLayout
+    let room: BarRoom
 
     static let rowHeight: CGFloat = 30
     static let titlesHeight: CGFloat = 16
     static let fittedRows = 4
 
     @Environment(PlayerController.self) private var player
+    @Environment(LoopsModel.self) private var model
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("practiceBar.listHeight") private var customListHeight: Double = 0
     @FocusState private var focus: Field?
     /// Whether the pointer is over the loop lines: the list doesn't scroll by itself then (the user may be about to edit
     /// one). Not observed, so the pointer coming and going doesn't evaluate the lines again.
@@ -36,13 +37,20 @@ struct PracticeBarLoops: View {
         case pause(LoopSection.ID)
     }
 
+    /// What an unused line of the pool holds (hidden).
+    private static let unusedSlot = LoopSection(start: 0, end: 1)
+
     /// The list height that shows `count` loops (the hint line when there are none), up to ``fittedRows``.
     static func fittedListHeight(count: Int) -> CGFloat {
         count == 0 ? rowHeight : titlesHeight + CGFloat(min(count, fittedRows)) * rowHeight
     }
 
+    private var loops: TrackLoops? { model.loops }
     private var sections: [LoopSection] { loops?.sections ?? [] }
-    private var actions: LoopActions { LoopActions(player: player, undoManager: undoManager) }
+    private var listHeight: CGFloat {
+        PracticeBar.loopListHeight(count: sections.count, custom: customListHeight, dragged: layout.draggedHeight, windowHeight: room.windowHeight)
+    }
+    private var actions: LoopActions { LoopActions(player: player, loops: model, undoManager: undoManager) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -111,11 +119,17 @@ struct PracticeBarLoops: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) { // a file has a handful of loops: no lazy stack (its cells add unlabelled wrappers)
-                        // Lines by position: another file's loops reuse them, so a file change creates no controls.
-                        ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
-                            line(section, index: index).id(index)
+                        // A pool of lines by position, at least four, the unused ones hidden: another file's loops (or
+                        // none) change what the lines show, not which lines exist, so a file change creates no controls.
+                        ForEach(0..<max(Self.fittedRows, sections.count), id: \.self) { index in
+                            LoopLine(section: sections.indices.contains(index) ? sections[index] : Self.unusedSlot, index: index,
+                                     trackID: track.id, duration: player.duration, isShown: sections.indices.contains(index), focus: $focus)
+                                .equatable()
+                                .id(index)
                         }
                     }
+                    .frame(height: CGFloat(sections.count) * Self.rowHeight, alignment: .top) // scrolls over the loops only
+                    .clipped()
                 }
                 .background {
                     SelectionFollower(trackID: track.id) { id in
@@ -152,7 +166,7 @@ struct PracticeBarLoops: View {
         .accessibilityHidden(true)
     }
 
-    private enum Column {
+    fileprivate enum Column {
         static let spacing: CGFloat = 10
         static let on: CGFloat = 24
         static let number: CGFloat = 34
@@ -160,13 +174,37 @@ struct PracticeBarLoops: View {
         static let stepper: CGFloat = 120
         static let forever: CGFloat = 80
     }
+}
 
-    private func line(_ section: LoopSection, index: Int) -> some View {
+/// One loop's line, edited in place. Equatable on what it shows (its loop, place and file), so when the file's loops
+/// change (the Loops switch, another loop edited) only the lines whose loop changed are evaluated again.
+private struct LoopLine: View, Equatable {
+    let section: LoopSection
+    let index: Int
+    let trackID: Track.ID
+    let duration: TimeInterval
+    /// `false` for an unused line of the pool: hidden, out of reach of the pointer, the keyboard and VoiceOver.
+    let isShown: Bool
+    let focus: FocusState<PracticeBarLoops.Field?>.Binding
+    @Environment(PlayerController.self) private var player
+    @Environment(LoopsModel.self) private var model
+    @Environment(\.undoManager) private var undoManager
+
+    private typealias Column = PracticeBarLoops.Column
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.section == rhs.section && lhs.index == rhs.index && lhs.trackID == rhs.trackID && lhs.duration == rhs.duration
+            && lhs.isShown == rhs.isShown
+    }
+
+    private var actions: LoopActions { LoopActions(player: player, loops: model, undoManager: undoManager) }
+
+    var body: some View {
         let name = String(localized: "Loop \(index + 1)")
-        return HStack(spacing: Column.spacing) {
+        HStack(spacing: Column.spacing) {
             Toggle(String(localized: "\(name) on"), isOn: Binding(
                 get: { section.isEnabled },
-                set: { actions.setLoop(section.id, enabled: $0, in: track.id, duration: duration) }
+                set: { actions.setLoop(section.id, enabled: $0, in: trackID, duration: duration) }
             ))
             .toggleStyle(LoopCheckboxStyle(showsLabel: false))
             .frame(width: Column.on)
@@ -179,7 +217,7 @@ struct PracticeBarLoops: View {
                     .accessibilityLabel(String(localized: "\(name), part"))
                     .accessibilityValue(LoopText.preciseRange(section.start, section.end))
                     .accessibilityIdentifier("loops.row.\(index).part")
-                playsStepper(section, index: index, name: name)
+                playsStepper(name: name)
                     .frame(width: Column.stepper, alignment: .leading)
                     .opacity(section.repeatCount == nil ? 0.4 : 1) // Forever dims the number
                 Toggle("Forever", isOn: Binding(
@@ -190,7 +228,7 @@ struct PracticeBarLoops: View {
                 .frame(width: Column.forever, alignment: .leading)
                 .accessibilityLabel(String(localized: "\(name), play forever"))
                 .accessibilityIdentifier("loops.row.\(index).forever")
-                pauseStepper(section, index: index, name: name)
+                pauseStepper(name: name)
                     .frame(width: Column.stepper, alignment: .leading)
             }
             .opacity(section.isEnabled ? 1 : 0.5) // a loop that's off is dimmed
@@ -204,24 +242,28 @@ struct PracticeBarLoops: View {
         }
         .monospacedDigit()
         .padding(.horizontal, 16)
-        .frame(height: Self.rowHeight)
-        .background { SelectionHighlight(id: section.id, trackID: track.id) }
+        .frame(height: PracticeBarLoops.rowHeight)
+        .background { SelectionHighlight(id: section.id, trackID: trackID) }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { actions.play(section.id) }
         // At once, not after the double-click wait.
-        .simultaneousGesture(TapGesture().onEnded { LoopsSession.shared.select(section.id, in: track.id) })
+        .simultaneousGesture(TapGesture().onEnded { model.select(section.id, in: trackID) })
         .contextMenu {
             Button(section.isEnabled ? "Turn Off" : "Turn On") {
-                actions.setLoop(section.id, enabled: !section.isEnabled, in: track.id, duration: duration)
+                actions.setLoop(section.id, enabled: !section.isEnabled, in: trackID, duration: duration)
             }
             Button("Delete") { delete(section.id) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "\(name), \(LoopText.time(section.start)) to \(LoopText.time(section.end))"))
         .accessibilityIdentifier("loops.row.\(index)")
+        .opacity(isShown ? 1 : 0)
+        .allowsHitTesting(isShown)
+        .disabled(!isShown)
+        .accessibilityHidden(!isShown)
     }
 
-    private func playsStepper(_ section: LoopSection, index: Int, name: String) -> some View {
+    private func playsStepper(name: String) -> some View {
         let count = section.repeatCount
         return LoopStepperField(
             title: String(localized: "\(name), plays"),
@@ -231,7 +273,7 @@ struct PracticeBarLoops: View {
             canIncrement: count.map { $0 < LoopSection.repeatCountRange.upperBound } ?? false,
             isFieldEnabled: count != nil,
             identifier: "loops.row.\(index).times",
-            focus: $focus,
+            focus: focus,
             field: .plays(section.id),
             decrement: { setPlays(section, (count ?? 2) - 1) },
             increment: { setPlays(section, (count ?? 0) + 1) },
@@ -243,7 +285,7 @@ struct PracticeBarLoops: View {
         )
     }
 
-    private func pauseStepper(_ section: LoopSection, index: Int, name: String) -> some View {
+    private func pauseStepper(name: String) -> some View {
         let pause = section.pauseBetweenRepeats
         return LoopStepperField(
             title: String(localized: "\(name), pause between plays"),
@@ -253,7 +295,7 @@ struct PracticeBarLoops: View {
             canDecrement: pause > LoopSection.pauseRange.lowerBound,
             canIncrement: pause < LoopSection.pauseRange.upperBound,
             identifier: "loops.row.\(index).pause",
-            focus: $focus,
+            focus: focus,
             field: .pause(section.id),
             decrement: { update(section, .changePause) { $0.pauseBetweenRepeats = LoopText.nudgedPause(pause, up: false) } },
             increment: { update(section, .changePause) { $0.pauseBetweenRepeats = LoopText.nudgedPause(pause, up: true) } },
@@ -271,11 +313,11 @@ struct PracticeBarLoops: View {
     }
 
     private func update(_ section: LoopSection, _ action: LoopUndoAction, _ change: (inout LoopSection) -> Void) {
-        actions.update(section.id, in: track.id, duration: duration, action: action, change)
+        actions.update(section.id, in: trackID, duration: duration, action: action, change)
     }
 
     private func delete(_ id: LoopSection.ID) {
-        if LoopsSession.shared.selection(in: track.id) == id { LoopsSession.shared.select(nil, in: track.id) }
+        if model.selection(in: trackID) == id { model.select(nil, in: trackID) }
         actions.delete(id)
     }
 }
@@ -284,10 +326,10 @@ struct PracticeBarLoops: View {
 private struct LoopNumber: View {
     let id: LoopSection.ID
     let number: Int
-    @Environment(PlayerController.self) private var player
+    @Environment(LoopsModel.self) private var model
 
     var body: some View {
-        let isPlaying = player.activeLoopSectionID == id
+        let isPlaying = model.activeLoopID == id
         Text(isPlaying ? "▶ \(number)" : "\(number)")
             .fontWeight(isPlaying ? .semibold : nil)
             .foregroundStyle(isPlaying ? Color(nsColor: LoopsStyle.activeLoopColor()) : .primary) // as its band on the waveform
@@ -298,19 +340,20 @@ private struct LoopNumber: View {
 private struct SelectionHighlight: View {
     let id: LoopSection.ID
     let trackID: Track.ID
+    @Environment(LoopsModel.self) private var model
 
     var body: some View {
-        LoopsSession.shared.selection(in: trackID) == id ? Color.accentColor.opacity(0.15) : .clear
+        model.selection(in: trackID) == id ? Color.accentColor.opacity(0.15) : .clear
     }
 }
 
 /// Calls `scroll` with the loop that starts playing, to bring its line into view.
 private struct ActiveLoopFollower: View {
     let scroll: (LoopSection.ID) -> Void
-    @Environment(PlayerController.self) private var player
+    @Environment(LoopsModel.self) private var model
 
     var body: some View {
-        Color.clear.onChange(of: player.activeLoopSectionID) { _, id in if let id { scroll(id) } }
+        Color.clear.onChange(of: model.activeLoopID) { _, id in if let id { scroll(id) } }
     }
 }
 
@@ -318,9 +361,10 @@ private struct ActiveLoopFollower: View {
 private struct SelectionFollower: View {
     let trackID: Track.ID
     let scroll: (LoopSection.ID?) -> Void
+    @Environment(LoopsModel.self) private var model
 
     var body: some View {
-        Color.clear.onChange(of: LoopsSession.shared.selection(in: trackID)) { _, id in scroll(id) }
+        Color.clear.onChange(of: model.selection(in: trackID)) { _, id in scroll(id) }
     }
 }
 
@@ -347,12 +391,13 @@ private struct LoopCheckboxStyle: ToggleStyle {
 private struct LoopStatusLine: View {
     let loops: TrackLoops?
     @Environment(PlayerController.self) private var player
+    @Environment(LoopsModel.self) private var model
 
     var body: some View {
         TimelineView(.playback(every: 0.5, paused: !player.isPlaying)) { _ in
-            let _ = player.seekRevision
+            let _ = player.clock.seekRevision
             let phase = LoopPhase(state: player.loopState, status: player.loopStatus, loops: loops)
-            Text(LoopsSession.shared.showsTooShortHint ? LoopText.tooShort : LoopPhase.status(phase, loops: loops))
+            Text(model.showsTooShortHint ? LoopText.tooShort : LoopPhase.status(phase, loops: loops))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -360,7 +405,7 @@ private struct LoopStatusLine: View {
                 .accessibilityIdentifier("loops.status")
         }
         // VoiceOver hears the loop's number when playback moves to another loop (§5).
-        .onChange(of: player.activeLoopSectionID) { _, id in
+        .onChange(of: model.activeLoopID) { _, id in
             guard let id, player.isPlaying else { return }
             AccessibilityNotification.Announcement(LoopPhase.name(id, loops)).post()
         }

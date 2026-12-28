@@ -186,7 +186,7 @@ extension WaveformLaneView {
               let hit = controller.viewport.hitTest(x: laneX(event), sections: controller.playableSections,
                                                     selected: controller.content.selection, edgeTolerance: WaveformGesture.edgeTolerance)
         else { return nil }
-        LoopsSession.shared.select(hit.sectionID, in: trackID)
+        controller.loops.select(hit.sectionID, in: trackID)
         return WaveformMenus.loopMenu(for: hit.sectionID, controller: controller, undoManager: window?.undoManager)
     }
 }

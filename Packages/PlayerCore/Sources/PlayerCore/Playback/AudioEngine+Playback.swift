@@ -62,6 +62,7 @@ extension AudioEngine {
     }
 
     func segmentDidFinish(token: Int) {
+        guard pendingLoad == nil else { return } // the old item's: it's being replaced
         if loop != nil { return loopStepDidRender(token: token) }
         if token == segment?.token {
             if let upcoming { advance(to: upcoming) } else { finishItem() }
@@ -88,6 +89,12 @@ extension AudioEngine {
         stopRendering()
         delegate?.audioOutputDidFinishItem(startedNext: false)
     }
+}
+
+/// A file opened off the main actor (or why it couldn't be), handed to it once (nothing else holds it).
+struct OpenedFile: @unchecked Sendable {
+    let url: URL
+    let result: Result<AVAudioFile, AudioEngineError>
 }
 
 extension AudioEngine {

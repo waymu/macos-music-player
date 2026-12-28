@@ -21,7 +21,7 @@ struct TrackListView: View {
                 tracks: browser.tracks, folder: browser.selection, isReading: browser.isReading,
                 playingID: player.currentTrack?.id, unplayable: player.unplayable,
                 label: browser.selectedName ?? String(localized: "Files"), scrollTarget: browser.scrollTarget,
-                play: { app.play($0) }, reachedTarget: { browser.scrollTarget = nil }, scrolled: { browser.listScrolled(top: $0) }
+                play: { await app.play($0) }, reachedTarget: { browser.scrollTarget = nil }, scrolled: { browser.listScrolled(top: $0) }
             )
         }
         // A file that's gone (moved or deleted): the list is read again (§3).

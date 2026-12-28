@@ -33,9 +33,8 @@ public final class PlayerController {
     public private(set) var unplayable: Set<Track.ID> = []
     /// The most recent playback problem, for display.
     public private(set) var lastFailure: PlaybackFailure?
-    /// Incremented on every explicit seek and every load (a new place in a file), so observers (the bar's times and
-    /// waveform, Now Playing) resync the elapsed time, also while paused.
-    public internal(set) var seekRevision = 0
+    /// The place in the file, as observers see it (seeks and loads), apart from the rest of the player.
+    @ObservationIgnored public let clock = PlaybackClock()
     /// The current file's loops, if it has any.
     public internal(set) var currentLoops: TrackLoops?
     /// What the loop system is doing for the current file.
@@ -107,7 +106,8 @@ public final class PlayerController {
     /// The queue's folder was read again: new and removed files are taken in, the current one keeps playing. If the
     /// current file is gone from the folder, the queue is left as it is.
     public func updateFiles(_ files: [Track]) {
-        guard let current = currentTrack, let index = files.firstIndex(of: current), files != self.files else { return }
+        // By path: a current file re-exported meanwhile (another size) is still the same file.
+        guard let current = currentTrack, let index = files.firstIndex(where: { $0.id == current.id }), files != self.files else { return }
         self.files = files
         currentIndex = index
         updateNextItem()
@@ -150,8 +150,14 @@ public final class PlayerController {
     /// The next file, keeping the play/pause state. Nothing after the last file.
     public func next() {
         guard let index = currentIndex, index + 1 < files.count else { return }
-        currentIndex = index + 1
+        currentIndex = nextIndex(after: index)
         prepareCurrent(autoplay: isPlaying, startAt: 0)
+    }
+
+    /// The file after `index` that isn't known to be unplayable, so moving on doesn't try one again (§3); the very next
+    /// one if none is (it's tried, as a file you choose is).
+    private func nextIndex(after index: Int) -> Int {
+        files.indices.dropFirst(index + 1).first { !unplayable.contains(files[$0].id) } ?? index + 1
     }
 
     /// Back to the start of the file; in its first 3 seconds, to the previous file that can be played. With loops on,
@@ -176,7 +182,7 @@ public final class PlayerController {
         guard isLoaded else { return }
         let target = min(max(0, time), duration)
         if !seekLoops(to: target) { output.seek(to: target) }
-        seekRevision += 1
+        clock.seekRevision += 1
         savePosition()
     }
 
@@ -262,7 +268,7 @@ public final class PlayerController {
                 if currentLoops != loops { currentLoops = loops }
                 if loopState != .inactive { loopState = .inactive }
                 startLoopsAfterLoad(from: position)
-                seekRevision += 1
+                clock.seekRevision += 1
                 updateNextItem()
                 savePosition()
                 if autoplay { playOutput() } else { setPaused() }
@@ -305,6 +311,11 @@ public final class PlayerController {
         }
         scheduledNextIndex = url == nil ? nil : next
         output.setNext(url)
+        // Next and Previous open their file off the main actor, ahead of time; two each way, so one that can't be
+        // played is known before it's reached and the one after it is ready.
+        output.openAhead([index + 1, index + 2, index - 1, index - 2].compactMap {
+            files.indices.contains($0) && !unplayable.contains(files[$0].id) ? files[$0].url : nil
+        })
     }
 
     /// The current file ended (or its loops finished): the next file plays; after the last one playback stops on it,
@@ -315,7 +326,7 @@ public final class PlayerController {
             Log.playback.notice("Reached the end of the folder")
             return prepareCurrent(autoplay: false, startAt: 0, skipsUnplayable: false)
         }
-        currentIndex = index + 1
+        currentIndex = nextIndex(after: index)
         prepareCurrent(autoplay: true, startAt: 0)
     }
 

@@ -47,6 +47,8 @@ final class LoopWaveformController {
     var isFollowing = true
 
     @ObservationIgnored let player: PlayerController
+    /// The selected loop and loop undo, shared with the bar's loop list and the menus.
+    @ObservationIgnored let loops: LoopsModel
     @ObservationIgnored private let store: WaveformStore
     @ObservationIgnored var viewport = WaveformViewport(duration: 0, width: 0)
     @ObservationIgnored private(set) var waveform: WaveformStore.State = .loading(nil, fractionCompleted: 0)
@@ -95,8 +97,9 @@ final class LoopWaveformController {
     @ObservationIgnored var lastKeySeek: TimeInterval = 0
     @ObservationIgnored var isSeekScheduled = false
 
-    init(player: PlayerController, store: WaveformStore) {
+    init(player: PlayerController, loops: LoopsModel, store: WaveformStore) {
         self.player = player
+        self.loops = loops
         self.store = store
     }
 
@@ -256,7 +259,7 @@ final class LoopWaveformController {
     private func observePlayer() {
         withObservationTracking {
             _ = player.isPlaying
-            _ = player.seekRevision
+            _ = player.clock.seekRevision
             _ = player.loopState
             _ = player.rate
         } onChange: { [weak self] in
@@ -266,8 +269,8 @@ final class LoopWaveformController {
 
     private func playerChanged() {
         guard onChange != nil else { return } // torn down: stop observing
-        if player.seekRevision != seekRevision {
-            seekRevision = player.seekRevision
+        if player.clock.seekRevision != seekRevision {
+            seekRevision = player.clock.seekRevision
             clock.reset()
         }
         loopStateCheckedAt = -.infinity // the loop state may have changed: look again on the next tick

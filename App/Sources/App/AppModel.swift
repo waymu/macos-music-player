@@ -16,8 +16,12 @@ final class AppModel {
     let browser: FolderBrowser
     let updates: UpdateChecker
     @ObservationIgnored let waveforms: WaveformStore
+    /// The current file's loops, the selected one and loop undo.
+    let loops: LoopsModel
     /// The practice bar's waveform (one window, one bar): its zoom and selected loop, for the menus too.
     @ObservationIgnored let waveform: LoopWaveformController
+    /// Whether a text field is being edited, so Space and the arrow shortcuts reach it.
+    @ObservationIgnored let textInput = TextInputMonitor()
     @ObservationIgnored private var nowPlaying: NowPlayingService?
     @ObservationIgnored private var started = false
     @ObservationIgnored private let launchSignpost: OSSignpostIntervalState
@@ -38,7 +42,8 @@ final class AppModel {
         browser = FolderBrowser(store: store)
         updates = UpdateChecker(environment: environment, defaults: defaults)
         waveforms = WaveformStore(cacheDirectory: WaveformStore.cacheDirectory(for: environment))
-        waveform = LoopWaveformController(player: player, store: waveforms)
+        loops = LoopsModel(player: player)
+        waveform = LoopWaveformController(player: player, loops: loops, store: waveforms)
     }
 
     /// Reopens the folder and the last file (paused), or opens `folder` (dropped on the Dock icon at launch), and starts
@@ -46,6 +51,7 @@ final class AppModel {
     func start(opening folder: URL? = nil) async {
         guard !started else { return }
         started = true
+        textInput.start()
         browser.folderMoved = { [player] old, new in player.followMove(from: old, to: new) }
         browser.restore()
         if let folder = folder ?? environment.testFolder { browser.add(folder) }
@@ -61,10 +67,12 @@ final class AppModel {
         updates.scheduleAutomaticCheck()
     }
 
-    /// Plays `track` from the list shown, then the tracks after it: that list is the queue (§1.3).
-    func play(_ track: Track) {
+    /// Plays `track` from the list shown, then the tracks after it: that list is the queue (§1.3). Its file is opened
+    /// off the main actor first, so the main actor doesn't wait for it (§8).
+    func play(_ track: Track) async {
         let files = browser.tracks
         guard let index = files.firstIndex(of: track) else { return }
+        await engine.prepareToLoad(track.url)
         player.play(files, startingAt: index)
         browser.startedPlayingSelection()
         // Played while the folder is still being read: the queue is what's listed so far. Once the read is done, it
@@ -106,7 +114,7 @@ final class AppModel {
     /// `-SMPPlayOnLaunch` (Debug, the soak): plays the file named `name` once the folder shown lists it.
     private func play(named name: String) async {
         for _ in 0..<100 {
-            if let file = browser.tracks.first(where: { $0.fileName == name }) { return play(file) }
+            if let file = browser.tracks.first(where: { $0.fileName == name }) { return await play(file) }
             try? await Task.sleep(for: .milliseconds(50))
         }
         Log.app.error("-SMPPlayOnLaunch: no file named \(name, privacy: .public) in the folder")

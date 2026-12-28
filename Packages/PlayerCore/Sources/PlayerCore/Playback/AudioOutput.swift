@@ -19,6 +19,9 @@ public protocol AudioOutput: AnyObject {
     func load(_ url: URL, at time: TimeInterval) throws
     /// The item that should follow the current one. Used for gapless transitions.
     func setNext(_ url: URL?)
+    /// Files likely to be loaded soon (the next and the previous one): opened off the main actor now, so that
+    /// ``load(_:at:)`` doesn't open them on it. Replaces the earlier ones.
+    func openAhead(_ urls: [URL])
     func play() throws
     func pause()
     /// Stops playback and unloads the current item.
@@ -60,6 +63,8 @@ public protocol AudioOutput: AnyObject {
 }
 
 public extension AudioOutput {
+    func openAhead(_ urls: [URL]) {}
+
     /// Sets the loops without moving playback (``setLoops(_:from:)``).
     func setLoops(_ sequence: LoopSequence?) {
         setLoops(sequence, from: nil)

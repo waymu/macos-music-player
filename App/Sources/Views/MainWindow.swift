@@ -7,90 +7,37 @@ import UniformTypeIdentifiers
 /// has only the sidebar toggle, next to the window's buttons, and the title: the selected folder's name.
 struct MainWindow: View {
     @Environment(AppModel.self) private var app
-    @Environment(FolderBrowser.self) private var browser
     @State private var isDropTargeted = false
     /// "Drop the folder that holds your files…", for a few seconds after files were dropped.
     @State private var showsDropHint = false
     @State private var hidingDropHint: Task<Void, Never>?
     /// The saved state was damaged and set aside: said once, at launch (§3).
     @State private var showsDamagedStateAlert = false
-    /// The content's height, for the practice bar's loop list (the track list keeps three rows).
-    @State private var windowHeight: CGFloat = 640
-    @State private var sidebarWidth: CGFloat?
-    /// Whether the sidebar shows: one toggle of ours drives it, as do View › Hide Sidebar (⌃⌘S) and dragging it closed.
-    @State private var columns: NavigationSplitViewVisibility = .all
-    @State private var toggle: SidebarToggle?
-    @State private var savingWidth: Task<Void, Never>?
 
     var body: some View {
-        VStack(spacing: 0) {
-            NavigationSplitView(columnVisibility: $columns) {
-                SidebarView()
-                    .navigationSplitViewColumnWidth(
-                        min: Sidebar.widths.lowerBound, ideal: Sidebar.firstWidth(saved: app.store.state.sidebarWidth),
-                        max: Sidebar.widths.upperBound
-                    )
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { saveSidebarWidth($0) }
-                    // The split view's own toggle moves with the sidebar's edge (and macOS 27 adds another one when
-                    // it's hidden): ours stays next to the window's buttons.
-                    .toolbar(removing: .sidebarToggle)
-            } detail: {
-                DetailView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+        WindowLayout(app: app)
+            .frame(minWidth: 900, minHeight: 640)
+            .alert("Your saved loops couldn’t be opened, so the app started fresh. The old file was kept.", isPresented: $showsDamagedStateAlert) {
+                Button("OK") {}
             }
-            .onChange(of: columns) {
-                app.store.update { $0.sidebarHidden = columns == .detailOnly }
-                toggle?.isSidebarHidden = columns == .detailOnly
+            .onAppear {
+                showsDamagedStateAlert = app.store.recoveredFromDamage
+                app.browser.follow(app.player)
             }
-            if browser.hasFolders {
-                PracticeBar(windowHeight: windowHeight) // its own divider on top sets its height
-            }
-        }
-        .frame(minWidth: 900, minHeight: 640)
-        // Measured rather than read from a GeometryReader, which VoiceOver would see as an unnamed group.
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { windowHeight = $0 }
-        .alert("Your saved loops couldn’t be opened, so the app started fresh. The old file was kept.", isPresented: $showsDamagedStateAlert) {
-            Button("OK") {}
-        }
-        .onAppear {
-            if app.store.state.sidebarHidden { columns = .detailOnly }
-            if toggle == nil, let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) {
-                let toggle = SidebarToggle { [columns = $columns] in
-                    withAnimation { columns.wrappedValue = columns.wrappedValue == .detailOnly ? .all : .detailOnly }
+            .dropDestination(for: URL.self) { urls, _ in drop(urls) } isTargeted: { isDropTargeted = $0 }
+            .overlay {
+                if isDropTargeted {
+                    RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor, lineWidth: 3).padding(4)
+                        .overlay { Text("Drop to add this folder").font(.title3).padding(8).background(.regularMaterial, in: .capsule) }
+                        .allowsHitTesting(false)
                 }
-                toggle.isSidebarHidden = columns == .detailOnly
-                window.addTitlebarAccessoryViewController(toggle)
-                self.toggle = toggle
             }
-            showsDamagedStateAlert = app.store.recoveredFromDamage
-            browser.follow(app.player)
-        }
-        .dropDestination(for: URL.self) { urls, _ in drop(urls) } isTargeted: { isDropTargeted = $0 }
-        .overlay {
-            if isDropTargeted {
-                RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor, lineWidth: 3).padding(4)
-                    .overlay { Text("Drop to add this folder").font(.title3).padding(8).background(.regularMaterial, in: .capsule) }
-                    .allowsHitTesting(false)
+            .overlay(alignment: .bottom) {
+                if showsDropHint {
+                    Text("Drop the folder that holds your files, not the files themselves.")
+                        .padding(10).background(.regularMaterial, in: .capsule).padding(.bottom, 24)
+                }
             }
-        }
-        .overlay(alignment: .bottom) {
-            if showsDropHint {
-                Text("Drop the folder that holds your files, not the files themselves.")
-                    .padding(10).background(.regularMaterial, in: .capsule).padding(.bottom, 24)
-            }
-        }
-    }
-
-    /// The sidebar's width is remembered once the user stops dragging (§6).
-    private func saveSidebarWidth(_ width: CGFloat) {
-        guard Sidebar.widths.contains(width), width != sidebarWidth else { return }
-        sidebarWidth = width
-        savingWidth?.cancel()
-        savingWidth = Task {
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            app.store.update { $0.sidebarWidth = Double(width) }
-        }
     }
 
     private func drop(_ urls: [URL]) -> Bool {
@@ -110,7 +57,7 @@ struct MainWindow: View {
 }
 
 /// The sidebar's width (§1): 220 pt at first, then as you leave it, within 180–320 pt.
-private enum Sidebar {
+enum Sidebar {
     static let widths: ClosedRange<CGFloat> = 180...320
 
     static func firstWidth(saved: Double?) -> CGFloat {
@@ -120,7 +67,7 @@ private enum Sidebar {
 
 /// The window's one sidebar toggle (§1), next to its buttons whether the sidebar shows or not. The split view's own
 /// moves with the sidebar's edge, and macOS 27 adds a second one while the sidebar is hidden; this one is ours.
-private final class SidebarToggle: NSTitlebarAccessoryViewController {
+final class SidebarToggle: NSTitlebarAccessoryViewController {
     private let button = NSButton()
     private let toggled: () -> Void
     var isSidebarHidden = false {
@@ -153,10 +100,8 @@ private final class SidebarToggle: NSTitlebarAccessoryViewController {
     @objc private func toggle() { toggled() }
 }
 
-/// What the detail column shows, and the window's title: their own view, so a folder selection doesn't re-evaluate
-/// the window.
-private struct DetailView: View {
-    @Environment(AppModel.self) private var app
+/// What the detail column shows.
+struct DetailView: View {
     @Environment(FolderBrowser.self) private var browser
 
     var body: some View {
@@ -173,7 +118,6 @@ private struct DetailView: View {
                 TrackListView()
             }
         }
-        .navigationTitle(browser.selectedName ?? "Simple Music Player")
         // VoiceOver names for the window's groups that SwiftUI and the split view leave unnamed (§5, the audit): once
         // their views exist, after each selection.
         .task(id: browser.selectedName) {
@@ -181,7 +125,6 @@ private struct DetailView: View {
             let title = browser.selectedName ?? "Simple Music Player"
             let content = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.contentView
             content?.nameUnnamedGroups(title)
-            content?.keepSidebarWidth(within: Sidebar.widths, else: Sidebar.firstWidth(saved: app.store.state.sidebarWidth))
         }
     }
 }
@@ -251,20 +194,6 @@ private extension NSView {
     }
 
     private static let namedHere = "smp.named"
-
-    /// Keeps an open sidebar within `widths`. AppKit restores the split view's saved frames over SwiftUI's column
-    /// width, limits included (preview 1 opened at 120 pt on the user's Mac), so the sidebar item gets the limits too,
-    /// and a sidebar outside them is set to `width`. One the user collapsed stays collapsed.
-    func keepSidebarWidth(within widths: ClosedRange<CGFloat>, else width: CGFloat) {
-        guard let split = firstSubview(where: { $0 is NSSplitView }) as? NSSplitView, let sidebar = split.arrangedSubviews.first
-        else { return }
-        let item = (split.delegate as? NSSplitViewController)?.splitViewItems.first
-        item?.minimumThickness = widths.lowerBound
-        item?.maximumThickness = widths.upperBound
-        if item?.isCollapsed != true, !sidebar.isHidden, !widths.contains(sidebar.frame.width) {
-            split.setPosition(width, ofDividerAt: 0)
-        }
-    }
 
     func firstSubview(where matches: (NSView) -> Bool) -> NSView? {
         for subview in subviews {
