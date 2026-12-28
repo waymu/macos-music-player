@@ -4,25 +4,15 @@ import AVFoundation
 /// steps ahead of playback, from `.dataRendered` callbacks. The next region is scheduled right behind the last step of
 /// the one playing, and the rest of the item behind the last region, so the player never stops between them.
 extension AudioEngine {
-    /// Real-time, the change is applied in a later main-actor turn, after the UI has updated: its reschedule (the
-    /// player's stop waits for the render thread) isn't part of the same busy period (§8). Until then the position
-    /// reads as the jump's target and there's no loop status (the new loop's first play); any other call applies it
-    /// first, so nothing acts on a stale state. Offline (tests) it's applied at once.
+    /// Real-time, the change is applied in the next pass after the frame (its reschedule waits for the render thread,
+    /// §8), in order with the other calls; until then the position reads as the jump's target and there's no loop status
+    /// (the new loop's first play). Offline (tests) it's applied at once.
     public func setLoops(_ sequence: LoopSequence?, from time: TimeInterval?) {
-        if pendingLoad == nil { applyPendingLoops() } // with an item to come, its loops replace any pending ones
-        guard !graph.isOffline else { return applyLoops(sequence, from: time) }
-        pendingLoops = (sequence, time)
-        applyPendingSoon()
+        guard defersWork else { return applyLoops(sequence, from: time) }
+        enqueue(.loops(sequence, from: time))
     }
 
-    /// Applies a loops change that's waiting for its turn, if any.
-    func applyPendingLoops() {
-        guard let pending = pendingLoops else { return }
-        pendingLoops = nil
-        applyLoops(pending.sequence, from: pending.time)
-    }
-
-    private func applyLoops(_ sequence: LoopSequence?, from time: TimeInterval?) {
+    func applyLoops(_ sequence: LoopSequence?, from time: TimeInterval?) {
         guard let item else { return }
         // A jump replaces whatever is scheduled, so it doesn't settle first: settling could report the next loop to the
         // controller after it set the state it's jumping to. Neither does going back to normal playback.
@@ -241,7 +231,7 @@ extension AudioEngine {
     /// start, without loops).
     func finishLoopsWithItem() {
         loopFinishTask = nil
-        guard loop != nil, pendingLoad == nil else { return } // with an item to come, the old one's end doesn't count
+        guard loop != nil, pendingItem == nil else { return } // with an item to come, the old one's end doesn't count
         haltPlayer()
         clearLoops()
         segment = nil
@@ -254,7 +244,7 @@ extension AudioEngine {
 
     var loopTiming: LoopSchedule.Timing {
         let sampleRate = graph.sampleRate
-        return .init(pauseFramesPerSecond: sampleRate * Double(rate),
+        return .init(pauseFramesPerSecond: sampleRate * Double(appliedRate),
                      pauseChunk: AVAudioFramePosition((sampleRate * AudioEngineGraph.silenceChunk).rounded()))
     }
 
