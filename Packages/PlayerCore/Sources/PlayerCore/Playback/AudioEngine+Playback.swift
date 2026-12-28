@@ -26,7 +26,7 @@ extension AudioEngine {
     func schedulePreload() {
         cancelPreload()
         guard isPlaying, loop == nil, let segment, upcoming == nil, nextURL != nil else { return }
-        let remaining = Double(segment.item.length - currentFrame) / segment.item.sampleRate / Double(rate)
+        let remaining = Double(segment.item.length - currentFrame) / segment.item.sampleRate / Double(appliedRate)
         let delay = remaining - preloadLeadTime
         guard delay > 0 else { return preloadNext() }
         preloadTask = Task { [weak self] in
@@ -62,7 +62,7 @@ extension AudioEngine {
     }
 
     func segmentDidFinish(token: Int) {
-        guard pendingLoad == nil else { return } // the old item's: it's being replaced
+        guard pendingItem == nil else { return } // the old item's: it's being replaced
         if loop != nil { return loopStepDidRender(token: token) }
         if token == segment?.token {
             if let upcoming { advance(to: upcoming) } else { finishItem() }
