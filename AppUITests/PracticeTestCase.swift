@@ -34,8 +34,14 @@ class PracticeTestCase: XCTestCase {
 
     func element(_ identifier: String) -> XCUIElement { app.element(identifier) }
 
-    /// A row of the track list by name (its label is the name, or "name, 2 minutes 10 seconds, 3 loops").
+    /// A row of the track list by name (its label is the name, or "name, Lesson 1, 2 minutes 10 seconds, 3 loops").
     func row(_ name: String) -> XCUIElement { element("tracks.list").item(name) }
+
+    /// The names of the track list's rows on screen, in order.
+    var trackNames: [String] {
+        element("tracks.list").descendants(matching: .any).matching(identifier: "tracks.row").allElementsBoundByIndex
+            .map { String($0.label.split(separator: ",", maxSplits: 1).first ?? "") }
+    }
 
     /// An element's value as text ("0.9 times", "2 s", "1" for a ticked checkbox).
     func value(_ identifier: String) -> String {

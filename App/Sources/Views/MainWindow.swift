@@ -36,11 +36,15 @@ struct MainWindow: View {
         .frame(minWidth: 900, minHeight: 640)
         // Measured rather than read from a GeometryReader, which VoiceOver would see as an unnamed group.
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { windowHeight = $0 }
-        // The window's content view, a group for VoiceOver, takes the title too.
+        // The window's content view and the split view's two columns, groups for VoiceOver, are named too (§5).
         .onChange(of: browser.selectedName, initial: true) { _, name in
             let title = name ?? "Simple Music Player"
             DispatchQueue.main.async {
-                NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.contentView?.setAccessibilityLabel(title)
+                guard let content = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true })?.contentView else { return }
+                content.setAccessibilityLabel(title)
+                guard let columns = content.firstSubview(of: NSSplitView.self)?.arrangedSubviews, columns.count == 2 else { return }
+                columns[0].setAccessibilityLabel(String(localized: "Sidebar"))
+                columns[1].setAccessibilityLabel(title)
             }
         }
         .alert("Your saved loops couldn’t be opened, so the app started fresh. The old file was kept.", isPresented: $showsDamagedStateAlert) {
@@ -148,5 +152,14 @@ private struct ProblemView: View {
             Button("Remove from Sidebar") { browser.remove(root.id) }
                 .accessibilityIdentifier("folder.remove")
         }
+    }
+}
+
+private extension NSView {
+    func firstSubview<View: NSView>(of type: View.Type) -> View? {
+        for subview in subviews {
+            if let match = subview as? View ?? subview.firstSubview(of: type) { return match }
+        }
+        return nil
     }
 }
