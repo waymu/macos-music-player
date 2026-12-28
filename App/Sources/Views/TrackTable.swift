@@ -76,25 +76,40 @@ struct TrackTable: NSViewRepresentable {
             table.setAccessibilityLabel(new.label)
             if new.folder != old?.folder {
                 table.deselectAll(nil)
-                table.reloadData()
                 table.scroll(.zero)
+                showRows()
             } else if new.tracks != old?.tracks {
                 // The list filling in, or read again: the selected file stays selected.
                 let selected = old.flatMap { old in old.tracks.indices.contains(table.selectedRow) ? old.tracks[table.selectedRow].id : nil }
-                table.reloadData()
-                if let selected, let row = new.tracks.firstIndex(where: { $0.id == selected }) {
+                showRows()
+                if let selected, let row = new.tracks.firstIndex(where: { $0.id == selected }), row != table.selectedRow {
                     table.selectRowIndexes([row], byExtendingSelection: false)
                 }
-            } else {
-                var changed = Set<Track.ID>()
-                if new.playingID != old?.playingID { changed.formUnion([new.playingID, old?.playingID].compactMap { $0 }) }
-                if new.unplayable != old?.unplayable { changed.formUnion(new.unplayable.symmetricDifference(old?.unplayable ?? [])) }
-                let rows = IndexSet(changed.compactMap { id in new.tracks.firstIndex { $0.id == id } })
-                if !rows.isEmpty { table.reloadData(forRowIndexes: rows, columnIndexes: [0]) }
+            } else if new.playingID != old?.playingID || new.unplayable != old?.unplayable {
+                var changed = Set([new.playingID, old?.playingID].compactMap { $0 })
+                changed.formUnion(new.unplayable.symmetricDifference(old?.unplayable ?? []))
+                table.enumerateAvailableRowViews { rowView, row in
+                    if changed.contains(new.tracks[row].id) { self.show(row, in: rowView) }
+                }
             }
             if let target = new.scrollTarget, target != old?.scrollTarget || new.tracks != old?.tracks || new.isReading != old?.isReading {
                 scroll(to: target)
             }
+        }
+
+        /// The new rows: the views the table has (on screen and just around it) show them in place, and the others are
+        /// made as they scroll in. A reload would make every view again, half a folder selection.
+        private func showRows() {
+            guard let table else { return }
+            table.noteNumberOfRowsChanged()
+            table.enumerateAvailableRowViews { rowView, row in self.show(row, in: rowView) }
+        }
+
+        private func show(_ row: Int, in rowView: NSTableRowView) {
+            guard let shown, shown.tracks.indices.contains(row) else { return }
+            let track = shown.tracks[row]
+            (rowView as? RowView)?.isLast = row == shown.tracks.count - 1
+            (rowView.view(atColumn: 0) as? TrackCell)?.show(track, isPlaying: track.id == shown.playingID, cantPlay: shown.unplayable.contains(track.id))
         }
 
         /// Once the table has its rows' frames (the next turn of the run loop, when it's new).
@@ -195,6 +210,8 @@ private final class TrackCell: NSTableCellView {
     private let name = NSTextField(labelWithString: "")
     private let note = NSTextField(labelWithString: String(localized: "Can’t play this file"))
     private var isPlaying = false
+    private static let note = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)
+    private static let speaker = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: nil)
 
     init() {
         super.init(frame: .zero)
@@ -226,7 +243,7 @@ private final class TrackCell: NSTableCellView {
 
     func show(_ track: Track, isPlaying: Bool, cantPlay: Bool) {
         self.isPlaying = isPlaying
-        icon.image = NSImage(systemSymbolName: isPlaying ? "speaker.wave.2.fill" : "music.note", accessibilityDescription: nil)
+        icon.image = isPlaying ? Self.speaker : Self.note
         name.stringValue = track.name
         toolTip = track.name
         note.isHidden = !cantPlay
