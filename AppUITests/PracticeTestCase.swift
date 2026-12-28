@@ -37,7 +37,7 @@ class PracticeTestCase: XCTestCase {
     /// A sidebar folder by name: its row's text. Not `item(_:)`: the outline's groups carry names too.
     func sidebarFolder(_ name: String) -> XCUIElement { element("sidebar.list").staticTexts[name] }
 
-    /// A row of the track list by name (its label is the name, or "name, Lesson 1, 2 minutes 10 seconds, 3 loops").
+    /// A row of the track list by name (its label is the name, or "name, playing").
     func row(_ name: String) -> XCUIElement { element("tracks.list").item(name) }
 
     /// The names of the track list's rows on screen, in order.
