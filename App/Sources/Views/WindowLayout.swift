@@ -32,14 +32,14 @@ final class WindowLayoutController: NSViewController {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    /// A SwiftUI view with the app's models, in a hosting controller that tells AppKit only what `sizing` says.
-    static func host(_ view: some View, app: AppModel, sizing: NSHostingSizingOptions = []) -> NSHostingController<AnyView> {
+    /// A SwiftUI view with the app's models, in a hosting controller that tells AppKit nothing about its size.
+    static func host(_ view: some View, app: AppModel) -> NSHostingController<AnyView> {
         let controller = NSHostingController(rootView: withModels(view, app: app))
-        controller.sizingOptions = sizing
+        controller.sizingOptions = []
         return controller
     }
 
-    private static func withModels(_ view: some View, app: AppModel) -> AnyView {
+    static func withModels(_ view: some View, app: AppModel) -> AnyView {
         AnyView(view.environment(app).environment(app.player).environment(app.browser).environment(app.loops)
             .defaultAppStorage(app.defaults))
     }
@@ -83,6 +83,8 @@ final class WindowLayoutController: NSViewController {
             sidebar.isHidden = $0
         }
         self.toggle = toggle
+        // VoiceOver's name for the split view's own view around the sidebar (the audit), which is a group.
+        columns.sidebarContainer.setAccessibilityLabel(String(localized: "Sidebar"))
         // Which part has the keyboard focus: File › Remove from Sidebar (⌫) acts only while the sidebar has it.
         let sidebar = columns.sidebarView
         firstResponder = window.observe(\.firstResponder, options: [.initial, .new]) { [app] window, _ in
@@ -91,32 +93,13 @@ final class WindowLayoutController: NSViewController {
                 if app.browser.sidebarHasFocus != inSidebar { app.browser.sidebarHasFocus = inSidebar }
             }
         }
-        // The title, and VoiceOver's names for the detail column and the bar, which are hosting views of their own.
+        // The title, and VoiceOver's names for the detail column and the bar (the audit).
         follow({ [app] in app.browser.selectedName }) { [weak self, window] name in
             let title = name ?? String(localized: "Simple Music Player")
             window.title = title
             self?.columns.detailView.setAccessibilityLabel(title)
             self?.bar.view.setAccessibilityLabel(title)
-            self?.nameSidebarGroupsSoon()
         }
-    }
-
-    /// The sidebar's unnamed groups, once its rows exist after a selection (only the sidebar's views: a few dozen).
-    private func nameSidebarGroupsSoon() {
-        naming?.cancel()
-        naming = Task { [columns] in
-            try? await Task.sleep(for: .milliseconds(300))
-            if !Task.isCancelled { columns.sidebarContainer.nameSidebarGroups() }
-        }
-    }
-
-    private var naming: Task<Void, Never>?
-
-    /// Applies `value` now and each time it changes.
-    private func follow<Value>(_ value: @escaping @Sendable @MainActor () -> Value, apply: @escaping @Sendable @MainActor (Value) -> Void) {
-        apply(withObservationTracking(value) {
-            Task { @MainActor [weak self] in self?.follow(value, apply: apply) }
-        })
     }
 }
 
@@ -137,14 +120,14 @@ final class ColumnsController: NSSplitViewController {
 
     init(app: AppModel) {
         self.app = app
-        sidebar = NSSplitViewItem(sidebarWithViewController: WindowLayoutController.host(SidebarView(), app: app))
+        sidebar = NSSplitViewItem(sidebarWithViewController: SidebarController(app: app))
         sidebar.minimumThickness = Sidebar.widths.lowerBound
         sidebar.maximumThickness = Sidebar.widths.upperBound
         sidebar.canCollapse = true
         sidebar.isCollapsed = app.store.state.sidebarHidden
         super.init(nibName: nil, bundle: nil)
         addSplitViewItem(sidebar)
-        addSplitViewItem(NSSplitViewItem(viewController: WindowLayoutController.host(DetailView(), app: app)))
+        addSplitViewItem(NSSplitViewItem(viewController: DetailController(app: app)))
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -295,4 +278,48 @@ struct SidebarCommand: Commands {
                 .keyboardShortcut("s", modifiers: [.control, .command])
         }
     }
+}
+
+/// The sidebar's width (§1): 220 pt at first, then as you leave it, within 180–320 pt.
+private enum Sidebar {
+    static let widths: ClosedRange<CGFloat> = 180...320
+
+    static func firstWidth(saved: Double?) -> CGFloat {
+        saved.map { min(max(CGFloat($0), widths.lowerBound), widths.upperBound) } ?? 220
+    }
+}
+
+/// The window's one sidebar toggle (§1), next to its buttons whether the sidebar shows or not. The split view's own
+/// moves with the sidebar's edge, and macOS 27 adds a second one while the sidebar is hidden; this one is ours.
+private final class SidebarToggle: NSTitlebarAccessoryViewController {
+    private let button = NSButton()
+    private let toggled: () -> Void
+    var isSidebarHidden = false {
+        didSet {
+            let title = isSidebarHidden ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
+            button.setAccessibilityLabel(title)
+            button.toolTip = title
+        }
+    }
+
+    init(toggled: @escaping () -> Void) {
+        self.toggled = toggled
+        super.init(nibName: nil, bundle: nil)
+        button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: nil)
+        button.bezelStyle = .toolbar
+        button.target = self
+        button.action = #selector(toggle)
+        button.setAccessibilityIdentifier("window.sidebarToggle")
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 44, height: 28))
+        button.frame = container.bounds
+        button.autoresizingMask = [.width, .height]
+        container.addSubview(button)
+        view = container
+        layoutAttribute = .leading
+        isSidebarHidden = false
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func toggle() { toggled() }
 }

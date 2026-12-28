@@ -44,4 +44,12 @@ struct LoopStatusTextTests {
         #expect(status(.inactive, loops: switchedOff) == "Loops are off")
         #expect(status(.inactive, loops: TrackLoops()) == "")
     }
+
+    /// The chip that follows the pointer while a loop is dragged (§2.2).
+    @Test func theDragChipsWords() {
+        #expect(LoopText.dragChip(42.31...65.5, edge: .start) == "Start 0:42.3")
+        #expect(LoopText.dragChip(42.31...65.5, edge: .end) == "End 1:05.5")
+        #expect(LoopText.dragChip(42.3...65.5, edge: nil) == "0:42.3 – 1:05.5 · 23.2 s")
+        #expect(LoopText.dragChip(42.3...65.5, edge: .body) == "0:42.3 – 1:05.5 · 23.2 s")
+    }
 }

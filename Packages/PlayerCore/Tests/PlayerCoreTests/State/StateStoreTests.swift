@@ -72,6 +72,16 @@ struct StateStoreTests {
         #expect(store.state.loops[moved.id] != nil && store.state.loops[old.id] == nil, "moved to the new path")
     }
 
+    /// A folder moved twice in one session: the second time, the loops are still found by name and size.
+    @Test func loopsFollowASecondMoveInOneSession() {
+        let store = StateStore(fileURL: nil)
+        store.setLoops(loops, for: Track(url: URL(fileURLWithPath: "/gone-a/Lesson/x.mp3"), size: 10))
+        #expect(store.loops(for: Track(url: URL(fileURLWithPath: "/gone-a/Lesson/other.mp3"), size: 3)) == nil) // builds the name index
+        store.update { $0.moveFolder(from: "/gone-a", to: "/gone-b") } // the sidebar folder followed a move
+        #expect(store.loops(for: Track(url: URL(fileURLWithPath: "/gone-c/Lesson/x.mp3"), size: 10)) == loops, "found by name and size")
+        #expect(store.state.loops.keys.sorted() == ["/gone-c/Lesson/x.mp3"])
+    }
+
     @Test func loopsAtAPathThatStillExistsStayThere() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "smp-exists-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

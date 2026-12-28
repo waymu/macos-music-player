@@ -27,6 +27,15 @@ extension LoopWaveformController {
         return (range, hit.sectionID)
     }
 
+    /// The chip that follows the pointer while a loop is dragged (§2.2), `nil` when nothing is.
+    var dragChipText: String? {
+        guard let gesture, gesture.isDragging, let preview = dragPreview else { return nil }
+        if case .loop(let hit) = gesture.target, !gesture.makesNewLoop(selected: content.selection), hit.part != .body {
+            return LoopText.dragChip(preview.range, edge: hit.part)
+        }
+        return LoopText.dragChip(preview.range, edge: nil)
+    }
+
     /// The new loop being dragged out, while the drag lasts.
     var newLoopPreview: ClosedRange<TimeInterval>? {
         guard let preview = dragPreview, preview.loopID == nil else { return nil }

@@ -29,6 +29,8 @@ final class WaveformLaneView: NSView {
     /// A new loop being dragged out: pending fill, dashed outline and handles.
     let draftLayer = makeStillLayer(CAShapeLayer.self)
     let draftHandles = makeStillLayer(CAShapeLayer.self)
+    /// The time chip that follows the pointer while a loop is dragged.
+    let dragChip = makeStillLayer(CATextLayer.self)
     var trackingArea: NSTrackingArea?
     /// The Follow button, shown when Follow is off while playing or with the playhead off-screen.
     let followButton = NSButton(title: String(localized: "Follow", comment: "Waveform button: follow the playhead again"), target: nil, action: nil)
@@ -87,8 +89,13 @@ final class WaveformLaneView: NSView {
         pending.lineDashPattern = [3, 2]
         draftLayer.lineWidth = 1
         draftLayer.lineDashPattern = [3, 2]
+        dragChip.font = WaveformPalette.chipFont
+        dragChip.fontSize = WaveformPalette.chipFont.pointSize
+        dragChip.alignmentMode = .center
+        dragChip.cornerRadius = 3
+        dragChip.isHidden = true
         for sublayer in [background, tintContainer, placeholderLine, shimmerClip, envelope, regionContainer, draftLayer, draftHandles, pending,
-                         message, playhead] {
+                         message, playhead, dragChip] {
             root.addSublayer(sublayer)
         }
         followButton.controlSize = .mini
@@ -109,6 +116,7 @@ final class WaveformLaneView: NSView {
         if changes.contains(.peaks) || changes.contains(.viewport) { drawEnvelope() }
         if !changes.isDisjoint(with: [.peaks, .viewport, .loops, .playback, .pointer]) { layoutRegions() }
         if !changes.isDisjoint(with: [.viewport, .loops, .pointer]) { drawDraft() }
+        if !changes.isDisjoint(with: [.viewport, .pointer]) { drawDragChip() }
         if changes.contains(.viewport) { applyRubberBand() }
         // VoiceOver hears about loading, edits and zooms, but not every frame of an animation.
         if !changes.isDisjoint(with: [.peaks, .viewport, .loops]), controller.animation == nil, controller.gesture?.isDragging != true {

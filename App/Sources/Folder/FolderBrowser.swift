@@ -91,7 +91,7 @@ final class FolderBrowser {
     /// Reopens the saved sidebar, selection and queue at launch.
     func restore() {
         roots = store.state.folders.map { Root(saved: $0) }
-        for index in roots.indices { open(index) }
+        openRoots()
         let state = store.state // after the folders are opened: a moved one has taken its paths along
         openFolders = Set(state.openFolders)
         queueFolder = state.queueFolder
@@ -177,16 +177,18 @@ final class FolderBrowser {
             selection = path
             store.update { $0.selectedFolder = path }
         }
-        updateList()
-        // Not again while it's being read (just added, opened at launch or located) or was read moments ago.
+        // Not again while it's being read (just added, opened at launch or located) or was read moments ago, unless the
+        // folder isn't in the last read (made since).
         let recentlyRead = lastRead[root.id].map { ContinuousClock.now - $0 < .seconds(2) } ?? false
-        if scans[root.id] == nil, !recentlyRead, let index = roots.firstIndex(where: { $0.id == root.id }) { scan(index) }
+        let isUnread = root.scan.map { $0.folder(at: path) == nil } ?? false
+        if scans[root.id] == nil, !recentlyRead || isUnread, let index = roots.firstIndex(where: { $0.id == root.id }) { scan(index) }
+        updateList()
     }
 
     /// The app became active: sidebar folders that couldn't be found are looked for again (a drive plugged back in), and
     /// the selected folder is read again.
     func refresh() {
-        for index in roots.indices where roots[index].problem != nil { open(index) }
+        openRoots { $0.problem != nil }
         guard let id = selectedRoot?.id, scans[id] == nil, let index = roots.firstIndex(where: { $0.id == id }),
               roots[index].problem == nil
         else { return }
@@ -282,7 +284,46 @@ final class FolderBrowser {
         }
         roots[index].url = url
         roots[index].problem = nil
+        guard let index = absorbOverlaps(of: index) else { return }
         scan(index)
+    }
+
+    /// A sidebar folder found moved into another one (or around one): the outer one keeps the place, or takes it, and
+    /// the inner one goes, its folders part of the outer one's tree, as when adding (§1.2). What was open, selected or
+    /// queued inside it stays valid. Returns the folder's index, `nil` if it went.
+    private func absorbOverlaps(of index: Int) -> Int? {
+        let id = roots[index].id
+        if let outer = roots.first(where: { $0.id != id && id.isPath(within: $0.id) })?.id {
+            Log.folders.notice("A sidebar folder was moved into another one; that one holds it now")
+            drop(index)
+            saveRoots()
+            if scans[outer] == nil, let outerIndex = roots.firstIndex(where: { $0.id == outer }) { scan(outerIndex) }
+            return nil
+        }
+        let inside = roots.indices.filter { $0 != index && roots[$0].id.isPath(within: id) }
+        guard let first = inside.first else { return index }
+        Log.folders.notice("A sidebar folder was moved around \(inside.count) others; it takes their place")
+        let root = roots[index]
+        for other in inside.reversed() { drop(other) }
+        roots.removeAll { $0.id == id }
+        let place = min(first, roots.count)
+        roots.insert(root, at: place)
+        saveRoots()
+        return place
+    }
+
+    /// Takes a folder out of the sidebar: its read stops and its access ends.
+    private func drop(_ index: Int) {
+        scans.removeValue(forKey: roots[index].id)?.cancel()
+        roots[index].url?.stopAccessingSecurityScopedResource()
+        roots.remove(at: index)
+    }
+
+    /// Opens the sidebar folders that `isIncluded` picks; one can go while others open (``absorbOverlaps(of:)``).
+    private func openRoots(where isIncluded: (Root) -> Bool = { _ in true }) {
+        for bookmark in roots.filter(isIncluded).map(\.saved.bookmark) {
+            if let index = roots.firstIndex(where: { $0.saved.bookmark == bookmark }) { open(index) }
+        }
     }
 
     /// A sidebar folder given again by the user (Locate…, or added again): a new bookmark, opened. One found somewhere
@@ -374,6 +415,12 @@ final class FolderBrowser {
         isReading = false
         guard let folder = scan.folder(at: selection) else {
             guard selection != root.id else { return tracks = [] }
+            // Not in the last read: the read under way decides (the folder may be new).
+            if scans[root.id] != nil {
+                isReading = true
+                if !tracks.isEmpty { tracks = [] }
+                return
+            }
             // The selected folder is gone from its sidebar folder (moved, renamed or emptied since): that one is selected.
             Log.folders.notice("The selected folder isn't there any more; its sidebar folder is selected")
             return show(URL(fileURLWithPath: root.id, isDirectory: true))

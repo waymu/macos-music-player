@@ -33,7 +33,7 @@ final class PracticeTests: PracticeTestCase {
         app.typeKey("s", modifierFlags: [.control, .command]) // View › Show Sidebar
         waitFor(sidebarFolder("Course"), "the sidebar again")
         XCTAssertEqual(toggles.count, 1, "one toggle while it shows")
-        XCTAssertGreaterThan(element("sidebar.list").frame.width, 170, "a sidebar saved at 120 pt opens at 220 (§1)")
+        XCTAssertGreaterThan(element("sidebar.list").frame.width, 170, "the sidebar opens at 220 pt (§1)")
         let everything = ["1 Greetings", "2 Numbers", "10 Shopping", "broken", "1 Dialogue", "2 Review", "1 Bonus", "さくら"]
         waitUntil("the course's list: every file below it, in order (is \(trackNames))") { self.trackNames == everything }
 
