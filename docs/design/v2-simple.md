@@ -1,13 +1,6 @@
 # Simple Music Player 2: the practice player
 
-Status: **2.1 approved by the lead** (2026-12-28). Sources: `smp-team/simplify-brief.md` and `smp-team/v2.1-brief.md`;
-the user's decisions 19, 20 and 30. 2.0 was approved on 2026-12-27 (helper).
-
-**What changed in 2.1** (the user, after trying 2.0): the header buttons are gone; a Finder-like sidebar holds the
-user's folders as trees; the list on the right is every audio file under the selected folder, nested ones included,
-and that list is what plays; a relaunch restores everything, and 2.0's state carries over; the practice bar's title
-has its own line, and a plain playback slider sits next to the transport buttons. Loops, the waveform and the loop
-list don't change.
+What the app does, for 2.1. What changed in each version is in `docs/release-notes/`.
 
 **Who it's for:** someone learning Japanese who has a course on their Mac as a folder of audio files. They open the
 folder and play a lesson. They mark the phrases they want to practise, and the app repeats each phrase as many times
@@ -20,8 +13,8 @@ bottom. There's no inspector and no search. Its title is the selected folder's n
 900 × 640 pt; the sidebar is 180–320 pt wide (220 at first) and can be hidden. Closing the window quits the app
 (after saving).
 
-**Everything about loops happens in this one window,** in the practice bar at the bottom (the user's amendment,
-21:25). There's no loop window, popover or sheet. When a file has several loops, the bar lists them all, one line
+**Everything about loops happens in this one window,** in the practice bar at the bottom. There's no loop window,
+popover, sheet or Edit Loops… command. When a file has several loops, the bar lists them all, one line
 each, with their settings in aligned columns, so they read at a glance. If you want more room, drag the divider
 above the bar to make it taller.
 
@@ -111,11 +104,11 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 
 **From top to bottom:**
 
-1. **Title (new in 2.1):** the file name on its own line, then its folder path, dimmed ("02 At the Station ·
+1. **Title:** the file name on its own line, then its folder path, dimmed ("02 At the Station ·
    Japanese Course › Lesson 1"). Clicking it shows the track in the list (§1.3).
 2. **Playback:**
    - Previous, Play/Pause and Next (Play/Pause is 36 pt; the others are 28 pt);
-   - **a plain playback slider (new in 2.1)**, with the elapsed time on its left and the remaining time on its right
+   - **a plain playback slider**, with the elapsed time on its left and the remaining time on its right
      ("0:42", "−1:28", monospaced digits). It fills the free width. Clicking or dragging it moves the playhead, like
      clicking the waveform; dragging it never makes a loop. Focused, ←/→ move 5 s. It's updated only as often as it
      needs to be, so it costs no CPU worth measuring;
@@ -130,7 +123,7 @@ and 2 s between loops. Playback is in Y's pause after its first play.
    - loops that are off, hatched and dimmed;
    - a thin overview strip below, only when zoomed in. Its space is always kept, so zooming doesn't move anything.
 4. **Loops for this file:**
-   - the **Loops** switch, standing alone at the left, not grouped with anything (an rc.1 lesson);
+   - the **Loops** switch, standing alone at the left, not grouped with anything;
    - **Pause between loops [−] 2 s [+]**;
    - on the right, the status line (§2.3).
 5. **The loop list: every loop of the file, one line each, in time order** (the same order and numbers as the
@@ -148,7 +141,7 @@ and 2 s between loops. Playback is in Y's pause after its first play.
      its line into view, and its band if you're zoomed in. Every line can be edited directly, selected or not.
    - **No loops:** the list area shows the hint (§3).
 
-**No text is ever clipped (an rc.1 lesson):**
+**No text is ever clipped:**
 - every label and value gets room for its longest form ("Pause between plays", "−88:88", "1.25×", "99", "Forever",
   "88:88.8 – 88:88.8");
 - only the title line can shorten, in the middle, so the lesson number stays visible ("02 At the Sta…ation"); the
@@ -182,7 +175,7 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 
 ### 2.2 Making and changing loops
 - **Make one:** drag across the waveform, at least half a second. **The loop exists as soon as you let go**, with
-  no Add button (an rc.1 lesson). It becomes selected, Loops turns on, and playback jumps to its start (playing if it
+  no Add button. It becomes selected, Loops turns on, and playback jumps to its start (playing if it
   was playing). ⌘Z undoes it. A shorter drag, or a click, just moves the playhead.
 - **With the keyboard:** Controls › Loops › Start Loop Here (⌥⌘[), then End Loop Here (⌥⌘]).
 - **Select:** click its band in the waveform or its line in the list. Double-click either one to play the loop from
@@ -265,9 +258,8 @@ number of seconds.
     - Faster: ⌘=
     - Normal Speed: ⌘0
     - the steps, with a checkmark on the current one
-  - Zoom In, Zoom Out, Zoom to Fit (the waveform). **No shortcuts:** ⌘−, ⌘= and ⌘0 are speed only (the old loop
-    editor used them for zoom).
-- **Window and Help:** the standard menus (no Quick Tips sheet in 2.0: lead, to keep the code minimal).
+  - Zoom In, Zoom Out, Zoom to Fit (the waveform). **No shortcuts:** ⌘−, ⌘= and ⌘0 are speed only.
+- **Window and Help:** the standard menus.
 - **In the sidebar:** ↑/↓ select a folder (its tracks show at once); → opens and ← closes it; ⌥-click on a triangle
   opens or closes everything under it; ⌫ removes a folder you added.
 - **In the list:** ↑/↓ select; Return plays the track; Space plays or pauses.
@@ -311,9 +303,9 @@ On a relaunch, the app comes back exactly where you left off:
 
 **From 2.0 (nothing is lost):** 2.0's open folder becomes the first sidebar folder (2.0's Open Recent list isn't
 added), and the subfolder you were in becomes the selected folder; the queue is the last file's folder; the last file and its place, every loop and loop setting, and speed and volume carry
-over. The 2.1 gate checks this on a real 2.0.0 state with loops.
+over.
 
-**From 1.x:** nothing is read; 1.x's files are left alone (as in 2.0).
+**From 1.x:** nothing is read; 1.x's files are left alone.
 
 ## 7. For the builders and the UI suite
 
@@ -354,7 +346,7 @@ In 2.1 the `Course` fixture gets a nested level (a file directly in it, and `Les
 so the recursive order is visible in the UI suite. With `FIXTURE_BIG=1`, it also makes `Big`: 1,000 copies of a 1 s
 file spread over about 100 nested folders; with `FIXTURE_HUGE=1`, `Huge`: 10,000 files, for the scanning budgets (§8).
 
-**UI suite: lean (user, amendment 2).** About ten end-to-end flows; the details underneath are core tests.
+**UI suite:** about ten end-to-end flows; the details underneath are core tests.
 `docs/v2-tests.md` maps every test to the behavior it covers.
 1. The first launch (the empty state; adding a folder).
 2. The sidebar: open a folder's tree, select a subfolder, the recursive list in its order, and play across subfolders.
@@ -368,10 +360,10 @@ file spread over about 100 nested folders; with `FIXTURE_HUGE=1`, `Huge`: 10,000
 
 There's also the opt-in perf test (§8).
 
-## 8. Lean and fast (user, amendment 2)
+## 8. Lean and fast
 
 The app does as little as possible, so it starts at once and runs cool. These are the budgets, for the Release build
-on mbp2. The lead measures them at the gate and records before and after.
+on mbp2, measured at the gate.
 
 | Budget | How it's measured |
 |---|---|
@@ -394,5 +386,4 @@ How the app keeps to them:
 ## 9. Not in 2.1
 Library sections, playlists, multiple queues, search, shuffle and repeat modes, tags and artwork, lyrics, the queue
 and Now Playing panels, the equalizer, sleep timer, YouTube downloads, a settings window and loop names. Browsing the
-whole disk, sorting the track list's columns, live folder watching and Open Recent. Loops have
-no window, popover or sheet of their own, and no Edit Loops… command: everything is in the practice bar (user, 21:25).
+whole disk, sorting the track list's columns, live folder watching and Open Recent. Loop windows, popovers and sheets (§1).
