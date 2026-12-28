@@ -59,7 +59,6 @@ extension FocusedValues {
 private struct FolderNode: View {
     let folder: ScannedFolder
     @Environment(FolderBrowser.self) private var browser
-    @Environment(PlayerController.self) private var player
 
     var body: some View {
         let path = folder.url.libraryPath
@@ -78,7 +77,7 @@ private struct FolderNode: View {
     }
 
     private var label: some View {
-        let isPlaying = browser.showsPlayingMark(folder, playing: player.currentTrack)
+        let isPlaying = browser.playingFolderPath == folder.url.libraryPath
         return HStack(spacing: 6) {
             Label(folder.name, systemImage: "folder").lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)

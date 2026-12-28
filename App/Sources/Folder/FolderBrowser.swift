@@ -28,7 +28,14 @@ final class FolderBrowser {
         var name: String { saved.name }
     }
 
-    private(set) var roots: [Root] = []
+    private(set) var roots: [Root] = [] {
+        didSet {
+            if hasFolders == roots.isEmpty { hasFolders = !roots.isEmpty }
+            updatePlayingFolder()
+        }
+    }
+    /// Whether the sidebar has folders: the window reads this, not `roots`, which changes with every read.
+    private(set) var hasFolders = false
     /// The selected folder (a sidebar folder or one below it), by path.
     private(set) var selection: String?
     /// The selected folder's list: every audio file below it, in order.
@@ -37,7 +44,18 @@ final class FolderBrowser {
     private(set) var isReading = false
     /// Folders open in the sidebar, by path.
     var openFolders: Set<String> = [] {
-        didSet { if openFolders != oldValue { store.update { $0.openFolders = openFolders.sorted() } } }
+        didSet {
+            guard openFolders != oldValue else { return }
+            store.update { $0.openFolders = openFolders.sorted() }
+            updatePlayingFolder()
+        }
+    }
+    /// The sidebar folder that shows the speaker: the playing file's folder, or the closed folder it's in. One value,
+    /// so the sidebar's rows don't each read the player and what's open.
+    private(set) var playingFolderPath: String?
+    /// The playing file (see `follow(_:)`).
+    @ObservationIgnored var playing: Track.ID? {
+        didSet { updatePlayingFolder() }
     }
     /// A row the list should scroll to (a reveal, or the saved place at launch); the list clears it once it's there.
     var scrollTarget: Track.ID?
@@ -147,15 +165,18 @@ final class FolderBrowser {
             store.update { $0.selectedFolder = path }
         }
         updateList()
+        // Not again while it's being read (just added, opened at launch or located) or was read moments ago.
         let recentlyRead = lastRead[root.id].map { ContinuousClock.now - $0 < .seconds(2) } ?? false
-        if !recentlyRead, let index = roots.firstIndex(where: { $0.id == root.id }) { scan(index) }
+        if scans[root.id] == nil, !recentlyRead, let index = roots.firstIndex(where: { $0.id == root.id }) { scan(index) }
     }
 
     /// The app became active: sidebar folders that couldn't be found are looked for again (a drive plugged back in), and
     /// the selected folder is read again.
     func refresh() {
         for index in roots.indices where roots[index].problem != nil { open(index) }
-        guard let id = selectedRoot?.id, let index = roots.firstIndex(where: { $0.id == id }), roots[index].problem == nil else { return }
+        guard let id = selectedRoot?.id, scans[id] == nil, let index = roots.firstIndex(where: { $0.id == id }),
+              roots[index].problem == nil
+        else { return }
         scan(index)
     }
 
@@ -195,12 +216,25 @@ final class FolderBrowser {
         return [root.name] + components(of: track.folderURL.libraryPath, below: root.id)
     }
 
-    /// Whether `folder` shows the speaker: it holds the playing file, or it's the nearest closed folder above it.
-    func showsPlayingMark(_ folder: ScannedFolder, playing: Track?) -> Bool {
-        guard let playing else { return false }
-        let path = folder.url.libraryPath
-        guard playing.id.isPath(within: path) else { return false }
-        return playing.folderURL.libraryPath == path || !openFolders.contains(path)
+    /// Follows the playing file for `playingFolderPath`, from the window's appearance on.
+    func follow(_ player: PlayerController) {
+        withObservationTracking {
+            playing = player.currentTrack?.id
+        } onChange: {
+            Task { @MainActor [weak self, weak player] in if let self, let player { self.follow(player) } }
+        }
+    }
+
+    /// From the playing file's sidebar folder down to the file's own, stopping at the first closed one.
+    private func updatePlayingFolder() {
+        var path = playing.flatMap { root(containing: $0)?.id }
+        if let playing, let root = path {
+            for name in components(of: URL(fileURLWithPath: playing).deletingLastPathComponent().libraryPath, below: root) {
+                guard let open = path, openFolders.contains(open) else { break }
+                path = open == "/" ? "/" + name : open + "/" + name
+            }
+        }
+        if path != playingFolderPath { playingFolderPath = path }
     }
 
     // MARK: Internals
@@ -278,24 +312,26 @@ final class FolderBrowser {
         let id = roots[index].id
         scans[id]?.cancel()
         let started = ContinuousClock.now
-        let firstRead = roots[index].scan == nil
-        let read = Task.detached(priority: .userInitiated) { [weak self] () -> ScannedFolder? in
+        let previous = roots[index].scan
+        let read = Task.detached(priority: .userInitiated) { [weak self] () -> (ScannedFolder, changed: Bool)? in
             guard (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil else { return nil }
-            return FolderListing.scan(url) { found in
-                guard firstRead else { return }
+            let scan = FolderListing.scan(url) { found in
+                guard previous == nil else { return }
                 Task { @MainActor in self?.found(found, in: id) }
             }
+            // Compared here, off the main actor: an unchanged folder changes nothing the sidebar or the list shows.
+            return (scan, scan != previous)
         }
         scans[id] = Task {
             let result = await withTaskCancellationHandler { await read.value } onCancel: { read.cancel() }
             guard !Task.isCancelled, let index = roots.firstIndex(where: { $0.id == id }) else { return }
             scans[id] = nil
             lastRead[id] = .now
-            if let result {
-                roots[index].scan = result
-                roots[index].problem = nil
+            if let (result, changed) = result {
+                if changed { roots[index].scan = result }
+                if roots[index].problem != nil { roots[index].problem = nil }
                 let milliseconds = Int(((ContinuousClock.now - started) / .milliseconds(1)).rounded())
-                Log.folders.notice("Listed \(result.trackCount) files in \(milliseconds) ms (\(result.folders.count) folders at the top)")
+                Log.folders.notice("Listed \(result.trackCount) files in \(milliseconds) ms (\(result.folders.count) folders at the top\(changed ? "" : ", unchanged", privacy: .public))")
             } else if !FileManager.default.fileExists(atPath: url.path) {
                 // Moved or renamed while the app was open: its bookmark may find it (§3); else it shows as not found.
                 Log.folders.notice("A sidebar folder isn't where it was; looking for it")

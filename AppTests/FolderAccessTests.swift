@@ -54,9 +54,9 @@ struct FolderAccessTests {
         #expect(browser.selection == folder.libraryPath && browser.tracks.count == 2)
     }
 
-    /// The app became active while the queue's folder was still being read at launch, so it's read again: the queue's
-    /// list waits for that read instead of coming back empty (§6).
-    @Test func theQueuesListWaitsOutAReadThatsReplaced() async throws {
+    /// The app became active while the queue's folder was still being read at launch: the queue's list waits for that
+    /// read (it isn't started again) instead of coming back empty (§6).
+    @Test func theQueuesListWaitsForTheLaunchRead() async throws {
         let folder = try makeFolder(["Lesson 1/01.mp3", "Lesson 1/02.mp3", "Lesson 2/01.mp3"])
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = StateStore(fileURL: nil)
@@ -73,6 +73,23 @@ struct FolderAccessTests {
         after.refresh()
         #expect(await queue.value.map(\.id) == [folder.appending(path: "Lesson 2/01.mp3").libraryPath])
         #expect(await after.tracks(inFolder: folder.libraryPath).count == 3, "and once it's read, at once")
+    }
+
+    /// The speaker shows on the playing file's folder, or on the closed folder it's in (§1.2).
+    @Test func theSpeakerMarksThePlayingFileOrTheClosedFolderItsIn() async throws {
+        let folder = try makeFolder(["Lesson 1/Extra/01.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let browser = FolderBrowser(store: StateStore(fileURL: nil))
+        browser.add(folder)
+        await waitUntil { browser.tracks.count == 1 }
+        browser.playing = folder.appending(path: "Lesson 1/Extra/01.mp3").libraryPath
+        #expect(browser.playingFolderPath == folder.appending(path: "Lesson 1").libraryPath, "Lesson 1 is closed")
+        browser.openFolders.insert(folder.appending(path: "Lesson 1").libraryPath)
+        #expect(browser.playingFolderPath == folder.appending(path: "Lesson 1/Extra").libraryPath)
+        browser.openFolders.remove(folder.libraryPath)
+        #expect(browser.playingFolderPath == folder.libraryPath)
+        browser.playing = nil
+        #expect(browser.playingFolderPath == nil)
     }
 
     /// "/" is its own parent: opening down to a folder in it stops there instead of walking up forever.

@@ -27,6 +27,8 @@ public struct SavedState: Codable, Equatable, Sendable {
     public var loops: [Track.ID: SavedLoops] = [:]
     /// The sidebar's width (points), once the user changed it.
     public var sidebarWidth: Double?
+    /// The sidebar was hidden (its toggle, ⌃⌘S, or dragged closed).
+    public var sidebarHidden = false
 
     public init() {}
 
@@ -45,6 +47,7 @@ public struct SavedState: Codable, Equatable, Sendable {
         loopDefaults = try container.decodeIfPresent(LoopDefaults.self, forKey: .loopDefaults) ?? defaults.loopDefaults
         loops = try container.decodeIfPresent([Track.ID: SavedLoops].self, forKey: .loops) ?? [:]
         sidebarWidth = try container.decodeIfPresent(Double.self, forKey: .sidebarWidth)
+        sidebarHidden = try container.decodeIfPresent(Bool.self, forKey: .sidebarHidden) ?? false
         if folders.isEmpty { try migrate(from: decoder.container(keyedBy: Version2Keys.self)) }
     }
 
