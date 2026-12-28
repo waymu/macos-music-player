@@ -61,6 +61,11 @@ struct TrackTable: NSViewRepresentable {
         context.coordinator.update(self)
     }
 
+    /// The room it's given: SwiftUI doesn't measure the scroll view (and the table in it) on every update.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
     @MainActor
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         weak var table: Table?

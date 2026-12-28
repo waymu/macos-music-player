@@ -90,8 +90,26 @@ final class WindowLayoutController: NSViewController {
                 if app.browser.sidebarHasFocus != inSidebar { app.browser.sidebarHasFocus = inSidebar }
             }
         }
-        follow({ [app] in app.browser.selectedName }) { [window] in window.title = $0 ?? String(localized: "Simple Music Player") }
+        // The title, and VoiceOver's names for the detail column and the bar, which are hosting views of their own.
+        follow({ [app] in app.browser.selectedName }) { [weak self, window] name in
+            let title = name ?? String(localized: "Simple Music Player")
+            window.title = title
+            self?.columns.detailView.setAccessibilityLabel(title)
+            self?.bar.view.setAccessibilityLabel(title)
+            self?.nameSidebarGroupsSoon()
+        }
     }
+
+    /// The sidebar's unnamed groups, once its rows exist after a selection (only the sidebar's views: a few dozen).
+    private func nameSidebarGroupsSoon() {
+        naming?.cancel()
+        naming = Task { [columns] in
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { columns.sidebarContainer.nameSidebarGroups() }
+        }
+    }
+
+    private var naming: Task<Void, Never>?
 
     /// Applies `value` now and each time it changes.
     private func follow<Value>(_ value: @escaping @Sendable @MainActor () -> Value, apply: @escaping @Sendable @MainActor (Value) -> Void) {
@@ -112,6 +130,9 @@ final class ColumnsController: NSSplitViewController {
     var sidebarHiddenChanged: ((Bool) -> Void)?
     var isSidebarHidden: Bool { sidebar.isCollapsed }
     var sidebarView: NSView { sidebar.viewController.view }
+    /// The split view's own view around the sidebar (its glass), which is a group too.
+    var sidebarContainer: NSView { splitView.arrangedSubviews.first ?? sidebarView }
+    var detailView: NSView { splitViewItems[1].viewController.view }
 
     init(app: AppModel) {
         self.app = app
