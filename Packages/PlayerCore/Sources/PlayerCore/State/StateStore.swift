@@ -6,8 +6,9 @@ import Foundation
 /// 2.1 has a file of its own: until it exists, 2.0's State.json is read (and carried over, §6) but never written, so
 /// going back to 2.0 finds its state as it left it.
 ///
-/// A file that can't be read is set aside as State-unreadable.json, so its loops aren't overwritten, and the app
-/// starts fresh.
+/// A file that can't be read is set aside under its name with "-unreadable" (State-2.1-unreadable.json), so its loops
+/// aren't overwritten, and the app starts fresh. 2.0's files, State.json and its own State-unreadable.json, are never
+/// touched.
 @MainActor
 public final class StateStore {
     /// Writes come at most once a second (§8).
@@ -125,8 +126,8 @@ public final class StateStore {
         do {
             return (try JSONDecoder().decode(SavedState.self, from: data), false)
         } catch {
-            Log.app.error("Couldn't read the saved state, starting fresh (kept as State-unreadable.json): \(error, privacy: .public)")
-            let aside = fileURL.deletingLastPathComponent().appending(path: "State-unreadable.json")
+            let aside = fileURL.deletingLastPathComponent().appending(path: fileURL.deletingPathExtension().lastPathComponent + "-unreadable.json")
+            Log.app.error("Couldn't read the saved state, starting fresh (kept as \(aside.lastPathComponent, privacy: .public)): \(error, privacy: .public)")
             try? FileManager.default.removeItem(at: aside)
             try? FileManager.default.moveItem(at: fileURL, to: aside)
             return (nil, true)
