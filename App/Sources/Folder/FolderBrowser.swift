@@ -80,9 +80,14 @@ final class FolderBrowser {
     }
 
     /// A folder the user added (+, Add Folder…, a drop, the Dock icon, a test folder): remembered with a bookmark and
-    /// selected. One that's already in the sidebar, or inside a folder that is, is selected instead.
+    /// selected. One that's already in the sidebar, or inside a folder that is, is selected instead; a sidebar folder
+    /// added again gets a new bookmark ("Add “Japanese Course” again", §3), so it can be read after a relaunch too.
     func add(_ url: URL) {
         let path = url.libraryPath
+        if let index = roots.firstIndex(where: { $0.id == path }) {
+            renew(index, at: url)
+            return show(url)
+        }
         if roots.contains(where: { path.isPath(within: $0.id) }) {
             openDown(to: path)
             return show(url)
@@ -117,14 +122,7 @@ final class FolderBrowser {
 
     /// Locate…: a missing folder found again (or given again). Its place in the sidebar is kept.
     func locate(_ id: Root.ID, at url: URL) {
-        guard let index = roots.firstIndex(where: { $0.id == id }),
-              let bookmark = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
-        else { return }
-        scans.removeValue(forKey: id)?.cancel()
-        roots[index].url?.stopAccessingSecurityScopedResource()
-        roots[index] = Root(saved: SidebarFolder(path: url.libraryPath, bookmark: bookmark))
-        saveRoots()
-        open(index)
+        guard let index = roots.firstIndex(where: { $0.id == id }), renew(index, at: url) else { return }
         openFolders.insert(url.libraryPath)
         show(url)
     }
@@ -267,6 +265,7 @@ final class FolderBrowser {
               FileManager.default.fileExists(atPath: url.path)
         else {
             Log.folders.notice("A sidebar folder can't be found")
+            roots[index].scan = nil // its row shows "Folder not found", not the tree it had
             roots[index].problem = .missing
             return
         }
@@ -279,6 +278,27 @@ final class FolderBrowser {
         roots[index].url = url
         roots[index].problem = nil
         scan(index)
+    }
+
+    /// A sidebar folder given again by the user (Locate…, or added again): a new bookmark, opened. One found somewhere
+    /// else takes what's remembered inside it along. Returns false if it can't be bookmarked.
+    @discardableResult
+    private func renew(_ index: Int, at url: URL) -> Bool {
+        guard let bookmark = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) else {
+            Log.folders.error("Couldn't make a new bookmark for a sidebar folder")
+            return false
+        }
+        scans.removeValue(forKey: roots[index].id)?.cancel()
+        roots[index].url?.stopAccessingSecurityScopedResource()
+        roots[index].url = nil
+        if url.libraryPath != roots[index].id {
+            followMove(of: index, to: url.libraryPath)
+            roots[index].scan = nil
+        }
+        roots[index].saved.bookmark = bookmark
+        saveRoots()
+        open(index)
+        return true
     }
 
     /// A sidebar folder found at `new`: its paths, and what's remembered and open inside it, follow (§3).
@@ -321,6 +341,7 @@ final class FolderBrowser {
                 let milliseconds = Int(((ContinuousClock.now - started) / .milliseconds(1)).rounded())
                 Log.folders.notice("Listed \(result.trackCount) files in \(milliseconds) ms (\(result.folders.count) folders at the top)")
             } else {
+                roots[index].scan = nil
                 roots[index].problem = FileManager.default.fileExists(atPath: url.path) ? .noAccess : .missing
                 Log.folders.error("Couldn't read a sidebar folder (\(String(describing: self.roots[index].problem), privacy: .public))")
             }
