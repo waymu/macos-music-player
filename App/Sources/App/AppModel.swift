@@ -46,6 +46,7 @@ final class AppModel {
     func start(opening folder: URL? = nil) async {
         guard !started else { return }
         started = true
+        browser.folderMoved = { [player] old, new in player.followMove(from: old, to: new) }
         browser.restore()
         if let folder = folder ?? environment.testFolder { browser.add(folder) }
         // The audio graph (about 100 ms), off the main thread while the folder is read; before anything can be loaded.

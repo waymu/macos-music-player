@@ -29,7 +29,7 @@ struct FolderAccessTests {
         await waitUntil { browser.tracks.count == 4 }
         #expect(browser.tracks.map(\.name) == ["00 Intro", "01 Greetings", "01 Bonus", "01 Numbers"])
         let bonus = browser.tracks[2]
-        #expect(browser.displayPath(of: bonus) == "\(folder.lastPathComponent) › Lesson 1 › Extra")
+        #expect(browser.folderNames(of: bonus) == [folder.lastPathComponent, "Lesson 1", "Extra"])
         // A folder inside one that's in the sidebar is selected, not added again.
         browser.add(folder.appending(path: "Lesson 1", directoryHint: .isDirectory))
         #expect(browser.roots.count == 1)
@@ -164,6 +164,26 @@ struct FolderAccessTests {
         await waitUntil { after.tracks.count == 1 }
         #expect(after.tracks.map(\.id) == [renamed.appending(path: "Lesson 2/01.mp3").libraryPath])
         #expect(store.state.folders.map(\.path) == [renamed.libraryPath], "remembered under the new path")
+    }
+
+    /// A sidebar folder renamed while the app is open is followed when the app is active again, not shown as not found;
+    /// the player's queue is told (§3).
+    @Test func aFolderRenamedWhileOpenIsFollowedOnReturn() async throws {
+        let folder = try makeFolder(["Lesson 1/01.mp3"])
+        let renamed = folder.deletingLastPathComponent().appending(path: "Renamed-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: renamed); try? FileManager.default.removeItem(at: folder) }
+        let browser = FolderBrowser(store: StateStore(fileURL: nil))
+        var moves: [(String, String)] = []
+        browser.folderMoved = { moves.append(($0, $1)) }
+        browser.add(folder)
+        await waitUntil { browser.tracks.count == 1 }
+        try FileManager.default.moveItem(at: folder, to: renamed)
+        browser.refresh()
+        await waitUntil { browser.roots.first?.id == renamed.libraryPath && browser.tracks.first?.id.hasPrefix(renamed.libraryPath) == true }
+        #expect(browser.roots.map(\.id) == [renamed.libraryPath] && browser.roots.first?.problem == nil)
+        #expect(browser.selection == renamed.libraryPath)
+        #expect(browser.tracks.map(\.id) == [renamed.appending(path: "Lesson 1/01.mp3").libraryPath])
+        #expect(moves.count == 1 && moves.first?.0 == folder.libraryPath && moves.first?.1 == renamed.libraryPath)
     }
 
     /// The selected subfolder was deleted (or renamed) since: the relaunch selects its sidebar folder instead of an

@@ -116,6 +116,18 @@ public final class PlayerController {
         updateNextItem()
     }
 
+    /// The queue's sidebar folder was moved or renamed while the app was open (its bookmark followed it): the same files,
+    /// at their new paths, so Next finds them and the place is saved under the new path. The current file keeps playing.
+    public func followMove(from old: String, to new: String) {
+        guard files.contains(where: { $0.id.isPath(within: old) }) else { return }
+        files = files.map { track in
+            guard track.id.isPath(within: old) else { return track }
+            return Track(url: URL(fileURLWithPath: track.id.movingFolder(old, to: new)), size: track.size)
+        }
+        unplayable = Set(unplayable.map { $0.movingFolder(old, to: new) })
+        updateNextItem()
+    }
+
     // MARK: Transport
 
     public func togglePlayPause() {
