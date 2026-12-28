@@ -25,7 +25,18 @@ final class WaveformStore {
 
         init(_ track: Track) {
             url = track.url
-            stamp = FileStamp(contentsOf: track.url) ?? FileStamp(size: track.size ?? 0, modifiedAt: .distantPast)
+            stamp = Self.stamp(of: track)
+        }
+
+        /// The last track's stamp: the strip asks on every update, and each read is a `stat` (§8). A file read again
+        /// with another size is another track, so it's read anew.
+        private static var last: (track: Track, stamp: FileStamp)?
+
+        private static func stamp(of track: Track) -> FileStamp {
+            if let last, last.track == track { return last.stamp }
+            let stamp = FileStamp(contentsOf: track.url) ?? FileStamp(size: track.size ?? 0, modifiedAt: .distantPast)
+            last = (track, stamp)
+            return stamp
         }
 
         init(url: URL, stamp: FileStamp) {
