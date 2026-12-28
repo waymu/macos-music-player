@@ -45,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // At least 900 × 600 pt with the title bar (its content reaches under it): it fits a 13" Mac at Larger Text
         // with the Dock shown (DEFAULT TAKEN). The bar keeps its height; the sidebar and the list shrink.
         window.contentMinSize = NSSize(width: 900, height: 600)
-        window.setContentSize(NSSize(width: 900, height: 692))
+        window.setContentSize(NSSize(width: 900, height: Self.firstHeight(visible: NSScreen.main?.visibleFrame.height)))
         window.center()
         window.setFrameAutosaveName("main")
         if window.frame.width < 900 || window.frame.height < 600 { // a saved frame from elsewhere never goes below it
@@ -80,6 +80,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let folder = urls.first(where: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }) else { return }
         if started { model.open(folder) } else { pendingFolder = folder }
+    }
+
+    /// The window's height at first (no saved frame yet): 692 pt, or what the screen leaves beside the menu bar and the
+    /// Dock, but never below the 600 pt minimum.
+    static func firstHeight(visible: CGFloat?) -> CGFloat {
+        max(600, min(692, visible ?? 692))
     }
 
     /// A folder opened before the model started.
