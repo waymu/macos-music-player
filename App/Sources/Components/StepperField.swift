@@ -1,14 +1,15 @@
 import AppKit
 
 /// The practice bar's `[−] value [+]` stepper in AppKit (docs/design/v2-simple.md §1.4): − and + repeat while held; the
-/// value is a field (Return or leaving commits what's typed, Esc reverts, ↑/↓ act like − and +). Its identifier is
-/// ``elementIdentifier``; the buttons' are `<identifier>.less` and `<identifier>.more`.
+/// value is a field (Return or leaving commits what's typed, Esc reverts, ↑/↓ act like − and +; after Return or Esc
+/// the field stays, with its value selected). Its identifier is ``elementIdentifier``; the buttons' are
+/// `<identifier>.less` and `<identifier>.more`.
 @MainActor
 final class StepperField: NSView, NSTextFieldDelegate {
     /// Spoken name, e.g. "Loop 1, plays".
     var title = "" { didSet { if title != oldValue { updateAccessibility() } } }
     /// The value as shown ("3", "1 s").
-    var text = "" { didSet { if text != oldValue, !hasDraft { field.stringValue = text } } }
+    var text = "" { didSet { if text != oldValue, !hasDraft { showValue() } } }
     /// The value for VoiceOver, when it differs ("1 second").
     var spokenText: String? {
         get { field.spokenText }
@@ -33,9 +34,8 @@ final class StepperField: NSView, NSTextFieldDelegate {
 
     init(identifier: String = "", fieldWidth: CGFloat) {
         super.init(frame: .zero)
-        for (button, symbol) in [(less, "minus"), (more, "plus")] {
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+        for (button, symbol) in [(less, Self.minus), (more, Self.plus)] {
+            button.image = SymbolImage.image(symbol) // drawn from a bitmap made once (SymbolImage)
             button.imagePosition = .imageOnly
             button.isBordered = false
             button.isContinuous = true // repeats while held
@@ -72,6 +72,9 @@ final class StepperField: NSView, NSTextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    static let minus = SymbolImage.Symbol(name: "minus", pointSize: 10, weight: .semibold, color: .labelColor)
+    static let plus = SymbolImage.Symbol(name: "plus", pointSize: 10, weight: .semibold, color: .labelColor)
+
     /// Ends typing, committing what was typed (before the stepper shows another value's).
     func finishTyping() {
         if field.currentEditor() != nil { window?.makeFirstResponder(nil) }
@@ -104,7 +107,13 @@ final class StepperField: NSView, NSTextFieldDelegate {
         guard hasDraft else { return }
         hasDraft = false
         if field.stringValue != text, !commit(field.stringValue) { NSSound.beep() }
+        showValue()
+    }
+
+    /// The value in the field; while it's being typed in, selected, so what's typed next replaces it.
+    private func showValue() {
         field.stringValue = text
+        field.currentEditor()?.selectAll(nil)
     }
 
     func controlTextDidChange(_ notification: Notification) { hasDraft = true }
@@ -113,12 +122,12 @@ final class StepperField: NSView, NSTextFieldDelegate {
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
-        case #selector(NSResponder.cancelOperation(_:)): // Esc: the value as it was
+        // Return commits and Esc puts the value back; both keep the field for the next value (leaving it commits).
+        case #selector(NSResponder.cancelOperation(_:)):
             hasDraft = false
-            field.stringValue = text
-            window?.makeFirstResponder(nil)
+            showValue()
         case #selector(NSResponder.insertNewline(_:)):
-            window?.makeFirstResponder(nil) // commits
+            commitDraft()
         case #selector(NSResponder.moveUp(_:)):
             commitDraft()
             morePressed()

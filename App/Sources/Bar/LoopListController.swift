@@ -144,7 +144,7 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         hint.isHidden = !new.sections.isEmpty
         titles.isHidden = new.sections.isEmpty
         scroll.isHidden = new.sections.isEmpty
-        if new.sections.count != old.sections.count { table.noteNumberOfRowsChanged() }
+        if new.sections.count != old.sections.count { changeRows(from: old, to: new) }
         // Only the lines whose loop, place, file, selection or ▶ changed are set again.
         table.enumerateAvailableRowViews { rowView, row in
             guard let line = rowView.view(atColumn: 0) as? LoopLine, new.sections.indices.contains(row) else { return }
@@ -158,6 +158,26 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         if new.active != old.active || new.trackID != old.trackID, let row = new.row(of: new.active), !isPointerOver, !isTyping {
             scrollToShow(row)
         }
+    }
+
+    /// A loop made, deleted or brought back on the file shown: only its row goes in or out, so the other lines keep
+    /// their views and only renumber. Anything else (another file's loops) changes the rows at the end.
+    private func changeRows(from old: Shown, to new: Shown) {
+        let before = old.sections.map(\.id), after = new.sections.map(\.id)
+        if new.trackID == old.trackID, let row = Self.onlyDifference(before, after) {
+            table.insertRows(at: [row], withAnimation: [])
+        } else if new.trackID == old.trackID, let row = Self.onlyDifference(after, before) {
+            table.removeRows(at: [row], withAnimation: [])
+        } else {
+            table.noteNumberOfRowsChanged()
+        }
+    }
+
+    /// The place of the one element `longer` has and `shorter` doesn't, when that's their only difference.
+    private static func onlyDifference<T: Equatable>(_ shorter: [T], _ longer: [T]) -> Int? {
+        guard longer.count == shorter.count + 1 else { return nil }
+        let row = shorter.indices.first { shorter[$0] != longer[$0] } ?? shorter.count
+        return Array(longer[..<row] + longer[(row + 1)...]) == shorter ? row : nil
     }
 
     /// Whether a value is being typed in a line.
@@ -175,9 +195,29 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
     func numberOfRows(in tableView: NSTableView) -> Int { shown.sections.count }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let line = tableView.makeView(withIdentifier: LoopLine.identifier, owner: nil) as? LoopLine ?? LoopLine()
+        let line = tableView.makeView(withIdentifier: LoopLine.identifier, owner: nil) as? LoopLine ?? spares.popLast() ?? LoopLine()
         if shown.sections.indices.contains(row) { line.show(shown.line(row), in: self) }
+        makeSpares()
         return line
+    }
+
+    /// Lines made ahead (two), one a frame once the window is idle, so a new loop's line is ready: making one is most
+    /// of a first loop made, deleted or brought back (sampled; §8). The table reuses the lines it takes out.
+    private var spares: [LoopLine] = []
+
+    private func makeSpares() {
+        guard spares.count < 2 else { return }
+        AfterFrame.run { [weak self] in
+            guard let self, spares.count < 2 else { return }
+            spares.append(LoopLine())
+            makeSpares()
+        }
+    }
+
+    /// The bitmaps of the lines' symbols, made off the main thread (``SymbolImage``), for the window's appearance.
+    fileprivate func warmSymbols() {
+        guard let window = view.window else { return }
+        SymbolImage.warm(LoopLine.symbols, for: view.effectiveAppearance, scale: window.backingScaleFactor)
     }
 
     fileprivate var actions: LoopActions { LoopActions(player: player, loops: model, undoManager: view.window?.undoManager) }
@@ -187,6 +227,8 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
     // controls, which take the click themselves.
     override func viewDidAppear() {
         super.viewDidAppear()
+        warmSymbols()
+        makeSpares()
         clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             self?.select(at: event)
             return event
@@ -263,6 +305,11 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
             addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
         }
 
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            list?.warmSymbols()
+        }
+
         override func mouseEntered(with event: NSEvent) { list?.isPointerOver = true }
         override func mouseExited(with event: NSEvent) { list?.isPointerOver = false }
     }
@@ -319,10 +366,9 @@ private final class LoopLine: NSTableCellView {
         enabled.action = #selector(enabledClicked)
         forever.target = self
         forever.action = #selector(foreverClicked)
-        delete.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
+        delete.image = SymbolImage.image(Self.trash)
         delete.imagePosition = .imageOnly
         delete.isBordered = false
-        delete.contentTintColor = .secondaryLabelColor
         delete.target = self
         delete.action = #selector(deleteClicked)
         part.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
@@ -354,8 +400,8 @@ private final class LoopLine: NSTableCellView {
     /// A checkbox drawn as the loop bar's 14 pt squares, ticked in the accent colour; `gap` before its title.
     private static func checkbox(_ title: String, gap: CGFloat = 0) -> NSButton {
         let box = NSButton(checkboxWithTitle: title, target: nil, action: nil)
-        box.image = square("square", .secondaryLabelColor, gap: gap)
-        box.alternateImage = square("checkmark.square.fill", .controlAccentColor, gap: gap)
+        box.image = SymbolImage.image(Self.box(ticked: false, gap: gap))
+        box.alternateImage = SymbolImage.image(Self.box(ticked: true, gap: gap))
         if title.isEmpty { box.imagePosition = .imageOnly } // centred in its column
         // With images of its own, a checkbox draws its title dimmed: in the label colour, as before.
         let attributes: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.labelColor, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]
@@ -364,19 +410,18 @@ private final class LoopLine: NSTableCellView {
         return box
     }
 
-    /// A symbol in `color`, resolved when it's drawn (light or dark), with `gap` of room on its right.
-    private static func square(_ symbol: String, _ color: NSColor, gap: CGFloat) -> NSImage? {
-        guard let base = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
-        else { return nil }
-        return NSImage(size: NSSize(width: base.size.width + gap, height: base.size.height), flipped: false) { rect in
-            let symbol = NSRect(origin: rect.origin, size: base.size)
-            base.draw(in: symbol)
-            color.set()
-            symbol.fill(using: .sourceAtop)
-            return true
-        }
+    /// The 14 pt square of a box, ticked in the accent colour, with `gap` of room before its title.
+    private static func box(ticked: Bool, gap: CGFloat) -> SymbolImage.Symbol {
+        SymbolImage.Symbol(name: ticked ? "checkmark.square.fill" : "square", pointSize: 14, weight: .regular,
+                           color: ticked ? .controlAccentColor : .secondaryLabelColor, gap: gap)
     }
+
+    private static let trash = SymbolImage.Symbol(name: "trash", pointSize: NSFont.systemFontSize, weight: .regular,
+                                                  color: .secondaryLabelColor)
+
+    /// Every symbol a line draws: their bitmaps are made ahead (``LoopListController``'s warm-up).
+    static let symbols = [box(ticked: false, gap: 0), box(ticked: true, gap: 0), box(ticked: false, gap: 3), box(ticked: true, gap: 3),
+                          trash, StepperField.minus, StepperField.plus]
 
     /// Sets only what changed, so a control redraws only when what it shows does: a new selection redraws the tint, the
     /// playing loop its number.
