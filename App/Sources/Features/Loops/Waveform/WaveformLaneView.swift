@@ -30,7 +30,7 @@ final class WaveformLaneView: NSView {
     let draftLayer = makeStillLayer(CAShapeLayer.self)
     let draftHandles = makeStillLayer(CAShapeLayer.self)
     /// The time chip that follows the pointer while a loop is dragged.
-    let dragChip = makeStillLayer(CATextLayer.self)
+    let dragChip = makeStillLayer()
     var trackingArea: NSTrackingArea?
     /// The Follow button, shown when Follow is off while playing or with the playhead off-screen.
     let followButton = NSButton(title: String(localized: "Follow", comment: "Waveform button: follow the playhead again"), target: nil, action: nil)
@@ -93,9 +93,6 @@ final class WaveformLaneView: NSView {
         pending.lineDashPattern = [3, 2]
         draftLayer.lineWidth = 1
         draftLayer.lineDashPattern = [3, 2]
-        dragChip.font = WaveformPalette.chipFont
-        dragChip.fontSize = WaveformPalette.chipFont.pointSize
-        dragChip.alignmentMode = .center
         dragChip.cornerRadius = 3
         dragChip.isHidden = true
         for sublayer in [background, tintContainer, placeholderLine, shimmerClip, envelope, regionContainer, draftLayer, draftHandles, pending,

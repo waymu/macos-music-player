@@ -31,8 +31,8 @@ extension WaveformLaneView {
 
     // MARK: The drag's time chip
 
-    /// The chip under the pointer while a loop is dragged: the edge's time, or the part and its length (§2.2). One text
-    /// layer, moved and given its string: nothing else is laid out for it.
+    /// The chip under the pointer while a loop is dragged: the edge's time, or the part and its length (§2.2). One layer,
+    /// moved and given an image of its text (``ChipText``): nothing else is laid out or drawn for it.
     func drawDragChip() {
         guard let text = controller.dragChipText, let x = controller.dragX else {
             dragChip.isHidden = true
@@ -42,10 +42,9 @@ extension WaveformLaneView {
         let height = WaveformRegionLayer.chipHeight
         let left = min(max(Self.timeInset + CGFloat(x) - width / 2, 2), max(2, bounds.width - width - 2))
         dragChip.contentsScale = scale
-        dragChip.string = text
-        dragChip.foregroundColor = palette.label
         dragChip.backgroundColor = palette.chipBackground
         dragChip.frame = CGRect(x: left, y: bounds.height - height - 3, width: width, height: height)
+        dragChip.contents = ChipText.image(text, color: palette.label, size: dragChip.bounds.size, scale: scale)
         dragChip.isHidden = false
     }
 

@@ -34,7 +34,8 @@ final class WaveformRegionLayer {
     private let outline = makeStillLayer()
     private let startHandle = makeStillLayer()
     private let endHandle = makeStillLayer()
-    private let chip = makeStillLayer(CATextLayer.self)
+    /// Its label, an image of the text (``ChipText``) on the chip's colour.
+    private let chip = makeStillLayer()
     private var shown: (appearance: Appearance, height: CGFloat, scale: CGFloat)?
 
     init() {
@@ -45,11 +46,7 @@ final class WaveformRegionLayer {
             handle.cornerRadius = Self.handleWidth / 2
             handle.borderWidth = 1
         }
-        chip.font = WaveformPalette.chipFont
-        chip.fontSize = WaveformPalette.chipFont.pointSize
-        chip.alignmentMode = .center
         chip.cornerRadius = 3
-        chip.truncationMode = .none
     }
 
     /// Lays the loop out in a lane of `height` points (its own coordinate space starts at the lane's top-left).
@@ -95,12 +92,12 @@ final class WaveformRegionLayer {
         if let label = appearance.label {
             chip.isHidden = false
             chip.contentsScale = scale
-            chip.string = label
-            chip.foregroundColor = appearance.isActive ? NSColor.white.cgColor : palette.label
             chip.backgroundColor = appearance.isActive ? palette.activeLoop : palette.chipBackground
             let textWidth = CGFloat(WaveformPalette.width(of: label, font: WaveformPalette.chipFont))
             chip.frame = CGRect(x: appearance.labelOrigin.x - appearance.x0, y: appearance.labelOrigin.y,
                                 width: textWidth + 6, height: Self.chipHeight)
+            chip.contents = ChipText.image(label, color: appearance.isActive ? NSColor.white.cgColor : palette.label,
+                                           size: chip.bounds.size, scale: scale)
         } else {
             chip.isHidden = true
         }
