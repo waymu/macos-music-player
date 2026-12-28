@@ -1,11 +1,115 @@
 import AppKit
 import PlayerCore
-import SwiftUI
 
-/// The track list's table (docs/design/v2-simple.md §1.3, §8): an NSTableView with fixed 32 pt rows. A folder change
-/// reloads only the rows on screen and a new playing file two rows; a SwiftUI List diffed every row and sized each new
-/// one, a third of a folder selection.
-struct TrackTable: NSViewRepresentable {
+// The track list's table (§8): an NSTableView with fixed 32 pt rows. A folder change updates only the rows it has and a
+// new playing file two rows; a SwiftUI List diffed every row and sized each new one, a third of a folder selection.
+
+/// The track list (docs/design/v2-simple.md §1.3): every audio file under the selected folder, in Finder's order walked
+/// depth-first, by name only. Double-click or Return plays a track, then the ones after it in this list, across
+/// subfolders. "Reading… N files" shows above it while the folder is first read.
+@MainActor
+final class TrackListController: NSViewController {
+    private let app: AppModel
+    private let coordinator = TrackTable.Coordinator()
+    private let reading = NSTextField(labelWithString: "")
+    private var lastFailure: PlaybackFailure?
+
+    init(app: AppModel) {
+        self.app = app
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func loadView() {
+        let table = TrackTable.Table()
+        table.style = .inset
+        table.headerView = nil
+        table.rowHeight = 32
+        table.usesAutomaticRowHeights = false
+        table.allowsMultipleSelection = false
+        table.backgroundColor = .clear
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
+        column.resizingMask = .autoresizingMask
+        table.addTableColumn(column)
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.dataSource = coordinator
+        table.delegate = coordinator
+        table.target = coordinator
+        table.doubleAction = #selector(TrackTable.Coordinator.playClickedRow)
+        table.playSelectedRow = { [weak coordinator] in coordinator?.playSelectedRow() }
+        table.setAccessibilityIdentifier("tracks.list")
+        coordinator.table = table
+
+        let scrollView = NSScrollView()
+        scrollView.documentView = table
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = false
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            coordinator, selector: #selector(TrackTable.Coordinator.boundsChanged), name: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView
+        )
+
+        reading.font = .preferredFont(forTextStyle: .caption1)
+        reading.textColor = .secondaryLabelColor
+        reading.setAccessibilityIdentifier("tracks.reading")
+        let view = NSView()
+        for subview in [reading, scrollView] {
+            subview.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(subview)
+        }
+        let below = view.safeAreaLayoutGuide.topAnchor
+        NSLayoutConstraint.activate([
+            reading.topAnchor.constraint(equalTo: below, constant: 2),
+            reading.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            scrollView.topAnchor.constraint(equalTo: below, constant: 0),
+            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        readingRoom = scrollView.topAnchor.constraint(equalTo: reading.bottomAnchor, constant: 2)
+        self.view = view
+
+        let app = app
+        follow({ [app] in
+            let browser = app.browser
+            return TrackTable(
+                tracks: browser.tracks, folder: browser.selection, isReading: browser.isReading,
+                playingID: app.player.currentTrack?.id, unplayable: app.player.unplayable,
+                label: browser.selectedName ?? String(localized: "Files"), scrollTarget: browser.scrollTarget,
+                play: { await app.play($0) }, reachedTarget: { browser.scrollTarget = nil }, scrolled: { browser.listScrolled(top: $0) }
+            )
+        }) { [coordinator] in coordinator.update($0) }
+        follow({ [app] in app.browser.isReading ? app.browser.tracks.count : nil }) { [weak self] in self?.showReading($0) }
+        // A file that's gone (moved or deleted): the list is read again (§3).
+        lastFailure = app.player.lastFailure
+        follow({ [app] in app.player.lastFailure }) { [weak self] failure in
+            guard let self, failure != lastFailure else { return }
+            lastFailure = failure
+            if failure?.isMissing == true { app.browser.refresh() }
+        }
+    }
+
+    private var readingRoom: NSLayoutConstraint?
+
+    private func showReading(_ count: Int?) {
+        reading.isHidden = count == nil
+        readingRoom?.isActive = count != nil
+        if let count { reading.stringValue = String(AttributedString(localized: "Reading… ^[\(count) file](inflect: true)").characters) }
+    }
+
+    /// Applies `value` now and each time it changes.
+    private func follow<Value>(_ value: @escaping @Sendable @MainActor () -> Value, apply: @escaping @Sendable @MainActor (Value) -> Void) {
+        apply(withObservationTracking(value) {
+            Task { @MainActor [weak self] in self?.follow(value, apply: apply) }
+        })
+    }
+}
+
+/// What the track list shows, and what it does with a double-click, Return and scrolling.
+struct TrackTable {
     let tracks: [Track]
     /// The selected folder: a new one deselects and scrolls to the top.
     let folder: String?
@@ -21,50 +125,6 @@ struct TrackTable: NSViewRepresentable {
     let reachedTarget: () -> Void
     /// The top row, a second after scrolling stops (§6).
     let scrolled: (Track.ID) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> NSScrollView {
-        let table = Table()
-        table.style = .inset
-        table.headerView = nil
-        table.rowHeight = 32
-        table.usesAutomaticRowHeights = false
-        table.allowsMultipleSelection = false
-        table.backgroundColor = .clear
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
-        column.resizingMask = .autoresizingMask
-        table.addTableColumn(column)
-        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        table.dataSource = context.coordinator
-        table.delegate = context.coordinator
-        table.target = context.coordinator
-        table.doubleAction = #selector(Coordinator.playClickedRow)
-        table.playSelectedRow = { [weak coordinator = context.coordinator] in coordinator?.playSelectedRow() }
-        table.setAccessibilityIdentifier("tracks.list")
-        context.coordinator.table = table
-
-        let scrollView = NSScrollView()
-        scrollView.documentView = table
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = false
-        scrollView.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(
-            context.coordinator, selector: #selector(Coordinator.boundsChanged), name: NSView.boundsDidChangeNotification,
-            object: scrollView.contentView
-        )
-        return scrollView
-    }
-
-    func updateNSView(_ scrollView: NSScrollView, context: Context) {
-        context.coordinator.update(self)
-    }
-
-    /// The room it's given: SwiftUI doesn't measure the scroll view (and the table in it) on every update.
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
-        proposal.replacingUnspecifiedDimensions()
-    }
 
     @MainActor
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
