@@ -253,6 +253,7 @@ extension PlayerController {
         let region = sequence.regions[index]
         Log.playback.info("Loop \(index + 1) of \(loops.sections.count): \(region.start, format: .fixed(precision: 2))–\(region.end, format: .fixed(precision: 2)) s, \(region.repeatCount.map(String.init) ?? "forever", privacy: .public) plays\(time == nil ? " (updated)" : "", privacy: .public)")
         output.setLoops(sequence, from: time)
+        if time != nil { seekRevision += 1 } // a jump: the paused times and slider follow it
     }
 
     // MARK: Private helpers
@@ -261,6 +262,7 @@ extension PlayerController {
     private func playPastLastLoop(from time: TimeInterval) {
         loopState = .pastLastLoop
         output.setLoops(nil, from: time)
+        seekRevision += 1
         if isPlaying { resume() }
     }
 

@@ -120,6 +120,26 @@ struct StateStoreTests {
         #expect(StateStore(fileURL: own, earlierFileURL: earlier).state.volume == 0.5, "2.1 reads its own file from then on")
     }
 
+    /// A sidebar folder moved or renamed in Finder (its bookmark finds it): the sidebar, what's open, the selection, the
+    /// queue, the last file and the loops inside it follow; other folders, even with the same start, don't (§3, §6).
+    @Test func aMovedFolderTakesWhatsRememberedInsideItAlong() {
+        let loops = SavedLoops(fileName: "1.mp3", size: 4, loops: TrackLoops(sections: [LoopSection(start: 1, end: 3)]))
+        var state = SavedState()
+        state.folders = [SidebarFolder(path: "/Me/Course", bookmark: Data()), SidebarFolder(path: "/Me/Course 2", bookmark: Data())]
+        state.openFolders = ["/Me/Course", "/Me/Course/Lesson 1", "/Me/Course 2"]
+        state.selectedFolder = "/Me/Course/Lesson 1"
+        state.queueFolder = "/Me/Course"
+        state.lastFile = "/Me/Course/Lesson 1/1.mp3"
+        state.listTop = "/Me/Course/Lesson 1/1.mp3"
+        state.loops = ["/Me/Course/Lesson 1/1.mp3": loops, "/Me/Course 2/1.mp3": loops]
+        state.moveFolder(from: "/Me/Course", to: "/Me/Japanese")
+        #expect(state.folders.map(\.path) == ["/Me/Japanese", "/Me/Course 2"])
+        #expect(state.openFolders == ["/Me/Japanese", "/Me/Japanese/Lesson 1", "/Me/Course 2"])
+        #expect(state.selectedFolder == "/Me/Japanese/Lesson 1" && state.queueFolder == "/Me/Japanese")
+        #expect(state.lastFile == "/Me/Japanese/Lesson 1/1.mp3" && state.listTop == state.lastFile)
+        #expect(Set(state.loops.keys) == ["/Me/Japanese/Lesson 1/1.mp3", "/Me/Course 2/1.mp3"])
+    }
+
     @Test func missingFieldsTakeTheirDefaults() throws {
         let state = try JSONDecoder().decode(SavedState.self, from: Data(#"{"rate": 0.7}"#.utf8))
         #expect(state.rate == 0.7 && state.volume == 1 && state.loops.isEmpty && state.loopDefaults == LoopDefaults())
