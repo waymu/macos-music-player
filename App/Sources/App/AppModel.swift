@@ -66,6 +66,14 @@ final class AppModel {
         guard let index = files.firstIndex(of: track) else { return }
         player.play(files, startingAt: index)
         browser.startedPlayingSelection()
+        // Played while the folder is still being read: the queue is what's listed so far. Once the read is done, it
+        // becomes the whole list (the playing track, its place and loops stay), unless another queue started since.
+        guard browser.isReading, let queue = browser.queueFolder else { return }
+        Task {
+            let all = await browser.tracks(inFolder: queue)
+            guard browser.queueFolder == queue, all.count > player.files.count, all.starts(with: player.files) else { return }
+            player.updateFiles(all)
+        }
     }
 
     /// Clicking the title in the practice bar: the playing track, selected and scrolled to in its list (§1.3).
