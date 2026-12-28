@@ -118,7 +118,8 @@ public struct TrackLoops: Hashable, Codable, Sendable {
         indexOfSection(containing: time) ?? indexOfSection(startingAfter: time)
     }
 
-    /// The engine region for the section at `index`, including the pause before the next section.
+    /// The engine region for the section at `index`, including the pause before the next section (after the last, the
+    /// pause before the first again: the loops repeat as a set, §2.1).
     public func region(at index: Int) -> LoopRegion {
         let section = sections[index]
         return LoopRegion(
@@ -126,7 +127,7 @@ public struct TrackLoops: Hashable, Codable, Sendable {
             end: section.end,
             repeatCount: section.repeatCount,
             pauseBetweenRepeats: section.pauseBetweenRepeats,
-            pauseAfter: index < sections.count - 1 ? pauseBetweenSections : 0
+            pauseAfter: pauseBetweenSections
         )
     }
 

@@ -21,7 +21,9 @@ struct LoopStatusTextTests {
         #expect(status(.playing(y.id), repeat: 4) == "Loop 2 · play 4 · forever")
         #expect(status(.playing(x.id), repeat: 1, pause: 0.6) == "Loop 1 · 1 of 3 · next in 1 s")
         #expect(status(.playing(x.id), repeat: 3, pause: 1.2) == "Loop 2 next in 2 s", "after the last play, the next loop's countdown")
-        #expect(status(.pastLastLoop) == "Loops done")
+        let z = LoopSection(start: 30, end: 34, repeatCount: 2, pauseBetweenRepeats: 1)
+        let xz = TrackLoops(sections: [x, z], pauseBetweenSections: 2)
+        #expect(status(.playing(z.id), repeat: 2, pause: 1.2, loops: xz) == "Loop 1 next in 2 s", "after the last loop, the first one's countdown")
         #expect(status(.marking(start: 3)) == "Loop start set · press ⌥⌘] at the end")
     }
 
