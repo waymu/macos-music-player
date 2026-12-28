@@ -4,15 +4,18 @@ A simple Mac player for practising with audio files, such as a language course: 
 lessons, play them in order, and mark the phrases to repeat. Based on Anrimian's
 [Simple Music Player for Android](https://github.com/Anrimian/music-player).
 
-- **One folder, in order.** Open a folder (or drop it on the window or the Dock icon). Its subfolders come first,
-  then the audio files, sorted the way Finder sorts ("2" before "10"; Japanese names too). Double-click a file: it
-  plays, then the files after it, and playback stops after the last one.
+- **Your folders, like Finder.** Add the folders with your courses to the sidebar (+, ⌘O, or drag them onto the
+  window or the Dock icon) and open them like trees. Click a folder to see every audio file in it and in its
+  subfolders, in one list sorted the way Finder sorts ("2" before "10"; Japanese names too). Double-click a track: it
+  plays, then the tracks after it, across subfolders, and playback stops after the last one.
 - **Loops for practice.** Drag across the waveform at the bottom to make a loop. Each loop plays a number of times
   (or forever) with a pause between plays, and there's a pause between loops, so you can repeat after the speaker.
   Loops play in the order they appear in the file, exactly on time, and the file plays on after the last one. Every
   loop of the file is listed in the bar, where you change it, turn it off or delete it (with undo).
-- **Speed** from 0.5× to 1.5× with the voice's pitch kept, and volume.
-- **Remembered:** the folder, the file and the place in it, every file's loops, the speed.
+- **A playback slider** next to the play buttons, the waveform for exact places, **speed** from 0.5× to 1.5× with
+  the voice's pitch kept, and volume.
+- **Picks up where you left off:** your sidebar folders and which are open, the selected folder, the track and the
+  place in it, every file's loops, the speed and the volume.
 - **Mac basics:** media keys and AirPods controls, Now Playing, pause when headphones are unplugged, and a daily
   check for a new version.
 
