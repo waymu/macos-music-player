@@ -107,7 +107,8 @@ public final class PlayerController {
     /// The queue's folder was read again: new and removed files are taken in, the current one keeps playing. If the
     /// current file is gone from the folder, the queue is left as it is.
     public func updateFiles(_ files: [Track]) {
-        guard let current = currentTrack, let index = files.firstIndex(of: current), files != self.files else { return }
+        // By path: a current file re-exported meanwhile (another size) is still the same file.
+        guard let current = currentTrack, let index = files.firstIndex(where: { $0.id == current.id }), files != self.files else { return }
         self.files = files
         currentIndex = index
         updateNextItem()

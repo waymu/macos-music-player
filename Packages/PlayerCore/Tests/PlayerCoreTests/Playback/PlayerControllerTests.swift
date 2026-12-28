@@ -159,6 +159,9 @@ struct PlayerControllerTests {
         #expect(h.fake.nextURL == h.url(2))
         h.player.updateFiles([h.tracks[0]])
         #expect(h.player.files.count == 3, "the current file is gone: the queue stays")
+        let reexported = Track(url: h.url(1), size: 999)
+        h.player.updateFiles([h.tracks[0], reexported])
+        #expect(h.player.files.count == 2 && h.player.currentTrack?.id == h.tracks[1].id, "a new size is the same file")
     }
 
     /// The queue's sidebar folder was renamed while the app was open: Next finds the files at their new paths, and the
