@@ -14,9 +14,9 @@ final class StepperField: NSView, NSTextFieldDelegate {
         get { field.spokenText }
         set { field.spokenText = newValue }
     }
-    var canDecrement = true { didSet { less.isEnabled = canDecrement } }
-    var canIncrement = true { didSet { more.isEnabled = canIncrement } }
-    var isFieldEnabled = true { didSet { field.isEnabled = isFieldEnabled } }
+    var canDecrement = true { didSet { if canDecrement != oldValue { less.isEnabled = canDecrement } } }
+    var canIncrement = true { didSet { if canIncrement != oldValue { more.isEnabled = canIncrement } } }
+    var isFieldEnabled = true { didSet { if isFieldEnabled != oldValue { field.isEnabled = isFieldEnabled } } }
     var decrement: () -> Void = {}
     var increment: () -> Void = {}
     /// Applies a typed value; `false` rejects it (a beep, and the value shows again).

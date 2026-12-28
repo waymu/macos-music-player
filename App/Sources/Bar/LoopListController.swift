@@ -378,6 +378,8 @@ private final class LoopLine: NSTableCellView {
         }
     }
 
+    /// Sets only what changed, so a control redraws only when what it shows does: a new selection redraws the tint, the
+    /// playing loop its number.
     func show(_ content: Content, in list: LoopListController) {
         let old = shows
         // Typing ends, committed to the loop it was typed for, before the line shows another loop.
@@ -389,17 +391,17 @@ private final class LoopLine: NSTableCellView {
         self.list = list
         let section = content.section
         let index = content.index
+        if old?.isSelected != content.isSelected { needsDisplay = true }
+        if old?.index != index || old?.isPlaying != content.isPlaying {
+            number.stringValue = content.isPlaying ? "▶ \(index + 1)" : "\(index + 1)"
+            number.textColor = content.isPlaying ? LoopsStyle.activeLoopColor() : .labelColor // as its band on the waveform
+            number.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: content.isPlaying ? .semibold : .regular)
+        }
+        guard old?.section != section || old?.index != index else { return }
         let name = String(localized: "Loop \(index + 1)")
 
-        enabled.state = section.isEnabled ? .on : .off
-        enabled.setAccessibilityLabel(String(localized: "\(name) on"))
-        enabled.setAccessibilityIdentifier("loops.row.\(index).enabled")
-        number.stringValue = content.isPlaying ? "▶ \(index + 1)" : "\(index + 1)"
-        number.textColor = content.isPlaying ? LoopsStyle.activeLoopColor() : .labelColor // as its band on the waveform
-        number.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: content.isPlaying ? .semibold : .regular)
-        part.stringValue = LoopText.preciseRange(section.start, section.end)
-        part.setAccessibilityLabel(String(localized: "\(name), part"))
-        part.setAccessibilityIdentifier("loops.row.\(index).part")
+        Self.set(enabled, \.state, section.isEnabled ? .on : .off)
+        Self.set(part, \.stringValue, LoopText.preciseRange(section.start, section.end))
 
         let count = section.repeatCount
         plays.title = String(localized: "\(name), plays")
@@ -407,7 +409,7 @@ private final class LoopLine: NSTableCellView {
         plays.canDecrement = (count ?? 0) > LoopSection.repeatCountRange.lowerBound
         plays.canIncrement = count.map { $0 < LoopSection.repeatCountRange.upperBound } ?? false
         plays.isFieldEnabled = count != nil
-        plays.alphaValue = count == nil ? 0.4 : 1 // Forever dims the number
+        Self.set(plays, \.alphaValue, count == nil ? 0.4 : 1) // Forever dims the number
         plays.elementIdentifier = "loops.row.\(index).times"
         plays.decrement = { [weak self] in self?.setPlays((count ?? 2) - 1) }
         plays.increment = { [weak self] in self?.setPlays((count ?? 0) + 1) }
@@ -416,10 +418,7 @@ private final class LoopLine: NSTableCellView {
             setPlays(plays)
             return true
         }
-
-        forever.state = count == nil ? .on : .off
-        forever.setAccessibilityLabel(String(localized: "\(name), play forever"))
-        forever.setAccessibilityIdentifier("loops.row.\(index).forever")
+        Self.set(forever, \.state, count == nil ? .on : .off)
 
         let seconds = section.pauseBetweenRepeats
         pause.title = String(localized: "\(name), pause between plays")
@@ -435,14 +434,31 @@ private final class LoopLine: NSTableCellView {
             update(.changePause) { $0.pauseBetweenRepeats = seconds }
             return true
         }
+        Self.set(dimmed, \.alphaValue, section.isEnabled ? 1 : 0.5) // a loop that's off is dimmed
 
-        dimmed.alphaValue = section.isEnabled ? 1 : 0.5 // a loop that's off is dimmed
+        guard old?.index != index else { return }
+        enabled.setAccessibilityLabel(String(localized: "\(name) on"))
+        enabled.setAccessibilityIdentifier("loops.row.\(index).enabled")
+        part.setAccessibilityLabel(String(localized: "\(name), part"))
+        part.setAccessibilityIdentifier("loops.row.\(index).part")
+        forever.setAccessibilityLabel(String(localized: "\(name), play forever"))
+        forever.setAccessibilityIdentifier("loops.row.\(index).forever")
         delete.toolTip = String(localized: "Delete \(name)")
         delete.setAccessibilityLabel(String(localized: "Delete \(name)"))
         delete.setAccessibilityIdentifier("loops.row.\(index).delete")
-        setAccessibilityLabel(String(localized: "\(name), \(LoopText.time(section.start)) to \(LoopText.time(section.end))"))
         setAccessibilityIdentifier("loops.row.\(index)")
-        if old?.isSelected != content.isSelected { needsDisplay = true }
+    }
+
+    /// The line's label for VoiceOver: "Loop 1, 0:02 to 0:06", read when asked (it follows the line's loop and place).
+    override func accessibilityLabel() -> String? {
+        guard let shows else { return nil }
+        let section = shows.section
+        return String(localized: "Loop \(shows.index + 1), \(LoopText.time(section.start)) to \(LoopText.time(section.end))")
+    }
+
+    /// Sets `value` only when it differs: AppKit redraws a control on each set, even to the same value.
+    private static func set<Root: AnyObject, Value: Equatable>(_ root: Root, _ keyPath: ReferenceWritableKeyPath<Root, Value>, _ value: Value) {
+        if root[keyPath: keyPath] != value { root[keyPath: keyPath] = value }
     }
 
     override func draw(_ dirtyRect: NSRect) {
