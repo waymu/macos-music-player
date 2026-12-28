@@ -107,6 +107,14 @@ final class LoopWaveformController {
 
     /// The current song and its loops; called by the SwiftUI wrapper on each update.
     func update(track: Track?, duration: TimeInterval, content newContent: Content) {
+        // One redraw for all of it: a new file changes its peaks, its length and its loops at once (§8).
+        let notify = onChange
+        var changes: Changes = []
+        onChange = { changes.formUnion($0) }
+        defer {
+            onChange = notify
+            if !changes.isEmpty { notify?(changes) }
+        }
         let newKey = track.map(WaveformStore.Key.init)
         if newKey != key { show(newKey) }
         if duration != viewport.duration {
