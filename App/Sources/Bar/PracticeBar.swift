@@ -260,31 +260,27 @@ struct PlaybackPosition: View {
             HStack(spacing: 8) {
                 Text(Formatting.duration(elapsed)).accessibilityLabel("Elapsed").accessibilityValue(Formatting.duration(elapsed))
                     .accessibilityIdentifier("bar.elapsed")
-                Slider(value: Binding(get: { Self.sliderValue(elapsed, of: duration, width: sliderWidth) }, set: { position in
-                    if dragged != nil { dragged = position } else if !dragOutlivedItsFile { player.seek(to: position) }
-                }), in: 0...max(duration, 1)) { isEditing in
-                    if isEditing {
-                        dragged = player.currentTime
-                    } else {
-                        if let target = dragged { player.seek(to: target) }
-                        dragged = nil
-                        dragOutlivedItsFile = false
-                    }
-                }
-                .controlSize(.small)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sliderWidth = $0 }
-                .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) { press in
-                    let now = ProcessInfo.processInfo.systemUptime
-                    if press.phase == .down || now - lastKeyStep.time >= 0.05 {
+                BarSlider(
+                    value: Self.sliderValue(elapsed, of: duration, width: sliderWidth), range: 0...max(duration, 1), controlSize: .small,
+                    label: String(localized: "Position"), spokenValue: Self.spokenPosition(elapsed, of: duration), identifier: "bar.position",
+                    onChange: { position, isFinished in
+                        if isFinished {
+                            if !dragOutlivedItsFile { player.seek(to: position) }
+                            dragged = nil
+                            dragOutlivedItsFile = false
+                        } else if !dragOutlivedItsFile {
+                            dragged = position
+                        }
+                    },
+                    onStep: { direction in
+                        let now = ProcessInfo.processInfo.systemUptime
+                        guard now - lastKeyStep.time >= 0.05 else { return } // a held key: at most every 50 ms
                         lastKeyStep.time = now
-                        step(press.key == .rightArrow ? 1 : -1)
+                        step(direction)
                     }
-                    return .handled
-                }
-                .accessibilityLabel("Position")
-                .accessibilityValue(Self.spokenPosition(elapsed, of: duration))
-                .accessibilityAdjustableAction { direction in step(direction == .increment ? 1 : -1) }
-                .accessibilityIdentifier("bar.position")
+                )
+                .accessible()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sliderWidth = $0 }
                 Text("−" + Formatting.duration(max(0, duration - elapsed))).accessibilityLabel("Remaining")
                     .accessibilityValue(Formatting.duration(max(0, duration - elapsed)))
                     .accessibilityIdentifier("bar.remaining")
@@ -352,10 +348,10 @@ private struct VolumeControl: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-            Slider(value: Binding(get: { Double(player.volume) }, set: { player.setVolume(Float($0)) }), in: 0...1)
+            BarSlider(value: Double(player.volume), range: 0...1, label: String(localized: "Volume"), identifier: "bar.volume",
+                      onChange: { value, _ in player.setVolume(Float(value)) })
+                .accessible()
                 .frame(width: 100)
-                .accessibilityLabel("Volume")
-                .accessibilityIdentifier("bar.volume")
         }
     }
 }
