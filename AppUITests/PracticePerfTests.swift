@@ -6,10 +6,17 @@ final class PracticePerfTests: XCTestCase {
     @MainActor
     func testColdLaunch() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["SMP_PERF"] == "1", "Opt-in: set TEST_RUNNER_SMP_PERF=1")
+        // Its own state, not the Mac's: a first launch adds the course to the sidebar and quits (saving); the measured
+        // launches reopen it.
+        let seed = UITest.makeApp(folder: PracticeTestCase.course, scratch: "PracticePerfTests", resetScratch: true)
+        seed.launch()
+        XCTAssertTrue(seed.element("tracks.list").waitForExistence(timeout: 15), "the course, added")
+        seed.typeKey("q", modifierFlags: .command)
+        XCTAssertTrue(seed.wait(for: .notRunning, timeout: 15), "quit")
         let options = XCTMeasureOptions()
         options.iterationCount = 5
         measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
-            XCUIApplication().launch()
+            UITest.makeApp(folder: nil, scratch: "PracticePerfTests").launch()
         }
     }
 }
