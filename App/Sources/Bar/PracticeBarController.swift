@@ -1,4 +1,5 @@
 import AppKit
+import Observation
 import PlayerCore
 
 /// The practice bar (docs/design/v2-simple.md §1.4), in AppKit: the divider, the file's name and folder, playback with
@@ -16,7 +17,9 @@ final class PracticeBarController: NSViewController {
 
     private let full = BarLayoutView()
     private let empty = BarLayoutView()
-    private lazy var divider = BarDividerView(layout: layout, room: room) { [app] in app.loops.loops?.sections.count ?? 0 }
+    private lazy var divider = BarDividerView(layout: layout, room: room) { [shownCount] in shownCount.value }
+    /// The number of loop lines the list shows, for the bar's height.
+    private let shownCount = ShownLoopCount()
     private let titleLine = BarTitleView()
     private let transport = Transport()
     private let elapsed = BarLabel(label: String(localized: "Elapsed"), identifier: "bar.elapsed")
@@ -71,11 +74,15 @@ final class PracticeBarController: NSViewController {
         buildEmpty()
         full.isHidden = true // until there's a file (showFile)
         follow({ [app] in app.player.currentTrack != nil }) { [weak self] in self?.showFile($0) }
-        // The bar's height, which the window's layout gives it: it changes with the number of loops, the divider and
-        // the window's height only.
-        follow({ [app, room, layout] in
+        // The bar's height, which the window's layout gives it: it changes with the number of loops (a frame after
+        // the action, with the list: DEFAULT TAKEN), the divider and the window's height only.
+        shownCount.value = app.loops.loops?.sections.count ?? 0
+        follow({ [app] in app.loops.loops?.sections.count ?? 0 }) { [shownCount] count in
+            AfterFrame.run { if shownCount.value != count { shownCount.value = count } }
+        }
+        follow({ [app, room, layout, shownCount] in
             guard app.player.currentTrack != nil else { return PracticeBar.emptyHeight }
-            return PracticeBar.fixedHeight + layout.listHeight(count: app.loops.loops?.sections.count ?? 0, windowHeight: room.windowHeight)
+            return PracticeBar.fixedHeight + layout.listHeight(count: shownCount.value, windowHeight: room.windowHeight)
         }) { [room] height in
             if room.barHeight != height { room.barHeight = height }
         }
@@ -153,13 +160,13 @@ final class PracticeBarController: NSViewController {
         let speakerSize = speaker.intrinsicContentSize
         speaker.place(x: right - speakerSize.width, width: speakerSize.width, height: speakerSize.height, middle: middle)
         right -= speakerSize.width + 12
-        faster.frame = Transport.frame(x: right - Transport.small.width, size: Transport.small, middle: middle)
-        right -= Transport.small.width + 4
+        faster.frame = Transport.stepFrame(right: right, middle: middle)
+        right -= Transport.step.width + 4
         let speedWidth = max(44, ceil(speed.intrinsicContentSize.width))
         speed.place(x: right - speedWidth, width: speedWidth, height: speed.intrinsicContentSize.height, middle: middle)
         right -= speedWidth + 4
-        slower.frame = Transport.frame(x: right - Transport.small.width, size: Transport.small, middle: middle)
-        right -= Transport.small.width + 12
+        slower.frame = Transport.stepFrame(right: right, middle: middle)
+        right -= Transport.step.width + 12
         // The times and the slider between.
         let elapsedSize = elapsed.intrinsicContentSize
         elapsed.place(x: x, width: ceil(elapsedSize.width), height: elapsedSize.height, middle: middle)
@@ -327,11 +334,22 @@ final class PracticeBarController: NSViewController {
     @objc fileprivate func nextClicked() { player.next() }
 }
 
+/// The current file's number of loops, set a frame after it changes (``AfterFrame``): a loop made, deleted or undone, or
+/// another file, changes the bar's height in the frame after the action's, as the list follows it.
+@MainActor
+@Observable
+private final class ShownLoopCount {
+    var value = 0
+}
+
 /// Previous, Play/Pause and Next.
 @MainActor
 private final class Transport {
-    static let small = NSSize(width: 24, height: 28)
+    // The sizes of preview 3's buttons (SwiftUI's borderless buttons, as wide as their symbols).
+    static let small = NSSize(width: 20, height: 28)
     static let large = NSSize(width: 36, height: 36)
+    /// Speed − and +: drawn as before, clicked in a wider area.
+    static let step = NSSize(width: 13, height: 28)
 
     let previous = Transport.button(String(localized: "Previous File"), symbol: "backward.fill", identifier: "bar.previous")
     let playPause = Transport.button(String(localized: "Play"), symbol: "play.fill", identifier: "bar.playPause", style: .title2)
@@ -371,6 +389,11 @@ private final class Transport {
         NSRect(x: x, y: (middle - size.height / 2).rounded(), width: size.width, height: size.height)
     }
 
+    /// A speed button ending at `right`, its click area 3.5 pt wider on each side (into the gaps).
+    static func stepFrame(right: CGFloat, middle: CGFloat) -> NSRect {
+        frame(x: right - step.width, size: step, middle: middle).insetBy(dx: -3.5, dy: 0)
+    }
+
     static func button(_ title: String, symbol: String, identifier: String, style: NSFont.TextStyle = .body) -> NSButton {
         let button = NSButton(image: image(symbol, title: title, style: style), target: nil, action: nil)
         button.isBordered = false
@@ -386,16 +409,8 @@ private final class Transport {
     }
 }
 
-/// The bar's background: the material of the window's bars.
-private final class BarBackground: NSVisualEffectView {
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        material = .titlebar
-        blendingMode = .withinWindow
-        state = .followsWindowActiveState
-    }
-
-    required init?(coder: NSCoder) { fatalError("not used") }
-
+/// The bar's own view: it draws nothing, so the window's background shows, as under SwiftUI's bar material before
+/// (preview 3's look, light and dark).
+private final class BarBackground: NSView {
     override var isFlipped: Bool { true }
 }
