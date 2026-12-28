@@ -14,10 +14,19 @@ extension WaveformLaneView {
     /// A click in an inactive window only activates it; it doesn't seek.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { false }
 
-    override var focusRingMaskBounds: NSRect { bounds }
+    // The focus ring is the strip's (``FocusRingView``): AppKit's own costs a frame's budget to draw on a view this big.
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        hasKeyboardFocus = true
+        onFocusChange?()
+        return true
+    }
 
-    override func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        hasKeyboardFocus = false
+        onFocusChange?()
+        return true
     }
 
     // MARK: Mouse
