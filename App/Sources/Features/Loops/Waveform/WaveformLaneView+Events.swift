@@ -1,8 +1,8 @@
 import AppKit
 import PlayerCore
 
-/// Pointer, cursor, context-menu and the first keys of the waveform lane (docs/design/loop-waveform-editor.md §4.2,
-/// §4.7, §5.2). The lane translates events into lane-space x positions; ``LoopWaveformController`` applies the rules.
+/// Pointer, cursor, context-menu and the first keys of the waveform lane (§2.2, §4). The lane translates events into
+/// lane-space x positions; ``LoopWaveformController`` applies the rules.
 extension WaveformLaneView {
     /// `x` of a window point in the lane's time area (the viewport's coordinates).
     func laneX(_ event: NSEvent) -> Double {
@@ -11,7 +11,7 @@ extension WaveformLaneView {
 
     override var acceptsFirstResponder: Bool { true }
     override var canBecomeKeyView: Bool { true }
-    /// A click in an inactive window only activates it; it doesn't seek (§7.4).
+    /// A click in an inactive window only activates it; it doesn't seek.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { false }
 
     override var focusRingMaskBounds: NSRect { bounds }
@@ -47,7 +47,7 @@ extension WaveformLaneView {
         super.rightMouseDown(with: event)
     }
 
-    // MARK: Trackpad and wheel (§4.1)
+    // MARK: Trackpad and wheel
 
     /// Pinch: zoom by 1 + magnification, the time under the pointer staying under it.
     override func magnify(with event: NSEvent) {
@@ -128,7 +128,7 @@ extension WaveformLaneView {
         updateCursor(for: event)
     }
 
-    /// Resize cursors over edges, a hand over the selected loop's body (closed while moving it), else the arrow (§4.2).
+    /// Resize cursors over edges, a hand over the selected loop's body (closed while moving it), else the arrow.
     func updateCursor(for event: NSEvent) {
         guard controller.content.isInteractive else {
             NSCursor.arrow.set()
@@ -168,20 +168,10 @@ extension WaveformLaneView {
         }
     }
 
-    /// Esc sent by the responder chain (e.g. from a menu): back out one step, then pass on (§5.2).
+    /// Esc sent by the responder chain (e.g. from a menu): back out one step, then pass on.
     override func cancelOperation(_ sender: Any?) {
         if controller.escape() { return }
         nextResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: sender)
-    }
-
-    override func becomeFirstResponder() -> Bool {
-        focusChanged?(true)
-        return true
-    }
-
-    override func resignFirstResponder() -> Bool {
-        focusChanged?(false)
-        return true
     }
 
     // MARK: Context menu: Turn Off / On and Delete for a loop (v2-simple.md §2.2)

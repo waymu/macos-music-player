@@ -1,7 +1,7 @@
 import AppKit
 import PlayerCore
 
-/// Laying out the loops on the waveform lane (docs/design/loop-waveform-editor.md §3.5): pooled region layers, the
+/// Laying out the loops on the waveform lane: pooled region layers, the
 /// label form that fits, chip collisions, narrower loops on top, and a dragged loop drawn where the drag puts it.
 extension WaveformLaneView {
     // MARK: Loops
@@ -15,7 +15,7 @@ extension WaveformLaneView {
         let preview = controller.dragPreview
         var visible: [(id: LoopSection.ID, appearance: WaveformRegionLayer.Appearance)] = []
         for (index, section) in sections.enumerated() where !LoopText.isPastEnd(section, duration: viewport.duration) {
-            // A loop being dragged draws where the drag puts it; nothing is written until release (§4.2).
+            // A loop being dragged draws where the drag puts it; nothing is written until release.
             let range = preview.flatMap { $0.loopID == section.id ? $0.range : nil } ?? section.start...section.end
             let x0 = Self.timeInset + CGFloat(viewport.x(for: range.lowerBound))
             let x1 = Self.timeInset + CGFloat(viewport.x(for: range.upperBound))
@@ -33,7 +33,7 @@ extension WaveformLaneView {
         }
         resolveChipCollisions(&visible, laneHeight: height)
 
-        // Narrower loops on top, matching hit-testing (§3.5, §4.3).
+        // Narrower loops on top, matching hit-testing.
         let byWidth = visible.sorted { ($0.appearance.x1 - $0.appearance.x0) > ($1.appearance.x1 - $1.appearance.x0) }
         var unused = Set(regions.keys)
         for (rank, item) in byWidth.enumerated() {
@@ -58,7 +58,7 @@ extension WaveformLaneView {
     }
 
     /// A chip that would overlap the one before it moves to a second row when the lane is tall enough; otherwise the
-    /// earlier chip is hidden (§3.5).
+    /// earlier chip is hidden.
     private func resolveChipCollisions(_ items: inout [(id: LoopSection.ID, appearance: WaveformRegionLayer.Appearance)], laneHeight: CGFloat) {
         var rowEnds: [CGFloat] = [-.infinity, -.infinity]
         var lastOnRow: [Int?] = [nil, nil]

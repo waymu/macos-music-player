@@ -1,7 +1,7 @@
 import PlayerCore
 import SwiftUI
 
-/// SwiftUI host of a ``WaveformStripView`` (docs/design/loop-waveform-editor.md §7.4). It passes plain values on each
+/// SwiftUI host of a ``WaveformStripView``. It passes plain values on each
 /// update; the AppKit view never reads the SwiftUI environment (stability: no environment reads in hot paths).
 struct LoopWaveformStrip: NSViewRepresentable {
     let controller: LoopWaveformController

@@ -1,14 +1,14 @@
 import PlayerCore
 import SwiftUI
 
-/// The practice bar (docs/design/v2-simple.md §1.3, §1.4): the file's name and folder, playback with a plain slider,
+/// The practice bar (docs/design/v2-simple.md §1.4): the file's name and folder, playback with a plain slider,
 /// the waveform with its loops, the file's Loops switch and pause between loops, and every loop's line. All loop
 /// editing happens here: no window, popover or sheet.
 ///
 /// What changes often has its own small view that reads it (Play/Pause, the playing loop, the times, the status line),
 /// so a loop starting or a press of Play doesn't evaluate the whole bar again (the 16 ms budget, §8).
 struct PracticeBar: View {
-    /// The window's content height: the loop list never grows into the folder list's last three rows (§1.3).
+    /// The window's content height: the loop list never grows into the track list's last three rows (§1.4).
     let windowHeight: CGFloat
     @Environment(AppModel.self) private var app
     @Environment(PlayerController.self) private var player
@@ -22,8 +22,8 @@ struct PracticeBar: View {
     /// The bar without its loop list: divider, title line, playback row, waveform and the Loops row.
     private static let fixedHeight: CGFloat = 7 + titleHeight + 44 + WaveformStripView.height + 34
     private static let titleHeight: CGFloat = 22
-    /// Three folder-list rows with the list's insets.
-    private static let folderListMinimum: CGFloat = 3 * 32 + 24
+    /// Three track-list rows with the list's insets.
+    private static let trackListMinimum: CGFloat = 3 * 32 + 24
 
     var body: some View {
         Group {
@@ -113,7 +113,7 @@ struct PracticeBar: View {
     }
 
     /// The loop list's height now: the one being dragged or set with the divider, else the one that fits the loops;
-    /// never more than the window leaves after the folder list's three rows.
+    /// never more than the window leaves after the track list's three rows.
     private var listHeight: CGFloat {
         let wanted = draggedHeight ?? (customListHeight > 0 ? CGFloat(customListHeight)
             : PracticeBarLoops.fittedListHeight(count: player.currentLoops?.sections.count ?? 0))
@@ -121,11 +121,11 @@ struct PracticeBar: View {
     }
 
     private func clamped(_ height: CGFloat) -> CGFloat {
-        let room = windowHeight - Self.fixedHeight - Self.folderListMinimum
+        let room = windowHeight - Self.fixedHeight - Self.trackListMinimum
         return min(max(height, PracticeBarLoops.rowHeight), max(PracticeBarLoops.rowHeight, room))
     }
 
-    /// Above the bar: drag to set the loop list's height, double-click to fit the loops again (§1.3).
+    /// Above the bar: drag to set the loop list's height, double-click to fit the loops again (§1.4).
     private var divider: some View {
         Rectangle()
             .fill(Color(nsColor: .separatorColor))
@@ -266,7 +266,7 @@ struct PlaybackPosition: View {
     }
 }
 
-/// Speed [−] 0.8× [+] (§1.3).
+/// Speed [−] 0.8× [+] (§1.4).
 private struct SpeedControl: View {
     @Environment(PlayerController.self) private var player
 

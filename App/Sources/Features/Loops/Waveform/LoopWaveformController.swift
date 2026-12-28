@@ -2,9 +2,8 @@ import AppKit
 import Observation
 import PlayerCore
 
-/// The state behind one waveform surface, the Loops panel's strip or the Edit Loops window
-/// (docs/design/loop-waveform-editor.md §7.4, §7.5): the viewport, the song's peaks from the shared ``WaveformStore``,
-/// what the loops look like, and the smoothed playhead.
+/// The state behind the practice bar's waveform (§1.4): the viewport, the file's peaks from the shared
+/// ``WaveformStore``, what the loops look like, and the smoothed playhead.
 ///
 /// The SwiftUI wrapper hands it plain values on each update (no environment reads in the view). It observes the few
 /// player properties that change rarely (playing, seeks, loop state, rate) and tells its view what to redraw through
@@ -40,25 +39,23 @@ final class LoopWaveformController {
         var isInteractive = true
     }
 
-    /// Whether the whole song is visible (menu state, §5.1).
+    /// Whether the whole song is visible (menu state).
     private(set) var isFitted = true
     /// Whether the zoom is at its limit (menu state).
     private(set) var isAtMaximumZoom = false
-    /// Whether the lane has keyboard focus: the waveform's menu items and keys apply then (§5.1, §7.4).
-    var hasKeyboardFocus = false
-    /// Follow playhead (§4.6): on by default and for each new song; panning or zooming by hand turns it off.
+    /// Follow playhead: on by default and for each new song; panning or zooming by hand turns it off.
     var isFollowing = true
 
     @ObservationIgnored let player: PlayerController
     @ObservationIgnored private let store: WaveformStore
     @ObservationIgnored var viewport = WaveformViewport(duration: 0, width: 0)
     @ObservationIgnored private(set) var waveform: WaveformStore.State = .loading(nil, fractionCompleted: 0)
-    /// The value drawn at full lane height (§3.2).
+    /// The value drawn at full lane height.
     @ObservationIgnored private(set) var normalization: Float = 1
     @ObservationIgnored private(set) var content = Content()
     /// The view's redraw hook.
     @ObservationIgnored var onChange: ((Changes) -> Void)?
-    /// The undo manager of the SwiftUI environment around the surface: the one the panel's own edits and the Edit menu
+    /// The undo manager of the SwiftUI environment around the surface: the one the bar's own edits and the Edit menu
     /// use (an AppKit view's `window.undoManager` can be another one).
     @ObservationIgnored weak var undoManager: UndoManager?
     @ObservationIgnored private var key: WaveformStore.Key?
@@ -75,21 +72,21 @@ final class LoopWaveformController {
     // Pointer state (view state only, never saved; see LoopWaveformController+Pointer.swift).
     /// The press or drag in progress on the lane.
     @ObservationIgnored var gesture: WaveformGesture?
-    /// The song the gesture started on: a song change cancels it (§4.2).
+    /// The song the gesture started on: a song change cancels it.
     @ObservationIgnored var gestureTrackID: Track.ID?
-    /// The selected loop's selected edge (set by clicking or dragging a handle), for the arrow keys (§5.2).
+    /// The selected loop's selected edge (set by clicking or dragging a handle), for the arrow keys.
     @ObservationIgnored var selectedEdge: LoopHit.Part?
 
     // Navigation state (see LoopWaveformController+Navigation.swift).
-    /// A running zoom or pan animation (§4.5, §4.6).
+    /// A running zoom or pan animation.
     @ObservationIgnored var animation: ViewportAnimation?
-    /// How far a pan went past either end, in points (negative: before the start); drawn as a rubber band (§4.1).
+    /// How far a pan went past either end, in points (negative: before the start); drawn as a rubber band.
     @ObservationIgnored var overscroll: Double = 0
     /// A rubber band springing back: the overscroll it started from and when.
     @ObservationIgnored var springBack: (from: Double, start: TimeInterval)?
-    /// The zoom smart zoom returns to from fit (§4.1).
+    /// The zoom smart zoom returns to from fit.
     @ObservationIgnored var previousZoom: (pointsPerSecond: Double, startTime: TimeInterval)?
-    /// The pointer's lane x during a drag, for autoscroll near the sides (§4.2).
+    /// The pointer's lane x during a drag, for autoscroll near the sides.
     @ObservationIgnored var dragX: Double?
     /// The host time of the last tick, for time-based motion.
     @ObservationIgnored var lastTick: TimeInterval?
@@ -194,7 +191,7 @@ final class LoopWaveformController {
         onChange?(.peaks)
     }
 
-    /// The zoom limit: about 4 pt per level-0 bucket of this song's peaks (§4.5, reviewer B2), or the default
+    /// The zoom limit: about 4 pt per level-0 bucket of this song's peaks, or the default
     /// (44.1 kHz, 256-frame buckets) until they arrive.
     private var maximumZoom: Double {
         waveform.peaks.map(Self.maximumZoom(for:)) ?? WaveformViewport.defaultMaximumPointsPerSecond
@@ -218,7 +215,7 @@ final class LoopWaveformController {
 
     // MARK: Playback
 
-    /// Whether the playhead moves, so the display link must run (§7.4).
+    /// Whether the playhead moves, so the display link must run.
     var isPlaying: Bool { player.isPlaying }
 
     /// The start of a loop being marked (Set Start pressed, Set End not yet), for the pending band.

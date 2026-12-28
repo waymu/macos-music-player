@@ -1,7 +1,7 @@
 import AppKit
 import PlayerCore
 
-/// The practice bar's waveform (docs/design/v2-simple.md §1.3): the 96 pt lane and, below it, the overview strip
+/// The practice bar's waveform (docs/design/v2-simple.md §1.4): the 96 pt lane and, below it, the overview strip
 /// (shown only when zoomed in; its row is always kept), as two subviews with their own accessibility frames; and the
 /// re-sync timer and display link that move the playhead.
 ///
@@ -27,12 +27,11 @@ final class WaveformStripView: NSView {
         minimap = WaveformMinimapView(controller: controller)
         super.init(frame: .zero)
         wantsLayer = true
-        userInterfaceLayoutDirection = .leftToRight // time runs left to right in every locale (§3.8)
+        userInterfaceLayoutDirection = .leftToRight // time runs left to right in every locale
         for subview in [lane, minimap] {
             addSubview(subview)
         }
         controller.onChange = { [weak self] changes in self?.controllerChanged(changes) }
-        lane.focusChanged = { [weak controller] focused in controller?.hasKeyboardFocus = focused }
         setAccessibilityElement(false)
     }
 
@@ -65,7 +64,7 @@ final class WaveformStripView: NSView {
         if syncTimer != nil { sync() } else { showPlayhead() } // playing: keep the playhead moving
     }
 
-    /// The panel's overview row stays reserved but empty while the whole song fits (§2.1); the window always shows it.
+    /// The overview row stays reserved but empty while the whole file fits.
     private func updateMinimapVisibility() {
         minimap.isHidden = controller.isFitted
     }
@@ -135,7 +134,7 @@ final class WaveformStripView: NSView {
 
     /// Runs the display link only for animations (zoom steps, Follow pages, the rubber band's spring-back, autoscroll,
     /// a marked start's growing band) and the re-sync timer while plain playback moves the playhead, both only in a
-    /// visible window. Nothing runs when nothing moves (§7.4, §8).
+    /// visible window. Nothing runs when nothing moves (§8).
     private func updateDisplayLink() {
         let isVisible = window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor
         // (A marked start's growing band moves like the playhead, on the re-sync: no display link for it.)
@@ -196,7 +195,7 @@ final class WaveformStripView: NSView {
         scheduleFollowCheck(after: time)
     }
 
-    /// Zoomed in, the playhead can cross Follow's 90% mark between two re-syncs; re-sync again right then (§4.6).
+    /// Zoomed in, the playhead can cross Follow's 90% mark between two re-syncs; re-sync again right then.
     private func scheduleFollowCheck(after time: TimeInterval) {
         followTimer?.invalidate()
         followTimer = nil

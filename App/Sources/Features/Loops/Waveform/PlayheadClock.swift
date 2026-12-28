@@ -1,6 +1,6 @@
 import Foundation
 
-/// Smooths the playhead between the engine's position updates (docs/design/loop-waveform-editor.md §7.4).
+/// Smooths the playhead between the engine's position updates.
 ///
 /// The engine's position advances once per render buffer (about every 10 ms); at the deepest zoom that's a 7 pt jump.
 /// Between two readings the playhead is extrapolated from the host clock and the playback rate, at most 50 ms past the
