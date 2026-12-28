@@ -225,15 +225,22 @@ public final class AudioEngine: AudioOutput {
         enqueue(.load(item, at: time))
     }
 
-    /// Makes `item` the current one, paused at `time`.
-    private func install(_ item: Item, at time: TimeInterval) {
+    /// Makes `item` the current one, paused at `time` (scheduled from there, unless the caller schedules it).
+    private func install(_ item: Item, at time: TimeInterval, schedulesItsStart: Bool = true) {
         nextURL = nil
         haltPlayer()
         stopRendering()
         clearLoops()
         graph.connect(sampleRate: item.sampleRate)
         self.item = item
-        startSegment(from: Self.frame(for: time, in: item))
+        if schedulesItsStart {
+            startSegment(from: Self.frame(for: time, in: item))
+        } else {
+            segment = nil
+            upcoming = nil
+            hasFinished = false
+            pausedSampleTime = 0
+        }
     }
 
     // MARK: Work for the next pass
@@ -305,13 +312,23 @@ public final class AudioEngine: AudioOutput {
         guard graphWork == nil else { return } // done when the graph work is
         let ops = pending
         pending = []
-        for (index, op) in ops.enumerated() {
+        var isDone = Set<Int>()
+        for (index, op) in ops.enumerated() where !isDone.contains(index) {
             var isDoneAfterTheGraphWork = false
             switch op {
             case .load(let item, _) where worksOffMain && item.sampleRate != graph.sampleRate:
                 rewireOffMain(toSampleRate: item.sampleRate)
                 isDoneAfterTheGraphWork = true
-            case .load(let item, let time): install(item, at: time)
+            case .load(let item, let time):
+                if index + 1 < ops.count, case .loops(let sequence?, let jump?) = ops[index + 1] {
+                    // A file with its loops on: scheduled once, in its loop (not its start, then stopped for the loop).
+                    install(item, at: time, schedulesItsStart: false)
+                    applyLoops(sequence, from: jump)
+                    if loop == nil { startSegment(from: Self.frame(for: time, in: item)) }
+                    isDone.insert(index + 1)
+                } else {
+                    install(item, at: time)
+                }
             case .loops(let sequence, let time): applyLoops(sequence, from: time)
             case .seek(let time): applySeek(to: time)
             case .rate(let rate): applyRate(rate)

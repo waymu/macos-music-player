@@ -285,5 +285,22 @@ final class AudioEngineDeferralTests {
         #expect(abs(engine.currentTime - 3.5) < playingTolerance, "in the loop (is \(engine.currentTime))")
         #expect(engine.loopStatus?.repeatNumber == 1)
     }
+
+    /// A file change with its loops on (a load and a loop jump in one pass): playback goes on in the loop, at its start.
+    @Test func aLoadWithItsLoopsOnPlaysInTheLoop() async throws {
+        let (engine, _) = try TestAudio.makeEngine()
+        try engine.load(try tone("a", seconds: 4), at: 0)
+        try engine.play()
+        try await engine.render(seconds: 0.5)
+        engine.forcesDeferral = true
+        try engine.load(try tone("b", seconds: 8), at: 0)
+        engine.setLoops(LoopSequence(regions: [LoopRegion(start: 2, end: 4, repeatCount: 2), LoopRegion(start: 5, end: 6, repeatCount: 1)], index: 0), from: 2)
+        try engine.play()
+        engine.applyPending()
+        #expect(engine.isPlaying && engine.duration == 8)
+        try await engine.render(seconds: 0.5)
+        #expect(abs(engine.currentTime - 2.5) < playingTolerance, "in the first loop (is \(engine.currentTime))")
+        #expect(engine.loopStatus?.repeatNumber == 1)
+    }
 }
 
