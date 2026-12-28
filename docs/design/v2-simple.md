@@ -125,6 +125,9 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 3. **Waveform (96 pt), the scrubber:**
    - the playhead;
    - each loop as a tinted band with its number and repeat count ("×3", "∞");
+   - **the loop playing now (new in 2.1),** also during its pauses: its own colour (orange, or blue when the accent
+     colour is warm), a solid outline and a ▶ before its number, so it reads without colour too. The loop list's ▶
+     number takes the same colour;
    - loops that are off, hatched and dimmed;
    - a thin overview strip below, only when zoomed in. Its space is always kept, so zooming doesn't move anything.
 4. **Loops for this file:**
@@ -289,7 +292,7 @@ number of seconds.
 | Volume | Volume | percent |
 | Waveform | Waveform (a group) | "0:42 of 2:10, 3 loops" |
 | Playhead (in the waveform) | Playhead, adjustable | "0:42 of 2:10". Increment and decrement move 5 s |
-| Each loop (in the waveform) | "Loop 2, 0:31 to 0:35, plays 3 times, on" ("forever", "off") | Press selects it |
+| Each loop (in the waveform) | "Loop 2, 0:31 to 0:35, plays 3 times, on" ("forever", "off") | "playing" while it plays (also in its pauses). Press selects it |
 | Loops switch | Loops | on / off |
 | Pause between loops | Pause between loops | "2 seconds" |
 | A loop's line | "Loop 2, 0:31 to 0:35" (row) · Loop 2 on · Loop 2, plays · Loop 2, play forever · Loop 2, pause between plays · Delete Loop 2 | "3" · "1 second" |

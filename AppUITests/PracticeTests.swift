@@ -132,9 +132,13 @@ final class PracticeTests: PracticeTestCase {
         element("bar.playPause").click()
         watchStatus(until: "loop 1, play 1 of 3", timeout: 8, seen: &seen) { $0.hasPrefix("Loop 1 · 1 of 3") }
         watchStatus(until: "the pause after play 1", timeout: 5, seen: &seen) { $0.hasPrefix("Loop 1 · 1 of 3 · next in") }
+        // The playing loop stands out on the waveform, also in its pauses (§1.4); VoiceOver says so (§5).
+        XCTAssertEqual(element("bar.waveform.loop.0").value as? String, "playing", "loop 1's band, in its pause")
+        XCTAssertNotEqual(element("bar.waveform.loop.1").value as? String, "playing", "loop 2's band, waiting")
         watchStatus(until: "loop 1, play 3 of 3", timeout: 10, seen: &seen) { $0.hasPrefix("Loop 1 · 3 of 3") }
         watchStatus(until: "the pause before loop 2", timeout: 6, seen: &seen) { $0.hasPrefix("Loop 2 next in") }
         watchStatus(until: "loop 2, play 1 of 3", timeout: 6, seen: &seen) { $0.hasPrefix("Loop 2 · 1 of 3") }
+        waitUntil("loop 2's band playing now") { self.element("bar.waveform.loop.1").value as? String == "playing" }
         XCTAssertTrue(seen.contains { $0.hasPrefix("Loop 1 · 2 of 3") }, "loop 1's second play in between: \(seen)")
     }
 

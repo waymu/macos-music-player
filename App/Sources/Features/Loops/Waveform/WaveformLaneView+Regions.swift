@@ -22,7 +22,7 @@ extension WaveformLaneView {
             guard x1 >= 0, x0 <= bounds.width else { continue }
             let isActive = section.id == content.activeLoopID
             let band: LoopsStyle.Band = isEnabled && section.isEnabled ? (isActive ? .active : .other) : .off
-            let candidates = WaveformLoopLabel.candidates(for: section, at: index)
+            let candidates = WaveformLoopLabel.candidates(for: section, at: index, isPlaying: isActive && band == .active)
             let left = max(x0, 0) + 3
             let available = Double(min(x1, bounds.width) - left - 3) - 6
             let label = WaveformLoopLabel.fitting(candidates, width: available) { WaveformPalette.width(of: $0, font: WaveformPalette.chipFont) }
