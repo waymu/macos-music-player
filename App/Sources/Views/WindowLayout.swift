@@ -163,7 +163,9 @@ final class ColumnsController: NSSplitViewController {
             app.store.update { $0.sidebarHidden = hidden }
             sidebarHiddenChanged?(hidden)
         }
-        let width = sidebar.viewController.view.frame.width
+        // The divider's place, which is what setPosition(_:ofDividerAt:) puts back: the sidebar's own view is narrower
+        // by the floating panel's inset, so saving that shrank the sidebar a little at each launch.
+        let width = sidebarContainer.frame.width
         guard !hidden, Sidebar.widths.contains(width), Double(width) != app.store.state.sidebarWidth else { return }
         savingWidth?.cancel()
         savingWidth = Task { [app] in
