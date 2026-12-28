@@ -22,6 +22,7 @@ final class PracticeTests: PracticeTestCase {
     func testTheSidebarTreeAndTheRecursiveListPlayAcrossSubfolders() {
         XCTAssertEqual(app.windows.firstMatch.title, "Course", "the window is named after the selected folder")
         waitFor(sidebarFolder("Course"), "the course in the sidebar")
+        XCTAssertGreaterThan(element("sidebar.list").frame.width, 170, "a sidebar saved at 120 pt opens at 220 (§1)")
         let everything = ["1 Greetings", "2 Numbers", "10 Shopping", "broken", "1 Dialogue", "2 Review", "1 Bonus", "さくら"]
         waitUntil("the course's list: every file below it, in order (is \(trackNames))") { self.trackNames == everything }
 

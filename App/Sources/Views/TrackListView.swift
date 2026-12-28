@@ -86,15 +86,19 @@ private struct TrackRow: View {
     let track: Track
     let cantPlay: Bool
     let isCurrent: Bool
+    @Environment(\.backgroundProminence) private var prominence
+
+    /// The playing row is accent-coloured, except on the selection's accent background, where the speaker marks it.
+    private var accented: Bool { isCurrent && prominence != .increased }
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: isCurrent ? "speaker.wave.2.fill" : "music.note")
-                .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .foregroundStyle(accented ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 .frame(width: 20)
             Text(track.name)
                 .lineLimit(1).truncationMode(.middle)
-                .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .foregroundStyle(accented ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 .help(track.name)
             Spacer(minLength: 0)
             if cantPlay {

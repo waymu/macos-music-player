@@ -185,16 +185,18 @@ private extension NSView {
 
     private static let namedHere = "smp.named"
 
-    /// Keeps the sidebar within `widths`: SwiftUI's column width alone let it open at 120 pt on the user's Mac, so the
-    /// split view's sidebar item gets the same limits, and a sidebar outside them is set to `width`.
+    /// Keeps an open sidebar within `widths`. AppKit restores the split view's saved frames over SwiftUI's column
+    /// width, limits included (preview 1 opened at 120 pt on the user's Mac), so the sidebar item gets the limits too,
+    /// and a sidebar outside them is set to `width`. One the user collapsed stays collapsed.
     func keepSidebarWidth(within widths: ClosedRange<CGFloat>, else width: CGFloat) {
         guard let split = firstSubview(where: { $0 is NSSplitView }) as? NSSplitView, let sidebar = split.arrangedSubviews.first
         else { return }
-        if let item = (split.delegate as? NSSplitViewController)?.splitViewItems.first {
-            item.minimumThickness = widths.lowerBound
-            item.maximumThickness = widths.upperBound
+        let item = (split.delegate as? NSSplitViewController)?.splitViewItems.first
+        item?.minimumThickness = widths.lowerBound
+        item?.maximumThickness = widths.upperBound
+        if item?.isCollapsed != true, !sidebar.isHidden, !widths.contains(sidebar.frame.width) {
+            split.setPosition(width, ofDividerAt: 0)
         }
-        if !widths.contains(sidebar.frame.width) { split.setPosition(width, ofDividerAt: 0) }
     }
 
     func firstSubview(where matches: (NSView) -> Bool) -> NSView? {
