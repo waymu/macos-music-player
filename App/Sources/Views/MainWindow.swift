@@ -152,19 +152,24 @@ private struct ProblemView: View {
 }
 
 private extension NSView {
-    /// Names this view and every unnamed group below it: "Folders" inside the sidebar's list, "Sidebar" for what
-    /// holds it, `title` for the rest.
+    /// Names this view and every unnamed group below it: in the sidebar's column "Folders" inside its list and
+    /// "Sidebar" around it; `title` elsewhere. Groups named here before are named again (the title changes).
     func nameUnnamedGroups(_ title: String) {
         setAccessibilityLabel(title)
+        let sidebar = (firstSubview { $0 is NSSplitView } as? NSSplitView)?.arrangedSubviews.first
         var stack = subviews
         while let view = stack.popLast() {
             stack.append(contentsOf: view.subviews)
-            guard view.accessibilityRole() == .group, (view.accessibilityLabel() ?? "").isEmpty else { continue }
-            let inSidebar = view.firstSuperview(of: NSOutlineView.self)?.accessibilityIdentifier() == "sidebar.list"
-            let holdsSidebar = view.firstSubview { ($0 as? NSOutlineView)?.accessibilityIdentifier() == "sidebar.list" } != nil
-            view.setAccessibilityLabel(inSidebar ? String(localized: "Folders") : holdsSidebar ? String(localized: "Sidebar") : title)
+            let namedHere = view.accessibilityIdentifier() == Self.namedHere
+            guard view.accessibilityRole() == .group, namedHere || (view.accessibilityLabel() ?? "").isEmpty else { continue }
+            let inSidebar = sidebar.map { view.isDescendant(of: $0) } ?? false
+            let inList = view.firstSuperview(of: NSOutlineView.self) != nil
+            view.setAccessibilityLabel(inSidebar ? String(localized: inList ? "Folders" : "Sidebar") : title)
+            view.setAccessibilityIdentifier(Self.namedHere)
         }
     }
+
+    private static let namedHere = "smp.named"
 
     func firstSubview(where matches: (NSView) -> Bool) -> NSView? {
         for subview in subviews {

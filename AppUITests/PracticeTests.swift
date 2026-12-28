@@ -37,9 +37,10 @@ final class PracticeTests: PracticeTestCase {
         waitUntil("Next dimmed on the list's last track") { !self.element("bar.next").isEnabled }
 
         sidebar.item("Course").click()
-        waitUntil("the course's list again") { self.trackNames == everything }
+        XCTAssertTrue(isPlaying, "browsing doesn't stop playback")
+        for _ in 0..<50 where trackNames != everything { Thread.sleep(forTimeInterval: 0.1) }
+        XCTAssertEqual(trackNames, everything, "the course's list again")
         XCTAssertEqual(barTitle, "1 Bonus", "browsing doesn't change what plays")
-        XCTAssertTrue(isPlaying)
     }
 
     /// Next goes through the list in its order ("2" before "10", on into a subfolder) and skips a file that can't be
