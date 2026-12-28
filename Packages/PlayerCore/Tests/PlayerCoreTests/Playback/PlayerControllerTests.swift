@@ -161,6 +161,23 @@ struct PlayerControllerTests {
         #expect(h.player.files.count == 3, "the current file is gone: the queue stays")
     }
 
+    /// The queue's sidebar folder was renamed while the app was open: Next finds the files at their new paths, and the
+    /// place is saved under the new path, not the old one.
+    @Test func aMovedQueueFollowsItsFolder() {
+        let h = PlayerHarness.make(trackCount: 3)
+        h.player.play(h.tracks, startingAt: 0)
+        h.player.followMove(from: "/m", to: "/renamed")
+        #expect(h.player.files.map(\.id) == ["/renamed/1.mp3", "/renamed/2.mp3", "/renamed/3.mp3"])
+        #expect(h.player.files.map(\.size) == h.tracks.map(\.size))
+        #expect(h.fake.nextURL == URL(fileURLWithPath: "/renamed/2.mp3"))
+        h.player.seek(to: 30)
+        #expect(h.store.state.lastFile == "/renamed/1.mp3")
+        h.player.next()
+        #expect(h.player.currentTrack?.id == "/renamed/2.mp3")
+        h.player.followMove(from: "/elsewhere", to: "/x")
+        #expect(h.player.currentTrack?.id == "/renamed/2.mp3", "another folder's move changes nothing")
+    }
+
     @Test func seekSkipAndThePositionIsSaved() {
         let h = PlayerHarness.make()
         h.player.play(h.tracks, startingAt: 0)

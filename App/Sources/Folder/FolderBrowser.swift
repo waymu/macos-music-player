@@ -47,6 +47,8 @@ final class FolderBrowser {
     var selectedRoot: Root? { selection.flatMap(root(containing:)) }
     var selectedName: String? { selection.map { URL(fileURLWithPath: $0).lastPathComponent } }
 
+    /// Told when a sidebar folder was found moved or renamed (old path, new path): the player's queue follows it.
+    @ObservationIgnored var folderMoved: ((String, String) -> Void)?
     @ObservationIgnored private let store: StateStore
     /// Each sidebar folder's read in progress, until its result is in `roots`.
     @ObservationIgnored private var scans: [String: Task<Void, Never>] = [:]
@@ -179,11 +181,6 @@ final class FolderBrowser {
 
     // MARK: Names and marks
 
-    /// "Japanese Course › Lesson 1": the track's folder, from its sidebar folder down (the bar's title line).
-    func displayPath(of track: Track) -> String {
-        folderNames(of: track).joined(separator: " › ")
-    }
-
     /// ["Japanese Course", "Lesson 1"]: the folders from the track's sidebar folder down to its own; `[]` outside them.
     func folderNames(of track: Track) -> [String] {
         guard let root = root(containing: track.id) else { return [] }
@@ -219,7 +216,10 @@ final class FolderBrowser {
             roots[index].problem = .missing
             return
         }
-        if roots[index].url != url { _ = url.startAccessingSecurityScopedResource() }
+        if roots[index].url != url {
+            roots[index].url?.stopAccessingSecurityScopedResource()
+            _ = url.startAccessingSecurityScopedResource()
+        }
         if url.libraryPath != roots[index].id { followMove(of: index, to: url.libraryPath) }
         if stale, let renewed = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) {
             roots[index].saved.bookmark = renewed
@@ -241,10 +241,7 @@ final class FolderBrowser {
         scans.removeValue(forKey: roots[index].id)?.cancel()
         roots[index].url?.stopAccessingSecurityScopedResource()
         roots[index].url = nil
-        if url.libraryPath != roots[index].id {
-            followMove(of: index, to: url.libraryPath)
-            roots[index].scan = nil
-        }
+        if url.libraryPath != roots[index].id { followMove(of: index, to: url.libraryPath) }
         roots[index].saved.bookmark = bookmark
         saveRoots()
         open(index)
@@ -258,11 +255,13 @@ final class FolderBrowser {
         let moved = { (path: String) in path.movingFolder(old, to: new) }
         store.update { $0.moveFolder(from: old, to: new) }
         roots[index].saved = SidebarFolder(path: new, bookmark: roots[index].saved.bookmark)
+        roots[index].scan = nil // its paths are the old ones; the read that follows brings the tree back
         if let scan = scans.removeValue(forKey: old) { scan.cancel() }
         openFolders = Set(openFolders.map(moved))
         selection = selection.map(moved)
         queueFolder = queueFolder.map(moved)
         scrollTarget = scrollTarget.map(moved)
+        folderMoved?(old, new)
     }
 
     /// Reads a sidebar folder whole, off the main actor; one read at a time per folder.
@@ -289,12 +288,16 @@ final class FolderBrowser {
                 roots[index].problem = nil
                 let milliseconds = Int(((ContinuousClock.now - started) / .milliseconds(1)).rounded())
                 Log.folders.notice("Listed \(result.trackCount) files in \(milliseconds) ms (\(result.folders.count) folders at the top)")
+            } else if !FileManager.default.fileExists(atPath: url.path) {
+                // Moved or renamed while the app was open: its bookmark may find it (§3); else it shows as not found.
+                Log.folders.notice("A sidebar folder isn't where it was; looking for it")
+                open(index)
             } else {
                 roots[index].scan = nil
-                roots[index].problem = FileManager.default.fileExists(atPath: url.path) ? .noAccess : .missing
-                Log.folders.error("Couldn't read a sidebar folder (\(String(describing: self.roots[index].problem), privacy: .public))")
+                roots[index].problem = .noAccess
+                Log.folders.error("Couldn't read a sidebar folder (no access)")
             }
-            if selection?.isPath(within: id) == true { updateList() }
+            if selection?.isPath(within: roots[index].id) == true { updateList() } // its id is the new one if it moved
         }
     }
 
