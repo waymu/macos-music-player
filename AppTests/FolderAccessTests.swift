@@ -39,6 +39,17 @@ struct FolderAccessTests {
         #expect(browser.roots.isEmpty && browser.selection == nil && browser.tracks.isEmpty, "the files stay; the sidebar forgets")
     }
 
+    /// "/" is its own parent: opening down to a folder in it stops there instead of walking up forever.
+    @Test func aFolderInsideTheWholeDiskIsSelectedWithTheFoldersAboveItOpen() {
+        let store = StateStore(fileURL: nil)
+        store.update { $0.folders = [SidebarFolder(path: "/", bookmark: Data("not a bookmark".utf8))] }
+        let browser = FolderBrowser(store: store)
+        browser.restore()
+        browser.add(URL(fileURLWithPath: "/Volumes/USB/Lesson 1", isDirectory: true))
+        #expect(browser.roots.count == 1 && browser.selection == "/Volumes/USB/Lesson 1")
+        #expect(browser.openFolders.isSuperset(of: ["/", "/Volumes", "/Volumes/USB"]))
+    }
+
     @Test func aBookmarkThatDoesntResolveShowsFolderNotFound() {
         let store = StateStore(fileURL: nil)
         store.update { $0.folders = [SidebarFolder(path: "/Volumes/USB/Japanese Course", bookmark: Data("not a bookmark".utf8))] }

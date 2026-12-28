@@ -301,7 +301,9 @@ final class FolderBrowser {
         var open = openFolders
         while folder.isPath(within: root) {
             open.insert(folder)
-            folder = URL(fileURLWithPath: folder).deletingLastPathComponent().libraryPath
+            let parent = URL(fileURLWithPath: folder).deletingLastPathComponent().libraryPath
+            guard parent != folder else { break } // "/" is its own parent: a sidebar folder can be the whole disk
+            folder = parent
         }
         openFolders = open
     }
