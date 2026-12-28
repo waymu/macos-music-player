@@ -5,7 +5,7 @@ final class PracticeFirstLaunchTests: PracticeTestCase {
     override var opensCourse: Bool { false }
 
     func testTheFirstLaunchShowsTheEmptyState() {
-        let open = element("empty.openFolder")
+        let open = element("empty.addFolder")
         waitFor(open, "the big Open Folder button")
         XCTAssertEqual(open.label, "Open a Folder with Your Audio Files")
         XCTAssertTrue(app.staticTexts["or drag a folder here"].exists, "the drag hint")

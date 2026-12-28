@@ -36,7 +36,7 @@ final class AppModel {
             """)
         self.environment = environment
         defaults = environment.makeDefaults()
-        store = StateStore(fileURL: environment.stateFileURL())
+        store = StateStore(fileURL: environment.stateFileURL(), earlierFileURL: environment.earlierStateFileURL())
         player = PlayerController(output: engine, store: store)
         browser = FolderBrowser(store: store)
         updates = UpdateChecker(environment: environment, defaults: defaults)
@@ -49,42 +49,45 @@ final class AppModel {
     func start(opening folder: URL? = nil) async {
         guard !started else { return }
         started = true
-        if let folder = folder ?? environment.testFolder {
-            browser.open(folder)
-        } else {
-            browser.restore()
-        }
+        browser.restore()
+        if let folder = folder ?? environment.testFolder { browser.add(folder) }
         // The audio graph (about 100 ms), off the main thread while the folder is read; before anything can be loaded.
         await engine.prepare()
         await restoreLastFile()
         if let name = environment.playOnLaunch { await play(named: name) }
         nowPlaying = NowPlayingService(player: player)
         Log.signposter.endInterval("Launch", launchSignpost)
-        Log.app.notice("Ready: \(self.browser.contents.files.count) files shown, last file \(self.player.currentTrack == nil ? "none" : "loaded", privacy: .public)")
+        Log.app.notice("Ready: \(self.browser.roots.count) sidebar folders, last file \(self.player.currentTrack == nil ? "none" : "loaded", privacy: .public)")
         // Stalls count from the first idle after this; the first layout is launch's, which has a budget of its own (§8).
         HangWatchdog.start(thresholdMilliseconds: environment.hangWatchdogMilliseconds)
         updates.scheduleAutomaticCheck()
     }
 
-    /// Plays `track` from the folder shown, then the files after it.
+    /// Plays `track` from the list shown, then the tracks after it: that list is the queue (§1.3).
     func play(_ track: Track) {
-        let files = browser.contents.files
+        let files = browser.tracks
         guard let index = files.firstIndex(of: track) else { return }
         player.play(files, startingAt: index)
+        browser.startedPlayingSelection()
     }
 
-    /// Opens a folder the user chose (Open Folder…, a drop).
+    /// Clicking the title in the practice bar: the playing track, selected and scrolled to in its list (§1.3).
+    func revealPlayingTrack() {
+        if let track = player.currentTrack { browser.reveal(track) }
+    }
+
+    /// Adds a folder the user chose (Add Folder…, a drop, the Dock icon) to the sidebar.
     func open(_ folder: URL) {
-        browser.open(folder)
+        browser.add(folder)
     }
 
-    /// The app became active: the folder shown is read again, and the queue takes in its changes.
+    /// The app became active: the selected folder is read again, and the queue takes in its changes.
     func refresh() {
         browser.refresh()
-        guard let current = player.currentTrack, current.folderURL.libraryPath == browser.folder?.libraryPath else { return }
+        guard let queue = browser.queueFolder, player.currentTrack != nil else { return }
         Task {
-            let files = await FolderBrowser.files(in: current.folderURL)
-            player.updateFiles(files)
+            let files = await browser.tracks(inFolder: queue)
+            if !files.isEmpty { player.updateFiles(files) }
         }
     }
 
@@ -97,17 +100,18 @@ final class AppModel {
     /// `-SMPPlayOnLaunch` (Debug, the soak): plays the file named `name` once the folder shown lists it.
     private func play(named name: String) async {
         for _ in 0..<100 {
-            if let file = browser.contents.files.first(where: { $0.fileName == name }) { return play(file) }
+            if let file = browser.tracks.first(where: { $0.fileName == name }) { return play(file) }
             try? await Task.sleep(for: .milliseconds(50))
         }
         Log.app.error("-SMPPlayOnLaunch: no file named \(name, privacy: .public) in the folder")
     }
 
-    /// The last file, paused at its place, with its folder as the queue: inside the opened folder only.
+    /// The last file, paused at its place, with the queue's list (§6): inside a sidebar folder only.
     private func restoreLastFile() async {
-        guard let root = browser.root, let id = store.state.lastFile, id.hasPrefix(root.libraryPath) else { return }
-        let folder = URL(fileURLWithPath: id).deletingLastPathComponent()
-        let files = await FolderBrowser.files(in: folder)
+        guard let id = store.state.lastFile else { return }
+        let queue = store.state.queueFolder ?? URL(fileURLWithPath: id).deletingLastPathComponent().libraryPath
+        let files = await browser.tracks(inFolder: queue)
+        guard files.contains(where: { $0.id == id }) else { return }
         player.load(files, current: id, at: store.state.lastPosition)
     }
 }

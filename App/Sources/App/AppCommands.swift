@@ -13,6 +13,8 @@ struct AppCommands: Commands {
     private var hasFile: Bool { player.currentTrack != nil }
     /// While a text field is being edited, Space and the arrow shortcuts reach it.
     private var isTyping: Bool { LoopsSession.shared.textInput.isEditingText }
+    /// A folder you added, selected in the sidebar while it has focus (so ⌫ there doesn't reach Delete Loop).
+    @FocusedValue(\.sidebarFolder) private var sidebarFolder
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -22,17 +24,11 @@ struct AppCommands: Commands {
 
         // File
         CommandGroup(replacing: .newItem) {
-            Button("Open Folder…") { FolderPanel.choose(for: model) }
+            Button("Add Folder…") { FolderPanel.choose(for: model) }
                 .keyboardShortcut("o")
-            Menu("Open Recent") {
-                ForEach(model.browser.recentFolders, id: \.path) { recent in
-                    Button(recent.name) { model.browser.openRecent(recent) }
-                }
-            }
-            .disabled(model.browser.recentFolders.isEmpty)
-            Button("Back") { model.browser.goBack() }
-                .keyboardShortcut("[")
-                .disabled(!model.browser.isInSubfolder)
+            Button("Remove from Sidebar") { if let sidebarFolder { model.browser.remove(sidebarFolder) } }
+                .keyboardShortcut(.delete, modifiers: [])
+                .disabled(sidebarFolder == nil)
         }
 
         CommandMenu("Controls") {
@@ -174,16 +170,19 @@ enum SpeedText {
     }
 }
 
-/// Open Folder…: the system panel, folders only.
+/// Add Folder… and Locate…: the system panel, folders only.
 enum FolderPanel {
     @MainActor static func choose(for model: AppModel) {
+        if let url = chooseFolder(prompt: String(localized: "Add")) { model.open(url) }
+    }
+
+    @MainActor static func chooseFolder(prompt: String) -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = String(localized: "Open")
+        panel.prompt = prompt
         panel.message = String(localized: "Choose the folder that holds your audio files.")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        model.open(url)
+        return panel.runModal() == .OK ? panel.url : nil
     }
 }

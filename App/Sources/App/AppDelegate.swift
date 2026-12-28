@@ -42,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A folder opened before the window's task wired up the model.
     var pendingFolder: URL?
 
-    /// Keys handled before AppKit's menu search, in the main window: Space plays or pauses even when the folder list
+    /// Keys handled before AppKit's menu search, in the main window: Space plays or pauses even when the track list
     /// has focus (lists use Space for type-select before menu key equivalents see it), and the Controls shortcuts run
     /// without the search's cost (``ControlShortcut``). Text fields and focused buttons keep Space; a shortcut whose menu
     /// item is disabled goes on as usual.

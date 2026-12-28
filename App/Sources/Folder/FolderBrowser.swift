@@ -2,53 +2,60 @@ import AVFoundation
 import Observation
 import PlayerCore
 
-/// The folder the user opened and the subfolder being browsed (docs/design/v2-simple.md §1.1, §1.2, §3, §6).
+/// The sidebar's folders and the track list (docs/design/v2-simple.md §1.2, §1.3, §3, §6).
 ///
-/// Folders are read off the main actor and again when the app becomes active (no live watching). File lengths load
-/// only for rows that come into view, a batch at a time (§8).
+/// Each sidebar folder is read whole, off the main actor: when it's added, at launch, when a folder in it is selected
+/// and when the app becomes active (no live watching). That one scan gives its tree and the list of every folder in it.
+/// A list read for the first time fills in as files are found. File lengths load only for rows that come into view, a
+/// batch at a time (§8).
 @MainActor
 @Observable
 final class FolderBrowser {
-    enum Problem: Equatable {
-        /// Moved, renamed, or its drive isn't connected.
-        case missing(name: String)
-        /// The Mac no longer lets the app read it.
-        case noAccess(name: String)
+    /// A folder the user added (the sidebar's top level).
+    struct Root: Identifiable, Equatable {
+        enum Problem: Equatable {
+            /// Moved, renamed, or its drive isn't connected.
+            case missing
+            /// The Mac no longer lets the app read it.
+            case noAccess
+        }
+
+        fileprivate(set) var saved: SidebarFolder
+        fileprivate(set) var url: URL?
+        fileprivate(set) var scan: ScannedFolder?
+        fileprivate(set) var problem: Problem?
+
+        var id: String { saved.path }
+        var name: String { saved.name }
     }
 
-    /// The folder the user opened. Browsing can't go above it.
-    private(set) var root: URL?
-    /// The folder shown: the root or a subfolder of it.
-    private(set) var folder: URL?
-    private(set) var contents = FolderContents()
-    private(set) var problem: Problem?
-    /// The folder shown is being read for the first time (its list is still empty).
+    private(set) var roots: [Root] = []
+    /// The selected folder (a sidebar folder or one below it), by path.
+    private(set) var selection: String?
+    /// The selected folder's list: every audio file below it, in order.
+    private(set) var tracks: [Track] = []
+    /// The selected folder is being read for the first time (its list is filling in).
     private(set) var isReading = false
+    /// Folders open in the sidebar, by path.
+    var openFolders: Set<String> = [] {
+        didSet { if openFolders != oldValue { store.update { $0.openFolders = openFolders.sorted() } } }
+    }
+    /// A row the list should scroll to (a reveal, or the saved place at launch); the list clears it once it's there.
+    var scrollTarget: Track.ID?
+    /// The folder whose list is playing.
+    private(set) var queueFolder: String?
     /// File lengths, as they load.
     private(set) var durations: [Track.ID: TimeInterval] = [:]
     /// Files whose length couldn't be read: listed as "Can't play this file".
     private(set) var unreadable: Set<Track.ID> = []
-    /// "8 files" on a subfolder's row.
-    private(set) var fileCounts: [URL: Int] = [:]
-    /// Open Recent, most recent first.
-    private(set) var recentFolders: [RecentFolder]
 
-    /// From the root down to the folder shown.
-    var path: [URL] {
-        guard let root, let folder else { return [] }
-        var chain = [folder]
-        while let last = chain.last, last.libraryPath != root.libraryPath, last.pathComponents.count > root.pathComponents.count {
-            chain.append(last.deletingLastPathComponent())
-        }
-        return chain.reversed()
-    }
-
-    var isInSubfolder: Bool { path.count > 1 }
+    var selectedRoot: Root? { selection.flatMap(root(containing:)) }
+    var selectedName: String? { selection.map { URL(fileURLWithPath: $0).lastPathComponent } }
 
     @ObservationIgnored private let store: StateStore
-    /// The root whose security scope this browser holds open.
-    @ObservationIgnored private var accessedRoot: URL?
-    @ObservationIgnored private var reading: Task<Void, Never>?
+    @ObservationIgnored private var scans: [String: Task<ScannedFolder?, Never>] = [:]
+    /// When each sidebar folder was last read: clicking around inside it doesn't read it again for a moment.
+    @ObservationIgnored private var lastRead: [String: ContinuousClock.Instant] = [:]
     /// Rows that came into view and need their length, and the task loading them.
     @ObservationIgnored private var lengthsWanted: [Track] = []
     @ObservationIgnored private var lengthsAsked: Set<Track.ID> = []
@@ -56,121 +63,152 @@ final class FolderBrowser {
 
     init(store: StateStore) {
         self.store = store
-        recentFolders = store.state.recentFolders
     }
 
-    // MARK: Opening
+    // MARK: The sidebar
 
-    /// Reopens the saved folder (and subfolder) at launch.
+    /// Reopens the saved sidebar, selection and queue at launch.
     func restore() {
-        guard let bookmark = store.state.folderBookmark else { return }
-        let name = store.state.folderPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? String(localized: "the folder")
-        guard let url = resolve(bookmark) else {
-            Log.folders.notice("The saved folder can't be found")
-            return setProblem(.missing(name: name))
-        }
-        let subfolder = store.state.browsedFolder.map { URL(fileURLWithPath: $0, isDirectory: true) }
-        setRoot(url)
-        show(subfolder.flatMap { $0.libraryPath.isWithin(url) ? $0 : nil } ?? url)
+        let state = store.state
+        roots = state.folders.map { Root(saved: $0) }
+        for index in roots.indices { open(index) }
+        openFolders = Set(state.openFolders)
+        queueFolder = state.queueFolder
+        scrollTarget = state.listTop
+        let selected = state.selectedFolder.flatMap { root(containing: $0) != nil ? $0 : nil } ?? roots.first?.id
+        if let selected { show(URL(fileURLWithPath: selected, isDirectory: true)) }
     }
 
-    /// A folder the user chose (Open Folder…, a drop, Open Recent, a test folder): remembered with a bookmark.
-    func open(_ url: URL) {
-        setRoot(url)
-        let bookmark = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
-        if bookmark == nil { Log.folders.error("Couldn't make a bookmark for the folder; it won't reopen at launch") }
-        store.update { state in
-            state.folderBookmark = bookmark
-            state.folderPath = url.libraryPath
-            if let bookmark {
-                state.recentFolders.removeAll { $0.path == url.libraryPath }
-                state.recentFolders.insert(RecentFolder(path: url.libraryPath, bookmark: bookmark), at: 0)
-                state.recentFolders = Array(state.recentFolders.prefix(8))
-            }
+    /// A folder the user added (+, Add Folder…, a drop, the Dock icon, a test folder): remembered with a bookmark and
+    /// selected. One that's already in the sidebar, or inside a folder that is, is selected instead.
+    func add(_ url: URL) {
+        let path = url.libraryPath
+        if roots.contains(where: { path.isPath(within: $0.id) }) {
+            openDown(to: path)
+            return show(url)
         }
-        recentFolders = store.state.recentFolders
+        guard let bookmark = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) else {
+            Log.folders.error("Couldn't make a bookmark for the folder; it can't be added")
+            return
+        }
+        roots.append(Root(saved: SidebarFolder(path: path, bookmark: bookmark)))
+        saveRoots()
+        open(roots.count - 1)
+        openFolders.insert(path)
+        Log.folders.notice("Added a folder to the sidebar (\(self.roots.count) now)")
         show(url)
     }
 
-    func openRecent(_ recent: RecentFolder) {
-        guard let url = resolve(recent.bookmark) else {
-            store.update { $0.recentFolders.removeAll { $0.path == recent.path } }
-            recentFolders = store.state.recentFolders
-            return setProblem(.missing(name: recent.name))
+    /// Remove from Sidebar: the folder and what's open in it are forgotten. Its files are never touched.
+    func remove(_ id: Root.ID) {
+        guard let index = roots.firstIndex(where: { $0.id == id }) else { return }
+        scans.removeValue(forKey: id)?.cancel()
+        roots[index].url?.stopAccessingSecurityScopedResource()
+        roots.remove(at: index)
+        saveRoots()
+        openFolders = openFolders.filter { !$0.isPath(within: id) }
+        if selection?.isPath(within: id) == true {
+            selection = nil
+            tracks = []
+            if let first = roots.first { show(URL(fileURLWithPath: first.id, isDirectory: true)) }
         }
-        open(url)
+        Log.folders.notice("Removed a folder from the sidebar (\(self.roots.count) left)")
     }
 
-    // MARK: Browsing
+    /// Locate…: a missing folder found again (or given again). Its place in the sidebar is kept.
+    func locate(_ id: Root.ID, at url: URL) {
+        guard let index = roots.firstIndex(where: { $0.id == id }),
+              let bookmark = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+        else { return }
+        scans.removeValue(forKey: id)?.cancel()
+        roots[index].url?.stopAccessingSecurityScopedResource()
+        roots[index] = Root(saved: SidebarFolder(path: url.libraryPath, bookmark: bookmark))
+        saveRoots()
+        open(index)
+        openFolders.insert(url.libraryPath)
+        show(url)
+    }
 
-    /// Shows `folder` (the root or a subfolder of it), read off the main actor.
+    // MARK: The list
+
+    /// Selects `folder` (a sidebar folder or one below it) and shows its list. The folder is read again.
     func show(_ folder: URL) {
-        guard root != nil else { return }
-        if self.folder?.libraryPath != folder.libraryPath {
-            self.folder = folder
-            contents = FolderContents()
+        let path = folder.libraryPath
+        guard let root = root(containing: path) else { return }
+        if selection != path {
+            selection = path
+            store.update { $0.selectedFolder = path }
             durations = [:]
             unreadable = []
-            fileCounts = [:]
             lengths?.cancel()
             lengths = nil
             lengthsWanted = []
             lengthsAsked = []
-            store.update { $0.browsedFolder = folder.libraryPath }
         }
-        read(folder)
+        updateList()
+        let recentlyRead = lastRead[root.id].map { ContinuousClock.now - $0 < .seconds(2) } ?? false
+        if !recentlyRead, let index = roots.firstIndex(where: { $0.id == root.id }) { scan(index) }
     }
 
-    func goBack() {
-        let chain = path
-        guard chain.count > 1 else { return }
-        show(chain[chain.count - 2])
-    }
-
-    /// Reads the folder shown again (the app became active).
+    /// Reads the selected folder again (the app became active).
     func refresh() {
-        if let folder { read(folder) }
+        guard let id = selectedRoot?.id, let index = roots.firstIndex(where: { $0.id == id }) else { return }
+        scan(index)
     }
 
-    /// The audio files of `folder`, read off the main actor (the queue for the last file at launch).
-    nonisolated static func files(in folder: URL) async -> [Track] {
-        (try? await Task.detached(priority: .userInitiated) { try FolderListing.contents(of: folder) }.value)?.files ?? []
+    /// The list playback started from becomes the queue's (§1.3).
+    func startedPlayingSelection() {
+        guard let selection, queueFolder != selection else { return }
+        queueFolder = selection
+        store.update { $0.queueFolder = selection }
     }
 
-    // MARK: Internals
-
-    private func read(_ folder: URL) {
-        reading?.cancel()
-        let started = ContinuousClock.now
-        if contents.isEmpty { isReading = true }
-        reading = Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<(FolderContents, [URL: Int]), any Error> in
-                Result {
-                    let contents = try FolderListing.contents(of: folder)
-                    var counts: [URL: Int] = [:]
-                    for subfolder in contents.folders { counts[subfolder] = FolderListing.audioFileCount(in: subfolder) ?? 0 }
-                    return (contents, counts)
-                }
-            }.value
-            guard !Task.isCancelled, self.folder?.libraryPath == folder.libraryPath else { return }
-            isReading = false
-            switch result {
-            case .success(let (contents, counts)):
-                if problem != nil { problem = nil }
-                if contents != self.contents { self.contents = contents }
-                if counts != fileCounts { fileCounts = counts }
-                let milliseconds = Int(((ContinuousClock.now - started) / .milliseconds(1)).rounded())
-                Log.folders.notice("Listed \(contents.files.count) files in \(milliseconds) ms (\(contents.folders.count) folders)")
-            case .failure(let error):
-                let name = (root ?? folder).lastPathComponent
-                let noAccess = (error as? CocoaError)?.code == .fileReadNoPermission
-                Log.folders.error("Couldn't read the folder: \(error, privacy: .public)")
-                setProblem(noAccess ? .noAccess(name: name) : .missing(name: name))
-            }
-        }
+    /// Clicking the bar's title: the playing track's list is selected (the queue's folder) and scrolled to it.
+    func reveal(_ track: Track) {
+        let folder = queueFolder.flatMap { track.id.isPath(within: $0) ? $0 : nil } ?? root(containing: track.id)?.id
+        guard let folder else { return }
+        openDown(to: folder)
+        show(URL(fileURLWithPath: folder, isDirectory: true))
+        scrollTarget = track.id
     }
 
-    /// A file's row came into view: its length loads off the main actor, with the other rows that appeared meanwhile.
+    /// The tracks under `folder` once its sidebar folder has been read (the queue at launch), or `[]`.
+    func tracks(inFolder folder: String) async -> [Track] {
+        guard let id = root(containing: folder)?.id else { return [] }
+        if let scan = scans[id] { _ = await scan.value }
+        return root(containing: folder)?.scan?.folder(at: folder)?.tracks ?? []
+    }
+
+    /// The list's top row, for reopening it there.
+    func listScrolled(top: Track.ID) {
+        if store.state.listTop != top { store.update { $0.listTop = top } }
+    }
+
+    // MARK: Names and marks
+
+    /// "Japanese Course › Lesson 1": the track's folder, from its sidebar folder down (the bar's title line).
+    func displayPath(of track: Track) -> String {
+        guard let root = root(containing: track.id) else { return "" }
+        return ([root.name] + components(of: track.folderURL.libraryPath, below: root.id)).joined(separator: " › ")
+    }
+
+    /// The Folder column: the track's folder below the selected one ("Unit 2 › Lesson 3"), or "" directly in it.
+    func folderColumn(of track: Track) -> String {
+        guard let selection else { return "" }
+        return components(of: track.folderURL.libraryPath, below: selection).joined(separator: " › ")
+    }
+
+    /// Whether `folder` shows the speaker: it holds the playing file, or it's the nearest closed folder above it.
+    func showsPlayingMark(_ folder: ScannedFolder, playing: Track?) -> Bool {
+        guard let playing else { return false }
+        let path = folder.url.libraryPath
+        guard playing.id.isPath(within: path) else { return false }
+        return playing.folderURL.libraryPath == path || !openFolders.contains(path)
+    }
+
+    // MARK: Lengths
+
+    /// A row came into view: its length loads off the main actor, with the other rows that appeared meanwhile.
     func wantsLength(of file: Track) {
         guard lengthsAsked.insert(file.id).inserted else { return }
         lengthsWanted.append(file)
@@ -205,42 +243,103 @@ final class FolderBrowser {
         }
     }
 
-    private func setRoot(_ url: URL) {
-        if let accessedRoot, accessedRoot.libraryPath != url.libraryPath {
-            accessedRoot.stopAccessingSecurityScopedResource()
-            self.accessedRoot = nil
-        }
-        if accessedRoot == nil, url.startAccessingSecurityScopedResource() { accessedRoot = url }
-        root = url
-        folder = nil
-        problem = nil
+    // MARK: Internals
+
+    func root(containing path: String) -> Root? {
+        roots.first { path.isPath(within: $0.id) }
     }
 
-    private func setProblem(_ problem: Problem) {
-        self.problem = problem
-        contents = FolderContents()
-    }
-
-    /// A bookmark's folder, if it's there; a stale bookmark is renewed.
-    private func resolve(_ bookmark: Data) -> URL? {
+    /// Resolves a sidebar folder's bookmark (a stale one is renewed), opens its security scope and reads it.
+    private func open(_ index: Int) {
         var stale = false
-        guard let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale),
+        guard let url = try? URL(resolvingBookmarkData: roots[index].saved.bookmark, options: .withSecurityScope, relativeTo: nil,
+                                 bookmarkDataIsStale: &stale),
               FileManager.default.fileExists(atPath: url.path)
-        else { return nil }
-        if stale, url.startAccessingSecurityScopedResource() {
-            defer { url.stopAccessingSecurityScopedResource() }
-            if let renewed = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) {
-                store.update { $0.folderBookmark = renewed }
+        else {
+            Log.folders.notice("A sidebar folder can't be found")
+            roots[index].problem = .missing
+            return
+        }
+        _ = url.startAccessingSecurityScopedResource()
+        if stale, let renewed = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) {
+            roots[index].saved.bookmark = renewed
+            saveRoots()
+        }
+        roots[index].url = url
+        roots[index].problem = nil
+        scan(index)
+    }
+
+    /// Reads a sidebar folder whole, off the main actor; one read at a time per folder.
+    private func scan(_ index: Int) {
+        guard let url = roots[index].url else { return }
+        let id = roots[index].id
+        scans[id]?.cancel()
+        let started = ContinuousClock.now
+        let firstRead = roots[index].scan == nil
+        let scan = Task.detached(priority: .userInitiated) { [weak self] () -> ScannedFolder? in
+            guard (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil else { return nil }
+            return FolderListing.scan(url) { found in
+                guard firstRead else { return }
+                Task { @MainActor in self?.found(found, in: id) }
             }
         }
-        return url
+        scans[id] = scan
+        Task {
+            let result = await scan.value
+            guard !scan.isCancelled, let index = roots.firstIndex(where: { $0.id == id }) else { return }
+            scans[id] = nil
+            lastRead[id] = .now
+            if let result {
+                roots[index].scan = result
+                roots[index].problem = nil
+                let milliseconds = Int(((ContinuousClock.now - started) / .milliseconds(1)).rounded())
+                Log.folders.notice("Listed \(result.trackCount) files in \(milliseconds) ms (\(result.folders.count) folders at the top)")
+            } else {
+                roots[index].problem = FileManager.default.fileExists(atPath: url.path) ? .noAccess : .missing
+                Log.folders.error("Couldn't read a sidebar folder (\(String(describing: self.roots[index].problem), privacy: .public))")
+            }
+            if selection?.isPath(within: id) == true { updateList() }
+        }
     }
-}
 
-private extension String {
-    /// Whether this path is `folder`'s or lies inside it (component-wise).
-    func isWithin(_ folder: URL) -> Bool {
-        let root = folder.libraryPath
-        return self == root || hasPrefix(root.hasSuffix("/") ? root : root + "/")
+    /// The first read of a sidebar folder found more files: the selected list fills in.
+    private func found(_ found: [Track], in id: Root.ID) {
+        guard let selection, selection.isPath(within: id), root(containing: selection)?.scan == nil else { return }
+        let prefix = selection.hasSuffix("/") ? selection : selection + "/"
+        tracks = found.filter { $0.id.hasPrefix(prefix) }
+    }
+
+    private func updateList() {
+        guard let selection, let root = root(containing: selection) else { return }
+        guard let scan = root.scan else {
+            isReading = root.problem == nil
+            return
+        }
+        isReading = false
+        let list = scan.folder(at: selection)?.tracks ?? []
+        if list != tracks { tracks = list }
+    }
+
+    /// Opens the folders above `path` (inside its sidebar folder), so it shows in the tree.
+    private func openDown(to path: String) {
+        guard let root = root(containing: path)?.id else { return }
+        var folder = URL(fileURLWithPath: path).deletingLastPathComponent().libraryPath
+        var open = openFolders
+        while folder.isPath(within: root) {
+            open.insert(folder)
+            folder = URL(fileURLWithPath: folder).deletingLastPathComponent().libraryPath
+        }
+        openFolders = open
+    }
+
+    private func components(of path: String, below folder: String) -> [String] {
+        guard path.isPath(within: folder), path != folder else { return [] }
+        return String(path.dropFirst(folder.count)).split(separator: "/").map(String.init)
+    }
+
+    private func saveRoots() {
+        let folders = roots.map(\.saved)
+        store.update { $0.folders = folders }
     }
 }

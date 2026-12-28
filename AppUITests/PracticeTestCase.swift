@@ -34,8 +34,8 @@ class PracticeTestCase: XCTestCase {
 
     func element(_ identifier: String) -> XCUIElement { app.element(identifier) }
 
-    /// A row of the folder list by name (its label is the name, or "name, 2 minutes 10 seconds, 3 loops").
-    func row(_ name: String) -> XCUIElement { element("folder.list").item(name) }
+    /// A row of the track list by name (its label is the name, or "name, 2 minutes 10 seconds, 3 loops").
+    func row(_ name: String) -> XCUIElement { element("tracks.list").item(name) }
 
     /// An element's value as text ("0.9 times", "2 s", "1" for a ticked checkbox).
     func value(_ identifier: String) -> String {
@@ -82,7 +82,7 @@ class PracticeTestCase: XCTestCase {
         return true
     }
 
-    // MARK: The folder list
+    // MARK: The track list
 
     /// Opens a subfolder or plays a file: select the row, then Return. A click and Return rather than a double-click:
     /// a row can still move right after it appears, and the second click of a double-click lands on its neighbour.

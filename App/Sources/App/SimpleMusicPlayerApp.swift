@@ -21,6 +21,9 @@ struct SimpleMusicPlayerApp: App {
         }
         .defaultSize(width: 900, height: 720)
         .windowToolbarStyle(.unified)
-        .commands { AppCommands(model: model) }
+        .commands {
+            SidebarCommands() // View › Show/Hide Sidebar ⌃⌘S
+            AppCommands(model: model)
+        }
     }
 }

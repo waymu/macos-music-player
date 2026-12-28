@@ -1,7 +1,10 @@
 import Foundation
 
-/// Keeps ``SavedState`` in one small JSON file (Application Support/<bundle id>/State.json, next to the untouched v1
+/// Keeps ``SavedState`` in one small JSON file (Application Support/<bundle id>/State-2.1.json, next to the untouched v1
 /// library). Changes are written atomically, a second after the last one; ``flush()`` writes at once (quit).
+///
+/// 2.1 has a file of its own: until it exists, 2.0's State.json is read (and carried over, §6) but never written, so
+/// going back to 2.0 finds its state as it left it.
 ///
 /// A file that can't be read is set aside as State-unreadable.json, so its loops aren't overwritten, and the app
 /// starts fresh.
@@ -19,19 +22,23 @@ public final class StateStore {
     /// Paths of saved loops by file name, for finding loops after a folder moved (built on first use).
     private var pathsByFileName: [String: [Track.ID]]?
 
-    public init(fileURL: URL?) {
+    public init(fileURL: URL?, earlierFileURL: URL? = nil) {
         self.fileURL = fileURL
-        let read = Self.read(fileURL)
+        var read = Self.read(fileURL)
+        if read.state == nil, !read.wasDamaged, let earlierFileURL, let data = try? Data(contentsOf: earlierFileURL) {
+            read.state = try? JSONDecoder().decode(SavedState.self, from: data)
+            if read.state != nil { Log.app.notice("State: carried over from 2.0 (its file is left as it was)") }
+        }
         state = read.state ?? SavedState()
         recoveredFromDamage = read.wasDamaged
         Log.app.notice("State: \(self.state.loops.count) files with loops\(fileURL == nil ? " (in memory)" : "", privacy: .public)")
     }
 
-    /// Application Support/<bundle id>/State.json (inside the sandbox container).
-    public static func defaultFileURL() throws -> URL {
+    /// Application Support/<bundle id>/State-2.1.json (inside the sandbox container); `State.json` is 2.0's.
+    public static func defaultFileURL(named name: String = "State-2.1.json") throws -> URL {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         return support.appending(path: Bundle.main.bundleIdentifier ?? "SimpleMusicPlayer", directoryHint: .isDirectory)
-            .appending(path: "State.json")
+            .appending(path: name)
     }
 
     /// Changes the state and schedules a save.

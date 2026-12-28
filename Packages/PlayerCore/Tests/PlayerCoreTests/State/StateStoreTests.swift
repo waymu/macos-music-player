@@ -79,6 +79,47 @@ struct StateStoreTests {
         #expect(!StateStore(fileURL: url).recoveredFromDamage, "the next launch reads the new file")
     }
 
+    /// 2.0 → 2.1 loses nothing (§6): the open folder becomes the first sidebar folder, the browsed subfolder the
+    /// selection (open down to it), the last file's folder the queue; the file, its place, loops, speed and volume carry
+    /// over. Open Recent isn't carried over.
+    @Test func version2StateCarriesOver() throws {
+        let bookmark = Data("bookmark".utf8).base64EncodedString()
+        let json = """
+            {"folderBookmark": "\(bookmark)", "folderPath": "/Users/me/Course", "browsedFolder": "/Users/me/Course/Lesson 1/Extra",
+             "recentFolders": [{"path": "/Users/me/Podcast", "bookmark": "\(bookmark)"}],
+             "lastFile": "/Users/me/Course/Lesson 2/01 Numbers.mp3", "lastPosition": 12.5, "rate": 0.8, "volume": 0.6,
+             "loopDefaults": {"repeatCount": 5, "pauseBetweenRepeats": 2, "pauseBetweenSections": 3},
+             "loops": {"/Users/me/Course/Lesson 2/01 Numbers.mp3": {"fileName": "01 Numbers.mp3", "size": 4,
+               "loops": {"isEnabled": true, "pauseBetweenSections": 2, "sections": [{"id": "6A1D1E52-6B2F-4F42-9D8C-1C1E3F8E2B11", "start": 1, "end": 3, "repeatCount": 3, "pauseBetweenRepeats": 1}]}}}}
+            """
+        let state = try JSONDecoder().decode(SavedState.self, from: Data(json.utf8))
+        #expect(state.folders == [SidebarFolder(path: "/Users/me/Course", bookmark: Data("bookmark".utf8))])
+        #expect(state.selectedFolder == "/Users/me/Course/Lesson 1/Extra")
+        #expect(state.openFolders == ["/Users/me/Course", "/Users/me/Course/Lesson 1"])
+        #expect(state.queueFolder == "/Users/me/Course/Lesson 2")
+        #expect(state.lastFile == "/Users/me/Course/Lesson 2/01 Numbers.mp3" && state.lastPosition == 12.5)
+        #expect(state.rate == 0.8 && state.volume == 0.6 && state.loopDefaults.repeatCount == 5)
+        #expect(state.loops.first?.value.loops.sections.count == 1)
+        let again = try JSONDecoder().decode(SavedState.self, from: JSONEncoder().encode(state))
+        #expect(again == state, "saved as 2.1, read back the same")
+    }
+
+    /// 2.1 keeps its own file: 2.0's is read once (nothing there yet) and never written, so 2.0 still finds its state.
+    @Test func version2sFileIsReadButNeverWritten() throws {
+        let earlier = temporaryFile()
+        let own = temporaryFile()
+        defer { try? FileManager.default.removeItem(at: earlier); try? FileManager.default.removeItem(at: own) }
+        let original = Data(#"{"rate": 0.7, "lastFile": "/Course/1.mp3"}"#.utf8)
+        try FileManager.default.createDirectory(at: earlier.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try original.write(to: earlier)
+        let store = StateStore(fileURL: own, earlierFileURL: earlier)
+        #expect(store.state.rate == 0.7 && store.state.lastFile == "/Course/1.mp3")
+        store.update { $0.volume = 0.5 }
+        store.flush()
+        #expect(try Data(contentsOf: earlier) == original, "2.0's file is untouched")
+        #expect(StateStore(fileURL: own, earlierFileURL: earlier).state.volume == 0.5, "2.1 reads its own file from then on")
+    }
+
     @Test func missingFieldsTakeTheirDefaults() throws {
         let state = try JSONDecoder().decode(SavedState.self, from: Data(#"{"rate": 0.7}"#.utf8))
         #expect(state.rate == 0.7 && state.volume == 1 && state.loops.isEmpty && state.loopDefaults == LoopDefaults())

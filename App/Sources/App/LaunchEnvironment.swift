@@ -79,6 +79,11 @@ struct LaunchEnvironment {
         return url
     }
 
+    /// 2.0's state file, carried over when 2.1 has none yet (§6): only for the user's own state.
+    func earlierStateFileURL() -> URL? {
+        usesEphemeralState || scratchStateName != nil ? nil : try? StateStore.defaultFileURL(named: "State.json")
+    }
+
     /// The settings store (the update notifier's): throwaway in test runs.
     func makeDefaults() -> UserDefaults {
         let name: String

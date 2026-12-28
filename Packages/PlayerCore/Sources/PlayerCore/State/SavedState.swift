@@ -2,15 +2,20 @@ import Foundation
 
 /// Everything the app remembers between launches (docs/design/v2-simple.md §6), saved by ``StateStore``.
 ///
-/// Decoding is lenient: a missing field takes its default, so files written by an older version still load.
+/// Decoding is lenient: a missing field takes its default, so files written by an older version still load. 2.0's
+/// single open folder becomes the first sidebar folder, the subfolder it showed the selection, and the last file's
+/// folder the queue's.
 public struct SavedState: Codable, Equatable, Sendable {
-    /// The folder the user opened, as a security-scoped bookmark, and its path (for its name when it can't be found).
-    public var folderBookmark: Data?
-    public var folderPath: String?
-    /// Open Recent: the folders opened before, most recent first.
-    public var recentFolders: [RecentFolder] = []
-    /// The subfolder being browsed (inside the opened folder), if any.
-    public var browsedFolder: String?
+    /// The sidebar's folders, in the order they were added, each with a security-scoped bookmark.
+    public var folders: [SidebarFolder] = []
+    /// The folders open in the sidebar (paths).
+    public var openFolders: [String] = []
+    /// The selected folder: a sidebar folder or one below it.
+    public var selectedFolder: String?
+    /// The row at the top of the track list when it was last scrolled.
+    public var listTop: Track.ID?
+    /// The folder whose list is playing (the queue).
+    public var queueFolder: String?
     /// The file playing or paused last, and the place in it. The app reopens there, paused.
     public var lastFile: Track.ID?
     public var lastPosition: TimeInterval = 0
@@ -20,22 +25,52 @@ public struct SavedState: Codable, Equatable, Sendable {
     public var loopDefaults = LoopDefaults()
     /// Each file's loops, by path.
     public var loops: [Track.ID: SavedLoops] = [:]
+    /// The sidebar's width (points), once the user changed it.
+    public var sidebarWidth: Double?
 
     public init() {}
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = SavedState()
-        folderBookmark = try container.decodeIfPresent(Data.self, forKey: .folderBookmark)
-        folderPath = try container.decodeIfPresent(String.self, forKey: .folderPath)
-        recentFolders = try container.decodeIfPresent([RecentFolder].self, forKey: .recentFolders) ?? []
-        browsedFolder = try container.decodeIfPresent(String.self, forKey: .browsedFolder)
+        folders = try container.decodeIfPresent([SidebarFolder].self, forKey: .folders) ?? []
+        openFolders = try container.decodeIfPresent([String].self, forKey: .openFolders) ?? []
+        selectedFolder = try container.decodeIfPresent(String.self, forKey: .selectedFolder)
+        listTop = try container.decodeIfPresent(Track.ID.self, forKey: .listTop)
+        queueFolder = try container.decodeIfPresent(String.self, forKey: .queueFolder)
         lastFile = try container.decodeIfPresent(Track.ID.self, forKey: .lastFile)
         lastPosition = try container.decodeIfPresent(TimeInterval.self, forKey: .lastPosition) ?? defaults.lastPosition
         rate = try container.decodeIfPresent(Float.self, forKey: .rate) ?? defaults.rate
         volume = try container.decodeIfPresent(Float.self, forKey: .volume) ?? defaults.volume
         loopDefaults = try container.decodeIfPresent(LoopDefaults.self, forKey: .loopDefaults) ?? defaults.loopDefaults
         loops = try container.decodeIfPresent([Track.ID: SavedLoops].self, forKey: .loops) ?? [:]
+        sidebarWidth = try container.decodeIfPresent(Double.self, forKey: .sidebarWidth)
+        if folders.isEmpty { try migrate(from: decoder.container(keyedBy: Version2Keys.self)) }
+    }
+
+    /// 2.0 kept one open folder (and an Open Recent list, which isn't carried over).
+    private enum Version2Keys: String, CodingKey {
+        case folderBookmark, folderPath, browsedFolder
+    }
+
+    private mutating func migrate(from old: KeyedDecodingContainer<Version2Keys>) throws {
+        guard let bookmark = try old.decodeIfPresent(Data.self, forKey: .folderBookmark),
+              let path = try old.decodeIfPresent(String.self, forKey: .folderPath)
+        else { return }
+        folders = [SidebarFolder(path: path, bookmark: bookmark)]
+        let browsed = try old.decodeIfPresent(String.self, forKey: .browsedFolder).flatMap { $0.isPath(within: path) ? $0 : nil }
+        selectedFolder = browsed ?? path
+        // The folder is open, and so are the ones down to the selection, so it shows in the tree.
+        var open: [String] = []
+        var folder = URL(fileURLWithPath: selectedFolder ?? path).deletingLastPathComponent().libraryPath
+        while folder.isPath(within: path) {
+            open.insert(folder, at: 0)
+            folder = URL(fileURLWithPath: folder).deletingLastPathComponent().libraryPath
+        }
+        openFolders = open.first == path ? open : [path] + open
+        if let lastFile, lastFile.isPath(within: path) {
+            queueFolder = URL(fileURLWithPath: lastFile).deletingLastPathComponent().libraryPath
+        }
     }
 }
 
@@ -52,8 +87,8 @@ public struct SavedLoops: Codable, Equatable, Sendable {
     }
 }
 
-/// A folder in Open Recent: its path and a security-scoped bookmark to open it again.
-public struct RecentFolder: Codable, Equatable, Sendable {
+/// A folder in the sidebar: its path, and a security-scoped bookmark to open it again.
+public struct SidebarFolder: Codable, Equatable, Sendable {
     public var path: String
     public var bookmark: Data
 
@@ -63,4 +98,11 @@ public struct RecentFolder: Codable, Equatable, Sendable {
     }
 
     public var name: String { URL(fileURLWithPath: path).lastPathComponent }
+}
+
+public extension String {
+    /// Whether this path is `folder`'s or lies inside it (component-wise).
+    func isPath(within folder: String) -> Bool {
+        self == folder || hasPrefix(folder.hasSuffix("/") ? folder : folder + "/")
+    }
 }
