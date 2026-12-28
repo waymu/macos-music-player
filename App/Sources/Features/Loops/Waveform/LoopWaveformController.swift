@@ -43,6 +43,9 @@ final class LoopWaveformController {
     private(set) var isFitted = true
     /// Whether the zoom is at its limit (menu state).
     private(set) var isAtMaximumZoom = false
+    /// Whether Zoom In can zoom further (menu state): stored, so the menu hears the file's length arrive (the
+    /// viewport isn't observed, and a new file's first fitted viewport changes neither of the above).
+    private(set) var canZoomIn = false
     /// Follow playhead: on by default and for each new song; panning or zooming by hand turns it off.
     var isFollowing = true
 
@@ -216,12 +219,13 @@ final class LoopWaveformController {
         if isFitted != viewport.isZoomedToFit { isFitted = viewport.isZoomedToFit }
         let atLimit = viewport.duration > 0 && viewport.pointsPerSecond >= viewport.maximumPointsPerSecond * (1 - 1e-9)
         if isAtMaximumZoom != atLimit { isAtMaximumZoom = atLimit }
+        let zoomsIn = viewport.duration > 0 && !atLimit
+        if canZoomIn != zoomsIn { canZoomIn = zoomsIn }
         onChange?(.viewport)
     }
 
     // MARK: Zoom limits (menu state; zooming itself is in LoopWaveformController+Navigation.swift)
 
-    var canZoomIn: Bool { viewport.duration > 0 && !isAtMaximumZoom }
     var canZoomOut: Bool { !viewport.isZoomedToFit }
 
     // MARK: Playback
