@@ -91,10 +91,10 @@ extension AudioEngine {
     }
 }
 
-/// A file opened off the main actor, handed to it once (nothing else holds it).
+/// A file opened off the main actor (or why it couldn't be), handed to it once (nothing else holds it).
 struct OpenedFile: @unchecked Sendable {
     let url: URL
-    let file: AVAudioFile
+    let result: Result<AVAudioFile, AudioEngineError>
 }
 
 extension AudioEngine {

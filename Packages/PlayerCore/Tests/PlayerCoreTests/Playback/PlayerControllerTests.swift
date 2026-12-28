@@ -181,6 +181,20 @@ struct PlayerControllerTests {
         #expect(h.player.currentTrack?.id == "/renamed/2.mp3", "another folder's move changes nothing")
     }
 
+    /// A file that couldn't be played is passed over without trying it again: Next goes straight to the one after it.
+    @Test func aKnownUnplayableFileIsSkippedWithoutALoad() {
+        let h = PlayerHarness.make(trackCount: 3)
+        h.fake.failingURLs = [h.url(1)]
+        h.player.play(h.tracks, startingAt: 0)
+        h.player.next()
+        #expect(h.player.currentTrack == h.tracks[2] && h.player.unplayable == [h.tracks[1].id])
+        h.player.play(h.tracks, startingAt: 0)
+        let loads = h.fake.loadCount
+        h.player.next()
+        #expect(h.player.currentTrack == h.tracks[2])
+        #expect(h.fake.loadCount == loads + 1, "only the file after it is loaded")
+    }
+
     @Test func seekSkipAndThePositionIsSaved() {
         let h = PlayerHarness.make()
         h.player.play(h.tracks, startingAt: 0)

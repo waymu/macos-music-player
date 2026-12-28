@@ -147,6 +147,9 @@ public final class AudioEngine: AudioOutput {
     var pendingLoad: (item: Item, time: TimeInterval, plays: Bool)?
     /// Files opened off the main actor for a ``load(_:at:)`` to come (``openAhead(_:)``), and the task opening them.
     private var openedAhead: [URL: AVAudioFile] = [:]
+    /// Files that couldn't be opened ahead: their load fails at once, without trying again on the main actor (a file
+    /// that isn't audio can take a long time to be turned down).
+    private var failedAhead: [URL: AudioEngineError] = [:]
     private var openingAhead: [URL] = []
     private var openAheadTask: Task<Void, Never>?
 
@@ -180,6 +183,7 @@ public final class AudioEngine: AudioOutput {
     public func load(_ url: URL, at time: TimeInterval) throws(AudioEngineError) {
         pendingLoops = nil // a new item: the old one's loops don't apply
         let file: AVAudioFile
+        if let failure = failedAhead.removeValue(forKey: url) { throw failure }
         if let opened = openedAhead.removeValue(forKey: url) { file = opened } else { file = try AudioEngineError.openFile(url) }
         cancelResumeRetry()
         nextURL = nil
@@ -220,18 +224,24 @@ public final class AudioEngine: AudioOutput {
 
     public func openAhead(_ urls: [URL]) {
         openedAhead = openedAhead.filter { urls.contains($0.key) }
-        let wanted = urls.filter { openedAhead[$0] == nil }
+        failedAhead = failedAhead.filter { urls.contains($0.key) }
+        let wanted = urls.filter { openedAhead[$0] == nil && failedAhead[$0] == nil }
         guard wanted != openingAhead else { return } // already on their way
         openAheadTask?.cancel()
         openingAhead = wanted
         guard !wanted.isEmpty, !graph.isOffline else { return }
         openAheadTask = Task { [weak self] in
             let opened = await Task.detached(priority: .utility) {
-                wanted.compactMap { url in (try? AudioEngineError.openFile(url)).map { OpenedFile(url: url, file: $0) } }
+                wanted.map { url in OpenedFile(url: url, result: Result { () throws(AudioEngineError) in try AudioEngineError.openFile(url) }) }
             }.value
             guard let self, !Task.isCancelled else { return }
             openingAhead = []
-            for item in opened { openedAhead[item.url] = item.file }
+            for item in opened {
+                switch item.result {
+                case .success(let file): openedAhead[item.url] = file
+                case .failure(let error): failedAhead[item.url] = error
+                }
+            }
         }
     }
 

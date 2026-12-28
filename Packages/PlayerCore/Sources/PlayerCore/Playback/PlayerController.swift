@@ -150,8 +150,14 @@ public final class PlayerController {
     /// The next file, keeping the play/pause state. Nothing after the last file.
     public func next() {
         guard let index = currentIndex, index + 1 < files.count else { return }
-        currentIndex = index + 1
+        currentIndex = nextIndex(after: index)
         prepareCurrent(autoplay: isPlaying, startAt: 0)
+    }
+
+    /// The file after `index` that isn't known to be unplayable, so moving on doesn't try one again (§3); the very next
+    /// one if none is (it's tried, as a file you choose is).
+    private func nextIndex(after index: Int) -> Int {
+        files.indices.dropFirst(index + 1).first { !unplayable.contains(files[$0].id) } ?? index + 1
     }
 
     /// Back to the start of the file; in its first 3 seconds, to the previous file that can be played. With loops on,
@@ -305,8 +311,11 @@ public final class PlayerController {
         }
         scheduledNextIndex = url == nil ? nil : next
         output.setNext(url)
-        // Next and Previous open their file off the main actor, ahead of time.
-        output.openAhead([index + 1, index - 1].compactMap { files.indices.contains($0) && !unplayable.contains(files[$0].id) ? files[$0].url : nil })
+        // Next and Previous open their file off the main actor, ahead of time; two each way, so one that can't be
+        // played is known before it's reached and the one after it is ready.
+        output.openAhead([index + 1, index + 2, index - 1, index - 2].compactMap {
+            files.indices.contains($0) && !unplayable.contains(files[$0].id) ? files[$0].url : nil
+        })
     }
 
     /// The current file ended (or its loops finished): the next file plays; after the last one playback stops on it,
@@ -317,7 +326,7 @@ public final class PlayerController {
             Log.playback.notice("Reached the end of the folder")
             return prepareCurrent(autoplay: false, startAt: 0, skipsUnplayable: false)
         }
-        currentIndex = index + 1
+        currentIndex = nextIndex(after: index)
         prepareCurrent(autoplay: true, startAt: 0)
     }
 
