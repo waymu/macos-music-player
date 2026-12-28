@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds, signs, verifies and packages a Release build of Simple Music Player.
+# Builds, signs, verifies and packages a Release build of AB Loop Player.
 # release.yml (CI) and the local release checks both run this script, so a CI failure reproduces with one command.
 #
 #   VERSION=1.0.0 BUILD_NUMBER=7 SIGNING_IDENTITY=<SHA-1> [KEYCHAIN=<path>] scripts/build-release.sh
@@ -20,16 +20,16 @@
 #   JOBS               xcodebuild -jobs, default 8
 #   SKIP_DMG=1         stop after verifying the app
 #
-# Outputs (OUTPUT_DIR): the app, Simple-Music-Player-<version>.dmg + .sha256, and
-# Simple-Music-Player-<version>.dSYM.zip (debug symbols for symbolicating crash reports; never inside the app).
+# Outputs (OUTPUT_DIR): the app, AB-Loop-Player-<version>.dmg + .sha256, and
+# AB-Loop-Player-<version>.dSYM.zip (debug symbols for symbolicating crash reports; never inside the app).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-PROJECT=SimpleMusicPlayer.xcodeproj
-SCHEME=SimpleMusicPlayer
-APP_NAME="Simple Music Player"
+PROJECT=ABLoopPlayer.xcodeproj
+SCHEME=ABLoopPlayer
+APP_NAME="AB Loop Player"
 VERSION="${VERSION:-}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
 SIGNING_IDENTITY="${SIGNING_IDENTITY:-}"
@@ -137,7 +137,7 @@ ditto "$BUILT_APP" "$APP"
 
 # The app binary is stripped (project.yml); keep its debug symbols next to the DMG, checked to match it.
 DSYM="$BUILT_APP.dSYM"
-DSYM_ZIP="$OUTPUT_DIR/Simple-Music-Player-$VERSION.dSYM.zip"
+DSYM_ZIP="$OUTPUT_DIR/AB-Loop-Player-$VERSION.dSYM.zip"
 [[ -d "$DSYM" ]] || die "no dSYM at $DSYM"
 app_uuids="$(dwarfdump --uuid "$APP/Contents/MacOS/$APP_NAME" | awk '{ print $2 }' | sort)"
 dsym_uuids="$(dwarfdump --uuid "$DSYM" | awk '{ print $2 }' | sort)"
@@ -161,7 +161,7 @@ details="$(codesign -dvvv "$APP" 2>&1)"
 plist_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Contents/Info.plist"; }
 [[ "$(plist_value CFBundleShortVersionString)" == "$VERSION" ]] || die "CFBundleShortVersionString is not $VERSION"
 [[ "$(plist_value CFBundleVersion)" == "$BUILD_NUMBER" ]] || die "CFBundleVersion is not $BUILD_NUMBER"
-[[ "$(plist_value CFBundleIdentifier)" == "dev.simplemusicplayer.mac" ]] || die "unexpected bundle identifier"
+[[ "$(plist_value CFBundleIdentifier)" == "io.github.waymu.abloopplayer" ]] || die "unexpected bundle identifier"
 grep -q '<key>com.apple.security.app-sandbox</key>' <<<"$entitlements" || die "the app is not sandboxed"
 if grep -qE 'get-task-allow|temporary-exception' <<<"$entitlements"; then
   die "Release entitlements contain get-task-allow or a temporary exception"

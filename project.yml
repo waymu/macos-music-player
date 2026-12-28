@@ -1,7 +1,7 @@
-name: SimpleMusicPlayer
+name: ABLoopPlayer
 
 options:
-  bundleIdPrefix: dev.simplemusicplayer
+  bundleIdPrefix: io.github.waymu
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
@@ -26,7 +26,7 @@ packages:
     path: Packages/PlayerCore
 
 targets:
-  SimpleMusicPlayer:
+  ABLoopPlayer:
     type: application
     platform: macOS
     sources:
@@ -37,18 +37,18 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Simple Music Player
-        CFBundleName: Simple Music Player
+        CFBundleDisplayName: AB Loop Player
+        CFBundleName: AB Loop Player
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: public.app-category.music
         LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
-        NSHumanReadableCopyright: "Based on Simple Music Player for Android by Anrimian (GPL-3.0)."
+        NSHumanReadableCopyright: "Copyright © 2026 Waylon Huang"
     settings:
       base:
-        PRODUCT_NAME: Simple Music Player
-        PRODUCT_MODULE_NAME: SimpleMusicPlayer
-        PRODUCT_BUNDLE_IDENTIFIER: dev.simplemusicplayer.mac
+        PRODUCT_NAME: AB Loop Player
+        PRODUCT_MODULE_NAME: ABLoopPlayer
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.waymu.abloopplayer
         ENABLE_HARDENED_RUNTIME: YES
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: YES
@@ -56,11 +56,11 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         COMBINE_HIDPI_IMAGES: YES
-        CODE_SIGN_ENTITLEMENTS: App/SimpleMusicPlayer.entitlements
+        CODE_SIGN_ENTITLEMENTS: App/ABLoopPlayer.entitlements
       configs:
         Debug:
           # Debug builds may additionally read the generated demo/test library in /tmp.
-          CODE_SIGN_ENTITLEMENTS: App/SimpleMusicPlayer-Debug.entitlements
+          CODE_SIGN_ENTITLEMENTS: App/ABLoopPlayer-Debug.entitlements
         Release:
           # Strip the shipped binary. Xcode only strips on install/archive unless DEPLOYMENT_POSTPROCESSING is set;
           # unstripped, the universal binary is 28.7 MB, stripped 12.6 MB. "non-global" keeps the exported symbols
@@ -68,48 +68,48 @@ targets:
           DEPLOYMENT_POSTPROCESSING: YES
           STRIP_STYLE: non-global
 
-  SimpleMusicPlayerTests:
+  ABLoopPlayerTests:
     type: bundle.unit-test
     platform: macOS
     sources:
       - path: AppTests
     dependencies:
-      - target: SimpleMusicPlayer
+      - target: ABLoopPlayer
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.simplemusicplayer.mac.tests
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Simple Music Player.app/Contents/MacOS/Simple Music Player"
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.waymu.abloopplayer.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/AB Loop Player.app/Contents/MacOS/AB Loop Player"
         BUNDLE_LOADER: "$(TEST_HOST)"
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: YES
 
-  SimpleMusicPlayerUITests:
+  ABLoopPlayerUITests:
     type: bundle.ui-testing
     platform: macOS
     sources:
       - path: AppUITests
     dependencies:
-      - target: SimpleMusicPlayer
+      - target: ABLoopPlayer
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.simplemusicplayer.mac.uitests
-        TEST_TARGET_NAME: SimpleMusicPlayer
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.waymu.abloopplayer.uitests
+        TEST_TARGET_NAME: ABLoopPlayer
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: YES
 
 schemes:
-  SimpleMusicPlayer:
+  ABLoopPlayer:
     build:
       targets:
-        SimpleMusicPlayer: all
+        ABLoopPlayer: all
     run:
       config: Debug
     test:
       config: Debug
       targets:
-        - SimpleMusicPlayerTests
-        - SimpleMusicPlayerUITests
+        - ABLoopPlayerTests
+        - ABLoopPlayerUITests
     profile:
       config: Release
     archive:

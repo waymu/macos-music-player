@@ -2,7 +2,7 @@ import Foundation
 import PlayerCore
 
 /// How the app was launched. UI tests pass launch arguments (Debug only, except the update feed), e.g.
-/// `-SMPEphemeralDefaults YES -SMPTestFolder /private/tmp/SimpleMusicPlayerFixtures`.
+/// `-SMPEphemeralDefaults YES -SMPTestFolder /private/tmp/ABLoopPlayerFixtures`.
 struct LaunchEnvironment {
     /// A throwaway state store and settings (`-SMPEphemeralDefaults YES`): nothing is read from or written to the
     /// user's state.
@@ -81,10 +81,10 @@ struct LaunchEnvironment {
     func makeDefaults() -> UserDefaults {
         let name: String
         if let scratchStateName {
-            name = "SimpleMusicPlayer.Scratch.\(scratchStateName)"
+            name = "ABLoopPlayer.Scratch.\(scratchStateName)"
             if resetsScratchState { UserDefaults.standard.removePersistentDomain(forName: name) }
         } else if usesEphemeralState {
-            name = "SimpleMusicPlayer.Ephemeral"
+            name = "ABLoopPlayer.Ephemeral"
             UserDefaults.standard.removePersistentDomain(forName: name)
         } else {
             return .standard

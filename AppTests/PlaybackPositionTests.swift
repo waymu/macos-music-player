@@ -1,5 +1,5 @@
 import Testing
-@testable import SimpleMusicPlayer
+@testable import ABLoopPlayer
 
 /// The practice bar's playback slider (docs/design/v2-simple.md §1.4; tests map row 31): what VoiceOver reads, the 5 s
 /// steps of the arrow keys and VoiceOver (within the file), and its value moving only by whole points.

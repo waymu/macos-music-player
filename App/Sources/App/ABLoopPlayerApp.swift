@@ -2,7 +2,7 @@ import PlayerCore
 import SwiftUI
 
 @main
-struct SimpleMusicPlayerApp: App {
+struct ABLoopPlayerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {

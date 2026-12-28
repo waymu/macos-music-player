@@ -1,7 +1,7 @@
 import AppKit
 import PlayerCore
 import Testing
-@testable import SimpleMusicPlayer
+@testable import ABLoopPlayer
 
 /// The sidebar's folders, their bookmarks and what's restored (docs/design/v2-simple.md §1.2, §1.3, §3, §6).
 @MainActor

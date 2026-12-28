@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import SimpleMusicPlayer
+@testable import ABLoopPlayer
 
 /// The update notifier's app side: release notes for the window, and automatic checks never running in test runs.
 @Suite("Update notifier")

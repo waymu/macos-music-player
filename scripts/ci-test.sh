@@ -11,7 +11,7 @@
 #   core-strict  the same with a one-thread cooperative pool (LIBDISPATCH_COOPERATIVE_POOL_STRICT=1): catches code
 #              or tests that block a concurrency thread. Both run under a hang guard: no output for CORE_STALL_SECONDS
 #              (default 180) samples the test processes into RESULTS_DIR/<name>-hang.txt and fails the step.
-#   app        app unit tests (SimpleMusicPlayerTests, hosted: launches the app, so it needs a GUI session)
+#   app        app unit tests (ABLoopPlayerTests, hosted: launches the app, so it needs a GUI session)
 #   build      ad-hoc signed Release build + unsigned DMG through scripts/build-release.sh
 # UI steps (not part of `all`; they drive the GUI, so run them only on a machine nobody is using):
 #   audio      report the default output device; in CI (CI=true) install BlackHole 2ch if there is none
@@ -32,9 +32,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-PROJECT=SimpleMusicPlayer.xcodeproj
-SCHEME=SimpleMusicPlayer
-FIXTURES="${SMP_FIXTURES:-/private/tmp/SimpleMusicPlayerFixtures}"
+PROJECT=ABLoopPlayer.xcodeproj
+SCHEME=ABLoopPlayer
+FIXTURES="${SMP_FIXTURES:-/private/tmp/ABLoopPlayerFixtures}"
 FIXTURE_AUDIO_COUNT=12 # the audio files scripts/make-fixtures.sh makes (without Big and Huge)
 RESULTS_DIR="${RESULTS_DIR:-$ROOT/build/ci-results}"
 DERIVED="${DERIVED:-$ROOT/build/ci/DerivedData}"
@@ -249,7 +249,7 @@ step_app() {
   xcodebuild test -project "$PROJECT" -scheme "$SCHEME" -destination 'platform=macOS' \
     -derivedDataPath "$DERIVED" -jobs "$JOBS" -resultBundlePath "$bundle" \
    \
-    -only-testing:SimpleMusicPlayerTests CODE_SIGN_IDENTITY=- 2>&1 | tee "$RESULTS_DIR/app-tests.log" || status=$?
+    -only-testing:ABLoopPlayerTests CODE_SIGN_IDENTITY=- 2>&1 | tee "$RESULTS_DIR/app-tests.log" || status=$?
   summary_xcresult "$bundle" "App unit tests" "$status"
   return "$status"
 }
@@ -414,7 +414,7 @@ ui_run() {
 step_ui() {
   log "UI tests"
   ui_build
-  ui_run ui-tests -only-testing:SimpleMusicPlayerUITests
+  ui_run ui-tests -only-testing:ABLoopPlayerUITests
 }
 
 steps=("$@")

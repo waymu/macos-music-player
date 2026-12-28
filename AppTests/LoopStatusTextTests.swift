@@ -1,7 +1,7 @@
 import Foundation
 import PlayerCore
 import Testing
-@testable import SimpleMusicPlayer
+@testable import ABLoopPlayer
 
 /// The practice bar's status line, in the spec's exact words (docs/design/v2-simple.md §2.3; tests map row 12).
 @Suite("Loop status text")

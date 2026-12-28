@@ -38,8 +38,8 @@ struct UpdateView: View {
             ProgressView().progressViewStyle(.linear)
             buttonRow { Button("Cancel") { checker.cancelManualCheck() }.accessibilityIdentifier("update.cancel") }
         case .result(.updateAvailable(let release)):
-            headline("A new version of Simple Music Player is available.")
-            message(Text("Simple Music Player \(release.version.description) is available — you have \(currentVersion)."))
+            headline("A new version of AB Loop Player is available.")
+            message(Text("AB Loop Player \(release.version.description) is available — you have \(currentVersion)."))
             if !release.notes.isEmpty {
                 ScrollView {
                     Text(UpdateNotes.attributed(release.notes))
@@ -64,7 +64,7 @@ struct UpdateView: View {
             .padding(.top, 4)
         case .result(.upToDate):
             headline("You’re up to date.")
-            message(Text("Simple Music Player \(currentVersion) is the latest version."))
+            message(Text("AB Loop Player \(currentVersion) is the latest version."))
             okRow
         case .result(.failed(let error)):
             headline("Couldn’t check for updates.")

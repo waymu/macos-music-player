@@ -37,7 +37,7 @@ public struct WaveformAnalyzer: Sendable {
     var afterEachBuffer: (@Sendable (Int) -> Void)?
     /// Test hook: decode with AVAudioFile whenever the engine could play the file, as if AVAssetReader couldn't.
     var alwaysUsesAudioFile = false
-    private let analysisQueue = DispatchQueue(label: "dev.simplemusicplayer.waveform.analysis", qos: .utility)
+    private let analysisQueue = DispatchQueue(label: "io.github.waymu.abloopplayer.waveform.analysis", qos: .utility)
 
     /// - Parameter cache: Where finished waveforms are saved and looked up; `nil` to always decode.
     public init(cache: WaveformCache? = nil) {

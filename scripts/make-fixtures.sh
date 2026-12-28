@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Generates the test audio with ffmpeg: the practice course the UI suite opens, one file of each format for the
 # engine's tests, and (on request) the big folders for the scanning budgets. Sine tones, no tags: v2 shows file names.
-# Usage: scripts/make-fixtures.sh [output-dir]   (default: /private/tmp/SimpleMusicPlayerFixtures)
+# Usage: scripts/make-fixtures.sh [output-dir]   (default: /private/tmp/ABLoopPlayerFixtures)
 set -euo pipefail
 
-OUT="${1:-/private/tmp/SimpleMusicPlayerFixtures}"
+OUT="${1:-/private/tmp/ABLoopPlayerFixtures}"
 DURATION="${FIXTURE_DURATION:-24}"   # seconds per track; keep small
 command -v ffmpeg >/dev/null || { echo "ffmpeg is required (brew install ffmpeg)" >&2; exit 1; }
 

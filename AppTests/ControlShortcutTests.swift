@@ -1,6 +1,6 @@
 import AppKit
 import Testing
-@testable import SimpleMusicPlayer
+@testable import ABLoopPlayer
 
 /// The Controls shortcuts the key monitor runs before the menus: the same keys as their menu items (§4; tests map
 /// row 14). A key press that's none of them goes on to the menus as before.

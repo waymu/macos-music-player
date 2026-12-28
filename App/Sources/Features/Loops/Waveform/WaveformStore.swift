@@ -92,7 +92,7 @@ final class WaveformStore {
             let temporary = URL(fileURLWithPath: NSTemporaryDirectory())
             removeOldThrowawayCaches(in: temporary)
             return temporary
-                .appending(path: "SimpleMusicPlayer-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
+                .appending(path: "ABLoopPlayer-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
                 .appending(path: "Waveforms", directoryHint: .isDirectory)
         }
         return URL.cachesDirectory
@@ -100,13 +100,13 @@ final class WaveformStore {
             .appending(path: "Waveforms", directoryHint: .isDirectory)
     }
 
-    /// Earlier test and demo runs' folders (`SimpleMusicPlayer-<pid>`), older than a day, in the background.
+    /// Earlier test and demo runs' folders (`ABLoopPlayer-<pid>`), older than a day, in the background.
     private static func removeOldThrowawayCaches(in temporary: URL) {
-        let current = "SimpleMusicPlayer-\(ProcessInfo.processInfo.processIdentifier)"
+        let current = "ABLoopPlayer-\(ProcessInfo.processInfo.processIdentifier)"
         DispatchQueue.global(qos: .utility).async {
             let files = FileManager.default
             let folders = (try? files.contentsOfDirectory(at: temporary, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-            for folder in folders where folder.lastPathComponent.hasPrefix("SimpleMusicPlayer-") && folder.lastPathComponent != current {
+            for folder in folders where folder.lastPathComponent.hasPrefix("ABLoopPlayer-") && folder.lastPathComponent != current {
                 let modified = (try? folder.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
                 if modified < Date.now.addingTimeInterval(-86_400) { try? files.removeItem(at: folder) }
             }
