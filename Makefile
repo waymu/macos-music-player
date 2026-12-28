@@ -32,8 +32,8 @@ test-app: project   ## App unit tests
 test-ui: project fixtures  ## UI tests (drives the app; don't touch the mouse/keyboard)
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) -jobs $(JOBS) test -only-testing:SimpleMusicPlayerUITests
 
-fixtures:           ## Generate the fictional demo/test folder
-	@test -d "$(FIXTURES)/Aurora Fields" || scripts/make-fixtures.sh "$(FIXTURES)"
+fixtures:           ## Generate the test audio (the Course folder and one file per format)
+	@test -d "$(FIXTURES)/Formats" || scripts/make-fixtures.sh "$(FIXTURES)"
 
 run: build          ## Run with your own state
 	open "$(APP)"

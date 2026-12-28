@@ -11,11 +11,11 @@ are proposals; their owners fill in the final names.
 
 ## Before and after
 
-| Suite | Before (archive/v1.1-full) | After (v2.0.0) | 2.1 (v2.1/tests 39bb6ee on next/2.1 3542b65) |
+| Suite | Before (archive/v1.1-full) | After (v2.0.0) | 2.1 (next/2.1 e7f7112) |
 |---|---|---|---|
 | UI (XCUITest) | 178 tests (about 166 in a gate run), about 75 min on the desktop | 8, plus 1 opt-in perf test: 100 s of test time in the VM, 8/8 green (0596dff) | 8, plus 1 opt-in perf test: 104 s in the VM, 8/8 green |
 | App unit | 110 | 45, 0.2 s (reviewer, ef1fb46) | 24, 0.1 s |
-| Core (PlayerCore + DownloadCore) | 762 (678 + 84), about 9 s | 239, 3.1 s (reviewer, ef1fb46; youtube's loop tests to add) | 144, 3.7 s (both pools) |
+| Core (PlayerCore + DownloadCore) | 762 (678 + 84), about 9 s | 239, 3.1 s (reviewer, ef1fb46; youtube's loop tests to add) | 146, 3.2 s (both pools) |
 
 ## Behaviors and robustness cases → tests
 
@@ -57,6 +57,7 @@ are proposals; their owners fill in the final names.
 | 30 | **Random sequences of user actions** never crash or wedge the player or the engine | `PlayerControllerFuzzTests`, the engine fuzz test | core | reviewer |
 | 31 | The bar's title line (name, then the folder, dimmed) and plain playback slider: a click or drag seeks (never a loop), the arrow keys and VoiceOver move 5 s, VoiceOver reads "Position, 0:42 of 2:10", it moves twice a second while playing (§1.4) | `PlaybackPositionTests` (VoiceOver's words; steps stay within the file; it moves only by whole points); `PlaybackClockScheduleTests` (the times tick on a shared grid, nothing while paused, at most once a second when slow); `FormattingTests` (the times' text); `PracticeTests.testNextAndPreviousGoThroughTheFolder` (a click on the slider moves the place, never a loop); `LoopPlaybackTests.aJumpWhilePausedTellsTheBarThePlaceMoved` (a loop jump while paused moves the times and slider) | app, core, UI | youtube |
 | 32 | **2.0 → 2.1 loses nothing** (gate: `smp-team/lead/UpgradeSeed20.swift`, then `UpgradeCheck21.swift` in smp-ui-2): 2.0's folder becomes the first sidebar folder, its subfolder the selection (open down to it), the last file's folder the queue; the file and its place, loops, speed and volume carry over; 2.0's State.json is read once and never written; a damaged 2.1 file is set aside as State-2.1-unreadable.json, never touching 2.0's files; paths outside the folder don't reopen; the restore model brings back the sidebar, what's open, the selection, the list's place and the queue (§6) | `StateStoreTests` (`version2StateCarriesOver`, `version2sFileIsReadButNeverWritten`, `version2EdgeCases`, `damagedFilesNeverTouchVersion2sFiles`); `FolderAccessTests.aRelaunchRestoresTheSidebarSelectionAndQueue`; the gate's real 2.0.0 container run | core, app, gate | reviewer, youtube, lead |
+| 33 | The loop playing now stands out on the waveform, also in its pauses: its own colour, a solid outline, a ▶ label, and the list's ▶ in the same colour; VoiceOver's value "playing" (§1.4, §5) | `PracticeTests.testTheUsersExampleCountsDownThePauses` (loop 1's band is "playing" in its pause, loop 2's isn't; then loop 2's is) | UI | youtube |
 
 ## Manual checks (QA, at the gate)
 

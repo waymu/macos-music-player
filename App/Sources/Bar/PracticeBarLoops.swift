@@ -265,14 +265,17 @@ struct PracticeBarLoops: View {
     }
 }
 
-/// A line's number, with ▶ while its loop plays.
+/// A line's number, with ▶ while its loop plays, in the playing loop's colour.
 private struct LoopNumber: View {
     let id: LoopSection.ID
     let number: Int
     @Environment(PlayerController.self) private var player
 
     var body: some View {
-        Text(player.activeLoopSectionID == id ? "▶ \(number)" : "\(number)")
+        let isPlaying = player.activeLoopSectionID == id
+        Text(isPlaying ? "▶ \(number)" : "\(number)")
+            .fontWeight(isPlaying ? .semibold : nil)
+            .foregroundStyle(isPlaying ? Color(nsColor: LoopsStyle.activeLoopColor()) : .primary) // as its band on the waveform
     }
 }
 

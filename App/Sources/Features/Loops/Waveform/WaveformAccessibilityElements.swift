@@ -34,7 +34,8 @@ nonisolated final class WaveformPlayheadElement: NSAccessibilityElement {
     override func accessibilityPerformDecrement() -> Bool { let tree = tree; onMain { tree?.seekPlayhead(by: -5) }; return true }
 }
 
-/// A loop on the waveform: "Loop 2, 0:31 to 0:35, plays 3 times, on"; pressing it selects it (v2-simple.md §5).
+/// A loop on the waveform: "Loop 2, 0:31 to 0:35, plays 3 times, on", with the value "playing" while it plays; pressing
+/// it selects it (v2-simple.md §5).
 nonisolated final class WaveformLoopElement: NSAccessibilityElement {
     /// Weak: the lane (and its tree) can go while AppKit still holds an element.
     nonisolated(unsafe) private weak var tree: WaveformAccessibility?
@@ -51,6 +52,7 @@ nonisolated final class WaveformLoopElement: NSAccessibilityElement {
     override func isAccessibilityElement() -> Bool { true }
     override func isAccessibilityEnabled() -> Bool { true }
     override func accessibilityLabel() -> String? { let (tree, id) = (tree, loopID); return onMain { tree?.label(ofLoop: id) } }
+    override func accessibilityValue() -> Any? { let (tree, id) = (tree, loopID); return onMain { tree?.value(ofLoop: id) } }
     override func accessibilityFrame() -> NSRect { let (tree, id) = (tree, loopID); return onMain { tree?.frame(ofLoop: id) ?? .zero } }
     override func isAccessibilitySelected() -> Bool { let (tree, id) = (tree, loopID); return onMain { tree?.isSelected(id) ?? false } }
     override func accessibilityPerformPress() -> Bool { let (tree, id) = (tree, loopID); onMain { tree?.select(id) }; return true }

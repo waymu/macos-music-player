@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Shared visual constants of the Loops UI (spec §9).
@@ -27,6 +28,17 @@ enum LoopsStyle {
         case .off: 0.25
         }
         return opacity + (increasedContrast ? 0.15 : 0)
+    }
+}
+
+extension LoopsStyle {
+    /// The colour of the loop playing now (its band on the waveform, its ▶ in the list): orange beside the usual blue
+    /// accent and most others, blue when the accent is itself warm (red, orange, yellow), so it always stands out from
+    /// the other loops' accent tint (v2-simple.md §1.4).
+    static func activeLoopColor(accent: NSColor = .controlAccentColor) -> NSColor {
+        guard let rgb = accent.usingColorSpace(.sRGB), rgb.saturationComponent > 0.2 else { return .systemOrange }
+        let hue = rgb.hueComponent
+        return hue < 0.17 || hue > 0.94 ? .systemBlue : .systemOrange
     }
 }
 

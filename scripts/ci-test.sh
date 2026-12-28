@@ -35,7 +35,7 @@ cd "$ROOT"
 PROJECT=SimpleMusicPlayer.xcodeproj
 SCHEME=SimpleMusicPlayer
 FIXTURES="${SMP_FIXTURES:-/private/tmp/SimpleMusicPlayerFixtures}"
-FIXTURE_AUDIO_COUNT=33 # the audio files scripts/make-fixtures.sh makes (without Big and Huge)
+FIXTURE_AUDIO_COUNT=12 # the audio files scripts/make-fixtures.sh makes (without Big and Huge)
 RESULTS_DIR="${RESULTS_DIR:-$ROOT/build/ci-results}"
 DERIVED="${DERIVED:-$ROOT/build/ci/DerivedData}"
 JOBS="${JOBS:-8}"
@@ -101,10 +101,10 @@ EOF
 step_fixtures() {
   log "Fixture library"
   local count=0
-  # Hidden folders (e.g. .rowstates, the row-state tests' own files) don't count: the scanner skips them too, and
-  # counting them made every cache hit "regenerate", which needs ffmpeg the cached runs don't install.
+  # Hidden folders don't count: the scanner skips them too, and counting them made every cache hit "regenerate", which
+  # needs ffmpeg the cached runs don't install.
   [[ -d "$FIXTURES" ]] && count="$(find "$FIXTURES" -type f \( -name '*.mp3' -o -name '*.m4a' -o -name '*.flac' -o -name '*.wav' \) \
-    -not -path '*/Perf/*' -not -path '*/Big/*' -not -path '*/Huge/*' -not -path '*/.*' | wc -l | tr -d ' ')"
+    -not -path '*/Big/*' -not -path '*/Huge/*' -not -path '*/.*' | wc -l | tr -d ' ')"
   if [[ "$count" == "$FIXTURE_AUDIO_COUNT" ]]; then
     echo "Using the existing fixtures at $FIXTURES ($count audio files)"
   else
@@ -350,7 +350,7 @@ step_audio() {
     return 0
   fi
   if ! may_provision; then
-    echo "No default output device. Playback-dependent UI assertions will be skipped (SMP_NO_AUDIO_DEVICE=1)."
+    echo "No default output device: the UI suite's playback assertions need one, so they fail without it."
     summary "Audio: no output device (not provisioning outside CI)"
     return 0
   fi
@@ -405,8 +405,6 @@ ui_run() {
   local name="$1" status=0; shift
   local bundle="$RESULTS_DIR/$name.xcresult"
   rm -rf "$bundle"
-  # TEST_RUNNER_-prefixed variables reach the UI test process (prefix stripped).
-  if ! audio_devices check >/dev/null 2>&1; then export TEST_RUNNER_SMP_NO_AUDIO_DEVICE=1; fi
   xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -destination 'platform=macOS' \
     -derivedDataPath "$DERIVED" -resultBundlePath "$bundle" "$@" 2>&1 | tee "$RESULTS_DIR/$name.log" || status=$?
   summary_xcresult "$bundle" "$name" "$status"
