@@ -25,7 +25,8 @@ final class WindowLayoutController: NSViewController {
         // The bar sets its own height (its divider); it's given the window's for keeping the list's three rows.
         let room = BarRoom()
         barRoom = room
-        bar = Self.host(PracticeBar(room: room), app: app, sizing: [.intrinsicContentSize])
+        // Its height comes from the bar (BarRoom.barHeight) as a constraint, not by measuring the bar on every update.
+        bar = Self.host(PracticeBar(room: room), app: app)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -54,8 +55,11 @@ final class WindowLayoutController: NSViewController {
         for view in [columns.view, bar.view] { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         columns.view.setContentHuggingPriority(.defaultLow, for: .vertical)
         bar.view.setContentHuggingPriority(.required, for: .vertical)
+        let barHeight = bar.view.heightAnchor.constraint(equalToConstant: barRoom.barHeight)
+        barHeight.isActive = true
         view = DropZone(app: app, content: stack)
         follow({ [app] in app.browser.hasFolders }) { [bar] in bar.view.isHidden = !$0 }
+        follow({ [barRoom] in barRoom.barHeight }) { barHeight.constant = $0 }
     }
 
     /// The bar is given the window's height again when it changes (a resize), never per action.
