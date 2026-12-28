@@ -184,6 +184,7 @@ private extension NSView {
         let sidebar = (firstSubview { $0 is NSSplitView } as? NSSplitView)?.arrangedSubviews.first
         var stack = subviews
         while let view = stack.popLast() {
+            if view is TrackTable.Table { continue } // AppKit rows with their own labels: nothing unnamed inside
             stack.append(contentsOf: view.subviews)
             let namedHere = view.accessibilityIdentifier() == Self.namedHere
             guard view.accessibilityRole() == .group, namedHere || (view.accessibilityLabel() ?? "").isEmpty else { continue }
