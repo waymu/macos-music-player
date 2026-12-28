@@ -44,10 +44,10 @@ published next to it.
 
 **New versions.** The app looks for a new release on GitHub when you open it, at most once a day, and with
 **AB Loop Player › Check for Updates…**. When there is one, it shows what's new and a Download button; nothing
-installs by itself. The check sends only the app's version: no account, no cookies, no tracking. Every release is
-signed with the same certificate (SHA-1 `F967D90BC5340DC6329FD10ECEB76398695B525F`), so a new version keeps your
-folders and loops. A new version downloaded in a browser is blocked once in the same way; the Terminal commands
-above, with its version number, avoid that.
+installs by itself. The check sends only the app's version: no account, no cookies, no tracking. Every release from
+2.1.0 on is signed with the same certificate (SHA-1 `F967D90BC5340DC6329FD10ECEB76398695B525F`), so a new
+version keeps your folders and loops. A new version downloaded in a browser is blocked once in the same way; the
+Terminal commands above, with its version number, avoid that.
 
 ## Use
 
@@ -80,11 +80,11 @@ make test       # package tests, app unit tests and UI tests
 make project    # just generate ABLoopPlayer.xcodeproj, to open in Xcode
 ```
 
-`App/` is the SwiftUI app; `Packages/PlayerCore/` holds everything that isn't UI (folders, playback, loops, the saved
-state, waveforms), unit tested with Swift Testing. Swift 6 with strict concurrency, App Sandbox, no third-party
-dependencies. The spec is [docs/design/v2-simple.md](docs/design/v2-simple.md),
-[docs/v2-tests.md](docs/v2-tests.md) maps every test to it, and [docs/RELEASING.md](docs/RELEASING.md) covers
-releases.
+`App/` is the app (AppKit windows and views, SwiftUI for the menus and a few states); `Packages/PlayerCore/` holds
+everything that isn't UI (folders, playback, loops, the saved state, waveforms), unit tested with Swift Testing. Swift 6
+with strict concurrency, App Sandbox, no third-party dependencies. The spec is
+[docs/design/v2-simple.md](docs/design/v2-simple.md), [docs/v2-tests.md](docs/v2-tests.md) maps every test to it, and
+[docs/RELEASING.md](docs/RELEASING.md) covers releases.
 
 ## Troubleshooting
 

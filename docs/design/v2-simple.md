@@ -9,9 +9,10 @@ as they ask, with pauses to repeat after it. There's no library, no settings and
 ## 1. The window
 
 There's one window: a sidebar of folders on the left, the track list on the right, and the practice bar at the bottom.
-There's no inspector and no search. Its title is the selected folder's name ("AB Loop Player" when none is
-selected). It opens at 900 × 720 pt, and its minimum size is 900 × 640 pt; the sidebar is 180–320 pt wide (220 at
-first) and can be hidden. Closing the window quits the app (after saving).
+There's no inspector and no search. Its title is the selected folder's name (none when no folder is selected, never the
+app's name). It opens at 900 × 692 pt (less on a smaller screen, down to the minimum), and its minimum size is
+900 × 600 pt; the sidebar is 180–320 pt wide (220 at first) and can be hidden. Closing the window quits the app (after
+saving).
 
 **Everything about loops happens in this one window,** in the practice bar at the bottom. There's no loop window,
 popover, sheet or Edit Loops… command. When a file has several loops, the bar lists them all, one line
@@ -45,9 +46,10 @@ The sketch shows the user's example: loops X, Y and Z (numbered 1, 2, 3), each p
 and 2 s between loops. Playback is in Y's pause after its first play.
 
 ### 1.1 Header (the title bar)
-- One sidebar toggle, next to the window's buttons, in the same place whether the sidebar shows or not; View › Show/Hide
-  Sidebar (⌃⌘S) and dragging the sidebar closed do the same, and it's remembered. No toolbar: nothing else to show,
-  and nothing that can overflow into a "»" while the sidebar opens. No Back button, no path, no Open Folder… button.
+- One sidebar toggle, the system's, next to the window's buttons, in the same place whether the sidebar shows or not
+  (decisions 37 and 40); View › Show/Hide Sidebar (⌃⌘S) and dragging the sidebar closed do the same, and it's
+  remembered. The standard toolbar holds only that toggle and the sidebar's separator, so nothing can overflow into a
+  "»" while the sidebar opens. No Back button, no path, no Open Folder… button.
 - The window title is the selected folder's name.
 
 ### 1.2 The sidebar: your folders, as trees (like Finder)
