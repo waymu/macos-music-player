@@ -21,15 +21,16 @@ public final class AudioEngine: AudioOutput {
     public private(set) var isPlaying = false
 
     public var currentTime: TimeInterval {
+        if let pendingLoad { return min(max(0, pendingLoops?.time ?? pendingLoad.time), pendingLoad.item.duration) }
         guard let item else { return 0 }
         if let jump = pendingLoops?.time { return min(max(0, jump), item.duration) }
         return Double(currentFrame) / item.sampleRate
     }
 
-    public var duration: TimeInterval { item?.duration ?? 0 }
+    public var duration: TimeInterval { (pendingLoad?.item ?? item)?.duration ?? 0 }
 
     public var loopStatus: LoopStatus? {
-        guard pendingLoops == nil else { return nil }
+        guard pendingLoops == nil, pendingLoad == nil else { return nil }
         let time = timelinePosition
         if let tail, time >= tail.timelineStart { return nil }
         return loopSchedule(at: time)?.status(at: time, timing: loopTiming)
@@ -48,7 +49,7 @@ public final class AudioEngine: AudioOutput {
         didSet {
             rate = Self.sanitize(rate, in: Self.rateRange, default: oldValue)
             guard rate != oldValue, let graph = builtGraph else { return }
-            applyPendingLoops()
+            applyPending()
             let factor = Double(rate / oldValue)
             if graph.requiresReconnect(forRate: rate) {
                 restartPlayback(scalingPausesBy: factor) { graph.setRate(rate) }
@@ -141,6 +142,9 @@ public final class AudioEngine: AudioOutput {
     private var ioPauseTask: Task<Void, Never>?
     /// A loops change waiting for the next main-actor turn (``setLoops(_:from:)``).
     var pendingLoops: (sequence: LoopSequence?, time: TimeInterval?)?
+    /// A loaded item waiting for the next main-actor turn to replace the playing one (``load(_:at:)``), and whether
+    /// ``play()`` was asked for meanwhile.
+    var pendingLoad: (item: Item, time: TimeInterval, plays: Bool)?
     /// Files opened off the main actor for a ``load(_:at:)`` to come (``openAhead(_:)``), and the task opening them.
     private var openedAhead: [URL: AVAudioFile] = [:]
     private var openingAhead: [URL] = []
@@ -169,19 +173,49 @@ public final class AudioEngine: AudioOutput {
     /// Loads `url` paused at `time`. Clears the loop region and the item given to ``setNext(_:)``.
     /// On failure nothing changes.
     /// - Throws: ``AudioEngineError`` when the file is missing, unsupported or unreadable.
+    ///
+    /// Real-time, the file is opened now (so a failure throws here) and replaces the playing one in a later main-actor
+    /// turn, after the UI has updated: the player's stop waits for the render thread (§8). Until then the position and
+    /// length read as the new item's, ``play()`` is remembered for it, and the old item's completions are ignored.
     public func load(_ url: URL, at time: TimeInterval) throws(AudioEngineError) {
         pendingLoops = nil // a new item: the old one's loops don't apply
         let file: AVAudioFile
         if let opened = openedAhead.removeValue(forKey: url) { file = opened } else { file = try AudioEngineError.openFile(url) }
         cancelResumeRetry()
+        nextURL = nil
+        let item = Item(url: url, file: file)
+        guard !graph.isOffline else { return install(item, at: time) }
+        pendingLoad = (item, time, false)
+        applyPendingSoon()
+    }
+
+    /// Makes `item` the current one, paused at `time`.
+    private func install(_ item: Item, at time: TimeInterval) {
         haltPlayer()
         stopRendering()
-        nextURL = nil
         clearLoops()
-        graph.connect(sampleRate: file.processingFormat.sampleRate)
-        let item = Item(url: url, file: file)
+        graph.connect(sampleRate: item.sampleRate)
         self.item = item
         startSegment(from: Self.frame(for: time, in: item))
+    }
+
+    /// Applies what ``load(_:at:)`` and ``setLoops(_:from:)`` left for a later turn: the item, then its loops.
+    func applyPending() {
+        if let pending = pendingLoad {
+            pendingLoad = nil
+            install(pending.item, at: pending.time)
+            if pending.plays {
+                do { try play() } catch { delegate?.audioOutputDidFail(error) }
+            }
+        }
+        applyPendingLoops()
+    }
+
+    /// Applies the pending work in a later main-actor turn: after this one's UI update and the run loop's sleep.
+    func applyPendingSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(1)) { [weak self] in
+            MainActor.assumeIsolated { self?.applyPending() }
+        }
     }
 
     public func openAhead(_ urls: [URL]) {
@@ -202,6 +236,10 @@ public final class AudioEngine: AudioOutput {
     }
 
     public func setNext(_ url: URL?) {
+        if pendingLoad != nil { // the new item's segment schedules it
+            nextURL = url
+            return
+        }
         applyPendingLoops()
         guard url != nextURL else { return }
         nextURL = url
@@ -217,6 +255,10 @@ public final class AudioEngine: AudioOutput {
     /// Starts or resumes playback. After the item ended, it restarts it.
     /// - Throws: ``AudioEngineError/outputUnavailable`` if audio output can't start.
     public func play() throws(AudioEngineError) {
+        if pendingLoad != nil {
+            pendingLoad?.plays = true
+            return
+        }
         applyPendingLoops()
         cancelResumeRetry()
         guard !isPlaying, item != nil else { return }
@@ -246,7 +288,8 @@ public final class AudioEngine: AudioOutput {
     }
 
     public func pause() {
-        applyPendingLoops()
+        if pendingLoad != nil { pendingLoad?.plays = false }
+        applyPending()
         cancelResumeRetry()
         guard isPlaying else { return }
         pausedSampleTime = timelinePosition
@@ -269,6 +312,7 @@ public final class AudioEngine: AudioOutput {
 
     public func stop() {
         pendingLoops = nil
+        pendingLoad = nil
         cancelResumeRetry()
         haltPlayer()
         isPlaying = false
@@ -286,7 +330,7 @@ public final class AudioEngine: AudioOutput {
     /// Seeks within the item. With a loop region set: before it is a lead-in, inside keeps the current
     /// repeat, at or after its end moves to its start.
     public func seek(to time: TimeInterval) {
-        applyPendingLoops()
+        applyPending()
         guard let item else { return }
         let frame = Self.frame(for: time, in: item)
         settleLoops(at: timelinePosition)

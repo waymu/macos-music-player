@@ -9,12 +9,10 @@ extension AudioEngine {
     /// reads as the jump's target and there's no loop status (the new loop's first play); any other call applies it
     /// first, so nothing acts on a stale state. Offline (tests) it's applied at once.
     public func setLoops(_ sequence: LoopSequence?, from time: TimeInterval?) {
-        applyPendingLoops()
+        if pendingLoad == nil { applyPendingLoops() } // with an item to come, its loops replace any pending ones
         guard !graph.isOffline else { return applyLoops(sequence, from: time) }
         pendingLoops = (sequence, time)
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(1)) { [weak self] in
-            MainActor.assumeIsolated { self?.applyPendingLoops() }
-        }
+        applyPendingSoon()
     }
 
     /// Applies a loops change that's waiting for its turn, if any.
@@ -243,7 +241,7 @@ extension AudioEngine {
     /// start, without loops).
     func finishLoopsWithItem() {
         loopFinishTask = nil
-        guard loop != nil else { return }
+        guard loop != nil, pendingLoad == nil else { return } // with an item to come, the old one's end doesn't count
         haltPlayer()
         clearLoops()
         segment = nil

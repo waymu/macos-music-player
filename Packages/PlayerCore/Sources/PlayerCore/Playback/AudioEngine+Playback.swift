@@ -62,6 +62,7 @@ extension AudioEngine {
     }
 
     func segmentDidFinish(token: Int) {
+        guard pendingLoad == nil else { return } // the old item's: it's being replaced
         if loop != nil { return loopStepDidRender(token: token) }
         if token == segment?.token {
             if let upcoming { advance(to: upcoming) } else { finishItem() }
