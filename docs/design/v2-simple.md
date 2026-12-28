@@ -236,7 +236,7 @@ Quoted text is the app's wording; the app itself uses curly apostrophes (’).
 | The waveform can't be drawn | "The waveform can’t be shown because the file couldn’t be read." (or "…couldn’t be found.", "…for this audio format.") |
 | A file can't be played | Its row is greyed: "Can't play this file". Playback skips it at once. |
 | A file was moved or deleted while playing or waiting its turn | The next track plays, and the list refreshes. |
-| The saved loops can't be read (a damaged file) | Once: "Your saved loops couldn't be opened, so the app started fresh. The old file was kept." with OK. The damaged file is set aside as State-2.1-unreadable.json (replacing an older one), never overwritten by the fresh state. |
+| The saved loops can't be read (a damaged file) | Once: "Your saved loops couldn't be opened, so the app started fresh. The old file was kept." with OK. The damaged file is set aside as State-2.1-unreadable.json (-unreadable-2.json and so on if there's one already), never replaced by 2.0's state or the next save. If it can't be moved, it stays, and nothing is saved that session. |
 | The file has no loops | The loop list's one line: "Drag across the waveform to make a loop" |
 | Playing / pause countdown | The status line (§2.3) |
 | A new version is out (checked about 10 s after launch, at most once a day) | A window with what's new: **Skip This Version**, **Remind Me Later**, **Download** (opens the release's DMG). |
