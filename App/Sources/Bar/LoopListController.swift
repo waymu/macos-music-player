@@ -30,6 +30,8 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
     private var shown = Shown()
     /// Whether the pointer is over the list (it doesn't scroll by itself then: the user may be about to edit a line).
     private var isPointerOver = false
+    /// Selects the line a click goes to, on its controls too, while the list is in a window.
+    private var clickMonitor: Any?
 
     /// What the lines show: the file shown and its length, its loops, the selected one and the playing one.
     fileprivate struct Shown: Equatable {
@@ -91,7 +93,6 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         table.dataSource = self
         table.delegate = self
         table.target = self
-        table.action = #selector(clicked)
         table.doubleAction = #selector(doubleClicked)
         table.menu = NSMenu()
         table.menu?.delegate = table
@@ -182,9 +183,28 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
     fileprivate var actions: LoopActions { LoopActions(player: player, loops: model, undoManager: view.window?.undoManager) }
     fileprivate var defaultPlays: Int { player.loopDefaults.repeatCount ?? 3 }
 
-    /// Selects a line's loop at once (not after the double-click wait).
-    @objc private func clicked() {
-        guard let trackID = shown.trackID, let section = shown.sections[safe: table.clickedRow] else { return }
+    // A click anywhere on a line selects its loop at once (not after the double-click wait), also on one of its
+    // controls, which take the click themselves.
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            self?.select(at: event)
+            return event
+        }
+    }
+
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        clickMonitor.map(NSEvent.removeMonitor)
+        clickMonitor = nil
+    }
+
+    private func select(at event: NSEvent) {
+        guard event.window === table.window, let trackID = shown.trackID else { return }
+        let point = table.convert(event.locationInWindow, from: nil)
+        guard table.visibleRect.contains(point), let section = shown.sections[safe: table.row(at: point)],
+              model.selection(in: trackID) != section.id
+        else { return }
         model.select(section.id, in: trackID)
     }
 
