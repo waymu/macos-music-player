@@ -157,15 +157,18 @@ final class FolderBrowser {
             store.update { $0.selectedFolder = path }
         }
         updateList()
+        // Not again while it's being read (just added, opened at launch or located) or was read moments ago.
         let recentlyRead = lastRead[root.id].map { ContinuousClock.now - $0 < .seconds(2) } ?? false
-        if !recentlyRead, let index = roots.firstIndex(where: { $0.id == root.id }) { scan(index) }
+        if scans[root.id] == nil, !recentlyRead, let index = roots.firstIndex(where: { $0.id == root.id }) { scan(index) }
     }
 
     /// The app became active: sidebar folders that couldn't be found are looked for again (a drive plugged back in), and
     /// the selected folder is read again.
     func refresh() {
         for index in roots.indices where roots[index].problem != nil { open(index) }
-        guard let id = selectedRoot?.id, let index = roots.firstIndex(where: { $0.id == id }), roots[index].problem == nil else { return }
+        guard let id = selectedRoot?.id, scans[id] == nil, let index = roots.firstIndex(where: { $0.id == id }),
+              roots[index].problem == nil
+        else { return }
         scan(index)
     }
 

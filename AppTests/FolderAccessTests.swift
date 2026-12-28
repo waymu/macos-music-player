@@ -39,9 +39,9 @@ struct FolderAccessTests {
         #expect(browser.roots.isEmpty && browser.selection == nil && browser.tracks.isEmpty, "the files stay; the sidebar forgets")
     }
 
-    /// The app became active while the queue's folder was still being read at launch, so it's read again: the queue's
-    /// list waits for that read instead of coming back empty (§6).
-    @Test func theQueuesListWaitsOutAReadThatsReplaced() async throws {
+    /// The app became active while the queue's folder was still being read at launch: the queue's list waits for that
+    /// read (it isn't started again) instead of coming back empty (§6).
+    @Test func theQueuesListWaitsForTheLaunchRead() async throws {
         let folder = try makeFolder(["Lesson 1/01.mp3", "Lesson 1/02.mp3", "Lesson 2/01.mp3"])
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = StateStore(fileURL: nil)
