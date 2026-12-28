@@ -1,10 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// The `[−] value [+]` stepper of the practice bar (v2-simple.md §1.3).
+/// The `[−] value [+]` stepper of the practice bar (v2-simple.md §1.4).
 ///
-/// − / + repeat while held; ⌥-click (and ⇧↑/↓ while typing) take the large step. A click on the value types a new
-/// one: ↑/↓ act like − / +, Return or leaving commits, Esc reverts. The text field exists only while typing, so showing
+/// − / + repeat while held. A click on the value types a new one: ↑/↓ act like − / +, Return or leaving commits, Esc
+/// reverts. The text field exists only while typing, so showing
 /// another file's loops creates no AppKit views (the 16 ms stall budget, §8). A typed value commits to what it was
 /// typed for, also when the line shows another loop by then (its `field` changes, which ends the typing).
 struct LoopStepperField<Field: Hashable>: View {
@@ -12,6 +12,8 @@ struct LoopStepperField<Field: Hashable>: View {
     let title: String
     /// The current value as shown (e.g. "3", "1 s").
     let text: String
+    /// The value for VoiceOver, when it differs ("1 second").
+    var spokenText: String?
     /// One width for every stepper, so the − and + buttons line up in a column.
     var fieldWidth: CGFloat = 64
     var canDecrement = true
@@ -21,9 +23,8 @@ struct LoopStepperField<Field: Hashable>: View {
     let focus: FocusState<Field?>.Binding
     /// What's edited (a loop, or a file's pause between loops).
     let field: Field
-    /// Called with `large: true` for ⌥-click / ⇧-arrow.
-    let decrement: (_ large: Bool) -> Void
-    let increment: (_ large: Bool) -> Void
+    let decrement: () -> Void
+    let increment: () -> Void
     /// Applies a typed value; `false` rejects it (a beep, and the value shows again).
     let commit: (String) -> Bool
 
@@ -38,7 +39,7 @@ struct LoopStepperField<Field: Hashable>: View {
 
     var body: some View {
         HStack(spacing: 3) {
-            Button { decrement(Self.isOptionDown) } label: { Image(systemName: "minus") }
+            Button(action: decrement) { Image(systemName: "minus") }
                 .buttonStyle(LoopNudgeButtonStyle())
                 .buttonRepeatBehavior(.enabled)
                 .disabled(!canDecrement)
@@ -57,16 +58,16 @@ struct LoopStepperField<Field: Hashable>: View {
             .frame(width: fieldWidth)
             .disabled(!isFieldEnabled)
             .accessibilityLabel(title)
-            .accessibilityValue(text)
+            .accessibilityValue(spokenText ?? text)
             .accessibilityAdjustableAction { direction in
                 switch direction {
-                case .increment: if canIncrement { increment(false) }
-                case .decrement: if canDecrement { decrement(false) }
+                case .increment: if canIncrement { increment() }
+                case .decrement: if canDecrement { decrement() }
                 @unknown default: break
                 }
             }
             .accessibilityIdentifier(identifier)
-            Button { increment(Self.isOptionDown) } label: { Image(systemName: "plus") }
+            Button(action: increment) { Image(systemName: "plus") }
                 .buttonStyle(LoopNudgeButtonStyle())
                 .buttonRepeatBehavior(.enabled)
                 .disabled(!canIncrement)
@@ -90,18 +91,13 @@ struct LoopStepperField<Field: Hashable>: View {
         .onExitCommand { typing?.draft = nil }
         .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
             commitDraft()
-            let large = press.modifiers.contains(.shift)
             if press.key == .upArrow {
-                if canIncrement { increment(large) }
+                if canIncrement { increment() }
             } else if canDecrement {
-                decrement(large)
+                decrement()
             }
             return .handled
         }
-    }
-
-    private static var isOptionDown: Bool {
-        NSEvent.modifierFlags.contains(.option)
     }
 
     private func commitDraft() {

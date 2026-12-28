@@ -1,7 +1,7 @@
 import PlayerCore
 import SwiftUI
 
-/// The practice bar's loop rows (docs/design/v2-simple.md §1.3, rows 3–4): the file's Loops switch, its pause between
+/// The practice bar's loop rows (docs/design/v2-simple.md §1.4, rows 3–4): the file's Loops switch, its pause between
 /// loops and the status line; then every loop, one line each in time order, edited in place. Selection is shared with
 /// the waveform through ``LoopsSession``. What changes while playing (the playing loop's ▶, the selection, the status
 /// line) is read by small views of its own, so a loop starting doesn't evaluate every line again.
@@ -9,8 +9,8 @@ struct PracticeBarLoops: View {
     let track: Track
     let loops: TrackLoops?
     let duration: TimeInterval
-    /// The loop list's height; `nil` fits the loops (up to four lines, then it scrolls).
-    let listHeight: CGFloat?
+    /// The loop list's height (the bar's divider sets it; it fits up to four lines by default, then scrolls).
+    let listHeight: CGFloat
 
     static let rowHeight: CGFloat = 30
     static let titlesHeight: CGFloat = 16
@@ -53,7 +53,7 @@ struct PracticeBarLoops: View {
                             .accessibilityIdentifier("loops.hint")
                     }
                 }
-                .frame(height: listHeight ?? Self.fittedListHeight(count: sections.count))
+                .frame(height: listHeight)
         }
     }
 
@@ -71,13 +71,14 @@ struct PracticeBarLoops: View {
                 LoopStepperField(
                     title: String(localized: "Pause between loops"),
                     text: LoopText.pause(loops?.pauseBetweenSections ?? 0),
+                    spokenText: LoopText.spokenPause(loops?.pauseBetweenSections ?? 0),
                     canDecrement: (loops?.pauseBetweenSections ?? 0) > LoopSection.pauseRange.lowerBound,
                     canIncrement: (loops?.pauseBetweenSections ?? 0) < LoopSection.pauseRange.upperBound,
                     identifier: "loops.pauseBetween",
                     focus: $focus,
                     field: .pauseBetweenLoops(track.id),
-                    decrement: { _ in setPauseBetweenLoops(up: false) },
-                    increment: { _ in setPauseBetweenLoops(up: true) },
+                    decrement: { setPauseBetweenLoops(up: false) },
+                    increment: { setPauseBetweenLoops(up: true) },
                     commit: { text in
                         guard let seconds = LoopText.parsePause(text) else { return false }
                         actions.setPauseBetweenLoops(seconds, in: track.id)
@@ -219,8 +220,8 @@ struct PracticeBarLoops: View {
             identifier: "loops.row.\(index).times",
             focus: $focus,
             field: .plays(section.id),
-            decrement: { _ in setPlays(section, (count ?? 2) - 1) },
-            increment: { _ in setPlays(section, (count ?? 0) + 1) },
+            decrement: { setPlays(section, (count ?? 2) - 1) },
+            increment: { setPlays(section, (count ?? 0) + 1) },
             commit: { text in
                 guard let plays = LoopText.parsePlays(text) else { return false }
                 setPlays(section, plays)
@@ -234,14 +235,15 @@ struct PracticeBarLoops: View {
         return LoopStepperField(
             title: String(localized: "\(name), pause between plays"),
             text: LoopText.pause(pause),
+            spokenText: LoopText.spokenPause(pause),
             fieldWidth: 52,
             canDecrement: pause > LoopSection.pauseRange.lowerBound,
             canIncrement: pause < LoopSection.pauseRange.upperBound,
             identifier: "loops.row.\(index).pause",
             focus: $focus,
             field: .pause(section.id),
-            decrement: { _ in update(section, .changePause) { $0.pauseBetweenRepeats = LoopText.nudgedPause(pause, up: false) } },
-            increment: { _ in update(section, .changePause) { $0.pauseBetweenRepeats = LoopText.nudgedPause(pause, up: true) } },
+            decrement: { update(section, .changePause) { $0.pauseBetweenRepeats = LoopText.nudgedPause(pause, up: false) } },
+            increment: { update(section, .changePause) { $0.pauseBetweenRepeats = LoopText.nudgedPause(pause, up: true) } },
             commit: { text in
                 guard let seconds = LoopText.parsePause(text) else { return false }
                 update(section, .changePause) { $0.pauseBetweenRepeats = seconds }
@@ -327,12 +329,17 @@ private struct LoopStatusLine: View {
         TimelineView(.playback(every: 0.5, paused: !player.isPlaying)) { _ in
             let _ = player.seekRevision
             let phase = LoopPhase(state: player.loopState, status: player.loopStatus, loops: loops)
-            Text(LoopPhase.status(phase, loops: loops))
+            Text(LoopsSession.shared.showsTooShortHint ? LoopText.tooShort : LoopPhase.status(phase, loops: loops))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .lineLimit(1)
                 .frame(minWidth: 230, alignment: .trailing)
                 .accessibilityIdentifier("loops.status")
+        }
+        // VoiceOver hears the loop's number when playback moves to another loop (§5).
+        .onChange(of: player.activeLoopSectionID) { _, id in
+            guard let id, player.isPlaying else { return }
+            AccessibilityNotification.Announcement(LoopPhase.name(id, loops)).post()
         }
     }
 }
