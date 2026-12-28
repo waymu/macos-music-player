@@ -37,8 +37,7 @@ final class PracticeTests: PracticeTestCase {
 
         sidebarFolder("Course").click()
         XCTAssertTrue(isPlaying, "browsing doesn't stop playback")
-        for _ in 0..<50 where trackNames != everything { Thread.sleep(forTimeInterval: 0.1) }
-        XCTAssertEqual(trackNames, everything, "the course's list again")
+        waitUntil("the course's list again") { self.trackNames == everything }
         XCTAssertEqual(barTitle, "1 Bonus", "browsing doesn't change what plays")
     }
 
