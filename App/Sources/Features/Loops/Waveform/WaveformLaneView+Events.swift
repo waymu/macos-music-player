@@ -70,10 +70,9 @@ extension WaveformLaneView {
             controller.pan(by: -Double(notches) * 0.1 * controller.viewport.width, elastic: false)
             return
         }
-        // Trackpad: the axis is decided at .began and holds for the whole gesture, momentum included. A vertical
-        // gesture goes to the next responder (the list below) untouched. A gesture first seen at .changed is a pan.
-        // The axis is decided when the fingers start (.began) and kept through the momentum that follows them, so a
-        // vertical flick's momentum never pans; a gesture first seen mid-way (.changed, or momentum) decides then.
+        // Trackpad: the axis is decided when the fingers start (.began) and kept through the momentum that follows
+        // them, so a vertical flick's momentum never pans; a gesture first seen mid-way (.changed, or momentum) decides
+        // then. A vertical gesture goes to the next responder (the list below) untouched.
         if event.phase == .mayBegin { return }
         if event.phase == .began || (scrollAxis == nil && (event.phase == .changed || event.momentumPhase == .began)) {
             scrollAxis = abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) ? .vertical : .horizontal
@@ -95,14 +94,20 @@ extension WaveformLaneView {
         if momentumEnded { scrollAxis = nil }
     }
 
-    /// ⌘-scroll zooms around the pointer: exp(Δ × 0.01) per precise point, ×1.25 per wheel notch; pushing the fingers
-    /// or the wheel away from you zooms in, whatever the scroll direction setting.
+    /// ⌘-scroll zooms around the pointer.
     private func commandScroll(_ event: NSEvent) {
+        guard let factor = Self.zoomFactor(ofCommandScroll: event) else { return }
+        controller.zoom(by: factor, around: laneX(event))
+    }
+
+    /// A ⌘-scroll's zoom (the lane's and the minimap's): exp(Δ × 0.01) per precise point, ×1.25 per wheel notch;
+    /// pushing the fingers or the wheel away from you zooms in, whatever the scroll direction setting. `nil` if it
+    /// didn't move.
+    static func zoomFactor(ofCommandScroll event: NSEvent) -> Double? {
         var delta = Double(event.scrollingDeltaY)
         if event.isDirectionInvertedFromDevice { delta = -delta }
-        guard delta != 0 else { return }
-        let factor = event.hasPreciseScrollingDeltas ? exp(delta * 0.01) : pow(1.25, delta > 0 ? 1 : -1)
-        controller.zoom(by: factor, around: laneX(event))
+        guard delta != 0 else { return nil }
+        return event.hasPreciseScrollingDeltas ? exp(delta * 0.01) : pow(1.25, delta > 0 ? 1 : -1)
     }
 
     // MARK: Cursor and hover

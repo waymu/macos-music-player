@@ -205,11 +205,9 @@ final class WaveformMinimapView: NSView {
 
     override func scrollWheel(with event: NSEvent) {
         if event.modifierFlags.contains(.command) {
-            var delta = Double(event.scrollingDeltaY)
-            if event.isDirectionInvertedFromDevice { delta = -delta }
-            guard delta != 0 else { return }
-            let factor = event.hasPreciseScrollingDeltas ? exp(delta * 0.01) : pow(1.25, delta > 0 ? 1 : -1)
-            controller.zoom(by: factor, around: controller.viewport.width / 2)
+            if let factor = WaveformLaneView.zoomFactor(ofCommandScroll: event) {
+                controller.zoom(by: factor, around: controller.viewport.width / 2)
+            }
         } else if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
             controller.pan(by: -Double(event.scrollingDeltaX), elastic: false)
         } else {

@@ -169,7 +169,7 @@ final class LoopWaveformController {
         self.requestedAt = nil
         let elapsed = ContinuousClock.now - requestedAt
         Log.signposter.emitEvent("Waveform first paint")
-        Log.ui.notice("Waveform first paint after \(elapsed.formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        Log.waveform.notice("Waveform first paint after \(elapsed.formatted(.units(allowed: [.milliseconds])), privacy: .public)")
     }
 
     private func waveformChanged(_ state: WaveformStore.State) {

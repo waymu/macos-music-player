@@ -143,7 +143,7 @@ final class WaveformStore {
     private func start(_ key: Key) {
         guard let load = entries[key]?.load else { return }
         let stream = updates(key.url)
-        Log.ui.debug("Waveform requested: \(key.url.lastPathComponent, privacy: .public)")
+        Log.waveform.debug("Waveform requested: \(key.url.lastPathComponent, privacy: .public)")
         entries[key]?.task = Task { [weak self] in
             do {
                 for try await update in stream {
@@ -178,7 +178,7 @@ final class WaveformStore {
         } else {
             // Nobody is looking: stop decoding. A later subscriber starts over (and may hit the disk cache).
             remove(key)
-            Log.ui.debug("Waveform no longer shown, analysis stopped: \(key.url.lastPathComponent, privacy: .public)")
+            Log.waveform.debug("Waveform no longer shown, analysis stopped: \(key.url.lastPathComponent, privacy: .public)")
         }
     }
 
@@ -213,7 +213,7 @@ final class WaveformStore {
         for key in unused {
             remove(key)
         }
-        Log.ui.notice("Memory pressure: dropped \(unused.count) waveforms")
+        Log.waveform.notice("Memory pressure: dropped \(unused.count) waveforms")
     }
 
     isolated deinit {

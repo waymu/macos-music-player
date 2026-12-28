@@ -146,7 +146,7 @@ final class WaveformStripView: NSView {
             link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
             link.add(to: .main, forMode: .common)
             displayLink = link
-            Log.ui.debug("Waveform display link started")
+            Log.waveform.debug("Waveform display link started")
         } else if !needsLink {
             stopDisplayLink()
         }
@@ -170,7 +170,7 @@ final class WaveformStripView: NSView {
         guard let displayLink else { return }
         displayLink.invalidate() // also releases the link's strong reference to this view
         self.displayLink = nil
-        Log.ui.debug("Waveform display link stopped")
+        Log.waveform.debug("Waveform display link stopped")
     }
 
     /// Display-link tick (animations): the playhead follows the moving viewport frame by frame.
