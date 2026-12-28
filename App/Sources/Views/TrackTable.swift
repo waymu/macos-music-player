@@ -17,7 +17,7 @@ struct TrackTable: NSViewRepresentable {
     /// A row to show at the top (a reveal, or the saved place at launch). `reachedTarget` is called once it's there,
     /// or once the list is read without it (its file is gone).
     let scrollTarget: Track.ID?
-    let play: (Track) -> Void
+    let play: (Track) async -> Void
     let reachedTarget: () -> Void
     /// The top row, a second after scrolling stops (§6).
     let scrolled: (Track.ID) -> Void
@@ -143,10 +143,13 @@ struct TrackTable: NSViewRepresentable {
         private func play(row: Int) {
             guard let shown, shown.tracks.indices.contains(row) else { return }
             let barGrows = shown.playingID == nil
-            shown.play(shown.tracks[row])
-            // The practice bar grows from one line for the first file (§3): the row stays in sight, once the list has
-            // its new height.
-            if barGrows { Task { [weak table] in table?.scrollRowToVisible(row) } }
+            let track = shown.tracks[row]
+            Task { [weak table] in
+                await shown.play(track)
+                // The practice bar grows from one line for the first file (§3): the row stays in sight, once the list
+                // has its new height.
+                if barGrows { table?.scrollRowToVisible(row) }
+            }
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int { tracks.count }
