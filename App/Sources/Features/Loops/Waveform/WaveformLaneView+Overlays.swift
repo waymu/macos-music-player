@@ -29,6 +29,26 @@ extension WaveformLaneView {
         draftHandles.path = handles
     }
 
+    // MARK: The drag's time chip
+
+    /// The chip under the pointer while a loop is dragged: the edge's time, or the part and its length (§2.2). One text
+    /// layer, moved and given its string: nothing else is laid out for it.
+    func drawDragChip() {
+        guard let text = controller.dragChipText, let x = controller.dragX else {
+            dragChip.isHidden = true
+            return
+        }
+        let width = CGFloat(WaveformPalette.width(of: text, font: WaveformPalette.chipFont)) + 8
+        let height = WaveformRegionLayer.chipHeight
+        let left = min(max(Self.timeInset + CGFloat(x) - width / 2, 2), max(2, bounds.width - width - 2))
+        dragChip.contentsScale = scale
+        dragChip.string = text
+        dragChip.foregroundColor = palette.label
+        dragChip.backgroundColor = palette.chipBackground
+        dragChip.frame = CGRect(x: left, y: bounds.height - height - 3, width: width, height: height)
+        dragChip.isHidden = false
+    }
+
     // MARK: Rubber band and Follow
 
     /// Shifts the content by the rubber band's offset; the viewport itself stays clamped.
