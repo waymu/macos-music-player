@@ -11,11 +11,11 @@ are proposals; their owners fill in the final names.
 
 ## Before and after
 
-| Suite | Before (archive/v1.1-full) | After (v2.0.0) | 2.1 (v2.1/tests 39bb6ee on next/2.1 3542b65) |
+| Suite | Before (archive/v1.1-full) | After (v2.0.0) | 2.1 (next/2.1 e7f7112) |
 |---|---|---|---|
 | UI (XCUITest) | 178 tests (about 166 in a gate run), about 75 min on the desktop | 8, plus 1 opt-in perf test: 100 s of test time in the VM, 8/8 green (0596dff) | 8, plus 1 opt-in perf test: 104 s in the VM, 8/8 green |
 | App unit | 110 | 45, 0.2 s (reviewer, ef1fb46) | 24, 0.1 s |
-| Core (PlayerCore + DownloadCore) | 762 (678 + 84), about 9 s | 239, 3.1 s (reviewer, ef1fb46; youtube's loop tests to add) | 144, 3.7 s (both pools) |
+| Core (PlayerCore + DownloadCore) | 762 (678 + 84), about 9 s | 239, 3.1 s (reviewer, ef1fb46; youtube's loop tests to add) | 146, 3.2 s (both pools) |
 
 ## Behaviors and robustness cases → tests
 
