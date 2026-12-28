@@ -45,13 +45,17 @@ struct FolderAccessTests {
         let folder = try makeFolder(["Lesson 1/01.mp3", "Lesson 2/01.mp3"])
         let other = try makeFolder(["01.mp3"])
         defer { try? FileManager.default.removeItem(at: folder); try? FileManager.default.removeItem(at: other) }
+        let lesson1 = folder.appending(path: "Lesson 1", directoryHint: .isDirectory)
         let browser = FolderBrowser(store: StateStore(fileURL: nil))
-        browser.add(folder.appending(path: "Lesson 1", directoryHint: .isDirectory))
         browser.add(other)
+        browser.add(lesson1)
+        await waitUntil { browser.tracks.count == 1 }
         browser.add(folder)
-        #expect(browser.roots.map(\.id) == [folder.libraryPath, other.libraryPath])
-        await waitUntil { browser.tracks.count == 2 }
-        #expect(browser.selection == folder.libraryPath && browser.tracks.count == 2)
+        #expect(browser.roots.map(\.id) == [other.libraryPath, folder.libraryPath], "in Lesson 1's place")
+        #expect(browser.selection == lesson1.libraryPath, "what was selected inside it stays selected")
+        #expect(browser.openFolders.contains(folder.libraryPath))
+        await waitUntil { browser.roots.last?.scan != nil }
+        #expect(browser.tracks.map(\.id) == [folder.appending(path: "Lesson 1/01.mp3").libraryPath])
     }
 
     /// The app became active while the queue's folder was still being read at launch: the queue's list waits for that

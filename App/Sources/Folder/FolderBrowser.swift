@@ -130,6 +130,11 @@ final class FolderBrowser {
         open(place)
         openFolders.insert(path)
         Log.folders.notice("Added a folder to the sidebar, holding \(inside.count) that were there (\(self.roots.count) now)")
+        // A folder that was selected inside one it now holds stays selected (DEFAULT TAKEN); else the new one is.
+        if let selection, !inside.isEmpty, selection.isPath(within: path) {
+            openDown(to: selection)
+            return show(URL(fileURLWithPath: selection, isDirectory: true))
+        }
         show(url)
     }
 
