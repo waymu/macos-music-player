@@ -49,7 +49,7 @@ public final class StateStore {
         var copy = state
         change(&copy)
         guard copy != state else { return }
-        if copy.loops.count != state.loops.count { pathsByFileName = nil }
+        if copy.loops != state.loops { pathsByFileName = nil } // a loop added, removed or moved to another path (a folder moved)
         state = copy
         scheduleSave()
     }
