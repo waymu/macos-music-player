@@ -12,7 +12,6 @@ final class WindowLayoutController: NSViewController {
     private let columns: ColumnsController
     private let bar: PracticeBarController
     private let barRoom: BarRoom
-    private var toggle: SidebarToggle?
     private var firstResponder: NSKeyValueObservation?
 
     private let sidebar: SidebarState
@@ -64,17 +63,18 @@ final class WindowLayoutController: NSViewController {
 
     override func viewDidAppear() {
         super.viewDidAppear()
-        guard toggle == nil, let window = view.window else { return }
-        let toggle = SidebarToggle { [columns] in columns.toggleSidebar(nil) }
-        toggle.isSidebarHidden = columns.isSidebarHidden
-        window.addTitlebarAccessoryViewController(toggle)
+        guard let window = view.window, window.toolbar == nil else { return }
+        // The standard toolbar with the system's sidebar toggle over the sidebar, as in Finder, Mail and Notes (§1;
+        // the HIG's toolbars): only the toggle and the sidebar's separator, so it never overflows into '>>'.
+        let toolbar = NSToolbar(identifier: "main")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly
+        toolbar.allowsUserCustomization = false
+        window.toolbar = toolbar
+        window.toolbarStyle = .unified
         sidebar.toggle = { [columns] in columns.toggleSidebar(nil) }
         sidebar.isHidden = columns.isSidebarHidden
-        columns.sidebarHiddenChanged = { [toggle, sidebar] in
-            toggle.isSidebarHidden = $0
-            sidebar.isHidden = $0
-        }
-        self.toggle = toggle
+        columns.sidebarHiddenChanged = { [sidebar] in sidebar.isHidden = $0 }
         // VoiceOver's name for the split view's own view around the sidebar (the audit), which is a group.
         columns.sidebarContainer.setAccessibilityLabel(String(localized: "Sidebar"))
         // Which part has the keyboard focus: File › Remove from Sidebar (⌫) acts only while the sidebar has it.
@@ -85,13 +85,37 @@ final class WindowLayoutController: NSViewController {
                 if app.browser.sidebarHasFocus != inSidebar { app.browser.sidebarHasFocus = inSidebar }
             }
         }
-        // The title, and VoiceOver's names for the detail column and the bar (the audit).
+        // The title is the selected folder's name, empty with none (the HIG: not the app's name), and VoiceOver's names
+        // for the detail column and the bar (the audit).
         follow({ [app] in app.browser.selectedName }) { [weak self, window] name in
-            let title = name ?? String(localized: "Simple Music Player")
-            window.title = title
-            self?.columns.detailView.setAccessibilityLabel(title)
-            self?.bar.view.setAccessibilityLabel(title)
+            window.title = name ?? ""
+            let label = name ?? String(localized: "No folder selected")
+            self?.columns.detailView.setAccessibilityLabel(label)
+            self?.bar.view.setAccessibilityLabel(label)
         }
+    }
+
+    /// The toolbar's sidebar toggle sends this along the responder chain, which reaches the split view only from inside
+    /// it: from the bar it comes here.
+    @objc func toggleSidebar(_ sender: Any?) {
+        columns.toggleSidebar(sender)
+    }
+}
+
+extension WindowLayoutController: NSToolbarDelegate {
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.toggleSidebar, .sidebarTrackingSeparator]
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    /// The separator follows the sidebar's edge; the split view isn't the window's content controller, so it's named here.
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
+                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        guard identifier == .sidebarTrackingSeparator else { return nil }
+        return NSTrackingSeparatorToolbarItem(identifier: identifier, splitView: columns.splitView, dividerIndex: 0)
     }
 }
 
@@ -253,7 +277,7 @@ private final class PassThroughHostingView<Content: View>: NSHostingView<Content
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-/// Whether the sidebar shows, for View › Show/Hide Sidebar (⌃⌘S): the same state as the window's toggle.
+/// Whether the sidebar shows, for View › Show/Hide Sidebar (⌃⌘S): the same state as the toolbar's toggle.
 @MainActor @Observable
 final class SidebarState {
     var isHidden = false
@@ -279,39 +303,4 @@ private enum Sidebar {
     static func firstWidth(saved: Double?) -> CGFloat {
         saved.map { min(max(CGFloat($0), widths.lowerBound), widths.upperBound) } ?? 220
     }
-}
-
-/// The window's one sidebar toggle (§1), next to its buttons whether the sidebar shows or not. The split view's own
-/// moves with the sidebar's edge, and macOS 27 adds a second one while the sidebar is hidden; this one is ours.
-private final class SidebarToggle: NSTitlebarAccessoryViewController {
-    private let button = NSButton()
-    private let toggled: () -> Void
-    var isSidebarHidden = false {
-        didSet {
-            let title = isSidebarHidden ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
-            button.setAccessibilityLabel(title)
-            button.toolTip = title
-        }
-    }
-
-    init(toggled: @escaping () -> Void) {
-        self.toggled = toggled
-        super.init(nibName: nil, bundle: nil)
-        button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: nil)
-        button.bezelStyle = .toolbar
-        button.target = self
-        button.action = #selector(toggle)
-        button.setAccessibilityIdentifier("window.sidebarToggle")
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 44, height: 28))
-        button.frame = container.bounds
-        button.autoresizingMask = [.width, .height]
-        container.addSubview(button)
-        view = container
-        layoutAttribute = .leading
-        isSidebarHidden = false
-    }
-
-    required init?(coder: NSCoder) { fatalError("not used") }
-
-    @objc private func toggle() { toggled() }
 }
