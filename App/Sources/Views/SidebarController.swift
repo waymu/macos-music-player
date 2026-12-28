@@ -70,7 +70,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         ])
         self.view = view
 
-        follow({ [browser] in browser.roots.map(Item.Shape.init) }) { [weak self] _ in self?.reload() }
+        follow({ [browser] in browser.roots }) { [weak self] _ in self?.reload() }
         follow({ [browser] in browser.openFolders }) { [weak self] in self?.expand($0) }
         follow({ [browser] in browser.selection }) { [weak self] in self?.select($0) }
         follow({ [browser] in browser.playingFolderPath }) { [weak self] _ in self?.showPlayingMark() }
@@ -210,13 +210,6 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     @objc private func addFolder() { FolderPanel.choose(for: app) }
 
-    /// Applies `value` now and each time it changes.
-    private func follow<Value>(_ value: @escaping @Sendable @MainActor () -> Value, apply: @escaping @Sendable @MainActor (Value) -> Void) {
-        apply(withObservationTracking(value) {
-            Task { @MainActor [weak self] in self?.follow(value, apply: apply) }
-        })
-    }
-
     /// A row: a folder, with the ones below it that have audio, or a folder you added that isn't read (yet).
     final class Item: NSObject {
         let path: String
@@ -233,19 +226,6 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
         convenience init(folder: ScannedFolder) {
             self.init(path: folder.url.libraryPath, name: folder.name, problem: nil, children: folder.folders.map(Item.init(folder:)))
-        }
-
-        /// What the rows show of a sidebar folder: a change in it rebuilds them.
-        struct Shape: Equatable {
-            let id: String
-            let problem: FolderBrowser.Root.Problem?
-            let scan: ScannedFolder?
-
-            init(_ root: FolderBrowser.Root) {
-                id = root.id
-                problem = root.problem
-                scan = root.scan
-            }
         }
     }
 }

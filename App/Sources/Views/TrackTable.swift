@@ -99,13 +99,6 @@ final class TrackListController: NSViewController {
         readingRoom?.isActive = count != nil
         if let count { reading.stringValue = String(AttributedString(localized: "Reading… ^[\(count) file](inflect: true)").characters) }
     }
-
-    /// Applies `value` now and each time it changes.
-    private func follow<Value>(_ value: @escaping @Sendable @MainActor () -> Value, apply: @escaping @Sendable @MainActor (Value) -> Void) {
-        apply(withObservationTracking(value) {
-            Task { @MainActor [weak self] in self?.follow(value, apply: apply) }
-        })
-    }
 }
 
 /// What the track list shows, and what it does with a double-click, Return and scrolling.
