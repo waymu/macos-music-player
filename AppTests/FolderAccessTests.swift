@@ -39,6 +39,21 @@ struct FolderAccessTests {
         #expect(browser.roots.isEmpty && browser.selection == nil && browser.tracks.isEmpty, "the files stay; the sidebar forgets")
     }
 
+    /// Adding the folder that holds one in the sidebar puts it in that one's place, with that one inside its tree,
+    /// rather than listing the same files under two sidebar folders (§1.2).
+    @Test func addingTheFolderAboveOneInTheSidebarTakesItsPlace() async throws {
+        let folder = try makeFolder(["Lesson 1/01.mp3", "Lesson 2/01.mp3"])
+        let other = try makeFolder(["01.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder); try? FileManager.default.removeItem(at: other) }
+        let browser = FolderBrowser(store: StateStore(fileURL: nil))
+        browser.add(folder.appending(path: "Lesson 1", directoryHint: .isDirectory))
+        browser.add(other)
+        browser.add(folder)
+        #expect(browser.roots.map(\.id) == [folder.libraryPath, other.libraryPath])
+        await waitUntil { browser.tracks.count == 2 }
+        #expect(browser.selection == folder.libraryPath && browser.tracks.count == 2)
+    }
+
     /// The app became active while the queue's folder was still being read at launch, so it's read again: the queue's
     /// list waits for that read instead of coming back empty (§6).
     @Test func theQueuesListWaitsOutAReadThatsReplaced() async throws {

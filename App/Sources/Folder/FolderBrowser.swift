@@ -89,11 +89,19 @@ final class FolderBrowser {
             Log.folders.error("Couldn't make a bookmark for the folder; it can't be added")
             return
         }
-        roots.append(Root(saved: SidebarFolder(path: path, bookmark: bookmark)))
+        // Sidebar folders inside the new one become part of its tree: it takes the first one's place.
+        let inside = roots.indices.filter { roots[$0].id.isPath(within: path) }
+        let place = inside.first ?? roots.count
+        for index in inside.reversed() {
+            scans.removeValue(forKey: roots[index].id)?.cancel()
+            roots[index].url?.stopAccessingSecurityScopedResource()
+            roots.remove(at: index)
+        }
+        roots.insert(Root(saved: SidebarFolder(path: path, bookmark: bookmark)), at: place)
         saveRoots()
-        open(roots.count - 1)
+        open(place)
         openFolders.insert(path)
-        Log.folders.notice("Added a folder to the sidebar (\(self.roots.count) now)")
+        Log.folders.notice("Added a folder to the sidebar, holding \(inside.count) that were there (\(self.roots.count) now)")
         show(url)
     }
 
