@@ -11,10 +11,13 @@ final class WaveformStripView: NSView {
     static let overviewHeight: CGFloat = 12
     static let gap: CGFloat = 3
     static let height = laneHeight + gap + overviewHeight
+    static let laneCornerRadius: CGFloat = 6
 
     let controller: LoopWaveformController
     let lane: WaveformLaneView
     let minimap: WaveformMinimapView
+    /// The lane's keyboard-focus ring, outside its edge.
+    private let focusRing = FocusRingView()
     private var displayLink: CADisplayLink?
     private var syncTimer: Timer?
     /// A one-off re-sync just before a Follow page is due, when that's sooner than the next timer fire.
@@ -23,15 +26,16 @@ final class WaveformStripView: NSView {
 
     init(controller: LoopWaveformController) {
         self.controller = controller
-        lane = WaveformLaneView(controller: controller, cornerRadius: 6)
+        lane = WaveformLaneView(controller: controller, cornerRadius: Self.laneCornerRadius)
         minimap = WaveformMinimapView(controller: controller)
         super.init(frame: .zero)
         wantsLayer = true
         userInterfaceLayoutDirection = .leftToRight // time runs left to right in every locale
-        for subview in [lane, minimap] {
+        for subview in [lane, minimap, focusRing] {
             addSubview(subview)
         }
         controller.onChange = { [weak self] changes in self?.controllerChanged(changes) }
+        lane.onFocusChange = { [weak self] in self?.updateFocusRing() }
         setAccessibilityElement(false)
     }
 
@@ -51,6 +55,7 @@ final class WaveformStripView: NSView {
         lane.frame = CGRect(x: 0, y: 0, width: width, height: max(0, bounds.height - Self.overviewHeight - Self.gap))
         minimap.frame = CGRect(x: 0, y: lane.frame.maxY + Self.gap, width: width, height: Self.overviewHeight)
         updateMinimapVisibility()
+        updateFocusRing()
         if syncTimer != nil { sync() } else { showPlayhead() } // playing: keep the playhead moving
     }
 
@@ -62,6 +67,12 @@ final class WaveformStripView: NSView {
         if changes.contains(.viewport) { updateMinimapVisibility() }
         if !changes.isDisjoint(with: [.playback, .viewport, .motion, .pointer]) { updateDisplayLink() }
         if syncTimer != nil { sync() } else { showPlayhead() } // playing: keep the playhead moving
+    }
+
+    /// Around the lane while it has the keyboard focus in the key window.
+    private func updateFocusRing() {
+        let focused = window?.isKeyWindow == true && lane.hasKeyboardFocus
+        focusRing.show(around: focused ? lane.frame : nil, cornerRadius: Self.laneCornerRadius)
     }
 
     /// The overview row stays reserved but empty while the whole file fits.
@@ -95,6 +106,11 @@ final class WaveformStripView: NSView {
         observers.append((center, center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateDisplayLink() }
         }))
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            observers.append((center, center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateFocusRing() }
+            }))
+        }
         let workspace = NSWorkspace.shared.notificationCenter
         observers.append((workspace, workspace.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
