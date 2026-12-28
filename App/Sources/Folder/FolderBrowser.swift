@@ -114,6 +114,12 @@ final class FolderBrowser {
 
     /// Locate…: a missing folder found again (or given again). Its place in the sidebar is kept.
     func locate(_ id: Root.ID, at url: URL) {
+        // A folder that's in the sidebar already, or inside one that is: that one stays, without a second copy.
+        let path = url.libraryPath
+        if roots.contains(where: { $0.id != id && path.isPath(within: $0.id) }) {
+            remove(id)
+            return add(url)
+        }
         guard let index = roots.firstIndex(where: { $0.id == id }), renew(index, at: url) else { return }
         openFolders.insert(url.libraryPath)
         show(url)

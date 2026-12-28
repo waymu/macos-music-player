@@ -112,6 +112,23 @@ struct FolderAccessTests {
         #expect(store.state.queueFolder == lesson2 && store.state.folders.map(\.path) == [folder.libraryPath])
     }
 
+    /// Locate… pointed at a folder that's in the sidebar already: no second copy of it.
+    @Test func locatingAFolderThatsInTheSidebarAlreadyKeepsOneCopy() async throws {
+        let folder = try makeFolder(["1.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let missing = "/Volumes/USB-\(UUID().uuidString)/Course"
+        let store = StateStore(fileURL: nil)
+        let browser = FolderBrowser(store: store)
+        browser.add(folder)
+        store.update { $0.folders.append(SidebarFolder(path: missing, bookmark: Data("not a bookmark".utf8))) }
+        let relaunched = FolderBrowser(store: store)
+        relaunched.restore()
+        try #require(relaunched.roots.map(\.problem) == [nil, .missing])
+        relaunched.locate(missing, at: folder)
+        #expect(relaunched.roots.map(\.id) == [folder.libraryPath] && relaunched.selection == folder.libraryPath)
+        #expect(store.state.folders.map(\.path) == [folder.libraryPath])
+    }
+
     /// A sidebar folder that goes away while the app is open shows "Folder not found", not the tree it had (§3).
     @Test func aFolderThatGoesAwayLosesItsTree() async throws {
         let folder = try makeFolder(["Lesson 1/01.mp3"])
