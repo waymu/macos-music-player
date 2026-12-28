@@ -216,5 +216,74 @@ final class AudioEngineDeferralTests {
         try await engine.render(seconds: 1)
         #expect(abs(engine.currentTime - 1.9) < 0.1, "from 1 s at 0.9× (is \(engine.currentTime))")
     }
+
+    /// Real-time, a file at another sample rate has the chain connected for it off the main actor before its load;
+    /// meanwhile it reads as the new file at its place, and a seek and a play asked for wait, in order.
+    @Test func aLoadAtAnotherSampleRateRewiresOffTheMainActorFirst() async throws {
+        let (engine, _) = try TestAudio.makeEngine()
+        try engine.load(try tone("a", seconds: 4), at: 0)
+        try engine.play()
+        try await engine.render(seconds: 0.5)
+        engine.forcesDeferral = true
+        engine.forcesGraphWorkOffMain = true
+        try engine.load(try TestAudio.writeTone(to: directory.appending(path: "b48.caf"), sampleRate: 48_000, seconds: 6), at: 1)
+        engine.seek(to: 2)
+        try engine.play()
+        engine.applyPending()
+        let rewire = try #require(engine.graphWork, "the chain is connected for 48 kHz off the main actor")
+        #expect(engine.duration == 6 && abs(engine.currentTime - 2) < 0.001, "reads as the new file at the seek")
+        await rewire.value
+        #expect(engine.graph.sampleRate == 48_000)
+        engine.applyPending()
+        let start = try #require(engine.graphWork, "then the output starts off the main actor")
+        await start.value
+        #expect(engine.isPlaying)
+        try await engine.render(seconds: 0.5)
+        #expect(abs(engine.currentTime - 2.5) < playingTolerance, "is \(engine.currentTime)")
+    }
+
+    /// Next and previous across sample rates within one frame: only the last file is loaded, rewired for if it needs it.
+    @Test func fastFileChangesAcrossSampleRatesMakeOneRewire() async throws {
+        let (engine, _) = try TestAudio.makeEngine()
+        let a = try tone("a", seconds: 4)
+        let b = try TestAudio.writeTone(to: directory.appending(path: "b48.caf"), sampleRate: 48_000, seconds: 6)
+        try engine.load(a, at: 0)
+        engine.forcesDeferral = true
+        engine.forcesGraphWorkOffMain = true
+        try engine.load(b, at: 0)
+        try engine.load(a, at: 0)
+        engine.applyPending()
+        #expect(engine.graphWork == nil && engine.duration == 4, "back at a's rate: no rewire")
+        try engine.load(b, at: 0)
+        try engine.load(a, at: 0)
+        try engine.load(b, at: 1)
+        #expect(engine.pending.count == 1)
+        engine.applyPending()
+        let rewire = try #require(engine.graphWork, "one rewire, for b")
+        await rewire.value
+        engine.applyPending()
+        #expect(engine.graphWork == nil && engine.graph.sampleRate == 48_000 && engine.duration == 6)
+        #expect(abs(engine.currentTime - 1) < 0.001)
+    }
+
+    /// A loop jump asked for with a load at another sample rate is where playback goes on, after the rewire.
+    @Test func aLoopJumpWithALoadAtAnotherSampleRate() async throws {
+        let (engine, _) = try TestAudio.makeEngine()
+        try engine.load(try tone("a", seconds: 4), at: 0)
+        engine.forcesDeferral = true
+        engine.forcesGraphWorkOffMain = true
+        try engine.load(try TestAudio.writeTone(to: directory.appending(path: "b48.caf"), sampleRate: 48_000, seconds: 8), at: 0)
+        engine.setLoops(LoopSequence(regions: [LoopRegion(start: 3, end: 5, repeatCount: 2)], index: 0), from: 3)
+        try engine.play()
+        engine.applyPending()
+        let rewire = try #require(engine.graphWork)
+        await rewire.value
+        engine.applyPending()
+        let start = try #require(engine.graphWork, "the output starts")
+        await start.value
+        try await engine.render(seconds: 0.5)
+        #expect(abs(engine.currentTime - 3.5) < playingTolerance, "in the loop (is \(engine.currentTime))")
+        #expect(engine.loopStatus?.repeatNumber == 1)
+    }
 }
 

@@ -102,13 +102,20 @@ final class AudioEngineGraph {
     /// Connects the chain for items at `sampleRate`. No-op when already connected at that rate.
     /// Stops the engine if it has to reconnect; the caller restarts the engine and the player.
     func connect(sampleRate: Double) {
+        _ = connectLeavingTheRewire(sampleRate: sampleRate)?.run(thenStart: false)
+    }
+
+    /// Takes `sampleRate` like ``connect(sampleRate:)``, but leaves connecting the chain again (a stop and a reconnect)
+    /// to the caller, to run off the main actor.
+    /// - Returns: that work, when the rate is a new one.
+    func connectLeavingTheRewire(sampleRate: Double) -> Rewire? {
         guard sampleRate != self.sampleRate,
               let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)
-        else { return }
+        else { return nil }
         chunkOfSilence = nil
         self.format = format
-        connectChain()
         Log.playback.debug("Audio graph connected at \(sampleRate) Hz")
+        return Rewire(engine: engine, player: player, timePitch: timePitch, format: format, usesTimePitch: usesTimePitch)
     }
 
     /// Whether setting `rate` splices the time-pitch unit in or out (which stops the engine).

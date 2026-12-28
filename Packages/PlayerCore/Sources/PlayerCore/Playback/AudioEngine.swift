@@ -162,8 +162,8 @@ public final class AudioEngine: AudioOutput {
     var preloadTask: Task<Void, Never>?
     private var ioPauseTask: Task<Void, Never>?
     /// Work on the graph off the main actor: audio I/O starting again for a play after it paused while idle
-    /// (``startOutputThenPlay()``), or the time-pitch unit spliced in or out for a speed across 1× (``restartOffMain(forRate:
-    /// scalingPausesBy:)``). Until it's done nothing touches the graph: what's asked for meanwhile waits in ``pending``, and
+    /// (``startOutputThenPlay()``), the time-pitch unit spliced in or out for a speed across 1× (``restartOffMain(forRate:
+    /// scalingPausesBy:)``), or the chain connected for a file at another sample rate (``rewireOffMain(toSampleRate:)``). Until it's done nothing touches the graph: what's asked for meanwhile waits in ``pending``, and
     /// the player's completions are ignored (everything is scheduled again afterwards).
     private(set) var graphWork: Task<Void, Never>?
     /// What came during the graph work and is done once it has: a stop, a change of output device.
@@ -306,7 +306,11 @@ public final class AudioEngine: AudioOutput {
         let ops = pending
         pending = []
         for (index, op) in ops.enumerated() {
+            var isDoneAfterTheGraphWork = false
             switch op {
+            case .load(let item, _) where worksOffMain && item.sampleRate != graph.sampleRate:
+                rewireOffMain(toSampleRate: item.sampleRate)
+                isDoneAfterTheGraphWork = true
             case .load(let item, let time): install(item, at: time)
             case .loops(let sequence, let time): applyLoops(sequence, from: time)
             case .seek(let time): applySeek(to: time)
@@ -318,7 +322,7 @@ public final class AudioEngine: AudioOutput {
             case .next(let url): applyNext(url)
             }
             if graphWork != nil { // the rest waits for it
-                pending = Array(ops[(index + 1)...]) + pending
+                pending = Array(ops[(isDoneAfterTheGraphWork ? index : index + 1)...]) + pending
                 return
             }
         }
@@ -442,6 +446,23 @@ public final class AudioEngine: AudioOutput {
             let failure = await Task.detached(priority: .userInitiated) { rewire.run(thenStart: wasPlaying) }.value
             guard let self else { return }
             graphWorkDone { self.restarted(at: time, frame: frame, scalingPausesBy: factor, playing: wasPlaying, failure: failure) }
+        }
+    }
+
+    /// Connects the chain for a file at another sample rate off the main actor (a stop and a reconnect: ~20 ms on mbp2),
+    /// before its load, which then goes on as usual; what was playing stops first. Meanwhile the file and its place read
+    /// as the load's (it's still pending).
+    private func rewireOffMain(toSampleRate sampleRate: Double) {
+        guard let rewire = graph.connectLeavingTheRewire(sampleRate: sampleRate) else { return }
+        cancelResumeRetry()
+        haltPlayer()
+        stopRendering()
+        ioPauseTask?.cancel()
+        ioPauseTask = nil
+        graphWork = Task { [weak self] in
+            _ = await Task.detached(priority: .userInitiated) { rewire.run(thenStart: false) }.value
+            guard let self else { return }
+            graphWorkDone { self.graph.setVolume(self.volume) } // as set meanwhile
         }
     }
 
