@@ -168,7 +168,7 @@ Anyway** (README › Install).
 
 ### Rotating the certificate
 
-Rotate before 2036-12-23, or at once if the key leaks.
+Rotate before 2036-12-25, or at once if the key leaks.
 
 1. On mbp2, move the old `~/.smp-signing/` aside (keep it), then make a new identity:
    ```sh

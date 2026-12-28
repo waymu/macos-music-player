@@ -26,7 +26,7 @@ Version 1.1 had 178 UI, 110 app and 762 core tests (tag archive/v1.1-full).
 | 1a | **A symlink cycle** isn't followed; **an unreadable subfolder** is skipped (§1.2, §3) | `FolderListingTests.symlinkCyclesAndUnreadableSubfolders` | core |
 | 1b | The list fills in as files are found, in list order; a cancelled read (its folder read again) stops early (§1.3, §8) | `FolderListingTests.progressComesInListOrderAndCancellingStops` | core |
 | 2 | **The sidebar:** the course as a tree; selecting a subfolder shows its own list (names only) and the title; the bar's path; adding a folder inside one that's there selects it; Remove from Sidebar forgets it, the files stay (§1.1, §1.2, §1.3) | `FolderAccessTests.aFolderListsEveryTrackBelowItAndASubfolderItsOwn` | app |
-| | …end to end: the tree, the recursive list in its order, a subfolder's list, playing across subfolders to the list's end, browsing elsewhere doesn't change what plays (flow 2) | `PracticeTests.testTheSidebarTreeAndTheRecursiveListPlayAcrossSubfolders` | UI |
+| | …end to end: the tree, the recursive list in its order, a subfolder's list, playing across subfolders to the list's end, browsing elsewhere doesn't change what plays; the toolbar holds one sidebar toggle and nothing else, in the same place shown and hidden (decisions 37, 40) (flow 2) | `PracticeTests.testTheSidebarTreeAndTheRecursiveListPlayAcrossSubfolders` | UI |
 | 3 | A track plays the rest of its list in order, across subfolders; stops after the last; Previous restarts after 3 s, else goes back; Next dimmed on the last (§1.3) | `PlayerControllerTests` (advance, end of the list, Previous at 3 s) | core |
 | | …the same, end to end through the bar, on into Lesson 1 (flow 3) | `PracticeTests.testNextAndPreviousGoThroughTheFolder` | UI |
 | 4 | **Unreadable file:** greyed, "Can't play this file", skipped when chosen or reached (§1.3, §3) | `PlayerControllerTests` (unreadable skipped) and test 3's UI flow ("broken") | core, UI |
@@ -111,7 +111,7 @@ loops on a file, each 3 plays with 1 s between plays, and 2 s between loops (§2
     double-click the divider. → The folder list always keeps three rows; past four lines the loop list scrolls; the
     height you set is kept after the relaunch; the double-click fits the bar to its loops again.
 12. **The look (§1.4).** Light and dark mode, Increase Contrast and Reduce Motion (System Settings › Accessibility ›
-    Display), the window at its minimum size (900 × 640), the sidebar at 180 and 320 pt. → Nothing clipped ("Pause
+    Display), the window at its minimum size (900 × 600), the sidebar at 180 and 320 pt. → Nothing clipped ("Pause
     between plays", "Forever", "88:88.8 – 88:88.8", "1.25×"); the Loops switch stands alone; bands, the playing loop,
     loops that are off (grey) and the playhead are easy to tell apart in every mode; with Reduce Motion, the zoomed
     waveform jumps to a selected loop instead of sliding.
