@@ -36,7 +36,7 @@ public final class PlayerController {
     public private(set) var lastFailure: PlaybackFailure?
     /// Incremented on every explicit seek and every load (a new place in a file), so observers (the bar's times and
     /// waveform, Now Playing) resync the elapsed time, also while paused.
-    public private(set) var seekRevision = 0
+    public internal(set) var seekRevision = 0
     /// The current file's loops, if it has any.
     public internal(set) var currentLoops: TrackLoops?
     /// What the loop system is doing for the current file.

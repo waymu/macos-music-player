@@ -391,6 +391,24 @@ struct LoopPlaybackTests {
         #expect(!h.player.isPlaying)
     }
 
+    /// A jump to a loop (or past the last one) moves the place while paused too: the bar's times and slider, which
+    /// follow seekRevision, show it (v2-simple.md §1.4).
+    @Test func aJumpWhilePausedTellsTheBarThePlaceMoved() async throws {
+        let h = PlayerHarness.make()
+        h.player.setLoops(twoSections(), for: h.ids[0])
+        h.player.play(h.tracks)
+        h.player.pause()
+        var revision = h.player.seekRevision
+        for jump in [{ h.player.nextLoopSection() }, { h.player.previousLoopSection() }, { h.player.playLoopSection(chorus.id, autoplay: false) }] {
+            jump()
+            #expect(h.player.seekRevision > revision)
+            revision = h.player.seekRevision
+        }
+        h.player.nextLoopSection() // past the last loop
+        #expect(h.player.loopState == .pastLastLoop && h.player.seekRevision > revision)
+        #expect(!h.player.isPlaying)
+    }
+
     @Test func nextAndPreviousSection() async throws {
         let h = PlayerHarness.make()
         h.player.setLoops(twoSections(), for: h.ids[0])
