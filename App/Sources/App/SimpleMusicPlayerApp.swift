@@ -13,6 +13,7 @@ struct SimpleMusicPlayerApp: App {
                 .environment(model)
                 .environment(model.player)
                 .environment(model.browser)
+                .defaultAppStorage(model.defaults) // test runs keep the bar's height to themselves
                 .task {
                     appDelegate.model = model
                     await model.start(opening: appDelegate.pendingFolder)

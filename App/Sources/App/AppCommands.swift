@@ -69,9 +69,9 @@ struct AppCommands: Commands {
             }
             Divider()
             // The waveform's zoom: no shortcuts (⌘−, ⌘= and ⌘0 are speed), pinch and ⌘-scroll do it (v2-simple.md §4).
-            Button("Zoom In") { model.waveform.zoomStep(in: true, around: player.currentTime) }
+            Button("Zoom In") { model.waveform.zoomStep(in: true, playhead: player.currentTime) }
                 .disabled(!hasFile || !model.waveform.canZoomIn)
-            Button("Zoom Out") { model.waveform.zoomStep(in: false, around: player.currentTime) }
+            Button("Zoom Out") { model.waveform.zoomStep(in: false, playhead: player.currentTime) }
                 .disabled(!hasFile || !model.waveform.canZoomOut)
             Button("Zoom to Fit") { model.waveform.zoomToFit() }
                 .disabled(!hasFile || model.waveform.isFitted)

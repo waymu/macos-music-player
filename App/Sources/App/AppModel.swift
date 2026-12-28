@@ -8,7 +8,7 @@ import PlayerCore
 @Observable
 final class AppModel {
     let environment: LaunchEnvironment
-    /// The update notifier's settings (a throwaway suite in test runs).
+    /// The settings: the update notifier's and the bar's height (a throwaway suite in test runs).
     let defaults: UserDefaults
     @ObservationIgnored let store: StateStore
     @ObservationIgnored private let engine = AudioEngine()

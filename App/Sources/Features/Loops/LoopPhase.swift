@@ -81,15 +81,6 @@ enum LoopPhase: Equatable {
         }
     }
 
-    /// The loop VoiceOver names when playback moves to another loop.
-    var loopID: LoopSection.ID? {
-        switch self {
-        case .leadIn(let id), .playing(let id, _, _), .pauseBetweenPlays(let id, _, _, _): id
-        case .pauseBeforeNext(let next, _): next
-        case .marking, .pastLastLoop: nil
-        }
-    }
-
     /// "Loop 2 · 1 of 3" or "Loop 2 · play 4 · forever".
     private static func plays(_ name: String, _ play: Int, _ total: Int?) -> String {
         guard let total else { return String(localized: "\(name) · play \(play) · forever", comment: "Status: forever loop") }

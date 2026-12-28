@@ -34,15 +34,4 @@ public enum WaveformError: LocalizedError, Equatable, Sendable {
             return .unreadableFile
         }
     }
-
-    /// Maps an `AVAudioFile(forReading:)` error the way ``AudioEngineError`` does.
-    static func from(audioFile error: any Error) -> WaveformError {
-        switch OSStatus(truncatingIfNeeded: (error as NSError).code) {
-        case kAudioFileUnsupportedFileTypeError, kAudioFileUnsupportedDataFormatError,
-             kAudioConverterErr_FormatNotSupported, kExtAudioFileError_InvalidDataFormat:
-            .unsupportedFormat
-        default:
-            .unreadableFile
-        }
-    }
 }

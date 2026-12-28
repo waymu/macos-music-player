@@ -1,7 +1,7 @@
 import AppKit
 import PlayerCore
 
-/// The resolved colours and accessibility display options of a waveform surface (§3.8). `CGColor`s don't follow the
+/// The resolved colours and accessibility display options of a waveform surface. `CGColor`s don't follow the
 /// appearance by themselves, so the views resolve a new palette when the appearance or the display options change.
 struct WaveformPalette {
     var isDark = false
@@ -12,8 +12,6 @@ struct WaveformPalette {
     var activeLoop = NSColor.systemOrange.cgColor
     var laneBackground = NSColor.quaternarySystemFill.cgColor
     var envelope = NSColor.secondaryLabelColor.cgColor
-    var majorTick = NSColor.secondaryLabelColor.cgColor
-    var minorTick = NSColor.tertiaryLabelColor.cgColor
     var label = NSColor.labelColor.cgColor
     var secondaryLabel = NSColor.secondaryLabelColor.cgColor
     var chipBackground = NSColor.windowBackgroundColor.withAlphaComponent(0.85).cgColor
@@ -33,10 +31,8 @@ struct WaveformPalette {
             palette.accent = NSColor.controlAccentColor.cgColor
             palette.activeLoop = LoopsStyle.activeLoopColor().cgColor
             palette.laneBackground = NSColor.quaternarySystemFill.cgColor
-            // Translucent, so loop tints show through even where the envelope is at full scale (§3.2, §3.5).
+            // Translucent, so loop tints show through even where the envelope is at full scale.
             palette.envelope = NSColor.labelColor.withAlphaComponent(palette.increasedContrast ? 0.75 : 0.45).cgColor
-            palette.majorTick = (palette.increasedContrast ? NSColor.labelColor : .secondaryLabelColor).cgColor
-            palette.minorTick = (palette.increasedContrast ? NSColor.labelColor : .tertiaryLabelColor).cgColor
             palette.label = NSColor.labelColor.cgColor
             palette.secondaryLabel = NSColor.secondaryLabelColor.cgColor
             palette.chipBackground = NSColor.windowBackgroundColor.withAlphaComponent(0.85).cgColor
@@ -59,7 +55,7 @@ struct WaveformPalette {
         accent.copy(alpha: alpha) ?? accent
     }
 
-    /// The label-chip font: `.caption2`, semibold, monospaced digits (§3.5).
+    /// The label-chip font: `.caption2`, semibold, monospaced digits.
     static let chipFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .semibold)
 
     /// The width of `text` in `font`, in points.
@@ -76,7 +72,7 @@ struct WaveformPalette {
     private static var widthCache: [String: Double] = [:]
 }
 
-/// Layers with implicit animations turned off: every change is drawn at once, as the spec's layers need (§7.4).
+/// Layers with implicit animations turned off: every change is drawn at once, as the spec's layers need.
 func makeStillLayer<Layer: CALayer>(_ type: Layer.Type = CALayer.self) -> Layer {
     let layer = Layer()
     layer.actions = ["position": NSNull(), "bounds": NSNull(), "frame": NSNull(), "path": NSNull(), "hidden": NSNull(),
@@ -88,7 +84,7 @@ func makeStillLayer<Layer: CALayer>(_ type: Layer.Type = CALayer.self) -> Layer 
 
 extension CALayer {
     /// Puts a playhead layer's x at `x`, or moves it linearly from `x` to `targetX` over `duration`: the render server
-    /// animates the move, so a playing song wakes the app only for the next re-sync (§7.4, as built).
+    /// animates the move, so a playing song wakes the app only for the next re-sync.
     func movePlayhead(x: CGFloat, to targetX: CGFloat?, over duration: TimeInterval) {
         removeAnimation(forKey: "playhead")
         guard let targetX, duration > 0, abs(targetX - x) > 0.01 else {

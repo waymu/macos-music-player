@@ -115,7 +115,8 @@ class PracticeTestCase: XCTestCase {
     /// Play/Pause is labelled with what a press does: "Pause" while playing.
     var isPlaying: Bool { element("bar.playPause").label == "Pause" }
 
-    var barTitle: String { element("bar.title").label }
+    /// The playing file's name; "" before the first (the bar is one line then).
+    var barTitle: String { text("bar.title") }
 
     func waitForTitle(_ title: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
         waitUntil("“\(title)” in the bar (is “\(barTitle)”)", timeout: timeout, file: file, line: line) { self.barTitle == title }

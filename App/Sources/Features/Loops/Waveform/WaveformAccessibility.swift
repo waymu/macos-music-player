@@ -21,7 +21,8 @@ final class WaveformAccessibility {
     var children: [Any] {
         var elements: [Any] = [playhead]
         var seen = Set<LoopSection.ID>()
-        for (index, section) in controller.playableSections.enumerated() {
+        // Numbered like the loop list's lines (loops.row.N, "Loop N"), so one past the file's end leaves a gap.
+        for (index, section) in (controller.content.loops?.sections ?? []).enumerated() where !LoopText.isPastEnd(section, duration: duration) {
             seen.insert(section.id)
             let element = loops[section.id] ?? WaveformLoopElement(tree: self, loopID: section.id, parent: lane)
             loops[section.id] = element
@@ -39,7 +40,7 @@ final class WaveformAccessibility {
     private var duration: TimeInterval { controller.viewport.duration }
 
     private func indexed(_ id: LoopSection.ID) -> (index: Int, section: LoopSection)? {
-        let sections = controller.playableSections
+        let sections = controller.content.loops?.sections ?? []
         guard let index = sections.firstIndex(where: { $0.id == id }) else { return nil }
         return (index, sections[index])
     }
@@ -69,7 +70,8 @@ final class WaveformAccessibility {
     /// "Loop 2, 0:31 to 0:35, plays 3 times, on".
     func label(ofLoop id: LoopSection.ID) -> String? {
         guard let (index, section) = indexed(id) else { return nil }
-        let plays = section.repeatCount.map { String(localized: "plays \($0) times") } ?? String(localized: "forever")
+        let plays = section.repeatCount.map { String(AttributedString(localized: "plays ^[\($0) time](inflect: true)").characters) }
+            ?? String(localized: "forever")
         let state = section.isEnabled ? String(localized: "on") : String(localized: "off")
         return String(localized: "Loop \(index + 1), \(LoopText.time(section.start)) to \(LoopText.time(section.end)), \(plays), \(state)")
     }

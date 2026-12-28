@@ -70,6 +70,78 @@ struct FolderAccessTests {
         #expect(browser.roots.map(\.problem) == [.missing])
     }
 
+    /// "Add “Japanese Course” again" (§3): adding a sidebar folder again gives it a new bookmark, so it opens after a
+    /// relaunch too.
+    @Test func aSidebarFolderAddedAgainGetsANewBookmark() async throws {
+        let folder = try makeFolder(["1.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = StateStore(fileURL: nil)
+        store.update { $0.folders = [SidebarFolder(path: folder.libraryPath, bookmark: Data("not a bookmark".utf8))] }
+        let browser = FolderBrowser(store: store)
+        browser.restore()
+        try #require(browser.roots.map(\.problem) == [.missing])
+        browser.add(folder)
+        #expect(browser.roots.map(\.id) == [folder.libraryPath] && browser.roots.first?.problem == nil)
+        await waitUntil { browser.tracks.count == 1 }
+        #expect(browser.tracks.count == 1)
+
+        let relaunched = FolderBrowser(store: store)
+        relaunched.restore()
+        #expect(relaunched.roots.map(\.problem) == [nil], "the new bookmark was saved")
+    }
+
+    /// Locate… finds a missing folder somewhere else: the selection, the queue and what's open inside it follow (§3).
+    @Test func aFolderLocatedElsewhereTakesItsPlaceAlong() async throws {
+        let folder = try makeFolder(["Lesson 1/01.mp3", "Lesson 2/01.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let old = "/Volumes/USB-\(UUID().uuidString)/Course"
+        let store = StateStore(fileURL: nil)
+        store.update {
+            $0.folders = [SidebarFolder(path: old, bookmark: Data("not a bookmark".utf8))]
+            $0.openFolders = [old]
+            $0.selectedFolder = old + "/Lesson 2"
+            $0.queueFolder = old + "/Lesson 2"
+        }
+        let browser = FolderBrowser(store: store)
+        browser.restore()
+        try #require(browser.roots.map(\.problem) == [.missing])
+        browser.locate(old, at: folder)
+        let lesson2 = folder.appending(path: "Lesson 2").libraryPath
+        #expect(browser.roots.map(\.id) == [folder.libraryPath] && browser.roots.first?.problem == nil)
+        #expect(browser.queueFolder == lesson2 && browser.openFolders.contains(folder.libraryPath))
+        #expect(store.state.queueFolder == lesson2 && store.state.folders.map(\.path) == [folder.libraryPath])
+    }
+
+    /// Locate… pointed at a folder that's in the sidebar already: no second copy of it.
+    @Test func locatingAFolderThatsInTheSidebarAlreadyKeepsOneCopy() async throws {
+        let folder = try makeFolder(["1.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let missing = "/Volumes/USB-\(UUID().uuidString)/Course"
+        let store = StateStore(fileURL: nil)
+        let browser = FolderBrowser(store: store)
+        browser.add(folder)
+        store.update { $0.folders.append(SidebarFolder(path: missing, bookmark: Data("not a bookmark".utf8))) }
+        let relaunched = FolderBrowser(store: store)
+        relaunched.restore()
+        try #require(relaunched.roots.map(\.problem) == [nil, .missing])
+        relaunched.locate(missing, at: folder)
+        #expect(relaunched.roots.map(\.id) == [folder.libraryPath] && relaunched.selection == folder.libraryPath)
+        #expect(store.state.folders.map(\.path) == [folder.libraryPath])
+    }
+
+    /// A sidebar folder that goes away while the app is open shows "Folder not found", not the tree it had (§3).
+    @Test func aFolderThatGoesAwayLosesItsTree() async throws {
+        let folder = try makeFolder(["Lesson 1/01.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let browser = FolderBrowser(store: StateStore(fileURL: nil))
+        browser.add(folder)
+        await waitUntil { browser.roots.first?.scan != nil }
+        try FileManager.default.removeItem(at: folder)
+        browser.refresh()
+        await waitUntil { browser.roots.first?.problem != nil }
+        #expect(browser.roots.first?.problem == .missing && browser.roots.first?.scan == nil)
+    }
+
     /// A folder renamed in Finder since (its bookmark finds it, stale): it keeps its place in the sidebar under its new
     /// path, and the selection, the queue and what's open inside it follow (§3, §6).
     @Test func aFolderRenamedSinceItWasAddedIsFollowed() async throws {

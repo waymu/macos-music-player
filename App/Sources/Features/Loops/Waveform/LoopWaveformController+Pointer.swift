@@ -15,7 +15,7 @@ extension LoopWaveformController {
         (content.loops?.sections ?? []).filter { !LoopText.isPastEnd($0, duration: viewport.duration) }
     }
 
-    /// The zoom's drag step (§4.4).
+    /// The zoom's drag step.
     var dragStep: TimeInterval? { WaveformSnap.dragStep(pointsPerSecond: viewport.pointsPerSecond) }
 
     /// The range a drag draws now: a new loop (`loopID` nil) or the dragged loop.
@@ -51,7 +51,7 @@ extension LoopWaveformController {
         if !wasAutoscrolling, autoscrollDepth != 0 { onChange?(.motion) } // near a side: the display link scrolls
     }
 
-    /// Ends the press: one write at most (§4.2 "Commits").
+    /// Ends the press: one write at most.
     func release(undoManager: UndoManager?) {
         guard let gesture else { return }
         self.gesture = nil
@@ -129,20 +129,5 @@ extension LoopWaveformController {
     /// Loop actions with the surface's undo manager (the SwiftUI one), else `fallback` (the window's).
     func actions(_ fallback: UndoManager?) -> LoopActions {
         LoopActions(player: player, undoManager: undoManager ?? fallback)
-    }
-
-    /// The chip text while dragging (§4.2): "Start 0:42.31", "End 1:05.50" or "0:42.3 – 1:05.5 · 23.2 sec".
-    var dragChipText: String? {
-        guard let gesture, gesture.isDragging, let preview = dragPreview else { return nil }
-        if case .loop(let hit) = gesture.target, !gesture.makesNewLoop(selected: content.selection) {
-            switch hit.part {
-            case .start: return String(localized: "Start \(LoopText.preciseTime(preview.range.lowerBound))", comment: "Waveform drag chip")
-            case .end: return String(localized: "End \(LoopText.preciseTime(preview.range.upperBound))", comment: "Waveform drag chip")
-            case .body: break
-            }
-        }
-        let length = preview.range.upperBound - preview.range.lowerBound
-        return String(localized: "\(LoopText.preciseRange(preview.range.lowerBound, preview.range.upperBound)) · \(LoopText.pause(length))",
-                      comment: "Waveform drag chip: range · length")
     }
 }

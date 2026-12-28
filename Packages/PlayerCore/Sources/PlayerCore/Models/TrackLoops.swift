@@ -153,10 +153,6 @@ public struct TrackLoops: Hashable, Codable, Sendable {
         sections.removeAll { $0.id == id }
     }
 
-    public mutating func removeAll() {
-        sections.removeAll()
-    }
-
     private static func order(_ lhs: LoopSection, _ rhs: LoopSection) -> Bool {
         (lhs.start, lhs.end) < (rhs.start, rhs.end)
     }

@@ -12,7 +12,7 @@ final class WaveformRegionLayer {
         var band: LoopsStyle.Band
         var isActive: Bool
         var isSelected: Bool
-        /// The selected edge (keyboard nudges move it): its handle gets a focus ring (§3.5).
+        /// The selected edge (keyboard nudges move it): its handle gets a focus ring.
         var selectedEdge: LoopHit.Part? = nil
         /// The chip's text and top-left corner, or `nil` when no form of the label fits.
         var label: String?
@@ -23,7 +23,7 @@ final class WaveformRegionLayer {
     static let tickLength: CGFloat = 12
     static let chipHeight: CGFloat = 14
 
-    /// The tint, drawn under the envelope (§3.1); the lane adds it to its tint container.
+    /// The tint, drawn under the envelope; the lane adds it to its tint container.
     let tint = makeStillLayer()
     /// Edges, outline, ticks, handles and the chip, drawn over the envelope; the lane adds it above the envelope.
     let layer = makeStillLayer()
