@@ -6,7 +6,9 @@ import SwiftUI
 /// the waveform through ``LoopsModel``. What changes while playing (the playing loop's ▶, the selection, the status
 /// line) is read by small views of its own, so a loop starting doesn't evaluate every line again.
 struct PracticeBarLoops: View {
+    /// The file shown, a frame behind the current one when it changes (``ShownFile``), and its length.
     let track: Track
+    let duration: TimeInterval
     /// The divider's drag, for the loop list's height (it fits up to four lines by default, then scrolls).
     let layout: BarLayout
     let room: BarRoom
@@ -15,6 +17,7 @@ struct PracticeBarLoops: View {
     static let titlesHeight: CGFloat = 16
     static let fittedRows = 4
 
+    @Environment(AppModel.self) private var app
     @Environment(PlayerController.self) private var player
     @Environment(LoopsModel.self) private var model
     @Environment(\.undoManager) private var undoManager
@@ -45,7 +48,9 @@ struct PracticeBarLoops: View {
         count == 0 ? rowHeight : titlesHeight + CGFloat(min(count, fittedRows)) * rowHeight
     }
 
-    private var loops: TrackLoops? { model.loops }
+    /// The current file's loops (live, as they're edited); the file shown's saved ones in the frame before the list
+    /// follows a file change.
+    private var loops: TrackLoops? { player.currentTrack?.id == track.id ? model.loops : app.store.loops(for: track) }
     private var sections: [LoopSection] { loops?.sections ?? [] }
     private var listHeight: CGFloat {
         PracticeBar.loopListHeight(count: sections.count, custom: customListHeight, dragged: layout.draggedHeight, windowHeight: room.windowHeight)
@@ -123,7 +128,7 @@ struct PracticeBarLoops: View {
                         // none) change what the lines show, not which lines exist, so a file change creates no controls.
                         ForEach(0..<max(Self.fittedRows, sections.count), id: \.self) { index in
                             LoopLine(section: sections.indices.contains(index) ? sections[index] : Self.unusedSlot, index: index,
-                                     trackID: track.id, duration: player.duration, isShown: sections.indices.contains(index), focus: $focus)
+                                     trackID: track.id, duration: duration, isShown: sections.indices.contains(index), focus: $focus)
                                 .equatable()
                                 .id(index)
                         }
@@ -136,7 +141,7 @@ struct PracticeBarLoops: View {
                         if let index = sections.firstIndex(where: { $0.id == id }) { withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(index) } }
                     }
                     // The loop that starts playing brings its line into view, unless a line is being edited.
-                    ActiveLoopFollower { id in
+                    ActiveLoopFollower(trackID: track.id) { id in
                         guard !pointer.isOverList, focus == nil, let index = sections.firstIndex(where: { $0.id == id }) else { return }
                         withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(index) }
                     }
@@ -193,7 +198,9 @@ private struct LoopLine: View, Equatable {
     private typealias Column = PracticeBarLoops.Column
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.section == rhs.section && lhs.index == rhs.index && lhs.trackID == rhs.trackID && lhs.duration == rhs.duration
+        // Two unused lines of the pool are equal whatever they hold: hidden, another file's loops don't redraw them.
+        if !lhs.isShown, !rhs.isShown { return lhs.index == rhs.index }
+        return lhs.section == rhs.section && lhs.index == rhs.index && lhs.trackID == rhs.trackID && lhs.duration == rhs.duration
             && lhs.isShown == rhs.isShown
     }
 
@@ -347,13 +354,17 @@ private struct SelectionHighlight: View {
     }
 }
 
-/// Calls `scroll` with the loop that starts playing, to bring its line into view.
+/// Calls `scroll` with the loop that starts playing, to bring its line into view; also when the list shows another
+/// file (a frame after the file changed, when its lines are there).
 private struct ActiveLoopFollower: View {
+    let trackID: Track.ID
     let scroll: (LoopSection.ID) -> Void
     @Environment(LoopsModel.self) private var model
 
     var body: some View {
-        Color.clear.onChange(of: model.activeLoopID) { _, id in if let id { scroll(id) } }
+        Color.clear
+            .onChange(of: model.activeLoopID) { _, id in if let id { scroll(id) } }
+            .onChange(of: trackID) { if let id = model.activeLoopID { scroll(id) } }
     }
 }
 

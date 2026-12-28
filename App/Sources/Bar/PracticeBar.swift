@@ -12,6 +12,7 @@ struct PracticeBar: View {
     let room: BarRoom
     @Environment(PlayerController.self) private var player
     @State private var layout = BarLayout()
+    @State private var shown = ShownFile()
 
     /// The bar without its loop list: divider, title line, playback row, waveform and the Loops row.
     private static let fixedHeight: CGFloat = 7 + titleHeight + 44 + WaveformStripView.height + 34
@@ -32,13 +33,16 @@ struct PracticeBar: View {
                     playbackRow
                     BarWaveform(track: track)
                         .padding(.horizontal, 16)
-                    PracticeBarLoops(track: track, layout: layout, room: room)
+                    // The loop list follows a file change a frame later (ShownFile).
+                    PracticeBarLoops(track: shown.track ?? track, duration: shown.track == nil ? player.duration : shown.duration,
+                                     layout: layout, room: room)
                 }
             } else {
                 emptyBar
             }
         }
         .background(.bar)
+        .onChange(of: player.currentTrack, initial: true) { shown.follow(player) }
         // The bar's own height, for the window's layout (a constraint, so a bar update doesn't measure the bar again):
         // it changes with the number of loop lines, the divider and the window's height only.
         .fixedSize(horizontal: false, vertical: true)
@@ -86,6 +90,25 @@ struct PracticeBar: View {
     static func clamped(_ height: CGFloat, windowHeight: CGFloat) -> CGFloat {
         let room = windowHeight - fixedHeight - trackListMinimum
         return min(max(height, PracticeBarLoops.rowHeight), max(PracticeBarLoops.rowHeight, room))
+    }
+}
+
+/// The file the loop list shows: the current one, a frame after it changes. A file change's update is split in two,
+/// each with its own frame (the title, playback row and waveform, then the loop list), instead of one long one (§8).
+@Observable
+final class ShownFile {
+    private(set) var track: Track?
+    private(set) var duration: TimeInterval = 0
+
+    /// After this turn's update has been drawn: a timer runs once the run loop has committed it and slept.
+    func follow(_ player: PlayerController) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(1)) { [weak self, weak player] in
+            MainActor.assumeIsolated {
+                guard let self, let player else { return }
+                if self.track != player.currentTrack { self.track = player.currentTrack }
+                if self.duration != player.duration { self.duration = player.duration }
+            }
+        }
     }
 }
 
