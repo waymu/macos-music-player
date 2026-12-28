@@ -15,6 +15,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     private var items: [String: Item] = [:]
     /// Applying the model's state to the outline (expanding, selecting): the outline's callbacks don't echo it back.
     private var applying = false
+    /// The outline has its first rows: later changes go in folder by folder.
+    private var loaded = false
 
     init(app: AppModel) {
         self.app = app
@@ -80,9 +82,18 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     private var playingShown: String?
 
+    /// The sidebar folders again after a change. A folder whose read, name and problem are the same keeps its rows and
+    /// what's open in it; only the folders that changed are taken out and put in. Building every folder's tree and
+    /// opening every open folder again on each change was most of a remove or an add (traced).
     private func reload() {
+        let old = header.children
+        let kept = Dictionary(old.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         header.children = browser.roots.map { root in
-            root.scan.map(Item.init(folder:)) ?? Item(path: root.id, name: root.name, problem: root.problem, children: [])
+            let source = Item.Source(scan: root.scan, name: root.name, problem: root.problem)
+            if let item = kept[root.id], item.source == source { return item }
+            let item = root.scan.map(Item.init(folder:)) ?? Item(path: root.id, name: root.name, problem: root.problem, children: [])
+            item.source = source
+            return item
         }
         items = [:]
         func index(_ item: Item) {
@@ -90,13 +101,25 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             item.children.forEach(index)
         }
         header.children.forEach(index)
-        playingShown = browser.playingFolderPath
         applying = true
-        outline.reloadData()
-        outline.expandItem(header)
+        if loaded {
+            outline.beginUpdates()
+            for change in header.children.map(ObjectIdentifier.init).difference(from: old.map(ObjectIdentifier.init)) {
+                switch change {
+                case let .remove(offset, _, _): outline.removeItems(at: [offset], inParent: header, withAnimation: [])
+                case let .insert(offset, _, _): outline.insertItems(at: [offset], inParent: header, withAnimation: [])
+                }
+            }
+            outline.endUpdates()
+        } else {
+            loaded = true
+            outline.reloadData()
+            outline.expandItem(header)
+        }
         applying = false
         expand(browser.openFolders)
         select(browser.selection)
+        showPlayingMark() // kept rows show the speaker as they did; it may have moved with the change
     }
 
     /// Opens and closes rows to match `open`, from the top down (a row opens once its folder's row shows).
@@ -216,6 +239,14 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         let name: String
         let problem: FolderBrowser.Root.Problem?
         var children: [Item]
+        /// A sidebar folder's row: what it was made from (an unchanged read compares quickly: its arrays are shared).
+        var source: Source?
+
+        struct Source: Equatable {
+            let scan: ScannedFolder?
+            let name: String
+            let problem: FolderBrowser.Root.Problem?
+        }
 
         init(path: String, name: String, problem: FolderBrowser.Root.Problem?, children: [Item]) {
             self.path = path
