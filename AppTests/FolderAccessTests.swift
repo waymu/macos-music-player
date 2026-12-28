@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import PlayerCore
 import Testing
 @testable import SimpleMusicPlayer
@@ -37,6 +37,47 @@ struct FolderAccessTests {
         #expect(browser.openFolders.contains(folder.libraryPath), "open down to the selection")
         browser.remove(folder.libraryPath)
         #expect(browser.roots.isEmpty && browser.selection == nil && browser.tracks.isEmpty, "the files stay; the sidebar forgets")
+    }
+
+    /// The sidebar's rows follow an add, a remove and a changed read folder by folder: the other folders keep their
+    /// rows and what's open in them, and the selected folder stays selected (§1.2, §8).
+    @Test func theSidebarsRowsFollowAnAddARemoveAndAChangedRead() async throws {
+        let course = try makeFolder(["Lesson 1/01.mp3", "Lesson 2/01.mp3"])
+        let other = try makeFolder(["01.mp3"])
+        defer { try? FileManager.default.removeItem(at: course); try? FileManager.default.removeItem(at: other) }
+        var environment = LaunchEnvironment()
+        environment.usesEphemeralState = true
+        let app = AppModel(environment: environment)
+        let sidebar = SidebarController(app: app)
+        let outlines = sidebar.view.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSOutlineView }
+        let outline = try #require(outlines.first)
+        func rows() -> [String] { (0..<outline.numberOfRows).compactMap { (outline.item(atRow: $0) as? SidebarController.Item)?.name } }
+        let (o, c) = (other.lastPathComponent, course.lastPathComponent)
+        app.browser.add(other)
+        app.browser.add(course)
+        app.browser.show(course.appending(path: "Lesson 2", directoryHint: .isDirectory))
+        await waitUntil { rows().count == 5 && outline.selectedRow == 4 }
+        #expect(rows() == ["Folders", o, c, "Lesson 1", "Lesson 2"])
+        let courseRow = try #require(outline.item(atRow: 2) as? SidebarController.Item)
+
+        app.browser.remove(other.libraryPath)
+        await waitUntil { rows().count == 4 }
+        #expect(rows() == ["Folders", c, "Lesson 1", "Lesson 2"])
+        #expect(outline.item(atRow: 1) as? SidebarController.Item === courseRow, "the course's rows are kept")
+        #expect(outline.isItemExpanded(courseRow) && outline.selectedRow == 3, "still open, Lesson 2 still selected")
+
+        app.browser.add(other)
+        app.browser.show(course.appending(path: "Lesson 2", directoryHint: .isDirectory))
+        await waitUntil { rows().count == 5 && outline.selectedRow == 3 }
+        #expect(rows() == ["Folders", c, "Lesson 1", "Lesson 2", o])
+
+        let lesson3 = course.appending(path: "Lesson 3", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: lesson3, withIntermediateDirectories: true)
+        try Data(count: 4).write(to: lesson3.appending(path: "01.mp3"))
+        app.browser.refresh()
+        await waitUntil { rows().count == 6 }
+        #expect(rows() == ["Folders", c, "Lesson 1", "Lesson 2", "Lesson 3", o], "the changed read, open as it was")
+        #expect(outline.selectedRow == 3)
     }
 
     /// Adding the folder that holds one in the sidebar puts it in that one's place, with that one inside its tree,
