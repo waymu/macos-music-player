@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 enum UITest {
     /// The fixture folder (`scripts/make-fixtures.sh`).
-    static let fixtureFolder = "/private/tmp/SimpleMusicPlayerFixtures"
+    static let fixtureFolder = "/private/tmp/ABLoopPlayerFixtures"
 
     /// A throwaway app in English: fresh state (or `scratch` state that survives a relaunch, started over when
     /// `resetScratch`), no restored windows, and `folder` (if any) copied into the app's container and opened as if

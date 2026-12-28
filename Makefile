@@ -1,13 +1,13 @@
-# Simple Music Player is a native SwiftUI app for macOS 26 or later; this Makefile wraps the common tasks.
+# AB Loop Player is a native SwiftUI app for macOS 26 or later; this Makefile wraps the common tasks.
 # Requires Xcode 26, XcodeGen (brew install xcodegen) and, for fixtures, ffmpeg (brew install ffmpeg).
 
-PROJECT   := SimpleMusicPlayer.xcodeproj
-SCHEME    := SimpleMusicPlayer
+PROJECT   := ABLoopPlayer.xcodeproj
+SCHEME    := ABLoopPlayer
 DERIVED   ?= build/DerivedData
 JOBS      ?= 6
-FIXTURES  := /private/tmp/SimpleMusicPlayerFixtures
-APP       := $(DERIVED)/Build/Products/Debug/Simple Music Player.app
-RELEASE_APP := $(DERIVED)/Build/Products/Release/Simple Music Player.app
+FIXTURES  := /private/tmp/ABLoopPlayerFixtures
+APP       := $(DERIVED)/Build/Products/Debug/AB Loop Player.app
+RELEASE_APP := $(DERIVED)/Build/Products/Release/AB Loop Player.app
 
 .PHONY: project build release test test-core test-app test-ui fixtures run demo clean icon
 
@@ -27,10 +27,10 @@ test-core:          ## PlayerCore package tests (Swift Testing)
 	cd Packages/PlayerCore && swift test -j $(JOBS)
 
 test-app: project   ## App unit tests
-	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) -jobs $(JOBS) test -only-testing:SimpleMusicPlayerTests
+	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) -jobs $(JOBS) test -only-testing:ABLoopPlayerTests
 
 test-ui: project fixtures  ## UI tests (drives the app; don't touch the mouse/keyboard)
-	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) -jobs $(JOBS) test -only-testing:SimpleMusicPlayerUITests
+	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) -jobs $(JOBS) test -only-testing:ABLoopPlayerUITests
 
 fixtures:           ## Generate the test audio (the Course folder and one file per format)
 	@test -d "$(FIXTURES)/Formats" || scripts/make-fixtures.sh "$(FIXTURES)"
@@ -39,7 +39,7 @@ run: build          ## Run with your own state
 	open "$(APP)"
 
 demo: build fixtures  ## Run on a copy of the demo folder with throwaway state
-	"$(APP)/Contents/MacOS/Simple Music Player" -SMPEphemeralDefaults YES -SMPTestFolder "$(FIXTURES)"
+	"$(APP)/Contents/MacOS/AB Loop Player" -SMPEphemeralDefaults YES -SMPTestFolder "$(FIXTURES)"
 
 icon:               ## Regenerate the app icon
 	swift scripts/make-app-icon.swift
@@ -55,7 +55,7 @@ ci-ui:              ## The CI UI job locally (takes over the GUI; needs Automati
 dist:               ## Signed Release build + DMG, as release.yml does it (needs VERSION, SIGNING_IDENTITY and SIGNING_P12 or KEYCHAIN; see docs/RELEASING.md)
 	scripts/build-release.sh
 
-dmg:                ## DMG from an existing app: make dmg VERSION=1.2.3 DMG_APP="path/to/Simple Music Player.app"
+dmg:                ## DMG from an existing app: make dmg VERSION=1.2.3 DMG_APP="path/to/AB Loop Player.app"
 	VERSION="$(VERSION)" scripts/make-dmg.sh "$(DMG_APP)"
 
 clean:

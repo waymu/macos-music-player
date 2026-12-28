@@ -40,7 +40,7 @@ public final class StateStore {
     /// Application Support/<bundle id>/State-2.1.json (inside the sandbox container); `State.json` is 2.0's.
     public static func defaultFileURL(named name: String = "State-2.1.json") throws -> URL {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        return support.appending(path: Bundle.main.bundleIdentifier ?? "SimpleMusicPlayer", directoryHint: .isDirectory)
+        return support.appending(path: Bundle.main.bundleIdentifier ?? "ABLoopPlayer", directoryHint: .isDirectory)
             .appending(path: name)
     }
 
@@ -148,7 +148,7 @@ public final class StateStore {
 /// order they were taken (a later state is never replaced by an earlier one).
 private final class StateWriter: Sendable {
     private let fileURL: URL
-    private let queue = DispatchQueue(label: "dev.simplemusicplayer.state", qos: .utility)
+    private let queue = DispatchQueue(label: "io.github.waymu.abloopplayer.state", qos: .utility)
 
     init(fileURL: URL) {
         self.fileURL = fileURL

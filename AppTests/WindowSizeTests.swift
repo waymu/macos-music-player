@@ -1,5 +1,5 @@
 import Testing
-@testable import SimpleMusicPlayer
+@testable import ABLoopPlayer
 
 /// The window's first height fits the screen it opens on (docs/design/v2-simple.md §1).
 @MainActor

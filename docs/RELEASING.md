@@ -1,6 +1,6 @@
 # Releasing
 
-A release is a `vX.Y.Z` tag plus a GitHub release with three assets: `Simple-Music-Player-X.Y.Z.dmg` (signed with
+A release is a `vX.Y.Z` tag plus a GitHub release with three assets: `AB-Loop-Player-X.Y.Z.dmg` (signed with
 the project's self-signed certificate), its `.dmg.sha256`, and `….dSYM.zip` for symbolicating crash reports. There are
 two ways to make one:
 
@@ -25,18 +25,19 @@ two ways to make one:
   must have built and tested it: mbp2's Xcode 27.4 accepts code that 26.x rejects.
 - **First launch over the previous release**, in a clean VM: install the previous release, use it (a folder,
   loops, a speed), then install the new one over it. It opens where you were, with nothing lost, and
-  `codesign -d -r- "/Applications/Simple Music Player.app"` shows the same certificate leaf for both. (From 1.x,
-  2.x starts empty and leaves 1.x's files alone.)
+  `codesign -d -r- "/Applications/AB Loop Player.app"` shows the same certificate leaf for both. (2.1.0
+  is a new app identity: beside 2.0 or 1.x it starts empty and leaves the old app's files alone, the gate's
+  side-by-side check.)
 
 ## Path 1: CI
 
 1. **Tag and push.** The version comes from the tag; there's nothing to edit in the project.
    ```sh
-   git tag -a v2.1.0 -m "Simple Music Player 2.1.0"
+   git tag -a v2.1.0 -m "AB Loop Player 2.1.0"
    git push origin main v2.1.0
    ```
 2. **Watch it:** Actions › Release, or `gh run list --workflow release.yml --limit 3`. It re-runs the CI tests on the
-   tag, then publishes **Simple Music Player 2.1.0**. The text is the version's release notes, then an Install
+   tag, then publishes **AB Loop Player 2.1.0**. The text is the version's release notes, then an Install
    section (the Terminal `curl` install, then the browser download with the Open Anyway steps and the checksum),
    then GitHub's generated notes. `CFBundleVersion` is the
    workflow's run number.
@@ -84,29 +85,29 @@ except that it's built with mbp2's Xcode (27.4).
    ```sh
    cd /tmp/smp-v2.1.0-release
    gh release view v2.1.0 --repo waymu/macos-music-player >/dev/null 2>&1 && echo "exists: stop" || \
-   gh release create v2.1.0 Simple-Music-Player-2.1.0.dmg Simple-Music-Player-2.1.0.dmg.sha256 \
-     Simple-Music-Player-2.1.0.dSYM.zip --repo waymu/macos-music-player --verify-tag --latest \
-     --title "Simple Music Player 2.1.0" --notes-file /tmp/smp-v2.1.0-notes.md --generate-notes
+   gh release create v2.1.0 AB-Loop-Player-2.1.0.dmg AB-Loop-Player-2.1.0.dmg.sha256 \
+     AB-Loop-Player-2.1.0.dSYM.zip --repo waymu/macos-music-player --verify-tag --latest \
+     --title "AB Loop Player 2.1.0" --notes-file /tmp/smp-v2.1.0-notes.md --generate-notes
    ```
 6. **Check the published release:** `gh api repos/waymu/macos-music-player/releases/latest` names the tag; download
-   the DMG and `.sha256` again (`gh release download v2.1.0 --pattern 'Simple-Music-Player-2.1.0.dmg*'`), then
+   the DMG and `.sha256` again (`gh release download v2.1.0 --pattern 'AB-Loop-Player-2.1.0.dmg*'`), then
    `shasum -a 256 -c` and `cmp` them against the local files.
 7. **Check the Terminal install** (README › Install; decision 38): run the release text's `curl` commands in an empty
-   folder, then `xattr -l Simple-Music-Player-2.1.0.dmg` and, after copying the app out of the DMG,
-   `xattr -l "Simple Music Player.app"`: neither lists `com.apple.quarantine`.
+   folder, then `xattr -l AB-Loop-Player-2.1.0.dmg` and, after copying the app out of the DMG,
+   `xattr -l "AB Loop Player.app"`: neither lists `com.apple.quarantine`.
 
 ## Checking a release
 
 ```sh
-shasum -a 256 -c Simple-Music-Player-2.1.0.dmg.sha256
-hdiutil verify Simple-Music-Player-2.1.0.dmg
-codesign --verify --strict --verbose=2 Simple-Music-Player-2.1.0.dmg
+shasum -a 256 -c AB-Loop-Player-2.1.0.dmg.sha256
+hdiutil verify AB-Loop-Player-2.1.0.dmg
+codesign --verify --strict --verbose=2 AB-Loop-Player-2.1.0.dmg
 ```
 
 Then mount it (`hdiutil attach -nobrowse -readonly`) and check the app:
 - `codesign --verify --deep --strict` passes, and the leaf certificate's SHA-1 is the one below
   (`codesign -d --extract-certificates`, then `shasum -a 1 codesign0`);
-- the version and build (`CFBundleShortVersionString`, `CFBundleVersion`) and the bundle id `dev.simplemusicplayer.mac`;
+- the version and build (`CFBundleShortVersionString`, `CFBundleVersion`) and the bundle id `io.github.waymu.abloopplayer`;
 - `lipo -archs` shows `x86_64 arm64`;
 - the entitlements (`codesign -d --entitlements - --xml`) are exactly app-sandbox, files.bookmarks.app-scope,
   files.user-selected.read-write and network.client.
@@ -123,12 +124,15 @@ Then mount it (`hdiutil attach -nobrowse -readonly`) and check the app:
 
 | | |
 |---|---|
-| Common name | `Simple Music Player Self-Signed` |
-| SHA-1 | `CD8EE0C8C50C5ACD2D68AC014229FFC5D944F48B` |
-| Valid | 2026-12-26 to 2036-12-23 (10 years) |
+| Common name | `AB Loop Player Self-Signed` |
+| SHA-1 | `F967D90BC5340DC6329FD10ECEB76398695B525F` |
+| Valid | 2026-12-28 to 2036-12-25 (10 years) |
 | Key | RSA 3072, SHA-256 signature |
-| Extensions | `keyUsage = critical, digitalSignature`, `extendedKeyUsage = critical, codeSigning`, `basicConstraints = critical, CA:false` |
-| Designated requirement of signed builds | `identifier "dev.simplemusicplayer.mac" and certificate leaf = H"cd8ee0c8…f48b"` |
+| Extensions | `keyUsage = critical, digitalSignature`, `extendedKeyUsage = critical, codeSigning`, `basicConstraints = critical, CA:false`, `subjectKeyIdentifier = hash` |
+| Designated requirement of signed builds | `identifier "io.github.waymu.abloopplayer" and certificate leaf = H"f967d90bc5340dc6329fd10eceb76398695b525f"` |
+
+The 2.0 identity (`Simple Music Player Self-Signed`, SHA-1 `CD8EE0C8…F48B`) is archived on mbp2, for a possible 2.0.x
+patch; 2.1 and later are signed with the one above only.
 
 Every release is signed by this certificate, so the designated requirement stays the same and macOS treats an update
 as the same app: the sandbox container, settings and folder bookmarks carry over.
@@ -172,7 +176,7 @@ Rotate before 2036-12-23, or at once if the key leaks.
    cp <old>/openssl.cnf .        # CN, key usage and EKU as in the table above
    openssl req -x509 -newkey rsa:3072 -sha256 -days 3650 -nodes -keyout codesign.key -out codesign.crt -config openssl.cnf
    openssl rand -base64 33 | tr -d '\n' > p12-password.txt
-   openssl pkcs12 -export -inkey codesign.key -in codesign.crt -name "Simple Music Player Self-Signed" \
+   openssl pkcs12 -export -inkey codesign.key -in codesign.crt -name "AB Loop Player Self-Signed" \
      -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1 -passout file:p12-password.txt -out codesign.p12
    base64 -i codesign.p12 | tr -d '\n' > codesign.p12.base64
    openssl x509 -in codesign.crt -outform der | shasum -a 1 | cut -d' ' -f1 | tr a-f A-F | tr -d '\n' > identity-sha1.txt
@@ -256,6 +260,6 @@ runs go through `scripts/gui-run.sh` (or the VMs).
 | `hdiutil: … Resource busy` | Retried automatically (4 attempts, then a forced detach). If it keeps failing, re-run the job. |
 | A core step fails with "No test output for …s" | The hang guard: the stacks are in `<name>-hang.txt` in the `ci-results-…` artifact. |
 | App unit tests fail only in CI | The `ci-results-…` artifact has `app-tests.xcresult` and the logs; the job summary lists the failing tests. |
-| Users see "“Simple Music Player” Not Opened" | Expected for an unnotarized app: Done, then Open Anyway, or `xattr` (README › Install). While the warning is on screen, opening the app again does nothing. |
+| Users see "“AB Loop Player” Not Opened" | Expected for an unnotarized app: Done, then Open Anyway, or `xattr` (README › Install). While the warning is on screen, opening the app again does nothing. |
 | UI job: "Automation Mode requires authentication" | The image changed how Automation Mode is set up; read the `automationmodetool` output in the log. |
 | UI job: the BlackHole download fails or its checksum doesn't match | Compare with Homebrew's `blackhole-2ch` cask and update `BLACKHOLE_VERSION` / `BLACKHOLE_SHA256` in `scripts/ci-test.sh`. |

@@ -2,11 +2,11 @@
 # Packages a built app into a compressed DMG (the app plus an /Applications link), signs it and writes its SHA-256.
 # build-release.sh calls this; it also runs on its own:
 #
-#   VERSION=1.0.0 SIGNING_IDENTITY=<SHA-1> KEYCHAIN=<path> scripts/make-dmg.sh "build/release/Simple Music Player.app"
+#   VERSION=1.0.0 SIGNING_IDENTITY=<SHA-1> KEYCHAIN=<path> scripts/make-dmg.sh "build/release/AB Loop Player.app"
 #
 # Inputs (environment): VERSION (required), SIGNING_IDENTITY ("-" or empty: the DMG is left unsigned),
 # KEYCHAIN (needed with a real identity), OUTPUT_DIR (default: the app's folder).
-# Output: <OUTPUT_DIR>/Simple-Music-Player-<version>.dmg and …dmg.sha256 (`shasum -a 256 -c` format).
+# Output: <OUTPUT_DIR>/AB-Loop-Player-<version>.dmg and …dmg.sha256 (`shasum -a 256 -c` format).
 set -euo pipefail
 
 APP="${1:?usage: make-dmg.sh <path to .app>}"
@@ -15,8 +15,8 @@ VERSION="${VERSION:-}"
 SIGNING_IDENTITY="${SIGNING_IDENTITY:-}"
 KEYCHAIN="${KEYCHAIN:-}"
 OUTPUT_DIR="${OUTPUT_DIR:-$(dirname "$APP")}"
-VOLUME_NAME="Simple Music Player $VERSION"
-DMG_NAME="Simple-Music-Player-$VERSION.dmg"
+VOLUME_NAME="AB Loop Player $VERSION"
+DMG_NAME="AB-Loop-Player-$VERSION.dmg"
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }

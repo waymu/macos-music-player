@@ -1,4 +1,4 @@
-# Simple Music Player 2: the practice player
+# AB Loop Player 2: the practice player
 
 What the app does, for 2.1. What changed in each version is in `docs/release-notes/`.
 
@@ -9,7 +9,7 @@ as they ask, with pauses to repeat after it. There's no library, no settings and
 ## 1. The window
 
 There's one window: a sidebar of folders on the left, the track list on the right, and the practice bar at the bottom.
-There's no inspector and no search. Its title is the selected folder's name ("Simple Music Player" when none is
+There's no inspector and no search. Its title is the selected folder's name ("AB Loop Player" when none is
 selected). It opens at 900 × 720 pt, and its minimum size is 900 × 640 pt; the sidebar is 180–320 pt wide (220 at
 first) and can be hidden. Closing the window quits the app (after saving).
 
@@ -244,7 +244,7 @@ Quoted text is the app's wording; the app itself uses curly apostrophes (’).
 | A file can't be played | Its row is greyed: "Can't play this file". Playback skips it at once. |
 | The sound output won't start again (slow AirPods) | Playback pauses on the file, which isn't marked "Can't play this file"; Play tries again. |
 | A file was moved or deleted while playing or waiting its turn | The next track plays, and the list refreshes. |
-| The saved loops can't be read (a damaged file) | Once: "Your saved loops couldn't be opened, so the app started fresh. The old file was kept." with OK. The damaged file is set aside as State-2.1-unreadable.json (-unreadable-2.json and so on if there's one already), never replaced by 2.0's state or the next save. If it can't be moved, it stays, and nothing is saved that session. |
+| The saved loops can't be read (a damaged file) | Once: "Your saved loops couldn't be opened, so the app started fresh. The old file was kept." with OK. The damaged file is set aside as State-2.1-unreadable.json (-unreadable-2.json and so on if there's one already), never replaced by the next save. If it can't be moved, it stays, and nothing is saved that session. |
 | The file has no loops | The loop list's one line: "Drag across the waveform to make a loop" |
 | Playing / pause countdown | The status line (§2.3) |
 | A new version is out (checked about 10 s after launch, at most once a day) | A window with what's new: **Skip This Version**, **Remind Me Later**, **Download** (opens the release's DMG). |
@@ -326,12 +326,9 @@ On a relaunch, the app comes back exactly where you left off:
 - **Speed, volume, the window's size, the sidebar's width and the bar's height** (the window's size and the bar's
   height are in the app's user defaults).
 
-**From 2.0 (nothing is lost):** 2.0's open folder becomes the first sidebar folder (2.0's Open Recent list isn't
-added), and the subfolder you were in becomes the selected folder, opened down to it; the queue is the last file's
-folder; the last file and its place, every loop and loop setting, and speed and volume carry over. 2.0's State.json is
-only read (while there's no State-2.1.json), never written, so going back to 2.0 is safe.
-
-**From 1.x:** nothing is read; 1.x's files are left alone.
+**From the earlier versions (2.0 and 1.x, under the old name):** AB Loop Player 2.1 is a new app, with its own bundle ID and certificate,
+so it starts fresh: folders are added again, and loops and settings start over. Nothing of the old app's is read or
+changed, and both can be installed side by side.
 
 ## 7. For the builders and the UI suite
 

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import SimpleMusicPlayer
+@testable import ABLoopPlayer
 
 /// The loop list's height in the practice bar (docs/design/v2-simple.md §1.4): the one being dragged while a drag
 /// lasts, else the one set with the divider (remembered), else the one that fits the loops; never more than leaves the

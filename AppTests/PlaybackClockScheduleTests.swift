@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 import Testing
-@testable import SimpleMusicPlayer
+@testable import ABLoopPlayer
 
 @Suite("Playback clock schedule")
 struct PlaybackClockScheduleTests {

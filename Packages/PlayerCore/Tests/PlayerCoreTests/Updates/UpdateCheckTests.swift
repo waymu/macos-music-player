@@ -29,7 +29,7 @@ struct UpdateCheckTests {
     // MARK: The feed
 
     private static func release(_ tag: String, draft: Bool = false, prerelease: Bool = false, dmg: Bool = true) -> String {
-        let asset = dmg ? #"{"name": "Simple-Music-Player-\#(tag.dropFirst()).dmg", "browser_download_url": "https://github.com/waymu/macos-music-player/releases/download/\#(tag)/Simple-Music-Player-\#(tag.dropFirst()).dmg"}, "# : ""
+        let asset = dmg ? #"{"name": "AB-Loop-Player-\#(tag.dropFirst()).dmg", "browser_download_url": "https://github.com/waymu/macos-music-player/releases/download/\#(tag)/AB-Loop-Player-\#(tag.dropFirst()).dmg"}, "# : ""
         return """
             {"tag_name": "\(tag)", "html_url": "https://github.com/waymu/macos-music-player/releases/tag/\(tag)",
              "body": "## What's new in \(tag)", "draft": \(draft), "prerelease": \(prerelease),
@@ -41,7 +41,7 @@ struct UpdateCheckTests {
         let releases = try UpdateFeed.releases(from: Data(Self.release("v1.1.0").utf8))
         let release = try #require(releases.first)
         #expect(release.version.description == "1.1.0")
-        #expect(release.downloadURL.absoluteString == "https://github.com/waymu/macos-music-player/releases/download/v1.1.0/Simple-Music-Player-1.1.0.dmg")
+        #expect(release.downloadURL.absoluteString == "https://github.com/waymu/macos-music-player/releases/download/v1.1.0/AB-Loop-Player-1.1.0.dmg")
         #expect(release.pageURL.absoluteString == "https://github.com/waymu/macos-music-player/releases/tag/v1.1.0")
         #expect(release.notes == "## What's new in v1.1.0")
     }
@@ -83,7 +83,7 @@ struct UpdateCheckTests {
 
     @Test func theRequestIdentifiesTheAppAndAsksForJSON() {
         let request = UpdateFeed.request(UpdateFeed.latestURL, appVersion: "1.1.0")
-        #expect(request.value(forHTTPHeaderField: "User-Agent") == "SimpleMusicPlayer/1.1.0")
+        #expect(request.value(forHTTPHeaderField: "User-Agent") == "ABLoopPlayer/1.1.0")
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/vnd.github+json")
         #expect(request.timeoutInterval == 15)
         #expect(!request.httpShouldHandleCookies)

@@ -6,7 +6,7 @@ import Foundation
 /// Tests depending on fixtures should use `.enabled(if: Fixtures.isAvailable)`.
 enum Fixtures {
     static let root = URL(
-        fileURLWithPath: ProcessInfo.processInfo.environment["SMP_FIXTURES"] ?? "/private/tmp/SimpleMusicPlayerFixtures",
+        fileURLWithPath: ProcessInfo.processInfo.environment["SMP_FIXTURES"] ?? "/private/tmp/ABLoopPlayerFixtures",
         isDirectory: true
     )
 

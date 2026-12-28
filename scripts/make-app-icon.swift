@@ -18,7 +18,7 @@ func render(pixels: Int) -> Data {
     let context = NSGraphicsContext.current!.cgContext
     let rect = CGRect(x: 0, y: 0, width: size, height: size)
 
-    // Background: deep purple → violet diagonal gradient (Android brand purple #673AB7).
+    // Background: deep purple → violet diagonal gradient (#673AB7).
     let colors = [
         NSColor(srgbRed: 0.27, green: 0.15, blue: 0.63, alpha: 1).cgColor, // #4527A0
         NSColor(srgbRed: 0.40, green: 0.23, blue: 0.72, alpha: 1).cgColor, // #673AB7
