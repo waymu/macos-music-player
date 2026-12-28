@@ -38,8 +38,7 @@ final class UpdateChecker {
         automaticallyChecks = defaults.bool(forKey: Key.automatic)
         includesPrereleases = defaults.bool(forKey: Key.prereleases)
         lastCheck = defaults.object(forKey: Key.lastCheck) as? Date
-        currentVersion = environment.updateCurrentVersion
-            ?? Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
+        currentVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
     }
 
     /// About 10 s after launch, if automatic checks are on and the last one was a day ago (never in test runs).
@@ -95,10 +94,7 @@ final class UpdateChecker {
 
     func download(_ release: ReleaseInfo) {
         Log.updates.notice("Download \(release.version.description, privacy: .public): \(release.downloadURL.absoluteString, privacy: .public)")
-        if environment.isUpdateDryRun {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(release.downloadURL.absoluteString, forType: .string)
-        } else if release.downloadURL.scheme?.lowercased() == "https" { // the feed only keeps https links; check again before opening
+        if release.downloadURL.scheme?.lowercased() == "https" { // the feed only keeps https links; check again before opening
             NSWorkspace.shared.open(release.downloadURL)
         }
         window?.close()
