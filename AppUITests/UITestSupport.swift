@@ -89,16 +89,6 @@ extension XCUIApplication {
     func element(_ identifier: String) -> XCUIElement {
         descendants(matching: .any)[identifier].firstMatch
     }
-
-    /// The text of a row labelled `title` inside the element with `identifier`.
-    func item(_ title: String, in identifier: String) -> XCUIElement {
-        element(identifier).item(title)
-    }
-
-    /// A text labelled `title` anywhere in the app.
-    func anyItem(_ title: String) -> XCUIElement {
-        descendants(matching: .any).matching(XCUIElement.labelPredicate(title)).firstMatch
-    }
 }
 
 @MainActor
@@ -118,12 +108,5 @@ extension XCUIElement {
     /// The descendant labelled `title` (see ``labelPredicate(_:)``).
     func item(_ title: String) -> XCUIElement {
         descendants(matching: .any).matching(Self.labelPredicate(title)).firstMatch
-    }
-
-    /// Scrolls this scrollable element down, then up, until `target` exists.
-    func scrollUntilExists(_ target: XCUIElement, steps: Int = 12) {
-        for deltaY: CGFloat in Array(repeating: -120, count: steps) + Array(repeating: 120, count: steps * 2) where !target.exists {
-            scroll(byDeltaX: 0, deltaY: deltaY)
-        }
     }
 }

@@ -35,7 +35,7 @@ final class AudioEngineFuzzTests {
             try TestAudio.writeTone(to: directory.appending(path: "tiny.caf"), seconds: 0.02),
         ]
         if Fixtures.isAvailable {
-            urls += [Fixtures.mp3WithSyncedLyrics, Fixtures.m4aWithPlainLyrics, Fixtures.flacMultiGenre, Fixtures.untaggedWav]
+            urls += [Fixtures.mp3, Fixtures.m4a, Fixtures.flac, Fixtures.wav]
         }
         files = try urls.map { url in
             let file = try AVAudioFile(forReading: url)

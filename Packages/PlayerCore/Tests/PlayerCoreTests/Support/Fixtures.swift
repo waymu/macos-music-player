@@ -18,9 +18,9 @@ enum Fixtures {
         root.appending(path: relativePath)
     }
 
-    // Well-known files
-    static let mp3WithSyncedLyrics = url("Aurora Fields/Northern Lights (2019)/01 Morning Light.mp3")
-    static let m4aWithPlainLyrics = url("Glass Harbor/Tidal/02 Paper Boats.m4a")
-    static let flacMultiGenre = url("Mira Solano/Desert Bloom/Disc 2/02 Cactus Flower.flac")
-    static let untaggedWav = url("Unsorted/voice memo 2024-03-02.wav")
+    /// One real file of each format the engine tests play.
+    static let mp3 = url("Aurora Fields/Northern Lights (2019)/01 Morning Light.mp3")
+    static let m4a = url("Glass Harbor/Tidal/02 Paper Boats.m4a")
+    static let flac = url("Mira Solano/Desert Bloom/Disc 2/02 Cactus Flower.flac")
+    static let wav = url("Unsorted/voice memo 2024-03-02.wav")
 }
