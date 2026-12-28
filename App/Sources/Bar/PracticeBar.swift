@@ -10,9 +10,7 @@ import SwiftUI
 struct PracticeBar: View {
     /// The window's content height: the loop list never grows into the track list's last three rows (§1.4).
     let windowHeight: CGFloat
-    @Environment(AppModel.self) private var app
     @Environment(PlayerController.self) private var player
-    @Environment(FolderBrowser.self) private var browser
     /// The loop list's height set with the divider; 0 fits the loops (remembered; double-click the divider to fit).
     @AppStorage("practiceBar.listHeight") private var customListHeight: Double = 0
     /// The height while the divider is being dragged (stored when the drag ends).
@@ -30,7 +28,10 @@ struct PracticeBar: View {
             if let track = player.currentTrack {
                 VStack(spacing: 0) {
                     divider
-                    titleRow(track)
+                    BarTitle(track: track)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 6)
+                        .frame(height: Self.titleHeight)
                     playbackRow
                     BarWaveform(track: track)
                         .padding(.horizontal, 16)
@@ -59,45 +60,6 @@ struct PracticeBar: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
-    }
-
-    /// Row 1: the file's name, then its folder, dimmed; the folder shortens first, then the name in the middle (in full
-    /// in its help tag and for VoiceOver). A click shows the playing file in the list (§1.4).
-    private func titleRow(_ track: Track) -> some View {
-        let folders = folderNames(track)
-        let path = folders.joined(separator: " › ")
-        return Button {
-            app.revealPlayingTrack()
-        } label: {
-            HStack(spacing: 6) {
-                Text(track.name)
-                    .truncationMode(.middle)
-                    .layoutPriority(1)
-                if !path.isEmpty {
-                    Text("·  " + path)
-                        .foregroundStyle(.secondary)
-                        .truncationMode(.head)
-                }
-            }
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(track.name)
-        // "02 At the Station, in Japanese Course, Lesson 1" (§5): the name is the label, so UI tests find the file.
-        .accessibilityLabel(track.name)
-        .accessibilityValue(folders.isEmpty ? "" : String(localized: "in \(folders.joined(separator: ", "))", comment: "VoiceOver: the playing file's folder"))
-        .accessibilityIdentifier("bar.title")
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .frame(height: Self.titleHeight)
-    }
-
-    /// ["Japanese Course", "Lesson 1"]: from the track's sidebar folder down to its own folder.
-    private func folderNames(_ track: Track) -> [String] {
-        let names = browser.folderNames(of: track)
-        return names.isEmpty ? [track.folderURL.lastPathComponent] : names
     }
 
     /// Row 2: Previous, Play/Pause and Next, the playback slider with its times, speed and volume.
@@ -156,6 +118,49 @@ struct PracticeBar: View {
 
 }
 
+/// Row 1: the file's name, then its folder, dimmed; the folder shortens first, then the name in the middle (in full
+/// in its help tag and for VoiceOver). A click shows the playing file in the list (§1.4). Its own view: it reads the
+/// sidebar folders, which change with every read of a folder.
+private struct BarTitle: View {
+    let track: Track
+    @Environment(AppModel.self) private var app
+    @Environment(FolderBrowser.self) private var browser
+
+    var body: some View {
+        let folders = folderNames
+        let path = folders.joined(separator: " › ")
+        Button {
+            app.revealPlayingTrack()
+        } label: {
+            HStack(spacing: 6) {
+                Text(track.name)
+                    .truncationMode(.middle)
+                    .layoutPriority(1)
+                if !path.isEmpty {
+                    Text("·  " + path)
+                        .foregroundStyle(.secondary)
+                        .truncationMode(.head)
+                }
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(track.name)
+        // "02 At the Station, in Japanese Course, Lesson 1" (§5): the name is the label, so UI tests find the file.
+        .accessibilityLabel(track.name)
+        .accessibilityValue(String(localized: "in \(folders.joined(separator: ", "))", comment: "VoiceOver: the playing file's folder"))
+        .accessibilityIdentifier("bar.title")
+    }
+
+    /// ["Japanese Course", "Lesson 1"]: from the track's sidebar folder down to its own folder.
+    private var folderNames: [String] {
+        let names = browser.folderNames(of: track)
+        return names.isEmpty ? [track.folderURL.lastPathComponent] : names
+    }
+}
+
 /// Previous, Play/Pause and Next.
 private struct BarTransport: View {
     @Environment(PlayerController.self) private var player
@@ -201,7 +206,15 @@ struct PlaybackPosition: View {
     @Environment(PlayerController.self) private var player
     /// Where the slider is being dragged to, until the drag ends.
     @State private var dragged: TimeInterval?
+    /// The file changed during a drag: the rest of it does nothing (it was aimed at the other file).
+    @State private var dragOutlivedItsFile = false
+    /// When an arrow key last moved the place: a held key moves it at most every 50 ms, as on the waveform.
+    @State private var lastKeyStep = KeyStep()
     @State private var sliderWidth: CGFloat = 0
+
+    private final class KeyStep {
+        var time: TimeInterval = 0
+    }
 
     /// The step of the arrow keys and VoiceOver.
     static let step: TimeInterval = 5
@@ -216,19 +229,24 @@ struct PlaybackPosition: View {
                 Text(Formatting.duration(elapsed)).accessibilityLabel("Elapsed").accessibilityValue(Formatting.duration(elapsed))
                     .accessibilityIdentifier("bar.elapsed")
                 Slider(value: Binding(get: { Self.sliderValue(elapsed, of: duration, width: sliderWidth) }, set: { position in
-                    if dragged != nil { dragged = position } else { player.seek(to: position) }
+                    if dragged != nil { dragged = position } else if !dragOutlivedItsFile { player.seek(to: position) }
                 }), in: 0...max(duration, 1)) { isEditing in
                     if isEditing {
                         dragged = player.currentTime
-                    } else if let target = dragged {
+                    } else {
+                        if let target = dragged { player.seek(to: target) }
                         dragged = nil
-                        player.seek(to: target)
+                        dragOutlivedItsFile = false
                     }
                 }
                 .controlSize(.small)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sliderWidth = $0 }
                 .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) { press in
-                    step(press.key == .rightArrow ? 1 : -1)
+                    let now = ProcessInfo.processInfo.systemUptime
+                    if press.phase == .down || now - lastKeyStep.time >= 0.05 {
+                        lastKeyStep.time = now
+                        step(press.key == .rightArrow ? 1 : -1)
+                    }
                     return .handled
                 }
                 .accessibilityLabel("Position")
@@ -241,6 +259,12 @@ struct PlaybackPosition: View {
             }
             .monospacedDigit()
             .foregroundStyle(.secondary)
+        }
+        .onChange(of: player.currentTrack?.id) {
+            if dragged != nil {
+                dragged = nil
+                dragOutlivedItsFile = true
+            }
         }
     }
 
