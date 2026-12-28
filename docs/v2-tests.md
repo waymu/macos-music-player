@@ -31,7 +31,7 @@ Version 1.1 had 178 UI, 110 app and 762 core tests (tag archive/v1.1-full).
 | | …the same, end to end through the bar, on into Lesson 1 (flow 3) | `PracticeTests.testNextAndPreviousGoThroughTheFolder` | UI |
 | 4 | **Unreadable file:** greyed, "Can't play this file", skipped when chosen or reached (§1.3, §3) | `PlayerControllerTests` (unreadable skipped) and test 3's UI flow ("broken") | core, UI |
 | 5 | **File moved or deleted while playing or queued:** a note, the next file plays, no crash (§3) | `PlayerControllerTests.aFileThatIsGoneIsReportedAsGoneAndSkipped`, `.filesDeletedWhilePlayingOrQueuedDontStopPlayback` (real engine, real files); the list refreshes on `lastFailure.isMissing` | core |
-| 6 | **A sidebar folder gone, unreadable or moved:** gone (moved away, deleted, its drive unplugged) or not readable: its row dimmed "Folder not found", "Can't find …"/"Add … again" with Locate… and Remove from Sidebar; a drive isn't mounted for it, and missing folders are looked for again when the app is active; a folder renamed in Finder is followed with everything inside it; a selected subfolder that's gone selects its sidebar folder (§3) | `FolderAccessTests` (a bookmark that doesn't resolve, a deleted folder, a renamed folder followed, a selected subfolder that's gone); `StateStoreTests.aMovedFolderTakesWhatsRememberedInsideItAlong` | app, core |
+| 6 | **A sidebar folder gone, unreadable or moved:** gone (moved away, deleted, its drive unplugged) or not readable: its row dimmed "Folder not found", "Can't find …"/"Add … again" with Locate… and Remove from Sidebar; a drive isn't mounted for it, and missing folders are looked for again when the app is active; a folder renamed in Finder is followed with everything inside it; a selected subfolder that's gone selects its sidebar folder; a folder added again gets a new bookmark that lasts past a relaunch; Locate… elsewhere takes the selection, queue and open folders along, and Locate… on a folder already in the sidebar keeps one copy; a folder that goes away while the app is open loses its tree (§3) | `FolderAccessTests` (a bookmark that doesn't resolve, a deleted folder, a renamed folder followed, a selected subfolder that's gone; `aSidebarFolderAddedAgainGetsANewBookmark`, `aFolderLocatedElsewhereTakesItsPlaceAlong`, `locatingAFolderThatsInTheSidebarAlreadyKeepsOneCopy`, `aFolderThatGoesAwayLosesItsTree`); `StateStoreTests.aMovedFolderTakesWhatsRememberedInsideItAlong` | app, core |
 | 7 | Loop rule: repeats or forever, pause between plays, pause between loops, start order, off loops skipped with no pause, the file plays on after the last loop (§2.1). The user's X/Y/Z: order and total timeline | `LoopScheduleTests` (3 plays, 1 s between, 2 s after; steps; zero pauses); `LoopPlaybackTests` (the user's X/Y/Z: `threeLoopsThreePlaysOneSecondTwoSeconds`; in order, then the rest of the file; jumps the gap; skips an off loop; turning on follows the position); `TrackLoopsTests` (sorted by start; only non-last loops pause after; off loops kept but not played; active needs on and loops) | core |
 | 8 | Loop region and pauses are sample-accurate (§2.1) | `AudioEngineLoopTests` (repeats sample-accurate and seamless; pauses silent and counted down; forever; lead-in seamless) | core |
 | 9 | **Timing stays exact after a speed change or a seek** (§2.1) | `aSpeedChangeMidLoopKeepsTheCountAndPauses`, `pausesAreWallClockAtAnyRate`, `seekingWithARegion`, `aDeferredPauseChangeSurvivesASeek`, `seekWithinActiveLoopKeepsCount`, `seekingIntoLoopsAndFreePlay`, `aJumpStartsTheLoopAtPlayOneFromThere`, `aSpeedChangeDuringAPauseKeepsItsLength` (a pause keeps its length when the speed changes during it) | core |
@@ -69,10 +69,10 @@ Release build reads only what you choose). "X/Y/Z" means three
 loops on a file, each 3 plays with 1 s between plays, and 2 s between loops (§2.1).
 
 1. **Adding folders (§1.2, §4).** The sidebar's **+**, choose Course; File › Add Folder… (⌘O), choose the waveform
-   fixtures; then add Course › Lesson 1 again. → Course's list, names only and no column titles: 1 Greetings,
-   2 Numbers, 10 Shopping, broken (greyed, "Can't play this file", once playback has skipped it), 1 Dialogue,
-   2 Review, 1 Bonus, さくら; the window is named Course; adding Lesson 1 again selects it instead of adding it; File has no Open Recent
-   and there's no Back.
+   fixtures; then add Course › Lesson 1 again. → Course's list, names only and no column titles: 1 Greetings, 2
+   Numbers, 10 Shopping, broken (greyed, "Can't play this file", once playback has skipped it), 1 Dialogue, 2 Review,
+   1 Bonus, さくら; the window is named Course; adding Lesson 1 again selects it instead of adding it; File has no Open
+   Recent and there's no Back.
 2. **Drops (§3).** Drag Course onto the sidebar, then the waveform fixtures onto the window, then Big onto the Dock
    icon; then drag two of Course's files onto the window. → An accent outline and "Drop to add this folder"; each
    folder is added and selected (Course, already there, is selected, not added twice); the files show "Drop the
@@ -82,11 +82,11 @@ loops on a file, each 3 plays with 1 s between plays, and 2 s between loops (§2
    check, row 32.)
 4. **The folder goes away (§3, §6).** Course on a USB drive or disk image, playing. Eject it; quit and relaunch with
    it still ejected; plug it back and come back to the app; then quit, rename Course on the drive, relaunch; finally
-   move it somewhere the bookmark can't follow and relaunch. → No crash, and the next track plays; with the drive out, the sidebar row is dimmed with "Folder not found", and selecting it shows
-   "Can't find “Course”" · "It may have been moved or renamed, or its drive isn't connected." with Locate… and
-   Remove from Sidebar; plugged back, it comes back by itself; renamed, it's followed with its selection and loops;
-   Locate… on the moved folder brings back its loops (matched by file name and size). Remove from Sidebar never
-   touches the files.
+   move it somewhere the bookmark can't follow and relaunch. → No crash, and the next track plays; with the drive out,
+   the sidebar row is dimmed with "Folder not found", and selecting it shows "Can't find “Course”" · "It may have been
+   moved or renamed, or its drive isn't connected." with Locate… and Remove from Sidebar; plugged back, it comes back
+   by itself; renamed, it's followed with its selection and loops; Locate… on the moved folder brings back its loops
+   (matched by file name and size). Remove from Sidebar never touches the files.
 5. **Typing in a loop's line (§1.4, §2.2).** Course, a loop on 1 Greetings and on 2 Numbers, 1 Greetings playing.
    Click the Plays value, ⌘A, type 5, Return; ⌘A, type abc, Return. Click Pause between plays, ⌘A, type 9, Esc; ⌘A,
    type 3, then click ⏭ in the bar before pressing Return. → 5 plays; "abc" beeps and 5 stays; Esc puts the old
@@ -101,8 +101,9 @@ loops on a file, each 3 plays with 1 s between plays, and 2 s between loops (§2
    → The voice keeps its pitch; no click or gap at a loop's edges or between loops; every pause lasts as set at every
    speed, also when the speed changes during it; the status line counts down in whole seconds (§2.3).
 9. **VoiceOver (§5).** VoiceOver on (⌘F5). Make a loop with ⌥⌘[ then ⌥⌘], untick its On, delete it (⌫); then play a
-   file with X/Y/Z. → "Loop 1 made", "Loop 1 off", "Loop 1 deleted", and the loop's number when playback moves to the
-   next loop (not every countdown tick); a loop's line reads "Loop 1, 0:02 to 0:04" (its times), then each control
+   file with X/Y/Z, and move to Pause between loops and a loop's Pause between plays. → "Loop 1 made", "Loop 1 off",
+   "Loop 1 deleted", and "Loop 2" when playback moves to the next loop (not every countdown tick); the pauses are
+   read as "2 seconds" and "1 second"; a loop's line reads "Loop 1, 0:02 to 0:04" (its times), then each control
    by name.
 10. **Check for Updates… (§4).** Online: App menu › Check for Updates…. → "You're up to date." (or the newer release's
     notes and Download, after a later release); no error.
@@ -110,26 +111,28 @@ loops on a file, each 3 plays with 1 s between plays, and 2 s between loops (§2
     double-click the divider. → The folder list always keeps three rows; past four lines the loop list scrolls; the
     height you set is kept after the relaunch; the double-click fits the bar to its loops again.
 12. **The look (§1.4).** Light and dark mode, Increase Contrast and Reduce Motion (System Settings › Accessibility ›
-    Display), the window at its minimum size (900 × 640), the sidebar at 180 and 320 pt. → Nothing clipped ("Pause between plays", "Forever",
-    "88:88.8 – 88:88.8", "1.25×"); the Loops switch stands alone; bands, the playing loop, loops that are off (grey) and the playhead
-    are easy to tell apart in every mode; with Reduce Motion, the zoomed waveform jumps to a selected loop instead of
-   sliding.
+    Display), the window at its minimum size (900 × 640), the sidebar at 180 and 320 pt. → Nothing clipped ("Pause
+    between plays", "Forever", "88:88.8 – 88:88.8", "1.25×"); the Loops switch stands alone; bands, the playing loop,
+    loops that are off (grey) and the playhead are easy to tell apart in every mode; with Reduce Motion, the zoomed
+    waveform jumps to a selected loop instead of sliding.
 13. **The bar's title and the speaker marks (§1.2, §1.3).** Course: play 1 Greetings, select Lesson 1 in the sidebar,
     then click the title in the bar. Then open Lesson 1 (→), play 1 Bonus, and close Lesson 1, then Course. → The
     title selects Course in the sidebar and scrolls to 1 Greetings; playback never stops; the speaker is on Course
     while 1 Greetings plays, then on Extra, then on the nearest closed folder (Lesson 1, then Course) as they close.
-14. **Menus and keys the UI suite doesn't press (§4).** Course with X/Y/Z, playing: ⌥⌘← and ⌥⌘→, ⌘← and ⌘→, ⌃⌘L,
-    ⇧⌘→ and ⇧⌘←, ⌫ with a loop selected, Controls › Zoom In, Zoom Out and Zoom to Fit, Controls › Speed, the Help
-    menu, ⌘W. → Each does what §4 says; ⌘−, ⌘= and ⌘0 change the speed only (never the zoom), and the Speed menu
-    checks the current step; ⌘W quits after saving (the next launch reopens there, paused). In the sidebar: ↑/↓, → and
-    ←, ⌥-click on a triangle, ⌫ and Remove from Sidebar (the files stay; ⌫ with a loop selected in the bar deletes the
-    loop instead), View › Hide Sidebar (⌃⌘S), and a dragged sidebar width kept after a relaunch.
+14. **Menus and keys the UI suite doesn't press (§4).** Course with X/Y/Z, playing: ⌥⌘← and ⌥⌘→, ⌘← and ⌘→, ⌃⌘L, ⇧⌘→
+    and ⇧⌘←, ⌥⌘[ then ⌥⌘] at once ("Too short · press ⌥⌘] a bit later" for 3 s, the start still marked), ⌫ with a loop
+    selected, Controls › Zoom In, Zoom Out and Zoom to Fit, Controls › Speed, the Help menu, ⌘W. → Each does what §4
+    says; ⌘−, ⌘= and ⌘0 change the speed only (never the zoom), and the Speed menu checks the current step; ⌘W quits
+    after saving (the next launch reopens there, paused). In the sidebar: ↑/↓, → and ←, ⌥-click on a triangle, ⌫ and
+    Remove from Sidebar (the files stay; ⌫ with a loop selected in the bar deletes the loop instead), View › Hide
+    Sidebar (⌃⌘S), and a dragged sidebar width kept after a relaunch.
 15. **Big and long files (§1.3, §2.2, §8).** Add Big (1,000 files in 100 folders) and Huge (10,000 in 1,000); scroll
-    Big to the end and back; select another folder while Huge is still reading; open the waveform fixtures, play sixty.m4a, zoom in (pinch or ⌘-scroll) and move with a two-finger scroll; choose damaged.m4a and
-    not-audio.mp3. → Big lists at once and Huge fills in with "Reading… N files" until it's done, and selecting
-    another folder meanwhile shows that folder at once; the zoomed waveform follows the
-    playhead and shows the overview strip; the damaged files never hang or crash the app: each is greyed ("Can't play
-    this file") and skipped, or plays up to the damage and then the next file plays.
+    Big to the end and back; select another folder while Huge is still reading; open the waveform fixtures, play
+    sixty.m4a, zoom in (pinch or ⌘-scroll) and move with a two-finger scroll; choose damaged.m4a and not-audio.mp3. →
+    Big lists at once and Huge fills in with "Reading… N files" until it's done, and selecting another folder
+    meanwhile shows that folder at once; the zoomed waveform follows the playhead and shows the overview strip; the
+    damaged files never hang or crash the app: each is greyed ("Can't play this file") and skipped, or plays up to the
+    damage and then the next file plays.
 
 ## What was deleted
 
