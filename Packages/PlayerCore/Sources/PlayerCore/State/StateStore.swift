@@ -1,7 +1,8 @@
 import Foundation
 
 /// Keeps ``SavedState`` in one small JSON file (Application Support/<bundle id>/State-2.1.json, next to the untouched v1
-/// library). Changes are written atomically, a second after the last one; ``flush()`` writes at once (quit).
+/// library). Changes are written atomically, a second after the last one, off the main actor and in order (§8);
+/// ``flush()`` writes at once and waits for it (quit).
 ///
 /// 2.1 has a file of its own: until it exists, 2.0's State.json is read (and carried over, §6) but never written, so
 /// going back to 2.0 finds its state as it left it.
@@ -19,13 +20,12 @@ public final class StateStore {
     /// The saved file couldn't be read: it was set aside and the app started fresh (the app says so once).
     public private(set) var recoveredFromDamage = false
     /// `nil`: kept in memory only (tests, throwaway runs, or a damaged file that couldn't be set aside).
-    private var fileURL: URL?
+    private var writer: StateWriter?
     private var saveTask: Task<Void, Never>?
     /// Paths of saved loops by file name, for finding loops after a folder moved (built on first use).
     private var pathsByFileName: [String: [Track.ID]]?
 
     public init(fileURL: URL?, earlierFileURL: URL? = nil) {
-        self.fileURL = fileURL
         var read = Self.read(fileURL)
         if read.state == nil, !read.wasDamaged, let earlierFileURL, let data = try? Data(contentsOf: earlierFileURL) {
             read.state = try? JSONDecoder().decode(SavedState.self, from: data)
@@ -33,7 +33,7 @@ public final class StateStore {
         }
         state = read.state ?? SavedState()
         recoveredFromDamage = read.wasDamaged
-        if read.keptInPlace { self.fileURL = nil }
+        writer = read.keptInPlace ? nil : fileURL.map(StateWriter.init)
         Log.app.notice("State: \(self.state.loops.count) files with loops\(fileURL == nil ? " (in memory)" : "", privacy: .public)")
     }
 
@@ -54,12 +54,14 @@ public final class StateStore {
         scheduleSave()
     }
 
-    /// Writes pending changes now.
+    /// Writes pending changes now and waits until every write has reached the disk (quit).
     public func flush() {
-        guard saveTask != nil else { return }
-        saveTask?.cancel()
-        saveTask = nil
-        write()
+        if saveTask != nil {
+            saveTask?.cancel()
+            saveTask = nil
+            writer?.write(state)
+        }
+        writer?.waitForWrites()
     }
 
     // MARK: Loops
@@ -100,27 +102,13 @@ public final class StateStore {
     // MARK: Reading and writing
 
     private func scheduleSave() {
-        guard fileURL != nil else { return }
+        guard writer != nil else { return }
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             do { try await Task.sleep(for: Self.saveDelay) } catch { return }
-            self?.saveTask = nil
-            self?.write()
-        }
-    }
-
-    private func write() {
-        guard let fileURL else { return }
-        do {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
-            let data = try encoder.encode(state)
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: fileURL, options: .atomic)
-            Log.app.debug("State saved (\(data.count) bytes)")
-        } catch {
-            // Errors about the state file name it (and a decoding error, the loops' keys: paths): domain and code only.
-            Log.app.error("Couldn't save the state: \((error as NSError).domain, privacy: .public) \((error as NSError).code) \(error, privacy: .private)")
+            guard let self else { return }
+            saveTask = nil
+            writer?.write(state) // the state as it is now; encoding and writing happen off the main actor
         }
     }
 
@@ -153,5 +141,40 @@ public final class StateStore {
             number += 1
         }
         return aside
+    }
+}
+
+/// Encodes and writes snapshots of the state off the main actor, on one serial queue, so they reach the disk in the
+/// order they were taken (a later state is never replaced by an earlier one).
+private final class StateWriter: Sendable {
+    private let fileURL: URL
+    private let queue = DispatchQueue(label: "dev.simplemusicplayer.state", qos: .utility)
+
+    init(fileURL: URL) {
+        self.fileURL = fileURL
+    }
+
+    func write(_ state: SavedState) {
+        let fileURL = fileURL
+        queue.async { Self.write(state, to: fileURL) }
+    }
+
+    /// Returns once the writes queued so far are done.
+    func waitForWrites() {
+        queue.sync {}
+    }
+
+    private static func write(_ state: SavedState, to fileURL: URL) {
+        do {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            let data = try encoder.encode(state)
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: fileURL, options: .atomic)
+            Log.app.debug("State saved (\(data.count) bytes)")
+        } catch {
+            // Errors about the state file name it (and a decoding error, the loops' keys: paths): domain and code only.
+            Log.app.error("Couldn't save the state: \((error as NSError).domain, privacy: .public) \((error as NSError).code) \(error, privacy: .private)")
+        }
     }
 }

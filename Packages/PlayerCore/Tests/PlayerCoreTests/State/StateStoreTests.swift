@@ -29,6 +29,24 @@ struct StateStoreTests {
         #expect(again.lastFile == "/m/1.mp3" && again.lastPosition == 42)
     }
 
+    /// Writes happen off the main actor, in order: the last state taken is the one on disk, and a flush (quit) waits for
+    /// the writes in flight.
+    @Test func writesKeepTheirOrderAndFlushWaitsForThem() async throws {
+        let url = temporaryFile()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = StateStore(fileURL: url)
+        for rate: Float in [0.6, 0.7, 0.8, 0.9] {
+            store.update { $0.rate = rate }
+            store.flush()
+            #expect(StateStore(fileURL: url).state.rate == rate, "on disk when flush returns")
+        }
+        store.update { $0.rate = 1.1 }
+        try await Task.sleep(for: StateStore.saveDelay + .milliseconds(200)) // the delayed save is queued, maybe writing
+        store.update { $0.rate = 1.25 }
+        store.flush()
+        #expect(StateStore(fileURL: url).state.rate == 1.25, "the later state wins")
+    }
+
     @Test func loopsRoundTripPerFile() throws {
         let url = temporaryFile()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
