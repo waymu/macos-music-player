@@ -37,6 +37,9 @@ struct PracticeBarLoops: View {
         case pause(LoopSection.ID)
     }
 
+    /// What an unused line of the pool holds (hidden).
+    private static let unusedSlot = LoopSection(start: 0, end: 1)
+
     /// The list height that shows `count` loops (the hint line when there are none), up to ``fittedRows``.
     static func fittedListHeight(count: Int) -> CGFloat {
         count == 0 ? rowHeight : titlesHeight + CGFloat(min(count, fittedRows)) * rowHeight
@@ -116,13 +119,17 @@ struct PracticeBarLoops: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) { // a file has a handful of loops: no lazy stack (its cells add unlabelled wrappers)
-                        // Lines by position: another file's loops reuse them, so a file change creates no controls.
-                        ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
-                            LoopLine(section: section, index: index, trackID: track.id, duration: player.duration, focus: $focus)
+                        // A pool of lines by position, at least four, the unused ones hidden: another file's loops (or
+                        // none) change what the lines show, not which lines exist, so a file change creates no controls.
+                        ForEach(0..<max(Self.fittedRows, sections.count), id: \.self) { index in
+                            LoopLine(section: sections.indices.contains(index) ? sections[index] : Self.unusedSlot, index: index,
+                                     trackID: track.id, duration: player.duration, isShown: sections.indices.contains(index), focus: $focus)
                                 .equatable()
                                 .id(index)
                         }
                     }
+                    .frame(height: CGFloat(sections.count) * Self.rowHeight, alignment: .top) // scrolls over the loops only
+                    .clipped()
                 }
                 .background {
                     SelectionFollower(trackID: track.id) { id in
@@ -176,6 +183,8 @@ private struct LoopLine: View, Equatable {
     let index: Int
     let trackID: Track.ID
     let duration: TimeInterval
+    /// `false` for an unused line of the pool: hidden, out of reach of the pointer, the keyboard and VoiceOver.
+    let isShown: Bool
     let focus: FocusState<PracticeBarLoops.Field?>.Binding
     @Environment(PlayerController.self) private var player
     @Environment(LoopsModel.self) private var model
@@ -185,6 +194,7 @@ private struct LoopLine: View, Equatable {
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.section == rhs.section && lhs.index == rhs.index && lhs.trackID == rhs.trackID && lhs.duration == rhs.duration
+            && lhs.isShown == rhs.isShown
     }
 
     private var actions: LoopActions { LoopActions(player: player, loops: model, undoManager: undoManager) }
@@ -247,6 +257,10 @@ private struct LoopLine: View, Equatable {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "\(name), \(LoopText.time(section.start)) to \(LoopText.time(section.end))"))
         .accessibilityIdentifier("loops.row.\(index)")
+        .opacity(isShown ? 1 : 0)
+        .allowsHitTesting(isShown)
+        .disabled(!isShown)
+        .accessibilityHidden(!isShown)
     }
 
     private func playsStepper(name: String) -> some View {
