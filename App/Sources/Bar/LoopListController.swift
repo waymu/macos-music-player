@@ -464,7 +464,7 @@ private final class LoopLine: NSTableCellView {
     override func draw(_ dirtyRect: NSRect) {
         guard shows?.isSelected == true else { return }
         NSColor.controlAccentColor.withAlphaComponent(0.15).setFill()
-        dirtyRect.fill()
+        bounds.intersection(dirtyRect).fill() // views don't clip their drawing: dirtyRect can reach past the bounds
     }
 
     @objc private func enabledClicked() {
