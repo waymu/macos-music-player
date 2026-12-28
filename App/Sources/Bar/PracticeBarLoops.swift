@@ -24,12 +24,20 @@ struct PracticeBarLoops: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("practiceBar.listHeight") private var customListHeight: Double = 0
     @FocusState private var focus: Field?
-    /// Whether the pointer is over the loop lines: the list doesn't scroll by itself then (the user may be about to edit
-    /// one). Not observed, so the pointer coming and going doesn't evaluate the lines again.
-    @State private var pointer = Pointer()
+    /// Whether the pointer is over the loop lines (the list doesn't scroll by itself then: the user may be about to edit
+    /// one), and the part of the lines in view (a loop starting on a line in view scrolls nothing). Not observed, so
+    /// neither evaluates the lines again.
+    @State private var listState = ListState()
 
-    private final class Pointer {
-        var isOverList = false
+    private final class ListState {
+        var isPointerOver = false
+        var visibleRect = CGRect.zero
+
+        /// Whether line `index` is wholly in view.
+        func showsLine(_ index: Int) -> Bool {
+            let top = CGFloat(index) * PracticeBarLoops.rowHeight
+            return visibleRect.height > 0 && top >= visibleRect.minY - 0.5 && top + PracticeBarLoops.rowHeight <= visibleRect.maxY + 0.5
+        }
     }
 
     /// What a stepper edits: it changes when the bar shows another file, which ends any typing (committed to the file
@@ -140,13 +148,18 @@ struct PracticeBarLoops: View {
                     SelectionFollower(trackID: track.id) { id in
                         if let index = sections.firstIndex(where: { $0.id == id }) { withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(index) } }
                     }
-                    // The loop that starts playing brings its line into view, unless a line is being edited.
+                    // The loop that starts playing brings its line into view, unless a line is being edited. A line already in
+                    // view isn't scrolled to: no scroll (and no animation) on every loop jump (§8).
                     ActiveLoopFollower(trackID: track.id) { id in
-                        guard !pointer.isOverList, focus == nil, let index = sections.firstIndex(where: { $0.id == id }) else { return }
+                        guard !listState.isPointerOver, focus == nil, let index = sections.firstIndex(where: { $0.id == id }),
+                              !listState.showsLine(index)
+                        else { return }
                         withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(index) }
                     }
                 }
-                .onHover { pointer.isOverList = $0 }
+                // One observer for the whole list, called when it scrolls or resizes (not per line, not per update).
+                .onScrollGeometryChange(for: CGRect.self, of: { $0.visibleRect }) { _, rect in listState.visibleRect = rect }
+                .onHover { listState.isPointerOver = $0 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Loops")
             }
