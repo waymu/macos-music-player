@@ -14,6 +14,6 @@ extension WaveformLaneView {
     override func accessibilityValue() -> Any? {
         let count = controller.content.loops?.sections.count ?? 0
         let time = String(localized: "\(LoopText.time(controller.player.currentTime)) of \(LoopText.time(controller.viewport.duration))")
-        return count == 0 ? time : String(localized: "\(time), \(Formatting.loopCount(count))")
+        return count == 0 ? time : String(AttributedString(localized: "\(time), ^[\(count) loop](inflect: true)").characters)
     }
 }
