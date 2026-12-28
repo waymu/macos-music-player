@@ -95,19 +95,18 @@ struct PracticeBar: View {
 
 /// The file the loop list shows: the current one, a frame after it changes. A file change's update is split in two,
 /// each with its own frame (the title, playback row and waveform, then the loop list), instead of one long one (§8).
+@MainActor
 @Observable
 final class ShownFile {
     private(set) var track: Track?
     private(set) var duration: TimeInterval = 0
 
-    /// After this turn's update has been drawn: a timer runs once the run loop has committed it and slept.
+    /// After this pass's update has been drawn (``AfterFrame``).
     func follow(_ player: PlayerController) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(1)) { [weak self, weak player] in
-            MainActor.assumeIsolated {
-                guard let self, let player else { return }
-                if self.track != player.currentTrack { self.track = player.currentTrack }
-                if self.duration != player.duration { self.duration = player.duration }
-            }
+        AfterFrame.run { [weak self, weak player] in
+            guard let self, let player else { return }
+            if self.track != player.currentTrack { self.track = player.currentTrack }
+            if self.duration != player.duration { self.duration = player.duration }
         }
     }
 }
