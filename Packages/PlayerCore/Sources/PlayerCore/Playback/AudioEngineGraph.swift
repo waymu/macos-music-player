@@ -122,16 +122,38 @@ final class AudioEngineGraph {
     /// the rest of the engine's life.
     private func connectChain() {
         guard let format else { return }
-        let volume = engine.mainMixerNode.outputVolume
-        engine.stop()
-        if usesTimePitch {
-            engine.connect(player, to: timePitch, format: format)
-            engine.connect(timePitch, to: engine.mainMixerNode, format: format)
-        } else {
-            engine.connect(player, to: engine.mainMixerNode, format: format)
+        _ = Rewire(engine: engine, player: player, timePitch: timePitch, format: format, usesTimePitch: usesTimePitch).run(thenStart: false)
+    }
+
+    /// The engine stopped, the chain connected again and every node reset (``connectChain()``), on whatever thread runs
+    /// it while the main actor leaves the engine alone.
+    struct Rewire: @unchecked Sendable {
+        let engine: AVAudioEngine
+        let player: AVAudioPlayerNode
+        let timePitch: AVAudioUnitTimePitch
+        let format: AVAudioFormat
+        let usesTimePitch: Bool
+
+        /// - Returns: why the engine couldn't start again, if `thenStart`.
+        nonisolated func run(thenStart: Bool) -> (any Error)? {
+            let volume = engine.mainMixerNode.outputVolume
+            engine.stop()
+            if usesTimePitch {
+                engine.connect(player, to: timePitch, format: format)
+                engine.connect(timePitch, to: engine.mainMixerNode, format: format)
+            } else {
+                engine.connect(player, to: engine.mainMixerNode, format: format)
+            }
+            engine.reset()
+            engine.mainMixerNode.outputVolume = volume
+            guard thenStart else { return nil }
+            do {
+                try engine.start()
+                return nil
+            } catch {
+                return error
+            }
         }
-        engine.reset()
-        engine.mainMixerNode.outputVolume = volume
     }
 
     /// Re-establishes the output connection after the device configuration changed.
@@ -217,5 +239,15 @@ final class AudioEngineGraph {
         guard requiresReconnect(forRate: rate) else { return }
         usesTimePitch = rate != 1
         connectChain()
+    }
+
+    /// Sets the time-stretch rate like ``setRate(_:)``, but leaves splicing the time-pitch unit in or out (a stop, a
+    /// reconnect and a start) to the caller, to run off the main actor.
+    /// - Returns: that work, when the rate needs it.
+    func setRateLeavingTheRewire(_ rate: Float) -> Rewire? {
+        timePitch.rate = rate
+        guard requiresReconnect(forRate: rate), let format else { return nil }
+        usesTimePitch = rate != 1
+        return Rewire(engine: engine, player: player, timePitch: timePitch, format: format, usesTimePitch: usesTimePitch)
     }
 }
