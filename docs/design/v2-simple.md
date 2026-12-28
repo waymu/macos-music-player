@@ -117,7 +117,7 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 3. **Waveform (96 pt), the scrubber:**
    - the playhead;
    - each loop as a tinted band with its number and repeat count ("×3", "∞");
-   - **the loop playing now (new in 2.1),** also during its pauses: its own colour (orange, or blue when the accent
+   - **the loop playing now,** also during its pauses: its own colour (orange, or blue when the accent
      colour is warm), a solid outline and a ▶ before its number, so it reads without colour too. The loop list's ▶
      number takes the same colour;
    - loops that are off, hatched and dimmed;
