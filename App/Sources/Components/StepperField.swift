@@ -23,8 +23,8 @@ final class StepperField: NSView, NSTextFieldDelegate {
     var commit: (String) -> Bool = { _ in false }
     var elementIdentifier = "" { didSet { if elementIdentifier != oldValue { identify() } } }
 
-    private let less = NSButton()
-    private let more = NSButton()
+    private let less = NudgeButton()
+    private let more = NudgeButton()
     private let field = ValueField()
     /// Whether the field holds something typed that isn't committed yet.
     private var hasDraft = false
@@ -32,17 +32,16 @@ final class StepperField: NSView, NSTextFieldDelegate {
     init(identifier: String = "", fieldWidth: CGFloat) {
         super.init(frame: .zero)
         for (button, symbol) in [(less, "minus"), (more, "plus")] {
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
             button.imagePosition = .imageOnly
-            button.bezelStyle = .flexiblePush
-            button.controlSize = .small
+            button.isBordered = false
             button.isContinuous = true // repeats while held
             button.setPeriodicDelay(0.4, interval: 0.08)
             button.target = self
             button.action = button === less ? #selector(lessPressed) : #selector(morePressed)
         }
-        field.controlSize = .small
-        field.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize(for: .small), weight: .regular)
+        field.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         field.alignment = .center
         field.bezelStyle = .roundedBezel
         field.lineBreakMode = .byClipping
@@ -58,8 +57,8 @@ final class StepperField: NSView, NSTextFieldDelegate {
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             heightAnchor.constraint(greaterThanOrEqualTo: stack.heightAnchor),
             field.widthAnchor.constraint(equalToConstant: fieldWidth),
-            less.widthAnchor.constraint(equalToConstant: 24),
-            more.widthAnchor.constraint(equalToConstant: 24),
+            less.widthAnchor.constraint(equalToConstant: 22), less.heightAnchor.constraint(equalToConstant: 22),
+            more.widthAnchor.constraint(equalToConstant: 22), more.heightAnchor.constraint(equalToConstant: 22),
         ])
         elementIdentifier = identifier
         identify() // observers don't run in init
@@ -121,6 +120,17 @@ final class StepperField: NSView, NSTextFieldDelegate {
             return false
         }
         return true
+    }
+
+    /// − or +: a small rounded square, faint while it can't step further.
+    private final class NudgeButton: NSButton {
+        override var isEnabled: Bool { didSet { alphaValue = isEnabled ? 1 : 0.4 } }
+
+        override func draw(_ dirtyRect: NSRect) {
+            (isHighlighted ? NSColor.tertiaryLabelColor : .quaternaryLabelColor).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill()
+            super.draw(dirtyRect)
+        }
     }
 
     /// The value: VoiceOver hears it spoken out ("1 second") while it isn't being typed.

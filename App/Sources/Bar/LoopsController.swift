@@ -54,6 +54,7 @@ final class LoopsController: NSViewController {
         row.titles = [toggleTitle, pauseTitle]
         row.spacing = 6
         row.distribution = .fill // the spacer takes the room, so the status is at the trailing end
+        row.setCustomSpacing(8, after: toggleTitle)
         row.setCustomSpacing(16, after: toggle)
 
         let view = NSView()

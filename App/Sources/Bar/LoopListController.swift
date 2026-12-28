@@ -282,11 +282,11 @@ private final class LoopLine: NSTableCellView {
     /// What the line shows (nil before it's first set).
     private(set) var shows: Content?
     private weak var list: LoopListController?
-    private let enabled = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let enabled = LoopLine.checkbox("")
     private let number = NSTextField(labelWithString: "")
     private let part = NSTextField(labelWithString: "")
     private let plays = StepperField(fieldWidth: 44)
-    private let forever = NSButton(checkboxWithTitle: String(localized: "Forever"), target: nil, action: nil)
+    private let forever = LoopLine.checkbox(String(localized: "Forever"), gap: 3)
     private let pause = StepperField(fieldWidth: 52)
     private let delete = NSButton()
     /// What a loop that's off dims.
@@ -330,6 +330,33 @@ private final class LoopLine: NSTableCellView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// A checkbox drawn as the loop bar's 14 pt squares, ticked in the accent colour; `gap` before its title.
+    private static func checkbox(_ title: String, gap: CGFloat = 0) -> NSButton {
+        let box = NSButton(checkboxWithTitle: title, target: nil, action: nil)
+        box.image = square("square", .secondaryLabelColor, gap: gap)
+        box.alternateImage = square("checkmark.square.fill", .controlAccentColor, gap: gap)
+        if title.isEmpty { box.imagePosition = .imageOnly } // centred in its column
+        // With images of its own, a checkbox draws its title dimmed: in the label colour, as before.
+        let attributes: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.labelColor, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]
+        box.attributedTitle = NSAttributedString(string: title, attributes: attributes)
+        box.attributedAlternateTitle = box.attributedTitle
+        return box
+    }
+
+    /// A symbol in `color`, resolved when it's drawn (light or dark), with `gap` of room on its right.
+    private static func square(_ symbol: String, _ color: NSColor, gap: CGFloat) -> NSImage? {
+        guard let base = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+        else { return nil }
+        return NSImage(size: NSSize(width: base.size.width + gap, height: base.size.height), flipped: false) { rect in
+            let symbol = NSRect(origin: rect.origin, size: base.size)
+            base.draw(in: symbol)
+            color.set()
+            symbol.fill(using: .sourceAtop)
+            return true
+        }
+    }
 
     func show(_ content: Content, in list: LoopListController) {
         let old = shows
