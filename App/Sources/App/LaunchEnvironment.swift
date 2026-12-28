@@ -18,12 +18,8 @@ struct LaunchEnvironment {
     var playOnLaunch: String?
     /// `-SMPUpdateFeedURL <url>`: a local releases JSON (`file:` or `data:` only) instead of GitHub.
     var updateFeedURL: URL?
-    /// `-SMPUpdateAutoCheck YES` runs the automatic update check a second after launch even in a test run;
-    /// `-SMPUpdateCurrentVersion 1.1.0` stands in for the app's version; `-SMPUpdateDryRun YES` copies Download's
-    /// link to the pasteboard instead of opening it.
+    /// Runs the automatic update check a second after launch even in a test run (the update notifier's app tests).
     var forcesAutomaticUpdateCheck = false
-    var updateCurrentVersion: String?
-    var isUpdateDryRun = false
     /// Log main-thread stalls longer than this many milliseconds (``HangWatchdog``); soak, performance and gate runs.
     var hangWatchdogMilliseconds = 0
     /// `true` when hosting unit tests: never touch the user's state then.
@@ -45,9 +41,6 @@ struct LaunchEnvironment {
         environment.hangWatchdogMilliseconds = (launchArguments["SMPHangWatchdog"] as? String).flatMap { Int($0) } ?? 0
         #if DEBUG
         environment.usesEphemeralState = arguments.bool(forKey: "SMPEphemeralDefaults") || environment.isHostingUnitTests
-        environment.forcesAutomaticUpdateCheck = arguments.bool(forKey: "SMPUpdateAutoCheck")
-        environment.updateCurrentVersion = arguments.string(forKey: "SMPUpdateCurrentVersion")
-        environment.isUpdateDryRun = arguments.bool(forKey: "SMPUpdateDryRun")
         if let name = arguments.string(forKey: "SMPScratchState"), !name.isEmpty, !environment.isHostingUnitTests {
             environment.scratchStateName = name
             environment.resetsScratchState = arguments.bool(forKey: "SMPResetScratchState")

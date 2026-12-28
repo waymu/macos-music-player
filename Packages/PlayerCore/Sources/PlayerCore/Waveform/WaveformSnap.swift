@@ -1,6 +1,6 @@
 import Foundation
 
-/// The time step a dragged loop edge (or draft) moves in, by zoom (docs/design/loop-waveform-editor.md §4.4).
+/// The time step a dragged loop edge (or draft) moves in, by zoom.
 ///
 /// Zoomed out, a point covers a lot of time, so edges snap to tenths, which the editor's fields show exactly;
 /// zoomed in, to hundredths; zoomed in further, a point is under 5 ms and the pointer itself is the step.

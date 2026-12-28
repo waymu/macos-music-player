@@ -17,18 +17,19 @@ final class PracticeFirstLaunchTests: PracticeTestCase {
 /// details underneath (sorting, the queue's end, loop schedules, persistence) are core tests, not repeated here.
 final class PracticeTests: PracticeTestCase {
     /// The sidebar holds the course as a tree. A folder's list is every file below it, in Finder's order walked
-    /// depth-first (loose files and folders sorted together); a subfolder shows its own part, with the Folder column.
+    /// depth-first (loose files and folders sorted together), by name only; a subfolder shows its own part.
     /// Playing goes on across subfolders to the list's end, and selecting another folder doesn't change it (§1.2, §1.3).
     func testTheSidebarTreeAndTheRecursiveListPlayAcrossSubfolders() {
         XCTAssertEqual(app.windows.firstMatch.title, "Course", "the window is named after the selected folder")
         waitFor(sidebarFolder("Course"), "the course in the sidebar")
+        XCTAssertGreaterThan(element("sidebar.list").frame.width, 170, "a sidebar saved at 120 pt opens at 220 (§1)")
         let everything = ["1 Greetings", "2 Numbers", "10 Shopping", "broken", "1 Dialogue", "2 Review", "1 Bonus", "さくら"]
         waitUntil("the course's list: every file below it, in order (is \(trackNames))") { self.trackNames == everything }
 
         sidebarFolder("Lesson 1").click()
         waitUntil("Lesson 1's own list (is \(trackNames))") { self.trackNames == ["1 Dialogue", "2 Review", "1 Bonus"] }
         XCTAssertEqual(app.windows.firstMatch.title, "Lesson 1")
-        XCTAssertTrue(row("1 Bonus").label.contains("Extra"), "the Folder column names the subfolder: \(row("1 Bonus").label)")
+        XCTAssertEqual(row("1 Bonus").label, "1 Bonus", "a row is its name only")
 
         play("2 Review")
         element("bar.next").click()

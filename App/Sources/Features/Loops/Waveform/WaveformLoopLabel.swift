@@ -1,8 +1,8 @@
 import Foundation
 import PlayerCore
 
-/// The text of a loop's label chip on the waveform: the longest form that fits the loop's width, from "▶ 2 ×3" down
-/// to "2", else none.
+/// The text of a loop's label chip on the waveform (docs/design/v2-simple.md §1.4): the longest form that fits the
+/// loop's width, from "▶ 2 ×3" down to "2", else none.
 enum WaveformLoopLabel {
     /// The forms for the loop at `index` (time order), longest first: its number and repeat count ("2 ×3", "2 ∞"),
     /// then the number alone; the loop playing now has a ▶ before its number, as in the list (docs/design/v2-simple.md

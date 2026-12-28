@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Plays the files of one folder in list order: the single queue (docs/design/v2-simple.md §1.2).
+/// Plays the files of one folder in list order: the single queue (docs/design/v2-simple.md §1.3).
 ///
 /// Playing a file plays it and then the files after it; after the last one, playback stops on it, paused at its
 /// start. Files that can't be played are marked (``unplayable``) and skipped. A-B loops are in
@@ -18,7 +18,6 @@ public final class PlayerController {
     public static let skipInterval: TimeInterval = 5
     /// The speed steps (the voice keeps its pitch).
     public static let speeds: [Float] = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5]
-    public static let rateRange: ClosedRange<Float> = 0.5...1.5
 
     // MARK: Observable state
 

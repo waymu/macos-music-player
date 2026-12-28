@@ -2,7 +2,7 @@ import os
 
 /// Shared loggers. Use `Log.playback.error("…")` etc.; never `print` in shipping code.
 ///
-/// Diagnose a user's issue from the unified log alone (see docs/HANDOFF.md § 3):
+/// Diagnose a user's issue from the unified log alone (README › Troubleshooting):
 /// `log show --last 1h --info --debug --predicate 'subsystem == "dev.simplemusicplayer"'`.
 /// Privacy: errors, counts, durations and file *names* are `.public`; full paths stay private.
 /// Never log from real-time audio callbacks or per-frame code.

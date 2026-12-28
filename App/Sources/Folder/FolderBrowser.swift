@@ -1,4 +1,4 @@
-import AVFoundation
+import Foundation
 import Observation
 import PlayerCore
 
@@ -6,8 +6,7 @@ import PlayerCore
 ///
 /// Each sidebar folder is read whole, off the main actor: when it's added, at launch, when a folder in it is selected
 /// and when the app becomes active (no live watching). That one scan gives its tree and the list of every folder in it.
-/// A list read for the first time fills in as files are found. File lengths load only for rows that come into view, a
-/// batch at a time (§8).
+/// A list read for the first time fills in as files are found.
 @MainActor
 @Observable
 final class FolderBrowser {
@@ -44,10 +43,6 @@ final class FolderBrowser {
     var scrollTarget: Track.ID?
     /// The folder whose list is playing.
     private(set) var queueFolder: String?
-    /// File lengths, as they load.
-    private(set) var durations: [Track.ID: TimeInterval] = [:]
-    /// Files whose length couldn't be read: listed as "Can't play this file".
-    private(set) var unreadable: Set<Track.ID> = []
 
     var selectedRoot: Root? { selection.flatMap(root(containing:)) }
     var selectedName: String? { selection.map { URL(fileURLWithPath: $0).lastPathComponent } }
@@ -57,9 +52,6 @@ final class FolderBrowser {
     /// When each sidebar folder was last read: clicking around inside it doesn't read it again for a moment.
     @ObservationIgnored private var lastRead: [String: ContinuousClock.Instant] = [:]
     /// Rows that came into view and need their length, and the task loading them.
-    @ObservationIgnored private var lengthsWanted: [Track] = []
-    @ObservationIgnored private var lengthsAsked: Set<Track.ID> = []
-    @ObservationIgnored private var lengths: Task<Void, Never>?
 
     init(store: StateStore) {
         self.store = store
@@ -136,12 +128,6 @@ final class FolderBrowser {
         if selection != path {
             selection = path
             store.update { $0.selectedFolder = path }
-            durations = [:]
-            unreadable = []
-            lengths?.cancel()
-            lengths = nil
-            lengthsWanted = []
-            lengthsAsked = []
         }
         updateList()
         let recentlyRead = lastRead[root.id].map { ContinuousClock.now - $0 < .seconds(2) } ?? false
@@ -197,55 +183,12 @@ final class FolderBrowser {
         return [root.name] + components(of: track.folderURL.libraryPath, below: root.id)
     }
 
-    /// The Folder column: the track's folder below the selected one ("Unit 2 › Lesson 3"), or "" directly in it.
-    func folderColumn(of track: Track) -> String {
-        guard let selection else { return "" }
-        return components(of: track.folderURL.libraryPath, below: selection).joined(separator: " › ")
-    }
-
     /// Whether `folder` shows the speaker: it holds the playing file, or it's the nearest closed folder above it.
     func showsPlayingMark(_ folder: ScannedFolder, playing: Track?) -> Bool {
         guard let playing else { return false }
         let path = folder.url.libraryPath
         guard playing.id.isPath(within: path) else { return false }
         return playing.folderURL.libraryPath == path || !openFolders.contains(path)
-    }
-
-    // MARK: Lengths
-
-    /// A row came into view: its length loads off the main actor, with the other rows that appeared meanwhile.
-    func wantsLength(of file: Track) {
-        guard lengthsAsked.insert(file.id).inserted else { return }
-        lengthsWanted.append(file)
-        guard lengths == nil else { return }
-        lengths = Task {
-            while !lengthsWanted.isEmpty, !Task.isCancelled {
-                await Task.yield() // rows appearing in the same pass join this batch
-                let batch = Array(lengthsWanted.prefix(32))
-                lengthsWanted.removeFirst(batch.count)
-                let found = await Self.lengths(of: batch)
-                guard !Task.isCancelled else { return }
-                for (id, length) in found {
-                    if let length { durations[id] = length } else { unreadable.insert(id) }
-                }
-            }
-            if !Task.isCancelled { lengths = nil }
-        }
-    }
-
-    nonisolated private static func lengths(of files: [Track]) async -> [(Track.ID, TimeInterval?)] {
-        await withTaskGroup(of: (Track.ID, TimeInterval?).self) { group in
-            for file in files {
-                group.addTask {
-                    let asset = AVURLAsset(url: file.url)
-                    guard let duration = try? await asset.load(.duration), duration.isNumeric, duration.seconds > 0,
-                          (try? await asset.loadTracks(withMediaType: .audio).isEmpty) == false
-                    else { return (file.id, nil) }
-                    return (file.id, duration.seconds)
-                }
-            }
-            return await group.reduce(into: []) { $0.append($1) }
-        }
     }
 
     // MARK: Internals
@@ -379,7 +322,9 @@ final class FolderBrowser {
         var open = openFolders
         while folder.isPath(within: root) {
             open.insert(folder)
-            folder = URL(fileURLWithPath: folder).deletingLastPathComponent().libraryPath
+            let parent = URL(fileURLWithPath: folder).deletingLastPathComponent().libraryPath
+            guard parent != folder else { break } // "/" is its own parent: a sidebar folder can be the whole disk
+            folder = parent
         }
         openFolders = open
     }

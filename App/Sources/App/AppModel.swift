@@ -18,9 +18,6 @@ final class AppModel {
     @ObservationIgnored let waveforms: WaveformStore
     /// The practice bar's waveform (one window, one bar): its zoom and selected loop, for the menus too.
     @ObservationIgnored let waveform: LoopWaveformController
-    /// Set when the app starts quitting: nothing is saved over the state written then.
-    var isQuitting = false
-
     @ObservationIgnored private var nowPlaying: NowPlayingService?
     @ObservationIgnored private var started = false
     @ObservationIgnored private let launchSignpost: OSSignpostIntervalState

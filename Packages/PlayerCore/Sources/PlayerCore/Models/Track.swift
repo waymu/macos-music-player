@@ -1,6 +1,6 @@
 import Foundation
 
-/// An audio file in the open folder. Its name is its title: there are no tags (docs/design/v2-simple.md §1.2).
+/// An audio file in the open folder. Its name is its title: there are no tags (docs/design/v2-simple.md §1.3).
 public struct Track: Identifiable, Hashable, Sendable {
     /// The file's path (``Foundation/URL/libraryPath``): loops and the place to resume are saved under it.
     public typealias ID = String

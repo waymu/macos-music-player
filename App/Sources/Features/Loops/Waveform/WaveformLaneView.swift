@@ -1,8 +1,9 @@
 import AppKit
 import PlayerCore
 
-/// The waveform lane (§1.4): the envelope, the loops drawn over it, the loading placeholder or error message, the
-/// pending band of a marked start, and the playhead. Pointer, keys and accessibility are in its extensions.
+/// The waveform lane (docs/design/v2-simple.md §1.4): the envelope, the loops drawn over it, the loading placeholder or
+/// error message, the pending band of a marked start, and the playhead. Pointer, keys and accessibility are in its
+/// extensions.
 ///
 /// Everything is a CALayer with implicit animations off. Changes redraw only what they touch: the envelope on zoom or
 /// new peaks, the loop layers' frames on loop or zoom changes, and only the playhead (and the pending band) on ticks.

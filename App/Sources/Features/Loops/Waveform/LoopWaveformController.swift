@@ -2,8 +2,8 @@ import AppKit
 import Observation
 import PlayerCore
 
-/// The state behind the practice bar's waveform (§1.4): the viewport, the file's peaks from the shared
-/// ``WaveformStore``, what the loops look like, and the smoothed playhead.
+/// The state behind the practice bar's waveform (docs/design/v2-simple.md §1.4, §2.2): the viewport, the file's peaks
+/// from the shared ``WaveformStore``, what the loops look like, and the smoothed playhead.
 ///
 /// The SwiftUI wrapper hands it plain values on each update (no environment reads in the view). It observes the few
 /// player properties that change rarely (playing, seeks, loop state, rate) and tells its view what to redraw through

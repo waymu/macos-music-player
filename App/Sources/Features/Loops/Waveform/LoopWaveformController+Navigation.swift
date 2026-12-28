@@ -23,9 +23,9 @@ struct ViewportAnimation {
     }
 }
 
-/// Zooming, panning, smart zoom, the rubber band, Follow and drag autoscroll on the practice bar's waveform. Continuous
-/// motion runs on the strip's display link, which asks ``advance(at:)`` on each tick; nothing here runs while nothing
-/// moves.
+/// Zooming, panning, smart zoom, the rubber band, Follow and drag autoscroll on the practice bar's waveform
+/// (docs/design/v2-simple.md §2.2). Continuous motion runs on the strip's display link, which asks ``advance(at:)`` on
+/// each tick; nothing here runs while nothing moves.
 extension LoopWaveformController {
     /// Rubber-band spring-back, Follow paging and smart-zoom durations.
     static let springBackDuration: TimeInterval = 0.25

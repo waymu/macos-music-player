@@ -1,9 +1,9 @@
 import AppKit
 import PlayerCore
 
-/// The overview strip, shown while zoomed in: the whole file's envelope at 50%, the loops as 4 pt bands along the
-/// bottom, a 1 pt playhead, and the visible range as a rectangle with the rest dimmed. The envelope is redrawn only
-/// when peaks arrive or the width changes; scrolling moves only the rectangle.
+/// The overview strip, shown while zoomed in (docs/design/v2-simple.md §1.4): the whole file's envelope at 50%, the
+/// loops as 4 pt bands along the bottom, a 1 pt playhead, and the visible range as a rectangle with the rest dimmed.
+/// The envelope is redrawn only when peaks arrive or the width changes; scrolling moves only the rectangle.
 final class WaveformMinimapView: NSView {
     let controller: LoopWaveformController
     private var palette = WaveformPalette()

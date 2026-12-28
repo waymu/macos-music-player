@@ -1,8 +1,8 @@
 import AppKit
 import PlayerCore
 
-/// Pointer, cursor, context-menu and the first keys of the waveform lane (§2.2, §4). The lane translates events into
-/// lane-space x positions; ``LoopWaveformController`` applies the rules.
+/// Pointer, cursor, context-menu and the first keys of the waveform lane (docs/design/v2-simple.md §2.2, §4).
+/// The lane translates events into lane-space x positions; ``LoopWaveformController`` applies the rules.
 extension WaveformLaneView {
     /// `x` of a window point in the lane's time area (the viewport's coordinates).
     func laneX(_ event: NSEvent) -> Double {
