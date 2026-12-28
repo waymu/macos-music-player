@@ -66,6 +66,11 @@ final class AppModel {
         updates.scheduleAutomaticCheck()
     }
 
+    /// The bar's title: shows the playing file in the list (§1.4). Stub until the 2.1 window: its folder.
+    func revealPlayingTrack() {
+        if let folder = player.currentTrack?.folderURL { browser.show(folder) }
+    }
+
     /// Plays `track` from the folder shown, then the files after it.
     func play(_ track: Track) {
         let files = browser.contents.files

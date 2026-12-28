@@ -52,6 +52,7 @@ are proposals; their owners fill in the final names.
 | 28 | No main-thread stall > 16 ms from the first idle after launch (§8) | Hang watchdog log (`-SMPHangWatchdog 16`) on the Release app at the gate: zero lines; the Debug soak and the UI suite log them too. Core: `everyJumpIsOneReschedule` (a jump to a loop, Next/Previous Loop, a seek into or past the loops, a new loop: one stop and start of the player each), `preparedGraphIsMadeOnceWithTheSmallIOBuffer` (the graph made off the main thread, the 256-frame I/O buffer) | perf, core | lead |
 | 29 | The engine plays files, reports the position, goes gapless from one file to the next, ignores stale completions and follows device changes (§1.2) | the `AudioEngine` playback, position, gapless, stale-completion and device tests (19) | core | reviewer |
 | 30 | **Random sequences of user actions** never crash or wedge the player or the engine | `PlayerControllerFuzzTests`, the engine fuzz test | core | reviewer |
+| 31 | The bar's title line (name, then the folder, dimmed) and plain playback slider: a click or drag seeks (never a loop), the arrow keys and VoiceOver move 5 s, VoiceOver reads "Position, 0:42 of 2:10", it moves twice a second while playing (§1.4) | `PlaybackPositionTests` (VoiceOver's words; steps stay within the file); `PracticeTests.testNextAndPreviousGoThroughTheFolder` (a click on the slider moves the place) | app, UI | youtube |
 
 ## Manual checks (QA, at the gate)
 

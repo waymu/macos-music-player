@@ -41,9 +41,18 @@ final class PracticeTests: PracticeTestCase {
     }
 
     /// Next goes through the folder in name order ("2" before "10") and skips a file that can't be played; it's dimmed
-    /// on the last file. Previous goes back a file (after restarting the current one, if it's past its first 3 s).
+    /// on the last file. Previous goes back a file (after restarting the current one, if it's past its first 3 s). The
+    /// bar's playback slider moves the place in the file (§1.4).
     func testNextAndPreviousGoThroughTheFolder() {
         play("2 Numbers")
+        pause()
+        waitForWaveform()
+        element("bar.position").coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).click()
+        let total = position?.total ?? 24
+        waitUntil("the slider moved the place to about 60% (is \(value("bar.elapsed")))") {
+            abs((self.position?.elapsed ?? 0) - 0.6 * total) < 2.5
+        }
+        XCTAssertFalse(element("loops.row.0").exists, "the slider never makes a loop")
         element("bar.next").click()
         waitForTitle("10 Shopping")
         element("bar.next").click()
