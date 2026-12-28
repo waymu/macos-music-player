@@ -72,6 +72,7 @@ final class WindowLayoutController: NSViewController {
     override func viewDidAppear() {
         super.viewDidAppear()
         guard toggle == nil, let window = view.window else { return }
+        window.styleMask.insert(.fullSizeContentView) // the sidebar reaches up to the title bar, as a sidebar does
         let toggle = SidebarToggle { [columns] in columns.toggleSidebar(nil) }
         toggle.isSidebarHidden = columns.isSidebarHidden
         window.addTitlebarAccessoryViewController(toggle)

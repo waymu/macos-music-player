@@ -16,6 +16,7 @@ struct MainWindow: View {
 
     var body: some View {
         WindowLayout(app: app)
+            .ignoresSafeArea() // the sidebar reaches up beside the window's buttons; each part keeps its own insets
             .frame(minWidth: 900, minHeight: 640)
             .alert("Your saved loops couldn’t be opened, so the app started fresh. The old file was kept.", isPresented: $showsDamagedStateAlert) {
                 Button("OK") {}
@@ -183,6 +184,7 @@ private extension NSView {
         let sidebar = (firstSubview { $0 is NSSplitView } as? NSSplitView)?.arrangedSubviews.first
         var stack = subviews
         while let view = stack.popLast() {
+            if view is TrackTable.Table { continue } // AppKit rows with their own labels: nothing unnamed inside
             stack.append(contentsOf: view.subviews)
             let namedHere = view.accessibilityIdentifier() == Self.namedHere
             guard view.accessibilityRole() == .group, namedHere || (view.accessibilityLabel() ?? "").isEmpty else { continue }
