@@ -40,7 +40,12 @@ struct TrackListView: View {
                 .environment(\.defaultMinListRowHeight, 32)
                 .contextMenu(forSelectionType: Track.ID.self) { _ in
                 } primaryAction: { ids in
-                    if let id = ids.first, let track = browser.tracks.first(where: { $0.id == id }) { app.play(track) }
+                    guard let id = ids.first, let track = browser.tracks.first(where: { $0.id == id }) else { return }
+                    let barGrows = player.currentTrack == nil
+                    app.play(track)
+                    // The practice bar grows from one line for the first file (§3): the row stays in sight, once the
+                    // list has its new height.
+                    if barGrows { Task { proxy.scrollTo(id) } }
                 }
                 .onChange(of: browser.scrollTarget, initial: true) { scroll(proxy) }
                 .onChange(of: browser.tracks) { scroll(proxy) }

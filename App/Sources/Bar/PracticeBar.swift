@@ -26,41 +26,51 @@ struct PracticeBar: View {
     private static let folderListMinimum: CGFloat = 3 * 32 + 24
 
     var body: some View {
-        let track = player.currentTrack
-        VStack(spacing: 0) {
-            divider
-            titleRow(track)
-            playbackRow(track)
-            Group {
-                if let track {
+        Group {
+            if let track = player.currentTrack {
+                VStack(spacing: 0) {
+                    divider
+                    titleRow(track)
+                    playbackRow
                     BarWaveform(track: track)
-                } else {
-                    Text("Double-click a file to play it")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: WaveformStripView.height)
+                        .padding(.horizontal, 16)
+                    PracticeBarLoops(track: track, loops: player.currentLoops, duration: player.duration, listHeight: listHeight)
                 }
-            }
-            .padding(.horizontal, 16)
-            if let track {
-                PracticeBarLoops(track: track, loops: player.currentLoops, duration: player.duration, listHeight: listHeight)
             } else {
-                Color.clear.frame(height: 34 + PracticeBarLoops.rowHeight)
+                emptyBar
             }
         }
         .background(.bar)
     }
 
+    /// No file yet (§3): one line, Play dimmed where it will be and how to start. The list gets the room.
+    private var emptyBar: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 12) {
+                BarTransport()
+                    .disabled(true)
+                    .opacity(0.5)
+                Text("Double-click a file to play it")
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("bar.hint")
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+    }
+
     /// Row 1: the file's name, then its folder, dimmed; the folder shortens first, then the name in the middle (in full
     /// in its help tag and for VoiceOver). A click shows the playing file in the list (§1.4).
-    private func titleRow(_ track: Track?) -> some View {
-        let folders = track.map(folderNames) ?? []
+    private func titleRow(_ track: Track) -> some View {
+        let folders = folderNames(track)
         let path = folders.joined(separator: " › ")
         return Button {
             app.revealPlayingTrack()
         } label: {
             HStack(spacing: 6) {
-                Text(track?.name ?? "")
+                Text(track.name)
                     .truncationMode(.middle)
                     .layoutPriority(1)
                 if !path.isEmpty {
@@ -74,9 +84,9 @@ struct PracticeBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(track?.name ?? "")
+        .help(track.name)
         // "02 At the Station, in Japanese Course, Lesson 1" (§5): the name is the label, so UI tests find the file.
-        .accessibilityLabel(track?.name ?? "")
+        .accessibilityLabel(track.name)
         .accessibilityValue(folders.isEmpty ? "" : String(localized: "in \(folders.joined(separator: ", "))", comment: "VoiceOver: the playing file's folder"))
         .accessibilityIdentifier("bar.title")
         .padding(.horizontal, 16)
@@ -91,7 +101,7 @@ struct PracticeBar: View {
     }
 
     /// Row 2: Previous, Play/Pause and Next, the playback slider with its times, speed and volume.
-    private func playbackRow(_ track: Track?) -> some View {
+    private var playbackRow: some View {
         HStack(spacing: 12) {
             BarTransport()
             PlaybackPosition()
@@ -100,8 +110,6 @@ struct PracticeBar: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
-        .disabled(track == nil)
-        .opacity(track == nil ? 0.5 : 1)
     }
 
     /// The loop list's height now: the one being dragged or set with the divider, else the one that fits the loops;
