@@ -62,6 +62,7 @@ extension AudioEngine {
     }
 
     func segmentDidFinish(token: Int) {
+        guard graphWork == nil else { return } // what was scheduled before the graph work: all of it is scheduled again
         guard pendingItem == nil else { return } // the old item's: it's being replaced
         if loop != nil { return loopStepDidRender(token: token) }
         if token == segment?.token {
