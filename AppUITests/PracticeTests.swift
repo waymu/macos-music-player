@@ -21,12 +21,11 @@ final class PracticeTests: PracticeTestCase {
     /// Playing goes on across subfolders to the list's end, and selecting another folder doesn't change it (§1.2, §1.3).
     func testTheSidebarTreeAndTheRecursiveListPlayAcrossSubfolders() {
         XCTAssertEqual(app.windows.firstMatch.title, "Course", "the window is named after the selected folder")
-        let sidebar = element("sidebar.list")
-        waitFor(sidebar.item("Course"), "the course in the sidebar")
+        waitFor(sidebarFolder("Course"), "the course in the sidebar")
         let everything = ["1 Greetings", "2 Numbers", "10 Shopping", "broken", "1 Dialogue", "2 Review", "1 Bonus", "さくら"]
         waitUntil("the course's list: every file below it, in order (is \(trackNames))") { self.trackNames == everything }
 
-        sidebar.item("Lesson 1").click()
+        sidebarFolder("Lesson 1").click()
         waitUntil("Lesson 1's own list (is \(trackNames))") { self.trackNames == ["1 Dialogue", "2 Review", "1 Bonus"] }
         XCTAssertEqual(app.windows.firstMatch.title, "Lesson 1")
         XCTAssertTrue(row("1 Bonus").label.contains("Extra"), "the Folder column names the subfolder: \(row("1 Bonus").label)")
@@ -36,10 +35,9 @@ final class PracticeTests: PracticeTestCase {
         waitForTitle("1 Bonus")
         waitUntil("Next dimmed on the list's last track") { !self.element("bar.next").isEnabled }
 
-        sidebar.item("Course").click()
+        sidebarFolder("Course").click()
         XCTAssertTrue(isPlaying, "browsing doesn't stop playback")
-        for _ in 0..<50 where trackNames != everything { Thread.sleep(forTimeInterval: 0.1) }
-        XCTAssertEqual(trackNames, everything, "the course's list again")
+        waitUntil("the course's list again") { self.trackNames == everything }
         XCTAssertEqual(barTitle, "1 Bonus", "browsing doesn't change what plays")
     }
 
@@ -184,10 +182,15 @@ final class PracticeRelaunchTests: PracticeTestCase {
         UITest.makeApp(folder: Self.course, scratch: Self.scratch, resetScratch: true)
     }
 
-    /// The folder, the file and the place in it (paused, never playing by itself), the file's loops, its Loops switch
-    /// and the speed come back. Loops are switched off first: with them on, a file reopens at its loop (spec §6).
-    func testARelaunchRestoresTheFolderTheFileItsLoopsAndTheSpeed() {
-        play("2 Numbers")
+    /// The sidebar folder and which folders are open in it, the selected folder, the queue (the list playback started
+    /// from, not the selection), the track and its place (paused, never playing by itself), its loops and Loops switch,
+    /// and the speed come back. Loops are switched off first: with them on, a track reopens at its loop (spec §6).
+    func testARelaunchRestoresTheSidebarTheQueueTheTrackItsLoopsAndTheSpeed() {
+        waitFor(sidebarFolder("Lesson 1"), "Lesson 1 in the sidebar")
+        sidebarFolder("Lesson 1").click()
+        app.typeKey(XCUIKeyboardKey.rightArrow.rawValue, modifierFlags: []) // opens it, as in Finder
+        waitFor(sidebarFolder("Extra"), "Lesson 1 open")
+        play("1 Dialogue") // the queue is Lesson 1's list: 1 Dialogue, 2 Review, 1 Bonus
         pause()
         waitForWaveform()
         dragLoop(from: 0.2, to: 0.3)
@@ -198,20 +201,30 @@ final class PracticeRelaunchTests: PracticeTestCase {
         element("bar.slower").click()
         waitUntil("0.9×") { Self.number(in: self.value("bar.speed")) == 0.9 }
         seek(to: 0.6) // after the loop
-        waitUntil("the playhead after the loop") { (self.position?.elapsed ?? 0) > 0.5 * (self.position?.total ?? 24) }
+        waitUntil("the playhead after the loop") { (self.position?.elapsed ?? 0) > 0.5 * (self.position?.total ?? 30) }
         let place = position?.elapsed ?? 0
+        sidebarFolder("Course").click() // browsing elsewhere leaves the queue alone
+        waitFor(row("1 Greetings"), "the whole course's list")
 
         app.typeKey("q", modifierFlags: .command)
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "quit")
         app = UITest.makeApp(folder: nil, scratch: Self.scratch)
         app.launch()
-        waitFor(row("1 Greetings"), "the course, opened again", timeout: 15)
-        waitForTitle("2 Numbers")
+        waitFor(sidebarFolder("Extra"), "the sidebar folder, with Lesson 1 open as it was", timeout: 15)
+        waitFor(row("1 Greetings"), "the course selected, as it was")
+        XCTAssertEqual(app.windows.firstMatch.title, "Course")
+        waitForTitle("1 Dialogue")
         XCTAssertFalse(isPlaying, "it reopens paused")
         waitUntil("the same place (\(place) s)") { abs((self.position?.elapsed ?? -9) - place) <= 1.5 }
         waitFor(element("loops.row.0"), "the loop after the relaunch")
         XCTAssertEqual(value("loops.row.0.part"), part, "the same loop")
-        XCTAssertEqual(value("loops.toggle"), "0", "Loops still off for this file")
+        XCTAssertEqual(value("loops.toggle"), "0", "Loops still off for this track")
         XCTAssertEqual(Self.number(in: value("bar.speed")), 0.9, "the same speed")
+        // The queue is Lesson 1's list, not the selected course's (which goes on to さくら).
+        element("bar.next").click()
+        waitForTitle("2 Review")
+        element("bar.next").click()
+        waitForTitle("1 Bonus")
+        waitUntil("Next dimmed on the last of Lesson 1's list") { !self.element("bar.next").isEnabled }
     }
 }

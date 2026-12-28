@@ -121,7 +121,7 @@ track "$C/10 Shopping.mp3"          330 - "" "" "" "" "" "" "" ""   # 25 s
 track "$C/さくら.m4a"                392 - "" "" "" "" "" "" "" ""   # 24 s
 track "$C/Lesson 1/1 Dialogue.mp3"  440 - "" "" "" "" "" "" "" ""   # 30 s
 track "$C/Lesson 1/2 Review.mp3"    494 - "" "" "" "" "" "" "" ""   # 28 s
-track "$C/Lesson 1/Extra/1 Bonus.mp3" 524 - "" "" "" "" "" "" "" "" # 29 s
+track "$C/Lesson 1/Extra/1 Bonus.mp3" 524 - "" "" "" "" "" "" "" "" # 30 s
 printf 'not audio %.0s' $(seq 500) > "$OUT/$C/broken.mp3"
 echo "not audio" > "$OUT/$C/notes.txt"
 
