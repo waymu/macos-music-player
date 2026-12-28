@@ -216,6 +216,20 @@ jobs:
           cat >> "$notes" <<EOF
           ## Install
 
+          **In Terminal** (a download by \`curl\` isn't marked as coming from the internet, so the app opens without the
+          "Not Opened" warning):
+
+          \`\`\`sh
+          cd ~/Downloads
+          curl -LO https://github.com/$REPO/releases/download/$TAG/$(basename "$dmg")
+          curl -LO https://github.com/$REPO/releases/download/$TAG/$(basename "$dmg").sha256
+          shasum -a 256 -c $(basename "$dmg").sha256 && open $(basename "$dmg")
+          \`\`\`
+
+          Then drag **Simple Music Player** to **Applications**.
+
+          **Or in a browser:**
+
           1. Download **$(basename "$dmg")** below, open it and drag **Simple Music Player** to **Applications**.
           2. The app is signed with the project's self-signed certificate, not notarized by Apple, so macOS blocks the
              first launch ("“Simple Music Player” Not Opened"). Click **Done**, then go to **System Settings › Privacy &

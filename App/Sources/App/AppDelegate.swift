@@ -92,9 +92,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var pendingFolder: URL?
 
     /// Keys handled before AppKit's menu search, in the main window: Space plays or pauses even when the track list
-    /// has focus (lists use Space for type-select before menu key equivalents see it), and the Controls shortcuts, Undo
-    /// and Redo run without the search's cost (``ControlShortcut``). Text fields and focused buttons keep Space; a
-    /// shortcut whose menu item is disabled goes on as usual.
+    /// has focus (lists use Space for type-select before menu key equivalents see it), and the Controls shortcuts,
+    /// Show/Hide Sidebar, Undo and Redo run without the search's cost (``ControlShortcut``). Text fields and focused
+    /// buttons keep Space; a shortcut whose menu item is disabled goes on as usual.
     private func installKeyMonitor() {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let model = self?.model, let window = event.window, window.identifier?.rawValue.hasPrefix("main") == true,
@@ -103,6 +103,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let shortcut = ControlShortcut(event) {
                 guard shortcut.takesKeyPress(model) else { return event }
                 shortcut.perform(model)
+                return nil
+            }
+            if event.charactersIgnoringModifiers?.lowercased() == "s",
+               event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .control] {
+                self?.sidebar.toggle() // View › Show/Hide Sidebar (⌃⌘S)
                 return nil
             }
             if let undo = Self.undoKey(event) { // Edit › Undo and Redo: sent along the responder chain, as their items send them

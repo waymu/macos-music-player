@@ -8,6 +8,20 @@ lessons, play them in order, and mark the phrases to repeat. Based on Anrimian's
 
 Requires macOS 26 or later.
 
+**In Terminal** (the quickest way): a DMG that `curl` downloads isn't marked as coming from the internet, so the app
+opens without the "Not Opened" warning below. This downloads 2.1.0, checks it and opens it:
+
+```sh
+cd ~/Downloads
+curl -LO https://github.com/waymu/macos-music-player/releases/download/v2.1.0/Simple-Music-Player-2.1.0.dmg
+curl -LO https://github.com/waymu/macos-music-player/releases/download/v2.1.0/Simple-Music-Player-2.1.0.dmg.sha256
+shasum -a 256 -c Simple-Music-Player-2.1.0.dmg.sha256 && open Simple-Music-Player-2.1.0.dmg
+```
+
+Then drag **Simple Music Player** to **Applications**.
+
+**In a browser:**
+
 1. Download `Simple-Music-Player-<version>.dmg` from
    [Releases](https://github.com/waymu/macos-music-player/releases/latest).
 2. Open the DMG and drag **Simple Music Player** to **Applications**.
@@ -26,14 +40,15 @@ Requires macOS 26 or later.
 
    Close the warning first: while it's still on screen, opening the app again does nothing.
 
-To check the download, compare `shasum -a 256 Simple-Music-Player-<version>.dmg` with the `.dmg.sha256` file
+To check a browser download, compare `shasum -a 256 Simple-Music-Player-<version>.dmg` with the `.dmg.sha256` file
 published next to it.
 
 **New versions.** The app looks for a new release on GitHub when you open it, at most once a day, and with
 **Simple Music Player › Check for Updates…**. When there is one, it shows what's new and a Download button; nothing
 installs by itself. The check sends only the app's version: no account, no cookies, no tracking. Every release is
 signed with the same certificate (SHA-1 `CD8EE0C8C50C5ACD2D68AC014229FFC5D944F48B`), so a new version keeps your
-folders and loops.
+folders and loops. A new version downloaded in a browser is blocked once in the same way; the Terminal commands
+above, with its version number, avoid that.
 
 ## Use
 
