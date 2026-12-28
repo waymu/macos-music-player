@@ -350,7 +350,7 @@ step_audio() {
     return 0
   fi
   if ! may_provision; then
-    echo "No default output device. Playback-dependent UI assertions will be skipped (SMP_NO_AUDIO_DEVICE=1)."
+    echo "No default output device: the UI suite's playback assertions need one, so they fail without it."
     summary "Audio: no output device (not provisioning outside CI)"
     return 0
   fi
@@ -405,8 +405,6 @@ ui_run() {
   local name="$1" status=0; shift
   local bundle="$RESULTS_DIR/$name.xcresult"
   rm -rf "$bundle"
-  # TEST_RUNNER_-prefixed variables reach the UI test process (prefix stripped).
-  if ! audio_devices check >/dev/null 2>&1; then export TEST_RUNNER_SMP_NO_AUDIO_DEVICE=1; fi
   xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -destination 'platform=macOS' \
     -derivedDataPath "$DERIVED" -resultBundlePath "$bundle" "$@" 2>&1 | tee "$RESULTS_DIR/$name.log" || status=$?
   summary_xcresult "$bundle" "$name" "$status"
