@@ -11,7 +11,7 @@ struct BarLayoutTests {
     @Test func theDividersHeightIsRemembered() {
         withDefaults { defaults in
             let layout = BarLayout(defaults: defaults)
-            #expect(layout.listHeight(count: 2, windowHeight: 1000) == PracticeBarLoops.fittedListHeight(count: 2), "fits the loops at first")
+            #expect(layout.listHeight(count: 2, windowHeight: 1000) == LoopListMetrics.fittedHeight(count: 2), "fits the loops at first")
             layout.customHeight = 200
             #expect(layout.listHeight(count: 2, windowHeight: 1000) == 200)
             #expect(BarLayout(defaults: defaults).customHeight == 200, "the next launch")
@@ -19,7 +19,7 @@ struct BarLayoutTests {
             #expect(layout.listHeight(count: 2, windowHeight: 1000) == 150, "the drag, until it ends")
             layout.draggedHeight = nil
             layout.customHeight = 0
-            #expect(layout.listHeight(count: 2, windowHeight: 1000) == PracticeBarLoops.fittedListHeight(count: 2), "a double-click fits the loops again")
+            #expect(layout.listHeight(count: 2, windowHeight: 1000) == LoopListMetrics.fittedHeight(count: 2), "a double-click fits the loops again")
         }
     }
 
@@ -29,7 +29,7 @@ struct BarLayoutTests {
             layout.customHeight = 2000
             let threeRows: CGFloat = 3 * 32 + 24
             #expect(layout.listHeight(count: 2, windowHeight: 700) == 700 - PracticeBar.fixedHeight - threeRows)
-            #expect(layout.listHeight(count: 2, windowHeight: 100) == PracticeBarLoops.rowHeight, "one line at least")
+            #expect(layout.listHeight(count: 2, windowHeight: 100) == LoopListMetrics.rowHeight, "one line at least")
         }
     }
 

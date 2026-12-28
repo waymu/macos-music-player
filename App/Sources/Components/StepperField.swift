@@ -1,0 +1,134 @@
+import AppKit
+
+/// The practice bar's `[−] value [+]` stepper in AppKit (docs/design/v2-simple.md §1.4): − and + repeat while held; the
+/// value is a field (Return or leaving commits what's typed, Esc reverts, ↑/↓ act like − and +). Its identifier is
+/// ``elementIdentifier``; the buttons' are `<identifier>.less` and `<identifier>.more`.
+@MainActor
+final class StepperField: NSView, NSTextFieldDelegate {
+    /// Spoken name, e.g. "Loop 1, plays".
+    var title = "" { didSet { if title != oldValue { updateAccessibility() } } }
+    /// The value as shown ("3", "1 s").
+    var text = "" { didSet { if text != oldValue, !hasDraft { field.stringValue = text } } }
+    /// The value for VoiceOver, when it differs ("1 second").
+    var spokenText: String? {
+        get { field.spokenText }
+        set { field.spokenText = newValue }
+    }
+    var canDecrement = true { didSet { less.isEnabled = canDecrement } }
+    var canIncrement = true { didSet { more.isEnabled = canIncrement } }
+    var isFieldEnabled = true { didSet { field.isEnabled = isFieldEnabled } }
+    var decrement: () -> Void = {}
+    var increment: () -> Void = {}
+    /// Applies a typed value; `false` rejects it (a beep, and the value shows again).
+    var commit: (String) -> Bool = { _ in false }
+    var elementIdentifier = "" { didSet { if elementIdentifier != oldValue { identify() } } }
+
+    private let less = NSButton()
+    private let more = NSButton()
+    private let field = ValueField()
+    /// Whether the field holds something typed that isn't committed yet.
+    private var hasDraft = false
+
+    init(identifier: String = "", fieldWidth: CGFloat) {
+        super.init(frame: .zero)
+        for (button, symbol) in [(less, "minus"), (more, "plus")] {
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            button.imagePosition = .imageOnly
+            button.bezelStyle = .flexiblePush
+            button.controlSize = .small
+            button.isContinuous = true // repeats while held
+            button.setPeriodicDelay(0.4, interval: 0.08)
+            button.target = self
+            button.action = button === less ? #selector(lessPressed) : #selector(morePressed)
+        }
+        field.controlSize = .small
+        field.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize(for: .small), weight: .regular)
+        field.alignment = .center
+        field.bezelStyle = .roundedBezel
+        field.lineBreakMode = .byClipping
+        field.cell?.isScrollable = true
+        field.delegate = self
+        let stack = NSStackView(views: [less, field, more])
+        stack.spacing = 3
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            heightAnchor.constraint(greaterThanOrEqualTo: stack.heightAnchor),
+            field.widthAnchor.constraint(equalToConstant: fieldWidth),
+            less.widthAnchor.constraint(equalToConstant: 24),
+            more.widthAnchor.constraint(equalToConstant: 24),
+        ])
+        elementIdentifier = identifier
+        identify() // observers don't run in init
+        updateAccessibility()
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Ends typing, committing what was typed (before the stepper shows another value's).
+    func finishTyping() {
+        if field.currentEditor() != nil { window?.makeFirstResponder(nil) }
+    }
+
+    @objc private func lessPressed() { if canDecrement { decrement() } }
+
+    @objc private func morePressed() { if canIncrement { increment() } }
+
+    private func identify() {
+        field.setAccessibilityIdentifier(elementIdentifier)
+        less.setAccessibilityIdentifier("\(elementIdentifier).less")
+        more.setAccessibilityIdentifier("\(elementIdentifier).more")
+    }
+
+    private func updateAccessibility() {
+        less.setAccessibilityLabel(String(localized: "Decrease \(title)", comment: "Stepper − button"))
+        more.setAccessibilityLabel(String(localized: "Increase \(title)", comment: "Stepper + button"))
+        field.setAccessibilityLabel(title)
+    }
+
+    // MARK: Typing
+
+    /// Commits what was typed, if anything; the value shows again either way.
+    private func commitDraft() {
+        guard hasDraft else { return }
+        hasDraft = false
+        if field.stringValue != text, !commit(field.stringValue) { NSSound.beep() }
+        field.stringValue = text
+    }
+
+    func controlTextDidChange(_ notification: Notification) { hasDraft = true }
+
+    func controlTextDidEndEditing(_ notification: Notification) { commitDraft() }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.cancelOperation(_:)): // Esc: the value as it was
+            hasDraft = false
+            field.stringValue = text
+            window?.makeFirstResponder(nil)
+        case #selector(NSResponder.insertNewline(_:)):
+            window?.makeFirstResponder(nil) // commits
+        case #selector(NSResponder.moveUp(_:)):
+            commitDraft()
+            morePressed()
+        case #selector(NSResponder.moveDown(_:)):
+            commitDraft()
+            lessPressed()
+        default:
+            return false
+        }
+        return true
+    }
+
+    /// The value: VoiceOver hears it spoken out ("1 second") while it isn't being typed.
+    private final class ValueField: NSTextField {
+        var spokenText: String?
+
+        override func accessibilityValue() -> String? {
+            currentEditor() == nil ? spokenText ?? super.accessibilityValue() : super.accessibilityValue()
+        }
+    }
+}
