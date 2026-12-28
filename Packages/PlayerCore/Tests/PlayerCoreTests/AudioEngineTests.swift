@@ -29,7 +29,7 @@ final class AudioEngineTests {
     // MARK: Loading
 
     @Test(.enabled(if: Fixtures.isAvailable),
-          arguments: [Fixtures.mp3WithSyncedLyrics, Fixtures.m4aWithPlainLyrics, Fixtures.flacMultiGenre, Fixtures.untaggedWav])
+          arguments: [Fixtures.mp3, Fixtures.m4a, Fixtures.flac, Fixtures.wav])
     func loadReportsFileDuration(_ url: URL) throws {
         let (engine, _) = try TestAudio.makeEngine()
         try engine.load(url, at: 0)

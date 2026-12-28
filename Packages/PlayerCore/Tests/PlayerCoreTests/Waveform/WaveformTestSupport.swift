@@ -12,22 +12,6 @@ enum WaveformTestAudio {
         case floatCAF
         /// 16-bit WAV.
         case int16WAV
-        /// 16-bit big-endian AIFF (also written as AIFC with an `aifc` extension).
-        case int16AIFF
-        /// AAC in M4A (encoded by AudioToolbox).
-        case aac
-        /// FLAC (encoded by AudioToolbox).
-        case flac
-
-        var fileExtension: String {
-            switch self {
-            case .floatCAF: "caf"
-            case .int16WAV: "wav"
-            case .int16AIFF: "aif"
-            case .aac: "m4a"
-            case .flac: "flac"
-            }
-        }
 
         func settings(sampleRate: Double, channels: Int) -> [String: Any] {
             var settings: [String: Any] = [AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: channels]
@@ -38,17 +22,12 @@ enum WaveformTestAudio {
                 settings[AVLinearPCMIsFloatKey] = true
                 settings[AVLinearPCMIsNonInterleaved] = false
                 settings[AVLinearPCMIsBigEndianKey] = false
-            case .int16WAV, .int16AIFF:
+            case .int16WAV:
                 settings[AVFormatIDKey] = kAudioFormatLinearPCM
                 settings[AVLinearPCMBitDepthKey] = 16
                 settings[AVLinearPCMIsFloatKey] = false
                 settings[AVLinearPCMIsNonInterleaved] = false
-                settings[AVLinearPCMIsBigEndianKey] = self == .int16AIFF
-            case .aac:
-                settings[AVFormatIDKey] = kAudioFormatMPEG4AAC
-                settings[AVEncoderBitRateKey] = 64_000 * channels
-            case .flac:
-                settings[AVFormatIDKey] = kAudioFormatFLAC
+                settings[AVLinearPCMIsBigEndianKey] = false
             }
             return settings
         }
