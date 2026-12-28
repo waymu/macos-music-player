@@ -296,14 +296,15 @@ Quoted text is the app's wording; the app itself uses curly apostrophes (’).
 | Playhead (in the waveform) | Playhead, adjustable | "0:42 of 2:10". Increment and decrement move 5 s |
 | Each loop (in the waveform) | "Loop 2, 0:31 to 0:35, plays 3 times, on" ("forever", "off") | "playing" while it plays (also in its pauses). Press selects it |
 | Loops switch | Loops | on / off |
-| Pause between loops | Pause between loops | "2 s" |
-| A loop's line | "Loop 2, 0:31 to 0:35" (row) · Loop 2 on · Loop 2, plays · Loop 2, play forever · Loop 2, pause between plays · Delete Loop 2 | "3" · "1 s" |
+| Pause between loops | Pause between loops | "2 seconds" |
+| A loop's line | "Loop 2, 0:31 to 0:35" (row) · Loop 2 on · Loop 2, plays · Loop 2, play forever · Loop 2, pause between plays · Delete Loop 2 | "3" · "1 second" |
 
 **Other controls:** the sidebar's + is "Add Folder"; the divider is "Practice bar height" (adjustable); the overview
 strip is "Visible part"; the waveform's Follow button is "Follow Playhead".
 
-**Announcements:** "Loop 2 made", "Loop 2 deleted", "Loop 2 on" / "Loop 2 off", "Start marked at 0:42" (⌥⌘[), and
-"Showing 0:30 to 0:45" after a zoom from the keyboard or the menu.
+**Announcements:** "Loop 2 made", "Loop 2 deleted", "Loop 2 on" / "Loop 2 off", "Start marked at 0:42" (⌥⌘[),
+"Showing 0:30 to 0:45" after a zoom from the keyboard or the menu, and the loop's number when playback moves to
+another loop (not every countdown tick).
 
 ## 6. What's remembered
 On a relaunch, the app comes back exactly where you left off:
