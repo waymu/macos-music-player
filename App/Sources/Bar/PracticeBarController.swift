@@ -30,6 +30,8 @@ final class PracticeBarController: NSViewController {
     private let faster = Transport.button(String(localized: "Faster"), symbol: "plus", identifier: "bar.faster")
     private let speaker = NSImageView(image: NSImage(systemSymbolName: "speaker.fill", accessibilityDescription: nil) ?? NSImage())
     private let volume = BarSlider(label: String(localized: "Volume"), identifier: "bar.volume")
+    /// The focused slider's ring, around its knob.
+    private let sliderFocusRing = FocusRingView()
     private lazy var waveform = WaveformStripView(controller: app.waveform)
     /// The loop rows: the Loops row and the loop list, below the waveform to the bottom.
     private let loops: LoopsController
@@ -48,6 +50,7 @@ final class PracticeBarController: NSViewController {
     /// The times' ticks while playing (twice a second, on the same grid as the loop status line's).
     private var clock: Timer?
     private var occlusion: (any NSObjectProtocol)?
+    private var keyState: [any NSObjectProtocol] = []
     /// An NSSlider measures its track each time it's asked its size: once here.
     private lazy var sliderHeights = (small: position.intrinsicContentSize.height, regular: volume.intrinsicContentSize.height)
 
@@ -109,6 +112,11 @@ final class PracticeBarController: NSViewController {
                 self?.updateClock()
             }
         }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            keyState.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateSliderFocusRing() }
+            })
+        }
         app.waveform.undoManager = window.undoManager
         updateClock()
     }
@@ -127,7 +135,11 @@ final class PracticeBarController: NSViewController {
         speed.alignment = .center
         speaker.contentTintColor = .secondaryLabelColor
         speaker.setAccessibilityElement(false)
-        for part in [divider, titleLine] + transport.buttons + [elapsed, position, remaining, slower, speed, faster, speaker, volume, waveform, loops.view] {
+        for slider in [position, volume] {
+            slider.onFocusChange = { [weak self] in self?.updateSliderFocusRing() }
+        }
+        for part in [divider, titleLine] + transport.buttons + [elapsed, position, remaining, slower, speed, faster, speaker, volume, waveform, loops.view,
+                                                                 sliderFocusRing] {
             full.addSubview(part)
         }
         full.onLayout = { [weak self] bounds in self?.layoutFull(in: bounds) }
@@ -147,6 +159,14 @@ final class PracticeBarController: NSViewController {
         waveform.frame = NSRect(x: inset, y: y, width: max(0, width - 2 * inset), height: WaveformStripView.height)
         y += WaveformStripView.height
         loops.view.frame = NSRect(x: 0, y: y, width: width, height: max(0, bounds.height - y))
+        updateSliderFocusRing()
+    }
+
+    /// Around the knob of the slider that has the keyboard focus in the key window.
+    private func updateSliderFocusRing() {
+        let isKey = view.window?.isKeyWindow == true
+        let focused = [position, volume].first { isKey && $0.hasKeyboardFocus }
+        sliderFocusRing.show(around: focused.map { full.convert($0.knobFrame, from: $0) }, cornerRadius: .greatestFiniteMagnitude)
     }
 
     /// Previous, Play/Pause and Next; the elapsed time, the slider and the remaining time; speed; volume.

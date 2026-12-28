@@ -43,6 +43,9 @@ final class WaveformLaneView: NSView {
         case horizontal, vertical
     }
     var regions: [LoopSection.ID: WaveformRegionLayer] = [:]
+    /// Whether it's the window's first responder (set before the window says so), and its changes.
+    var hasKeyboardFocus = false
+    var onFocusChange: (() -> Void)?
 
     init(controller: LoopWaveformController, cornerRadius: CGFloat) {
         self.controller = controller
@@ -50,6 +53,7 @@ final class WaveformLaneView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
+        focusRingType = .none
         setUpLayers()
         setAccessibilityElement(true)
         setAccessibilityRole(.group)

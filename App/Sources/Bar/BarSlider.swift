@@ -12,6 +12,11 @@ final class BarSlider: NSSlider {
     var spokenValue: String?
     /// A click or drag is in progress (``mouseDown(with:)``).
     private(set) var isTracking = false
+    /// Whether it's the window's first responder (keyboard navigation on), set before the window says so; and
+    /// `onFocusChange` when that changes or the knob moves while it is. Its focus ring is drawn by the bar
+    /// (``FocusRingView``): AppKit's own costs a frame's budget to draw.
+    private(set) var hasKeyboardFocus = false
+    var onFocusChange: (() -> Void)?
     private let label: String
     private let identifierForTests: String
 
@@ -21,8 +26,30 @@ final class BarSlider: NSSlider {
         super.init(frame: .zero)
         self.controlSize = controlSize
         isContinuous = true
+        focusRingType = .none
         target = self
         action = #selector(moved)
+    }
+
+    /// The knob's frame, in the slider's coordinates.
+    var knobFrame: NSRect { (cell as? NSSliderCell)?.knobRect(flipped: isFlipped) ?? .zero }
+
+    override var doubleValue: Double {
+        didSet { if hasKeyboardFocus { onFocusChange?() } }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        hasKeyboardFocus = true
+        onFocusChange?()
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        hasKeyboardFocus = false
+        onFocusChange?()
+        return true
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -38,6 +65,7 @@ final class BarSlider: NSSlider {
     /// A move during a click or drag, or a change from the keyboard (finished at once).
     @objc private func moved() {
         onChange?(doubleValue, !isTracking)
+        if hasKeyboardFocus { onFocusChange?() }
     }
 
     override func mouseDown(with event: NSEvent) {
