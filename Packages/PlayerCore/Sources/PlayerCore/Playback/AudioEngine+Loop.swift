@@ -231,6 +231,13 @@ extension AudioEngine {
     /// start, without loops).
     func finishLoopsWithItem() {
         loopFinishTask = nil
+        guard graphWork == nil else { // a little later: nothing touches the graph meanwhile
+            loopFinishTask = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                self?.finishLoopsWithItem()
+            }
+            return
+        }
         guard loop != nil, pendingItem == nil else { return } // with an item to come, the old one's end doesn't count
         haltPlayer()
         clearLoops()

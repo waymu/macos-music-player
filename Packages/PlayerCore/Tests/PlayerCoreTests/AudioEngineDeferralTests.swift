@@ -120,10 +120,10 @@ final class AudioEngineDeferralTests {
         try engine.load(try tone("a", seconds: 6), at: 0)
         engine.graph.pause() // as after the idle time
         engine.forcesDeferral = true
-        engine.forcesOutputStartOffMain = true
+        engine.forcesGraphWorkOffMain = true
         try engine.play()
         engine.applyPending()
-        let start = try #require(engine.outputStart, "the output starts")
+        let start = try #require(engine.graphWork, "the output starts")
         #expect(!engine.isPlaying && !engine.isOutputRunning)
         engine.seek(to: 2)
         #expect(engine.pending.count == 1 && abs(engine.currentTime - 2) < 0.001, "the seek waits, and reads as asked for")
@@ -140,10 +140,10 @@ final class AudioEngineDeferralTests {
         try engine.load(try tone("a", seconds: 4), at: 0)
         engine.graph.pause()
         engine.forcesDeferral = true
-        engine.forcesOutputStartOffMain = true
+        engine.forcesGraphWorkOffMain = true
         try engine.play()
         engine.applyPending()
-        let start = try #require(engine.outputStart, "the output starts")
+        let start = try #require(engine.graphWork, "the output starts")
         engine.stop()
         try engine.load(try tone("b", seconds: 6), at: 1)
         await start.value
@@ -151,4 +151,70 @@ final class AudioEngineDeferralTests {
         engine.applyPending()
         #expect(engine.duration == 6 && abs(engine.currentTime - 1) < 0.001, "then the load")
     }
+
+    /// Real-time, a speed across 1× (⌘= ⌘= ⌘− in one frame: one change) splices the time-pitch unit in off the main
+    /// actor; meanwhile the place reads as where it was, and a seek and another speed asked for wait, in order.
+    @Test func aSpeedAcross1RestartsOffTheMainActor() async throws {
+        let (engine, _) = try TestAudio.makeEngine()
+        try engine.load(try tone("a", seconds: 8), at: 0)
+        try engine.play()
+        try await engine.render(seconds: 1)
+        engine.forcesDeferral = true
+        engine.forcesGraphWorkOffMain = true
+        engine.rate = 1.1
+        engine.rate = 1.25
+        engine.rate = 1.1
+        engine.applyPending()
+        let restart = try #require(engine.graphWork, "the graph is rewired off the main actor")
+        #expect(!engine.isOutputRunning && abs(engine.currentTime - 1) < playingTolerance, "the place, where it was")
+        engine.seek(to: 3)
+        engine.rate = 1.25
+        #expect(engine.pending.count == 2 && abs(engine.currentTime - 3) < 0.001, "both wait; the seek reads as asked for")
+        await restart.value
+        #expect(engine.isPlaying && engine.isOutputRunning && engine.graph.usesTimePitch)
+        engine.applyPending()
+        #expect(engine.graphWork == nil, "1.1× → 1.25× needs no rewire")
+        try await engine.render(seconds: 1)
+        #expect(abs(engine.currentTime - 4.25) < 0.2, "from the seek at 1.25× (is \(engine.currentTime))")
+    }
+
+    /// A loop jump asked for during the rewire wins over where playback was.
+    @Test func aLoopJumpDuringASpeedRestartIsWherePlaybackGoesOn() async throws {
+        let (engine, _) = try TestAudio.makeEngine()
+        try engine.load(try tone("a", seconds: 8), at: 0)
+        try engine.play()
+        try await engine.render(seconds: 0.5)
+        engine.forcesDeferral = true
+        engine.forcesGraphWorkOffMain = true
+        engine.rate = 0.9
+        engine.applyPending()
+        let restart = try #require(engine.graphWork, "the graph is rewired off the main actor")
+        engine.setLoops(LoopSequence(regions: [LoopRegion(start: 4, end: 6, repeatCount: 3)], index: 0), from: 4)
+        await restart.value
+        engine.applyPending()
+        try await engine.render(seconds: 0.5)
+        #expect(abs(engine.currentTime - 4.45) < 0.1, "in the loop at 0.9× (is \(engine.currentTime))")
+        #expect(engine.loopStatus?.repeatNumber == 1)
+    }
+
+    /// Paused, a speed across 1× rewires without starting the output; Play starts it (off the main actor too).
+    @Test func aSpeedAcross1WhilePausedThenPlay() async throws {
+        let (engine, _) = try TestAudio.makeEngine()
+        try engine.load(try tone("a", seconds: 4), at: 1)
+        engine.forcesDeferral = true
+        engine.forcesGraphWorkOffMain = true
+        engine.rate = 0.9
+        engine.applyPending()
+        let restart = try #require(engine.graphWork)
+        await restart.value
+        #expect(!engine.isPlaying && !engine.isOutputRunning && engine.graph.usesTimePitch)
+        try engine.play()
+        engine.applyPending()
+        let start = try #require(engine.graphWork, "the output starts off the main actor")
+        await start.value
+        #expect(engine.isPlaying && engine.isOutputRunning)
+        try await engine.render(seconds: 1)
+        #expect(abs(engine.currentTime - 1.9) < 0.1, "from 1 s at 0.9× (is \(engine.currentTime))")
+    }
 }
+
