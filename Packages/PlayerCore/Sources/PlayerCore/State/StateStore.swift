@@ -6,8 +6,9 @@ import Foundation
 /// 2.1 has a file of its own: until it exists, 2.0's State.json is read (and carried over, §6) but never written, so
 /// going back to 2.0 finds its state as it left it.
 ///
-/// A file that can't be read is set aside under its name with "-unreadable" (State-2.1-unreadable.json), so its loops
-/// aren't overwritten, and the app starts fresh. 2.0's files, State.json and its own State-unreadable.json, are never
+/// A file that's there but can't be read is set aside under its name with "-unreadable" (State-2.1-unreadable.json, then
+/// -unreadable-2 and so on, so an earlier one is kept), and the app starts fresh. If it can't even be moved, it stays as
+/// it is and nothing is written this session. 2.0's files, State.json and its own State-unreadable.json, are never
 /// touched.
 @MainActor
 public final class StateStore {
@@ -17,8 +18,8 @@ public final class StateStore {
     public private(set) var state: SavedState
     /// The saved file couldn't be read: it was set aside and the app started fresh (the app says so once).
     public private(set) var recoveredFromDamage = false
-    /// `nil`: kept in memory only (tests, throwaway runs).
-    private let fileURL: URL?
+    /// `nil`: kept in memory only (tests, throwaway runs, or a damaged file that couldn't be set aside).
+    private var fileURL: URL?
     private var saveTask: Task<Void, Never>?
     /// Paths of saved loops by file name, for finding loops after a folder moved (built on first use).
     private var pathsByFileName: [String: [Track.ID]]?
@@ -32,6 +33,7 @@ public final class StateStore {
         }
         state = read.state ?? SavedState()
         recoveredFromDamage = read.wasDamaged
+        if read.keptInPlace { self.fileURL = nil }
         Log.app.notice("State: \(self.state.loops.count) files with loops\(fileURL == nil ? " (in memory)" : "", privacy: .public)")
     }
 
@@ -121,16 +123,34 @@ public final class StateStore {
         }
     }
 
-    private static func read(_ fileURL: URL?) -> (state: SavedState?, wasDamaged: Bool) {
-        guard let fileURL, let data = try? Data(contentsOf: fileURL) else { return (nil, false) }
+    /// Only a missing file is "nothing saved yet": one that's there but can't be read or decoded is damaged.
+    private static func read(_ fileURL: URL?) -> (state: SavedState?, wasDamaged: Bool, keptInPlace: Bool) {
+        guard let fileURL, FileManager.default.fileExists(atPath: fileURL.path) else { return (nil, false, false) }
         do {
-            return (try JSONDecoder().decode(SavedState.self, from: data), false)
+            return (try JSONDecoder().decode(SavedState.self, from: Data(contentsOf: fileURL)), false, false)
         } catch {
-            let aside = fileURL.deletingLastPathComponent().appending(path: fileURL.deletingPathExtension().lastPathComponent + "-unreadable.json")
-            Log.app.error("Couldn't read the saved state, starting fresh (kept as \(aside.lastPathComponent, privacy: .public)): \(error, privacy: .public)")
-            try? FileManager.default.removeItem(at: aside)
-            try? FileManager.default.moveItem(at: fileURL, to: aside)
-            return (nil, true)
+            let aside = unusedAsideURL(for: fileURL)
+            do {
+                try FileManager.default.moveItem(at: fileURL, to: aside)
+                Log.app.error("Couldn't read the saved state, starting fresh (kept as \(aside.lastPathComponent, privacy: .public)): \(error, privacy: .public)")
+                return (nil, true, false)
+            } catch let moveError {
+                Log.app.error("Couldn't read the saved state or set it aside, so it's left as it is and nothing is saved this session: \(error, privacy: .public); \(moveError, privacy: .public)")
+                return (nil, true, true)
+            }
         }
+    }
+
+    /// State-2.1-unreadable.json, or -unreadable-2, -3… if earlier ones are there.
+    private static func unusedAsideURL(for fileURL: URL) -> URL {
+        let folder = fileURL.deletingLastPathComponent()
+        let base = fileURL.deletingPathExtension().lastPathComponent + "-unreadable"
+        var aside = folder.appending(path: base + ".json")
+        var number = 2
+        while FileManager.default.fileExists(atPath: aside.path) {
+            aside = folder.appending(path: "\(base)-\(number).json")
+            number += 1
+        }
+        return aside
     }
 }

@@ -78,7 +78,9 @@ public struct SavedState: Codable, Equatable, Sendable {
         var folder = URL(fileURLWithPath: selectedFolder ?? path).deletingLastPathComponent().libraryPath
         while folder.isPath(within: path) {
             open.insert(folder, at: 0)
-            folder = URL(fileURLWithPath: folder).deletingLastPathComponent().libraryPath
+            let parent = URL(fileURLWithPath: folder).deletingLastPathComponent().libraryPath
+            guard parent != folder else { break } // "/" is its own parent
+            folder = parent
         }
         openFolders = open.first == path ? open : [path] + open
         if let lastFile, lastFile.isPath(within: path) {

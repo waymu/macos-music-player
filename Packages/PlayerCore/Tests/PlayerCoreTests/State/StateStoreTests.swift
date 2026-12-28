@@ -140,8 +140,9 @@ struct StateStoreTests {
         #expect(Set(state.loops.keys) == ["/Me/Japanese/Lesson 1/1.mp3", "/Me/Course 2/1.mp3"])
     }
 
-    /// 2.0 states that don't fit: a browsed folder or last file outside the folder (the folder was changed under it) and
-    /// a state without a folder. What fits carries over; nothing points outside the sidebar.
+    /// 2.0 states that don't fit: a browsed folder or last file outside the folder (the folder was changed under it), a
+    /// state without a folder, and the disk itself ("/", its own parent) as the folder. What fits carries over; nothing
+    /// points outside the sidebar.
     @Test func version2EdgeCases() throws {
         let bookmark = Data("b".utf8).base64EncodedString()
         let outside = try JSONDecoder().decode(SavedState.self, from: Data("""
@@ -153,6 +154,10 @@ struct StateStoreTests {
         #expect(outside.lastFile == "/Me/Other/1.mp3" && outside.rate == 0.9, "kept: it just won't reopen")
         let noFolder = try JSONDecoder().decode(SavedState.self, from: Data(#"{"folderPath": "/Me/Course", "rate": 0.8, "volume": 0.5}"#.utf8))
         #expect(noFolder.folders.isEmpty && noFolder.selectedFolder == nil && noFolder.rate == 0.8 && noFolder.volume == 0.5)
+        let disk = try JSONDecoder().decode(SavedState.self, from: Data("""
+            {"folderBookmark": "\(bookmark)", "folderPath": "/", "browsedFolder": "/Users/me"}
+            """.utf8))
+        #expect(disk.folders.map(\.path) == ["/"] && disk.selectedFolder == "/Users/me" && disk.openFolders == ["/", "/Users"])
     }
 
     /// A damaged 2.1 file is set aside as State-2.1-unreadable.json and the app starts fresh (not from 2.0's file); a
@@ -177,6 +182,53 @@ struct StateStoreTests {
         let fromDamaged2 = StateStore(fileURL: folder.appending(path: "none.json"), earlierFileURL: earlier)
         #expect(fromDamaged2.state == SavedState() && !fromDamaged2.recoveredFromDamage)
         #expect(try Data(contentsOf: earlier) == Data("not json either".utf8), "left as it was")
+    }
+
+    /// A 2.1 file that's there but can't be read (here: no read permission) is damaged, not "nothing saved yet": it's set
+    /// aside with the one-time message, and neither 2.0's state nor the next save replaces its loops (§3, §6).
+    @Test func aFileThatCantBeReadIsSetAsideNotReplaced() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "smp-state-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let (own, earlier, aside) = (folder.appending(path: "State-2.1.json"), folder.appending(path: "State.json"),
+                                     folder.appending(path: "State-2.1-unreadable.json"))
+        let saved = Data(#"{"rate": 0.6}"#.utf8)
+        try saved.write(to: own)
+        try Data(#"{"rate": 0.7}"#.utf8).write(to: earlier)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: own.path)
+        let store = StateStore(fileURL: own, earlierFileURL: earlier)
+        #expect(store.recoveredFromDamage && store.state == SavedState(), "fresh, not 2.0's state")
+        store.update { $0.rate = 0.9 }
+        store.flush()
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: aside.path)
+        #expect(try Data(contentsOf: aside) == saved, "set aside as it was")
+    }
+
+    /// A second damaged file doesn't replace the first one set aside; and one that can't even be moved aside stays as it
+    /// is, and nothing is written over it that session (§3).
+    @Test func aSecondDamagedFileKeepsTheFirstAndOneThatCantBeMovedIsNotWritten() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "smp-state-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let own = folder.appending(path: "State-2.1.json")
+        try Data("first".utf8).write(to: own)
+        _ = StateStore(fileURL: own)
+        try Data("second".utf8).write(to: own)
+        #expect(StateStore(fileURL: own).recoveredFromDamage)
+        #expect(try Data(contentsOf: folder.appending(path: "State-2.1-unreadable.json")) == Data("first".utf8))
+        #expect(try Data(contentsOf: folder.appending(path: "State-2.1-unreadable-2.json")) == Data("second".utf8))
+
+        try Data("third".utf8).write(to: own)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path) // no moving
+        let stuck = StateStore(fileURL: own)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) // writing would work
+        #expect(stuck.recoveredFromDamage && stuck.state == SavedState())
+        stuck.update { $0.rate = 0.9 }
+        stuck.flush()
+        #expect(try Data(contentsOf: own) == Data("third".utf8), "not written over")
     }
 
     @Test func missingFieldsTakeTheirDefaults() throws {
