@@ -136,6 +136,10 @@ public final class AudioEngine: AudioOutput {
     private var lastTokenAtHalt = 0
     var preloadTask: Task<Void, Never>?
     private var ioPauseTask: Task<Void, Never>?
+    /// Files opened off the main actor for a ``load(_:at:)`` to come (``openAhead(_:)``), and the task opening them.
+    private var openedAhead: [URL: AVAudioFile] = [:]
+    private var openingAhead: [URL] = []
+    private var openAheadTask: Task<Void, Never>?
 
     public init() {}
 
@@ -161,7 +165,8 @@ public final class AudioEngine: AudioOutput {
     /// On failure nothing changes.
     /// - Throws: ``AudioEngineError`` when the file is missing, unsupported or unreadable.
     public func load(_ url: URL, at time: TimeInterval) throws(AudioEngineError) {
-        let file = try AudioEngineError.openFile(url)
+        let file: AVAudioFile
+        if let opened = openedAhead.removeValue(forKey: url) { file = opened } else { file = try AudioEngineError.openFile(url) }
         cancelResumeRetry()
         haltPlayer()
         stopRendering()
@@ -171,6 +176,23 @@ public final class AudioEngine: AudioOutput {
         let item = Item(url: url, file: file)
         self.item = item
         startSegment(from: Self.frame(for: time, in: item))
+    }
+
+    public func openAhead(_ urls: [URL]) {
+        openedAhead = openedAhead.filter { urls.contains($0.key) }
+        let wanted = urls.filter { openedAhead[$0] == nil }
+        guard wanted != openingAhead else { return } // already on their way
+        openAheadTask?.cancel()
+        openingAhead = wanted
+        guard !wanted.isEmpty, !graph.isOffline else { return }
+        openAheadTask = Task { [weak self] in
+            let opened = await Task.detached(priority: .utility) {
+                wanted.compactMap { url in (try? AudioEngineError.openFile(url)).map { OpenedFile(url: url, file: $0) } }
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            openingAhead = []
+            for item in opened { openedAhead[item.url] = item.file }
+        }
     }
 
     public func setNext(_ url: URL?) {

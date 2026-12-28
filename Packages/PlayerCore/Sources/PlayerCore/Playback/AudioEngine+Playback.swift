@@ -90,6 +90,12 @@ extension AudioEngine {
     }
 }
 
+/// A file opened off the main actor, handed to it once (nothing else holds it).
+struct OpenedFile: @unchecked Sendable {
+    let url: URL
+    let file: AVAudioFile
+}
+
 extension AudioEngine {
     /// A file opened for playback.
     struct Item {

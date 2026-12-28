@@ -305,6 +305,8 @@ public final class PlayerController {
         }
         scheduledNextIndex = url == nil ? nil : next
         output.setNext(url)
+        // Next and Previous open their file off the main actor, ahead of time.
+        output.openAhead([index + 1, index - 1].compactMap { files.indices.contains($0) && !unplayable.contains(files[$0].id) ? files[$0].url : nil })
     }
 
     /// The current file ended (or its loops finished): the next file plays; after the last one playback stops on it,
