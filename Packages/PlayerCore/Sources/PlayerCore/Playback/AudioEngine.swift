@@ -22,12 +22,14 @@ public final class AudioEngine: AudioOutput {
 
     public var currentTime: TimeInterval {
         guard let item else { return 0 }
+        if let jump = pendingLoops?.time { return min(max(0, jump), item.duration) }
         return Double(currentFrame) / item.sampleRate
     }
 
     public var duration: TimeInterval { item?.duration ?? 0 }
 
     public var loopStatus: LoopStatus? {
+        guard pendingLoops == nil else { return nil }
         let time = timelinePosition
         if let tail, time >= tail.timelineStart { return nil }
         return loopSchedule(at: time)?.status(at: time, timing: loopTiming)
@@ -46,6 +48,7 @@ public final class AudioEngine: AudioOutput {
         didSet {
             rate = Self.sanitize(rate, in: Self.rateRange, default: oldValue)
             guard rate != oldValue, let graph = builtGraph else { return }
+            applyPendingLoops()
             let factor = Double(rate / oldValue)
             if graph.requiresReconnect(forRate: rate) {
                 restartPlayback(scalingPausesBy: factor) { graph.setRate(rate) }
@@ -136,6 +139,8 @@ public final class AudioEngine: AudioOutput {
     private var lastTokenAtHalt = 0
     var preloadTask: Task<Void, Never>?
     private var ioPauseTask: Task<Void, Never>?
+    /// A loops change waiting for the next main-actor turn (``setLoops(_:from:)``).
+    var pendingLoops: (sequence: LoopSequence?, time: TimeInterval?)?
     /// Files opened off the main actor for a ``load(_:at:)`` to come (``openAhead(_:)``), and the task opening them.
     private var openedAhead: [URL: AVAudioFile] = [:]
     private var openingAhead: [URL] = []
@@ -165,6 +170,7 @@ public final class AudioEngine: AudioOutput {
     /// On failure nothing changes.
     /// - Throws: ``AudioEngineError`` when the file is missing, unsupported or unreadable.
     public func load(_ url: URL, at time: TimeInterval) throws(AudioEngineError) {
+        pendingLoops = nil // a new item: the old one's loops don't apply
         let file: AVAudioFile
         if let opened = openedAhead.removeValue(forKey: url) { file = opened } else { file = try AudioEngineError.openFile(url) }
         cancelResumeRetry()
@@ -196,6 +202,7 @@ public final class AudioEngine: AudioOutput {
     }
 
     public func setNext(_ url: URL?) {
+        applyPendingLoops()
         guard url != nextURL else { return }
         nextURL = url
         guard loop == nil else { return }
@@ -210,6 +217,7 @@ public final class AudioEngine: AudioOutput {
     /// Starts or resumes playback. After the item ended, it restarts it.
     /// - Throws: ``AudioEngineError/outputUnavailable`` if audio output can't start.
     public func play() throws(AudioEngineError) {
+        applyPendingLoops()
         cancelResumeRetry()
         guard !isPlaying, item != nil else { return }
         ioPauseTask?.cancel()
@@ -238,6 +246,7 @@ public final class AudioEngine: AudioOutput {
     }
 
     public func pause() {
+        applyPendingLoops()
         cancelResumeRetry()
         guard isPlaying else { return }
         pausedSampleTime = timelinePosition
@@ -259,6 +268,7 @@ public final class AudioEngine: AudioOutput {
     }
 
     public func stop() {
+        pendingLoops = nil
         cancelResumeRetry()
         haltPlayer()
         isPlaying = false
@@ -276,6 +286,7 @@ public final class AudioEngine: AudioOutput {
     /// Seeks within the item. With a loop region set: before it is a lead-in, inside keeps the current
     /// repeat, at or after its end moves to its start.
     public func seek(to time: TimeInterval) {
+        applyPendingLoops()
         guard let item else { return }
         let frame = Self.frame(for: time, in: item)
         settleLoops(at: timelinePosition)

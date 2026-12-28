@@ -4,7 +4,27 @@ import AVFoundation
 /// steps ahead of playback, from `.dataRendered` callbacks. The next region is scheduled right behind the last step of
 /// the one playing, and the rest of the item behind the last region, so the player never stops between them.
 extension AudioEngine {
+    /// Real-time, the change is applied in a later main-actor turn, after the UI has updated: its reschedule (the
+    /// player's stop waits for the render thread) isn't part of the same busy period (§8). Until then the position
+    /// reads as the jump's target and there's no loop status (the new loop's first play); any other call applies it
+    /// first, so nothing acts on a stale state. Offline (tests) it's applied at once.
     public func setLoops(_ sequence: LoopSequence?, from time: TimeInterval?) {
+        applyPendingLoops()
+        guard !graph.isOffline else { return applyLoops(sequence, from: time) }
+        pendingLoops = (sequence, time)
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(1)) { [weak self] in
+            MainActor.assumeIsolated { self?.applyPendingLoops() }
+        }
+    }
+
+    /// Applies a loops change that's waiting for its turn, if any.
+    func applyPendingLoops() {
+        guard let pending = pendingLoops else { return }
+        pendingLoops = nil
+        applyLoops(pending.sequence, from: pending.time)
+    }
+
+    private func applyLoops(_ sequence: LoopSequence?, from time: TimeInterval?) {
         guard let item else { return }
         // A jump replaces whatever is scheduled, so it doesn't settle first: settling could report the next loop to the
         // controller after it set the state it's jumping to. Neither does going back to normal playback.
