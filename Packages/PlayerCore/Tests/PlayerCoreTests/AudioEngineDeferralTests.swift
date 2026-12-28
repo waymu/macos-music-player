@@ -112,4 +112,43 @@ final class AudioEngineDeferralTests {
         try await engine.render(seconds: 0.5)
         #expect(abs(engine.currentTime - 0.5) < playingTolerance)
     }
+
+    /// Real-time, Play after audio I/O paused starts it off the main actor, then plays; what's asked for meanwhile waits
+    /// and keeps its order.
+    @Test func playAfterIOPausedStartsTheOutputOffTheMainActor() async throws {
+        let (engine, _) = try TestAudio.makeEngine()
+        try engine.load(try tone("a", seconds: 6), at: 0)
+        engine.graph.pause() // as after the idle time
+        engine.forcesDeferral = true
+        engine.forcesOutputStartOffMain = true
+        try engine.play()
+        engine.applyPending()
+        let start = try #require(engine.outputStart, "the output starts")
+        #expect(!engine.isPlaying && !engine.isOutputRunning)
+        engine.seek(to: 2)
+        #expect(engine.pending.count == 1 && abs(engine.currentTime - 2) < 0.001, "the seek waits, and reads as asked for")
+        await start.value
+        #expect(engine.isPlaying && engine.isOutputRunning)
+        engine.applyPending()
+        try await engine.render(seconds: 0.5)
+        #expect(abs(engine.currentTime - 2.5) < playingTolerance)
+    }
+
+    /// A stop while the output starts is done once it has; a load asked for after the stop is kept.
+    @Test func aStopWhileTheOutputStartsWaitsForIt() async throws {
+        let (engine, _) = try TestAudio.makeEngine()
+        try engine.load(try tone("a", seconds: 4), at: 0)
+        engine.graph.pause()
+        engine.forcesDeferral = true
+        engine.forcesOutputStartOffMain = true
+        try engine.play()
+        engine.applyPending()
+        let start = try #require(engine.outputStart, "the output starts")
+        engine.stop()
+        try engine.load(try tone("b", seconds: 6), at: 1)
+        await start.value
+        #expect(!engine.isPlaying && !engine.isOutputRunning, "stopped")
+        engine.applyPending()
+        #expect(engine.duration == 6 && abs(engine.currentTime - 1) < 0.001, "then the load")
+    }
 }

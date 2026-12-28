@@ -29,7 +29,7 @@ public final class AudioEngine: AudioOutput {
     public var duration: TimeInterval { (pendingItem ?? item)?.duration ?? 0 }
 
     /// Whether audio I/O is running (it pauses ``idleTimeBeforeIOPause`` after playback stops; the probe reads this).
-    public var isOutputRunning: Bool { builtGraph?.isRunning ?? false }
+    public var isOutputRunning: Bool { outputStart == nil && builtGraph?.isRunning == true }
 
     public var loopStatus: LoopStatus? {
         guard pendingPosition == nil, !pending.contains(where: \.changesLoops) else { return nil }
@@ -53,7 +53,7 @@ public final class AudioEngine: AudioOutput {
         didSet {
             rate = Self.sanitize(rate, in: Self.rateRange, default: oldValue)
             guard rate != oldValue, let graph = builtGraph else { return }
-            if defersWork, !pending.isEmpty || graph.requiresReconnect(forRate: rate) {
+            if defersWork, outputStart != nil || !pending.isEmpty || graph.requiresReconnect(forRate: rate) {
                 enqueue(.rate(rate))
             } else {
                 applyRate(rate)
@@ -157,6 +157,14 @@ public final class AudioEngine: AudioOutput {
     private var lastTokenAtHalt = 0
     var preloadTask: Task<Void, Never>?
     private var ioPauseTask: Task<Void, Never>?
+    /// Audio I/O starting again off the main actor, for a play after it paused while idle (``startOutputThenPlay()``):
+    /// until it's done the graph isn't touched, and what's asked for meanwhile waits in ``pending``.
+    private(set) var outputStart: Task<Void, Never>?
+    /// What came while the output was starting and is done once it has: a stop, a change of output device.
+    private var stopsAfterOutputStart = false
+    private var configurationChangedDuringOutputStart = false
+    /// Starts the output off the main actor in tests too (offline, it's otherwise started at once).
+    var forcesOutputStartOffMain = false
     /// What the controller asked for that waits for the next pass after the frame (real-time), in order (§8).
     var pending: [PendingOp] = []
     /// Defers in tests too (offline, work is otherwise done at once), so they can check fast sequences of calls.
@@ -287,14 +295,19 @@ public final class AudioEngine: AudioOutput {
     /// Does the pending work, in the order it was asked for.
     func applyPending() {
         isApplyScheduled = false
+        guard outputStart == nil else { return } // done when the output has started
         let ops = pending
         pending = []
-        for op in ops {
+        for (index, op) in ops.enumerated() {
             switch op {
             case .load(let item, let time): install(item, at: time)
             case .loops(let sequence, let time): applyLoops(sequence, from: time)
             case .seek(let time): applySeek(to: time)
             case .rate(let rate): applyRate(rate)
+            case .play where needsOutputStart:
+                startOutputThenPlay()
+                pending = Array(ops[(index + 1)...]) + pending
+                return
             case .play:
                 do throws(AudioEngineError) { try playNow() } catch { delegate?.audioOutputDidFail(error) }
             case .pause: pauseNow()
@@ -346,7 +359,7 @@ public final class AudioEngine: AudioOutput {
 
     public func setNext(_ url: URL?) {
         // Replacing a successor already queued on the player reschedules: after the frame, like the rest.
-        if defersWork, !pending.isEmpty || (upcoming != nil && url != nextURL) { return enqueue(.next(url)) }
+        if defersWork, outputStart != nil || !pending.isEmpty || (upcoming != nil && url != nextURL) { return enqueue(.next(url)) }
         applyNext(url)
     }
 
@@ -368,9 +381,52 @@ public final class AudioEngine: AudioOutput {
     /// Real-time, one that has to start audio I/O again (it paused while idle) or reschedule is done in the next pass
     /// after the frame; then a failure is reported to the delegate.
     public func play() throws(AudioEngineError) {
+        if defersWork, outputStart != nil { return enqueue(.play) }
         let restarts = !graph.isRunning || (loop == nil && hasFinished) || (isPlayerPaused && graph.usesTimePitch)
         if defersWork, !pending.isEmpty || (restarts && !isPlaying && item != nil) { return enqueue(.play) }
         try playNow()
+    }
+
+    /// A play has to start audio I/O again (it paused while idle): off the main actor, real-time.
+    private var needsOutputStart: Bool {
+        (forcesOutputStartOffMain || !graph.isOffline) && !graph.isRunning && !isPlaying && item != nil
+    }
+
+    /// Starts audio I/O off the main actor (`AVAudioEngine.start()` waits for the device: 34–40 ms on mbp2, a busy period
+    /// over the 16 ms rule by itself, §8), then plays. Until then nothing touches the graph.
+    private func startOutputThenPlay() {
+        cancelResumeRetry()
+        ioPauseTask?.cancel()
+        ioPauseTask = nil
+        let starter = OutputStarter(engine: graph.engine)
+        outputStart = Task { [weak self] in
+            let failure = await starter.start()
+            self?.outputStarted(failure: failure)
+        }
+    }
+
+    private func outputStarted(failure: (any Error)?) {
+        outputStart = nil
+        if stopsAfterOutputStart {
+            stopsAfterOutputStart = false
+            configurationChangedDuringOutputStart = false
+            let askedForSince = pending // after the stop
+            stop()
+            pending = askedForSince
+        } else if let failure {
+            Log.playback.error("Can't start audio engine: \(failure, privacy: .public)")
+            delegate?.audioOutputDidFail(AudioEngineError.outputUnavailable)
+        } else {
+            do throws(AudioEngineError) { try playNow() } catch { delegate?.audioOutputDidFail(error) } // the output runs now
+        }
+        if configurationChangedDuringOutputStart {
+            configurationChangedDuringOutputStart = false
+            handleConfigurationChange()
+        }
+        if !pending.isEmpty, !isApplyScheduled {
+            isApplyScheduled = true
+            applyPendingSoon()
+        }
     }
 
     private func playNow() throws(AudioEngineError) {
@@ -402,7 +458,7 @@ public final class AudioEngine: AudioOutput {
     }
 
     public func pause() {
-        if defersWork, !pending.isEmpty { return enqueue(.pause) }
+        if defersWork, outputStart != nil || !pending.isEmpty { return enqueue(.pause) }
         pauseNow()
     }
 
@@ -429,6 +485,10 @@ public final class AudioEngine: AudioOutput {
 
     public func stop() {
         pending = []
+        if outputStart != nil { // the graph is starting on another thread: stopped once it has
+            stopsAfterOutputStart = true
+            return
+        }
         cancelResumeRetry()
         haltPlayer()
         isPlaying = false
@@ -616,6 +676,7 @@ public final class AudioEngine: AudioOutput {
     /// The engine stopped itself because the output device changed: reconnect, continue from the
     /// same position, then let the controller decide (e.g. pause on unplug).
     private func handleConfigurationChange() {
+        guard outputStart == nil else { return configurationChangedDuringOutputStart = true }
         Log.playback.info("Audio output configuration changed")
         restartPlayback { graph.reconnectOutput() }
         delegate?.audioOutputDeviceDidChange()
@@ -680,4 +741,20 @@ private struct Anchor {
     var instant = ContinuousClock.now
     var sampleTime: AVAudioFramePosition
     var rate: Float
+}
+
+/// The engine, handed to another thread for its start while the main actor leaves it alone (``AudioEngine/outputStart``).
+private struct OutputStarter: @unchecked Sendable {
+    let engine: AVAudioEngine
+
+    func start() async -> (any Error)? {
+        await Task.detached(priority: .userInitiated) { () -> (any Error)? in
+            do {
+                try engine.start()
+                return nil
+            } catch {
+                return error
+            }
+        }.value
+    }
 }
