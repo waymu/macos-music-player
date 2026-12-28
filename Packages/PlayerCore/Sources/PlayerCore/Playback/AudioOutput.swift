@@ -124,7 +124,7 @@ public protocol AudioOutputDelegate: AnyObject {
     /// - Parameter startedNext: `true` when the item passed to ``AudioOutput/setNext(_:)``
     ///   already started gaplessly and is now the current item.
     func audioOutputDidFinishItem(startedNext: Bool)
-    /// Playback failed while rendering (e.g. file became unreadable).
+    /// Playback stopped and the output couldn't start again after its retries (the device went away or isn't ready).
     func audioOutputDidFail(_ error: any Error)
     /// The output device configuration changed (e.g. headphones unplugged).
     func audioOutputDeviceDidChange()

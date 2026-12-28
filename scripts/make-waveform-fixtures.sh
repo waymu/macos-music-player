@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Generates the loop editor's waveform fixtures: music-like songs whose loudness changes, so the waveform has
-# structure to look at, in every format the waveform must draw (docs/design/loop-waveform-editor.md §8, §9.3, §9.4).
+# structure to look at, in every format the waveform must draw (docs/v2-tests.md, manual check 15).
 #
 #   scripts/make-waveform-fixtures.sh [output-dir]   (default: /private/tmp/SimpleMusicPlayerWaveformFixtures,
 #                                                     readable by Debug builds; open it with Open Folder… for the

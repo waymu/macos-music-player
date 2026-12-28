@@ -4,7 +4,7 @@ import PlayerCore
 /// The waveform as an accessibility group, `bar.waveform` (v2-simple.md §5): its value and its children
 /// (``WaveformAccessibility``).
 extension WaveformLaneView {
-    // MARK: Accessibility (§6)
+    // MARK: Accessibility (§5)
 
     override func accessibilityChildren() -> [Any]? {
         accessibilityTree.children + [followButton].filter { !$0.isHidden }
@@ -14,6 +14,6 @@ extension WaveformLaneView {
     override func accessibilityValue() -> Any? {
         let count = controller.content.loops?.sections.count ?? 0
         let time = String(localized: "\(LoopText.time(controller.player.currentTime)) of \(LoopText.time(controller.viewport.duration))")
-        return count == 0 ? time : String(localized: "\(time), \(LoopText.loopCount(count))")
+        return count == 0 ? time : String(AttributedString(localized: "\(time), ^[\(count) loop](inflect: true)").characters)
     }
 }

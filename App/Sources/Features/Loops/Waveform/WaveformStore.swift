@@ -1,8 +1,7 @@
 import Foundation
 import PlayerCore
 
-/// The waveforms the loop editor shows, shared by its surfaces: the Loops panel's strip and the Edit Loops… window
-/// (docs/design/loop-waveform-editor.md §7.3–7.5).
+/// The waveforms the practice bar shows (§1.4).
 ///
 /// One analysis runs per song however many surfaces show it. A surface subscribes while it's visible and gets every
 /// update: the peaks decoded so far while loading, then the whole waveform. When the last subscriber leaves before
@@ -144,7 +143,7 @@ final class WaveformStore {
     private func start(_ key: Key) {
         guard let load = entries[key]?.load else { return }
         let stream = updates(key.url)
-        Log.ui.debug("Waveform requested: \(key.url.lastPathComponent, privacy: .public)")
+        Log.waveform.debug("Waveform requested: \(key.url.lastPathComponent, privacy: .public)")
         entries[key]?.task = Task { [weak self] in
             do {
                 for try await update in stream {
@@ -179,7 +178,7 @@ final class WaveformStore {
         } else {
             // Nobody is looking: stop decoding. A later subscriber starts over (and may hit the disk cache).
             remove(key)
-            Log.ui.debug("Waveform no longer shown, analysis stopped: \(key.url.lastPathComponent, privacy: .public)")
+            Log.waveform.debug("Waveform no longer shown, analysis stopped: \(key.url.lastPathComponent, privacy: .public)")
         }
     }
 
@@ -214,7 +213,7 @@ final class WaveformStore {
         for key in unused {
             remove(key)
         }
-        Log.ui.notice("Memory pressure: dropped \(unused.count) waveforms")
+        Log.waveform.notice("Memory pressure: dropped \(unused.count) waveforms")
     }
 
     isolated deinit {

@@ -1,8 +1,8 @@
 import AppKit
 import PlayerCore
 
-/// Pointer, cursor, context-menu and the first keys of the waveform lane (docs/design/loop-waveform-editor.md §4.2,
-/// §4.7, §5.2). The lane translates events into lane-space x positions; ``LoopWaveformController`` applies the rules.
+/// Pointer, cursor, context-menu and the first keys of the waveform lane (docs/design/v2-simple.md §2.2, §4).
+/// The lane translates events into lane-space x positions; ``LoopWaveformController`` applies the rules.
 extension WaveformLaneView {
     /// `x` of a window point in the lane's time area (the viewport's coordinates).
     func laneX(_ event: NSEvent) -> Double {
@@ -11,7 +11,7 @@ extension WaveformLaneView {
 
     override var acceptsFirstResponder: Bool { true }
     override var canBecomeKeyView: Bool { true }
-    /// A click in an inactive window only activates it; it doesn't seek (§7.4).
+    /// A click in an inactive window only activates it; it doesn't seek.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { false }
 
     override var focusRingMaskBounds: NSRect { bounds }
@@ -47,7 +47,7 @@ extension WaveformLaneView {
         super.rightMouseDown(with: event)
     }
 
-    // MARK: Trackpad and wheel (§4.1)
+    // MARK: Trackpad and wheel
 
     /// Pinch: zoom by 1 + magnification, the time under the pointer staying under it.
     override func magnify(with event: NSEvent) {
@@ -70,10 +70,9 @@ extension WaveformLaneView {
             controller.pan(by: -Double(notches) * 0.1 * controller.viewport.width, elastic: false)
             return
         }
-        // Trackpad: the axis is decided at .began and holds for the whole gesture, momentum included. A vertical
-        // gesture goes to the next responder (the list below) untouched. A gesture first seen at .changed is a pan.
-        // The axis is decided when the fingers start (.began) and kept through the momentum that follows them, so a
-        // vertical flick's momentum never pans; a gesture first seen mid-way (.changed, or momentum) decides then.
+        // Trackpad: the axis is decided when the fingers start (.began) and kept through the momentum that follows
+        // them, so a vertical flick's momentum never pans; a gesture first seen mid-way (.changed, or momentum) decides
+        // then. A vertical gesture goes to the next responder (the list below) untouched.
         if event.phase == .mayBegin { return }
         if event.phase == .began || (scrollAxis == nil && (event.phase == .changed || event.momentumPhase == .began)) {
             scrollAxis = abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) ? .vertical : .horizontal
@@ -95,14 +94,20 @@ extension WaveformLaneView {
         if momentumEnded { scrollAxis = nil }
     }
 
-    /// ⌘-scroll zooms around the pointer: exp(Δ × 0.01) per precise point, ×1.25 per wheel notch; pushing the fingers
-    /// or the wheel away from you zooms in, whatever the scroll direction setting.
+    /// ⌘-scroll zooms around the pointer.
     private func commandScroll(_ event: NSEvent) {
+        guard let factor = Self.zoomFactor(ofCommandScroll: event) else { return }
+        controller.zoom(by: factor, around: laneX(event))
+    }
+
+    /// A ⌘-scroll's zoom (the lane's and the minimap's): exp(Δ × 0.01) per precise point, ×1.25 per wheel notch;
+    /// pushing the fingers or the wheel away from you zooms in, whatever the scroll direction setting. `nil` if it
+    /// didn't move.
+    static func zoomFactor(ofCommandScroll event: NSEvent) -> Double? {
         var delta = Double(event.scrollingDeltaY)
         if event.isDirectionInvertedFromDevice { delta = -delta }
-        guard delta != 0 else { return }
-        let factor = event.hasPreciseScrollingDeltas ? exp(delta * 0.01) : pow(1.25, delta > 0 ? 1 : -1)
-        controller.zoom(by: factor, around: laneX(event))
+        guard delta != 0 else { return nil }
+        return event.hasPreciseScrollingDeltas ? exp(delta * 0.01) : pow(1.25, delta > 0 ? 1 : -1)
     }
 
     // MARK: Cursor and hover
@@ -128,7 +133,7 @@ extension WaveformLaneView {
         updateCursor(for: event)
     }
 
-    /// Resize cursors over edges, a hand over the selected loop's body (closed while moving it), else the arrow (§4.2).
+    /// Resize cursors over edges, a hand over the selected loop's body (closed while moving it), else the arrow.
     func updateCursor(for event: NSEvent) {
         guard controller.content.isInteractive else {
             NSCursor.arrow.set()
@@ -168,20 +173,10 @@ extension WaveformLaneView {
         }
     }
 
-    /// Esc sent by the responder chain (e.g. from a menu): back out one step, then pass on (§5.2).
+    /// Esc sent by the responder chain (e.g. from a menu): back out one step, then pass on.
     override func cancelOperation(_ sender: Any?) {
         if controller.escape() { return }
         nextResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: sender)
-    }
-
-    override func becomeFirstResponder() -> Bool {
-        focusChanged?(true)
-        return true
-    }
-
-    override func resignFirstResponder() -> Bool {
-        focusChanged?(false)
-        return true
     }
 
     // MARK: Context menu: Turn Off / On and Delete for a loop (v2-simple.md §2.2)

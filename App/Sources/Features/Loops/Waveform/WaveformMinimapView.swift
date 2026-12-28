@@ -1,9 +1,9 @@
 import AppKit
 import PlayerCore
 
-/// The overview strip (docs/design/loop-waveform-editor.md §3.6): the whole song's envelope at 50%, the loops as 4 pt
-/// bands along the bottom, a 1 pt playhead, and the visible range as a rectangle with the rest dimmed. The envelope is
-/// redrawn only when peaks arrive or the width changes; scrolling moves only the rectangle. Drawing only (commit 5).
+/// The overview strip, shown while zoomed in (docs/design/v2-simple.md §1.4): the whole file's envelope at 50%, the
+/// loops as 4 pt bands along the bottom, a 1 pt playhead, and the visible range as a rectangle with the rest dimmed.
+/// The envelope is redrawn only when peaks arrive or the width changes; scrolling moves only the rectangle.
 final class WaveformMinimapView: NSView {
     let controller: LoopWaveformController
     private var palette = WaveformPalette()
@@ -17,7 +17,7 @@ final class WaveformMinimapView: NSView {
     /// A drag on the minimap: what it grabbed and where (in song time) it started.
     private var drag: (part: Part, startTime: TimeInterval, viewStart: TimeInterval)?
 
-    /// What a press on the minimap grabs (§4.2, §4.3: edges within ±6 pt win).
+    /// What a press on the minimap grabs (edges within ±6 pt win).
     private enum Part {
         case startEdge, endEdge, body, outside
     }
@@ -152,7 +152,7 @@ final class WaveformMinimapView: NSView {
         dim.path = outside
     }
 
-    // MARK: Pointer (§4.2)
+    // MARK: Pointer
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { false }
 
@@ -205,11 +205,9 @@ final class WaveformMinimapView: NSView {
 
     override func scrollWheel(with event: NSEvent) {
         if event.modifierFlags.contains(.command) {
-            var delta = Double(event.scrollingDeltaY)
-            if event.isDirectionInvertedFromDevice { delta = -delta }
-            guard delta != 0 else { return }
-            let factor = event.hasPreciseScrollingDeltas ? exp(delta * 0.01) : pow(1.25, delta > 0 ? 1 : -1)
-            controller.zoom(by: factor, around: controller.viewport.width / 2)
+            if let factor = WaveformLaneView.zoomFactor(ofCommandScroll: event) {
+                controller.zoom(by: factor, around: controller.viewport.width / 2)
+            }
         } else if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
             controller.pan(by: -Double(event.scrollingDeltaX), elastic: false)
         } else {
@@ -217,7 +215,7 @@ final class WaveformMinimapView: NSView {
         }
     }
 
-    // MARK: Accessibility (§6): a slider over the visible range; ± pans by half of it
+    // MARK: Accessibility (§5): a slider over the visible range; ± pans by half of it
 
     override func isAccessibilityElement() -> Bool { !isHidden }
 

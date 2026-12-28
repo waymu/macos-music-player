@@ -1,14 +1,14 @@
 import PlayerCore
 import SwiftUI
 
-/// The practice bar (docs/design/v2-simple.md §1.3, §1.4): the file's name and folder, playback with a plain slider,
+/// The practice bar (docs/design/v2-simple.md §1.4): the file's name and folder, playback with a plain slider,
 /// the waveform with its loops, the file's Loops switch and pause between loops, and every loop's line. All loop
 /// editing happens here: no window, popover or sheet.
 ///
 /// What changes often has its own small view that reads it (Play/Pause, the playing loop, the times, the status line),
 /// so a loop starting or a press of Play doesn't evaluate the whole bar again (the 16 ms budget, §8).
 struct PracticeBar: View {
-    /// The window's content height: the loop list never grows into the folder list's last three rows (§1.3).
+    /// The window's content height: the loop list never grows into the track list's last three rows (§1.4).
     let windowHeight: CGFloat
     @Environment(AppModel.self) private var app
     @Environment(PlayerController.self) private var player
@@ -22,45 +22,55 @@ struct PracticeBar: View {
     /// The bar without its loop list: divider, title line, playback row, waveform and the Loops row.
     private static let fixedHeight: CGFloat = 7 + titleHeight + 44 + WaveformStripView.height + 34
     private static let titleHeight: CGFloat = 22
-    /// Three folder-list rows with the list's insets.
-    private static let folderListMinimum: CGFloat = 3 * 32 + 24
+    /// Three track-list rows with the list's insets.
+    private static let trackListMinimum: CGFloat = 3 * 32 + 24
 
     var body: some View {
-        let track = player.currentTrack
-        VStack(spacing: 0) {
-            divider
-            titleRow(track)
-            playbackRow(track)
-            Group {
-                if let track {
+        Group {
+            if let track = player.currentTrack {
+                VStack(spacing: 0) {
+                    divider
+                    titleRow(track)
+                    playbackRow
                     BarWaveform(track: track)
-                } else {
-                    Text("Double-click a file to play it")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: WaveformStripView.height)
+                        .padding(.horizontal, 16)
+                    PracticeBarLoops(track: track, loops: player.currentLoops, duration: player.duration, listHeight: listHeight)
                 }
-            }
-            .padding(.horizontal, 16)
-            if let track {
-                PracticeBarLoops(track: track, loops: player.currentLoops, duration: player.duration, listHeight: listHeight)
             } else {
-                Color.clear.frame(height: 34 + PracticeBarLoops.rowHeight)
+                emptyBar
             }
         }
         .background(.bar)
     }
 
+    /// No file yet (§3): one line, Play dimmed where it will be and how to start. The list gets the room.
+    private var emptyBar: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 12) {
+                BarTransport()
+                    .disabled(true)
+                    .opacity(0.5)
+                Text("Double-click a file to play it")
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("bar.hint")
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+    }
+
     /// Row 1: the file's name, then its folder, dimmed; the folder shortens first, then the name in the middle (in full
     /// in its help tag and for VoiceOver). A click shows the playing file in the list (§1.4).
-    private func titleRow(_ track: Track?) -> some View {
-        let folders = track.map(folderNames) ?? []
+    private func titleRow(_ track: Track) -> some View {
+        let folders = folderNames(track)
         let path = folders.joined(separator: " › ")
         return Button {
             app.revealPlayingTrack()
         } label: {
             HStack(spacing: 6) {
-                Text(track?.name ?? "")
+                Text(track.name)
                     .truncationMode(.middle)
                     .layoutPriority(1)
                 if !path.isEmpty {
@@ -74,9 +84,9 @@ struct PracticeBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(track?.name ?? "")
+        .help(track.name)
         // "02 At the Station, in Japanese Course, Lesson 1" (§5): the name is the label, so UI tests find the file.
-        .accessibilityLabel(track?.name ?? "")
+        .accessibilityLabel(track.name)
         .accessibilityValue(folders.isEmpty ? "" : String(localized: "in \(folders.joined(separator: ", "))", comment: "VoiceOver: the playing file's folder"))
         .accessibilityIdentifier("bar.title")
         .padding(.horizontal, 16)
@@ -91,7 +101,7 @@ struct PracticeBar: View {
     }
 
     /// Row 2: Previous, Play/Pause and Next, the playback slider with its times, speed and volume.
-    private func playbackRow(_ track: Track?) -> some View {
+    private var playbackRow: some View {
         HStack(spacing: 12) {
             BarTransport()
             PlaybackPosition()
@@ -100,12 +110,10 @@ struct PracticeBar: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
-        .disabled(track == nil)
-        .opacity(track == nil ? 0.5 : 1)
     }
 
     /// The loop list's height now: the one being dragged or set with the divider, else the one that fits the loops;
-    /// never more than the window leaves after the folder list's three rows.
+    /// never more than the window leaves after the track list's three rows.
     private var listHeight: CGFloat {
         let wanted = draggedHeight ?? (customListHeight > 0 ? CGFloat(customListHeight)
             : PracticeBarLoops.fittedListHeight(count: player.currentLoops?.sections.count ?? 0))
@@ -113,11 +121,11 @@ struct PracticeBar: View {
     }
 
     private func clamped(_ height: CGFloat) -> CGFloat {
-        let room = windowHeight - Self.fixedHeight - Self.folderListMinimum
+        let room = windowHeight - Self.fixedHeight - Self.trackListMinimum
         return min(max(height, PracticeBarLoops.rowHeight), max(PracticeBarLoops.rowHeight, room))
     }
 
-    /// Above the bar: drag to set the loop list's height, double-click to fit the loops again (§1.3).
+    /// Above the bar: drag to set the loop list's height, double-click to fit the loops again (§1.4).
     private var divider: some View {
         Rectangle()
             .fill(Color(nsColor: .separatorColor))
@@ -258,7 +266,7 @@ struct PlaybackPosition: View {
     }
 }
 
-/// Speed [−] 0.8× [+] (§1.3).
+/// Speed [−] 0.8× [+] (§1.4).
 private struct SpeedControl: View {
     @Environment(PlayerController.self) private var player
 

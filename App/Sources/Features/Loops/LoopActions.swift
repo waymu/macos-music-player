@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Every user action on loops, with undo, selection hand-off and VoiceOver announcements.
 ///
-/// Used by the panel (with the window's `UndoManager` from the environment) and by the Controls menu
+/// Used by the practice bar (with the window's `UndoManager` from the environment) and by the Controls menu
 /// (``forMenu(_:)``), so both behave the same.
 @MainActor
 struct LoopActions {
@@ -36,30 +36,26 @@ struct LoopActions {
 
     // MARK: Creating
 
-    /// Set Start: marks 0.2 s before the playhead (pressing again moves the mark).
+    /// Start Loop Here: marks 0.2 s before the playhead (pressing again moves the mark).
     func markStart() {
         session.clearTooShortHint()
         player.markLoopStart()
         if let markedStart { announce(LoopText.announcementStartMarked(markedStart)) }
     }
 
-    /// Set End: creates the loop between the marks, or flashes the "too short" hint and keeps the start.
+    /// End Loop Here: makes the loop between the marks, or says it's too short for 3 s and keeps the start.
     @discardableResult
     func markEnd() -> LoopSection.ID? {
         guard let start = markedStart, let trackID else { return nil }
         guard abs(player.currentTime - start) >= LoopSection.minimumLength else {
             session.flashTooShortHint()
+            announce(LoopText.tooShort)
             return nil
         }
         let before = player.loops(for: trackID)
         guard let id = player.markLoopEnd() else { return nil }
         didCreate(id, in: trackID, before: before)
         return id
-    }
-
-    func cancelMarking() {
-        session.clearTooShortHint()
-        player.cancelLoopMarking()
     }
 
     /// A loop drawn on the waveform.
@@ -105,7 +101,7 @@ struct LoopActions {
         register(before, trackID, action, coalescingKey: coalescingKey)
     }
 
-    /// Turns one loop on or off; playback skips loops that are off (spec §2.1). Announced: "Loop 2 off".
+    /// Turns one loop on or off; playback skips loops that are off (§2.1). Announced: "Loop 2 off".
     func setLoop(_ id: LoopSection.ID, enabled: Bool, in trackID: Track.ID, duration: TimeInterval) {
         update(id, in: trackID, duration: duration, action: enabled ? .turnLoopOn : .turnLoopOff) { $0.isEnabled = enabled }
         let name = LoopPhase.name(id, player.loops(for: trackID))
@@ -141,7 +137,7 @@ struct LoopActions {
 
     private func didCreate(_ id: LoopSection.ID, in trackID: Track.ID, before: TrackLoops?) {
         register(before, trackID, .add)
-        session.select(id, in: trackID) // the new loop is selected (spec §2.2)
+        session.select(id, in: trackID) // the new loop is selected (§2.2)
         announce(String(localized: "\(LoopPhase.name(id, player.loops(for: trackID))) made"))
     }
 

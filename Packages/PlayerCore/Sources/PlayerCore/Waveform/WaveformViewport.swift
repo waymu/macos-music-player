@@ -168,14 +168,4 @@ public struct WaveformViewport: Hashable, Sendable {
         }
         return level
     }
-
-    /// The buckets of level `level` of `peaks` that are at least partly visible (clamped to the level).
-    public func visibleBuckets(in peaks: WaveformPeaks, level: Int) -> Range<Int> {
-        guard peaks.levels.indices.contains(level), peaks.sampleRate > 0 else { return 0..<0 }
-        let bucketSeconds = Double(peaks.levels[level].framesPerBucket) / peaks.sampleRate
-        let count = Double(peaks.levels[level].count)
-        let first = min(max((startTime / bucketSeconds).rounded(.down), 0), count)
-        let last = min(max((endTime / bucketSeconds).rounded(.up), first), count)
-        return Int(first)..<Int(last)
-    }
 }

@@ -138,12 +138,16 @@ struct PlayerControllerTests {
         #expect(h.player.unplayable.isEmpty)
     }
 
-    @Test func renderingFailureMovesOn() {
+    /// An output that won't start again (slow AirPods) isn't the file's fault: playback pauses on it, unmarked, and Play
+    /// tries again.
+    @Test func anOutputThatWontStartPausesOnTheFileWithoutMarkingIt() {
         let h = PlayerHarness.make(trackCount: 2)
         h.player.play(h.tracks, startingAt: 0)
-        h.fake.delegate?.audioOutputDidFail(FakeAudioError.unplayable)
-        #expect(h.player.currentTrack == h.tracks[1] && h.player.isPlaying)
-        #expect(h.player.unplayable == [h.ids[0]])
+        h.fake.delegate?.audioOutputDidFail(AudioEngineError.outputUnavailable)
+        #expect(h.player.currentTrack == h.tracks[0] && !h.player.isPlaying && !h.fake.isPlaying)
+        #expect(h.player.unplayable.isEmpty && h.player.lastFailure?.isMissing == false)
+        h.player.resume()
+        #expect(h.player.currentTrack == h.tracks[0] && h.player.isPlaying && h.fake.isPlaying)
     }
 
     @Test func updatedFolderKeepsTheCurrentFile() {

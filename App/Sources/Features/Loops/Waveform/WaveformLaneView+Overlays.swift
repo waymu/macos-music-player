@@ -1,8 +1,7 @@
 import AppKit
 import PlayerCore
 
-/// The waveform lane's overlays (docs/design/loop-waveform-editor.md §3.5, §4.1, §4.6): the draft with its inline Add
-/// Loop button, the ruler scrub's ghost playhead, the rubber band's offset and the Follow button.
+/// The waveform lane's overlays: the loop being dragged out, the rubber band's offset and the Follow button.
 extension WaveformLaneView {
     // MARK: A new loop being dragged out
 
@@ -32,7 +31,7 @@ extension WaveformLaneView {
 
     // MARK: Rubber band and Follow
 
-    /// Shifts the content by the rubber band's offset; the viewport itself stays clamped (§4.1).
+    /// Shifts the content by the rubber band's offset; the viewport itself stays clamped.
     func applyRubberBand() {
         let transform = CATransform3DMakeTranslation(-CGFloat(controller.rubberBandOffset), 0, 0)
         for sublayer in [tintContainer, regionContainer, envelope, draftLayer, draftHandles, placeholderLine, shimmerClip, pending, playhead] {
