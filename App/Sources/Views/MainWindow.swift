@@ -46,29 +46,8 @@ final class SidebarToggle: NSTitlebarAccessoryViewController {
     @objc private func toggle() { toggled() }
 }
 
-/// What the detail column shows.
-struct DetailView: View {
-    @Environment(FolderBrowser.self) private var browser
-
-    var body: some View {
-        Group {
-            if !browser.hasFolders {
-                EmptyStateView()
-            } else if let root = browser.selectedRoot, let problem = root.problem {
-                ProblemView(root: root, problem: problem)
-            } else if browser.selection == nil {
-                ContentUnavailableView("Select a folder", systemImage: "sidebar.left")
-            } else if browser.tracks.isEmpty, !browser.isReading {
-                ContentUnavailableView("No audio files in this folder", systemImage: "folder")
-            } else {
-                TrackListView()
-            }
-        }
-    }
-}
-
 /// First launch, no folders (§3).
-private struct EmptyStateView: View {
+struct EmptyStateView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -89,7 +68,7 @@ private struct EmptyStateView: View {
 }
 
 /// A sidebar folder is gone, or the Mac no longer lets the app read it (§3).
-private struct ProblemView: View {
+struct ProblemView: View {
     let root: FolderBrowser.Root
     let problem: FolderBrowser.Root.Problem
     @Environment(FolderBrowser.self) private var browser
@@ -110,27 +89,5 @@ private struct ProblemView: View {
             Button("Remove from Sidebar") { browser.remove(root.id) }
                 .accessibilityIdentifier("folder.remove")
         }
-    }
-}
-
-extension NSView {
-    /// Names this view and the groups below it that SwiftUI and the split view leave unnamed (§5, the audit): "Folders"
-    /// inside the sidebar's list, "Sidebar" around it.
-    func nameSidebarGroups() {
-        var stack = [self]
-        while let view = stack.popLast() {
-            stack.append(contentsOf: view.subviews)
-            guard view.accessibilityRole() == .group, (view.accessibilityLabel() ?? "").isEmpty else { continue }
-            view.setAccessibilityLabel(String(localized: view.firstSuperview(of: NSOutlineView.self) != nil ? "Folders" : "Sidebar"))
-        }
-    }
-
-    private func firstSuperview<View: NSView>(of type: View.Type) -> View? {
-        var view = superview
-        while let current = view {
-            if let match = current as? View { return match }
-            view = current.superview
-        }
-        return nil
     }
 }

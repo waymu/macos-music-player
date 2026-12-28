@@ -39,7 +39,7 @@ final class WindowLayoutController: NSViewController {
         return controller
     }
 
-    private static func withModels(_ view: some View, app: AppModel) -> AnyView {
+    static func withModels(_ view: some View, app: AppModel) -> AnyView {
         AnyView(view.environment(app).environment(app.player).environment(app.browser).environment(app.loops)
             .defaultAppStorage(app.defaults))
     }
@@ -83,6 +83,8 @@ final class WindowLayoutController: NSViewController {
             sidebar.isHidden = $0
         }
         self.toggle = toggle
+        // VoiceOver's name for the split view's own view around the sidebar (the audit), which is a group.
+        columns.sidebarContainer.setAccessibilityLabel(String(localized: "Sidebar"))
         // Which part has the keyboard focus: File › Remove from Sidebar (⌫) acts only while the sidebar has it.
         let sidebar = columns.sidebarView
         firstResponder = window.observe(\.firstResponder, options: [.initial, .new]) { [app] window, _ in
@@ -97,20 +99,8 @@ final class WindowLayoutController: NSViewController {
             window.title = title
             self?.columns.detailView.setAccessibilityLabel(title)
             self?.bar.view.setAccessibilityLabel(title)
-            self?.nameSidebarGroupsSoon()
         }
     }
-
-    /// The sidebar's unnamed groups, once its rows exist after a selection (only the sidebar's views: a few dozen).
-    private func nameSidebarGroupsSoon() {
-        naming?.cancel()
-        naming = Task { [columns] in
-            try? await Task.sleep(for: .milliseconds(300))
-            if !Task.isCancelled { columns.sidebarContainer.nameSidebarGroups() }
-        }
-    }
-
-    private var naming: Task<Void, Never>?
 
     /// Applies `value` now and each time it changes.
     private func follow<Value>(_ value: @escaping @Sendable @MainActor () -> Value, apply: @escaping @Sendable @MainActor (Value) -> Void) {
@@ -137,14 +127,14 @@ final class ColumnsController: NSSplitViewController {
 
     init(app: AppModel) {
         self.app = app
-        sidebar = NSSplitViewItem(sidebarWithViewController: WindowLayoutController.host(SidebarView(), app: app))
+        sidebar = NSSplitViewItem(sidebarWithViewController: SidebarController(app: app))
         sidebar.minimumThickness = Sidebar.widths.lowerBound
         sidebar.maximumThickness = Sidebar.widths.upperBound
         sidebar.canCollapse = true
         sidebar.isCollapsed = app.store.state.sidebarHidden
         super.init(nibName: nil, bundle: nil)
         addSplitViewItem(sidebar)
-        addSplitViewItem(NSSplitViewItem(viewController: WindowLayoutController.host(DetailView(), app: app)))
+        addSplitViewItem(NSSplitViewItem(viewController: DetailController(app: app)))
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
