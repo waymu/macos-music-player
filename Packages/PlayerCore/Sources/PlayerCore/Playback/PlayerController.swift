@@ -41,9 +41,6 @@ public final class PlayerController {
     /// What the loop system is doing for the current file.
     public internal(set) var loopState: LoopPlaybackState = .inactive
 
-    /// Pause when sound switches to the built-in speakers (headphones unplugged, Bluetooth gone).
-    public var pausesWhenHeadphonesDisconnect = true
-
     public var currentTrack: Track? { currentIndex.map { files[$0] } }
     /// Whether there's a file after the current one (Next is dimmed on the last file).
     public var hasNext: Bool { currentIndex.map { $0 + 1 < files.count } ?? false }
@@ -313,7 +310,7 @@ public final class PlayerController {
     func report(_ error: any Error, track: Track?) {
         Log.playback.error("Playback error for \(track?.fileName ?? "-", privacy: .public): \(error, privacy: .public)")
         let isMissing = if case .fileNotFound = error as? AudioEngineError { true } else { false }
-        lastFailure = PlaybackFailure(trackID: track?.id, isMissing: isMissing, message: error.localizedDescription)
+        lastFailure = PlaybackFailure(trackID: track?.id, isMissing: isMissing)
     }
 
     /// A file failed to load or play: one that's gone is reported as such (the folder is read again); any other is
@@ -369,7 +366,7 @@ extension PlayerController: AudioOutputDelegate {
     public func audioOutputDeviceDidChange() {
         let route = currentOutputRoute()
         defer { lastOutputRoute = route }
-        if isPlaying, pausesWhenHeadphonesDisconnect, lastOutputRoute.isPersonal, route != lastOutputRoute {
+        if isPlaying, lastOutputRoute.isPersonal, route != lastOutputRoute {
             Log.playback.notice("Personal listening ended (output route changed); pausing")
             pause()
         }
@@ -381,6 +378,5 @@ public struct PlaybackFailure: Equatable, Sendable {
     public let trackID: Track.ID?
     /// The file was moved or deleted ("isn't in the folder any more").
     public let isMissing: Bool
-    public let message: String
     public let date = Date()
 }
