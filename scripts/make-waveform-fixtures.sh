@@ -12,8 +12,7 @@
 #   short.m4a                                                         0.8 s (under the 1 s minimum for loops)
 #   damaged.m4a                                                       five.m4a cut in half (decoding fails midway)
 #   not-audio.mp3                                                     text with an audio extension
-# The opt-in performance suite (SMP_PERF=1 swift test --filter WaveformPerformance) also times the files it finds
-# here. Needs ffmpeg (libmp3lame, aac, flac, libopus, vorbis). Takes about a minute.
+# Needs ffmpeg (libmp3lame, aac, flac, libopus, vorbis). Takes about a minute.
 set -euo pipefail
 
 OUT="${1:-/private/tmp/SimpleMusicPlayerWaveformFixtures}"
