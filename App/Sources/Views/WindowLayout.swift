@@ -65,7 +65,8 @@ final class WindowLayoutController: NSViewController {
     /// The bar is given the window's height again when it changes (a resize), never per action.
     override func viewDidLayout() {
         super.viewDidLayout()
-        let height = view.bounds.height
+        // Below the title bar, which the window's content reaches under: the list's three rows are counted from there.
+        let height = view.bounds.height - view.safeAreaInsets.top
         if barRoom.windowHeight != height { barRoom.windowHeight = height }
     }
 
