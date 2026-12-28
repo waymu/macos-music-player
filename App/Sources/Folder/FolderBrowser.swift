@@ -188,8 +188,13 @@ final class FolderBrowser {
 
     /// "Japanese Course › Lesson 1": the track's folder, from its sidebar folder down (the bar's title line).
     func displayPath(of track: Track) -> String {
-        guard let root = root(containing: track.id) else { return "" }
-        return ([root.name] + components(of: track.folderURL.libraryPath, below: root.id)).joined(separator: " › ")
+        folderNames(of: track).joined(separator: " › ")
+    }
+
+    /// ["Japanese Course", "Lesson 1"]: the folders from the track's sidebar folder down to its own; `[]` outside them.
+    func folderNames(of track: Track) -> [String] {
+        guard let root = root(containing: track.id) else { return [] }
+        return [root.name] + components(of: track.folderURL.libraryPath, below: root.id)
     }
 
     /// The Folder column: the track's folder below the selected one ("Unit 2 › Lesson 3"), or "" directly in it.
