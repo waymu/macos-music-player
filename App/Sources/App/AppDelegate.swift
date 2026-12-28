@@ -92,17 +92,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var pendingFolder: URL?
 
     /// Keys handled before AppKit's menu search, in the main window: Space plays or pauses even when the track list
-    /// has focus (lists use Space for type-select before menu key equivalents see it), and the Controls shortcuts run
-    /// without the search's cost (``ControlShortcut``). Text fields and focused buttons keep Space; a shortcut whose menu
-    /// item is disabled goes on as usual.
+    /// has focus (lists use Space for type-select before menu key equivalents see it), and the Controls shortcuts, Undo
+    /// and Redo run without the search's cost (``ControlShortcut``). Text fields and focused buttons keep Space; a
+    /// shortcut whose menu item is disabled goes on as usual.
     private func installKeyMonitor() {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let model = self?.model, let window = event.window, window.identifier?.rawValue.hasPrefix("main") == true,
                   window.attachedSheet == nil, NSApp.modalWindow == nil
             else { return event }
             if let shortcut = ControlShortcut(event) {
-                guard shortcut.isEnabled(model) else { return event }
+                guard shortcut.takesKeyPress(model) else { return event }
                 shortcut.perform(model)
+                return nil
+            }
+            if let undo = Self.undoKey(event) { // Edit › Undo and Redo: sent along the responder chain, as their items send them
+                guard let manager = window.undoManager, undo ? manager.canUndo : manager.canRedo,
+                      NSApp.sendAction(undo ? Selector(("undo:")) : Selector(("redo:")), to: nil, from: nil)
+                else { return event }
                 return nil
             }
             guard event.keyCode == 49, // Space
@@ -111,6 +117,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             else { return event }
             model.player.togglePlayPause()
             return nil
+        }
+    }
+
+    /// ⌘Z is Undo (true), ⇧⌘Z Redo (false).
+    private static func undoKey(_ event: NSEvent) -> Bool? {
+        guard event.charactersIgnoringModifiers?.lowercased() == "z" else { return nil }
+        switch event.modifierFlags.intersection([.command, .option, .control, .shift]) {
+        case .command: return true
+        case [.command, .shift]: return false
+        default: return nil
         }
     }
 }

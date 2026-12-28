@@ -1,12 +1,10 @@
 import AppKit
 import Observation
 import PlayerCore
-import SwiftUI
 
 /// The practice bar (docs/design/v2-simple.md §1.4), in AppKit: the divider, the file's name and folder, playback with
-/// its slider and times, speed and volume, the waveform with its loops, and the loop rows (still SwiftUI for now,
-/// ``BarLoopsSection``, in the slot under the waveform). With no file it's one line: Play dimmed where it will be and
-/// how to start (§3).
+/// its slider and times, speed and volume, the waveform with its loops, and the loop rows (``LoopsController``, under
+/// the waveform). With no file it's one line: Play dimmed where it will be and how to start (§3).
 ///
 /// Each part follows only what it shows and sets only what changed, and the rows have fixed heights (laid out by hand,
 /// nothing measured), so an action costs the bar only the controls it changes (the 16 ms rule, §8).
@@ -36,7 +34,7 @@ final class PracticeBarController: NSViewController {
     private let sliderFocusRing = FocusRingView()
     private lazy var waveform = WaveformStripView(controller: app.waveform)
     /// The loop rows: the Loops row and the loop list, below the waveform to the bottom.
-    private let loops: NSViewController
+    private let loops: LoopsController
     // The empty bar's line.
     private let separator = NSBox()
     private let emptyTransport = Transport()
@@ -61,10 +59,7 @@ final class PracticeBarController: NSViewController {
         self.room = room
         let layout = BarLayout(defaults: app.defaults)
         self.layout = layout
-        let loops = NSHostingController(rootView: WindowLayoutController.withModels(BarLoopsSection(layout: layout, room: room), app: app))
-        loops.sizingOptions = []
-        loops.view.setAccessibilityLabel(String(localized: "Loops"))
-        self.loops = loops
+        loops = LoopsController(app: app)
         super.init(nibName: nil, bundle: nil)
     }
 
