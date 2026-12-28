@@ -31,7 +31,6 @@ struct MainWindow: View {
             } detail: {
                 DetailView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .navigationTitle(browser.selectedName ?? "Simple Music Player")
             }
             if browser.hasFolders {
                 PracticeBar(windowHeight: windowHeight) // its own divider on top sets its height
@@ -40,15 +39,6 @@ struct MainWindow: View {
         .frame(minWidth: 900, minHeight: 640)
         // Measured rather than read from a GeometryReader, which VoiceOver would see as an unnamed group.
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { windowHeight = $0 }
-        // VoiceOver names for the window's groups that SwiftUI and the split view leave unnamed (§5, the audit): once
-        // their views exist, after each selection.
-        .task(id: browser.selectedName) {
-            try? await Task.sleep(for: .milliseconds(300))
-            let title = browser.selectedName ?? "Simple Music Player"
-            let content = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.contentView
-            content?.nameUnnamedGroups(title)
-            content?.keepSidebarWidth(within: Sidebar.widths, else: Sidebar.firstWidth(saved: app.store.state.sidebarWidth))
-        }
         .alert("Your saved loops couldn’t be opened, so the app started fresh. The old file was kept.", isPresented: $showsDamagedStateAlert) {
             Button("OK") {}
         }
@@ -109,21 +99,35 @@ private enum Sidebar {
     }
 }
 
-/// What the detail column shows: its own view, so the window doesn't read the list's state.
+/// What the detail column shows, and the window's title: their own view, so a folder selection doesn't re-evaluate
+/// the window.
 private struct DetailView: View {
+    @Environment(AppModel.self) private var app
     @Environment(FolderBrowser.self) private var browser
 
     var body: some View {
-        if !browser.hasFolders {
-            EmptyStateView()
-        } else if let root = browser.selectedRoot, let problem = root.problem {
-            ProblemView(root: root, problem: problem)
-        } else if browser.selection == nil {
-            ContentUnavailableView("Select a folder", systemImage: "sidebar.left")
-        } else if browser.tracks.isEmpty, !browser.isReading {
-            ContentUnavailableView("No audio files in this folder", systemImage: "folder")
-        } else {
-            TrackListView()
+        Group {
+            if !browser.hasFolders {
+                EmptyStateView()
+            } else if let root = browser.selectedRoot, let problem = root.problem {
+                ProblemView(root: root, problem: problem)
+            } else if browser.selection == nil {
+                ContentUnavailableView("Select a folder", systemImage: "sidebar.left")
+            } else if browser.tracks.isEmpty, !browser.isReading {
+                ContentUnavailableView("No audio files in this folder", systemImage: "folder")
+            } else {
+                TrackListView()
+            }
+        }
+        .navigationTitle(browser.selectedName ?? "Simple Music Player")
+        // VoiceOver names for the window's groups that SwiftUI and the split view leave unnamed (§5, the audit): once
+        // their views exist, after each selection.
+        .task(id: browser.selectedName) {
+            try? await Task.sleep(for: .milliseconds(300))
+            let title = browser.selectedName ?? "Simple Music Player"
+            let content = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.contentView
+            content?.nameUnnamedGroups(title)
+            content?.keepSidebarWidth(within: Sidebar.widths, else: Sidebar.firstWidth(saved: app.store.state.sidebarWidth))
         }
     }
 }

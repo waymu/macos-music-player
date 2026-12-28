@@ -301,24 +301,26 @@ final class FolderBrowser {
         let id = roots[index].id
         scans[id]?.cancel()
         let started = ContinuousClock.now
-        let firstRead = roots[index].scan == nil
-        let read = Task.detached(priority: .userInitiated) { [weak self] () -> ScannedFolder? in
+        let previous = roots[index].scan
+        let read = Task.detached(priority: .userInitiated) { [weak self] () -> (ScannedFolder, changed: Bool)? in
             guard (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil else { return nil }
-            return FolderListing.scan(url) { found in
-                guard firstRead else { return }
+            let scan = FolderListing.scan(url) { found in
+                guard previous == nil else { return }
                 Task { @MainActor in self?.found(found, in: id) }
             }
+            // Compared here, off the main actor: an unchanged folder changes nothing the sidebar or the list shows.
+            return (scan, scan != previous)
         }
         scans[id] = Task {
             let result = await withTaskCancellationHandler { await read.value } onCancel: { read.cancel() }
             guard !Task.isCancelled, let index = roots.firstIndex(where: { $0.id == id }) else { return }
             scans[id] = nil
             lastRead[id] = .now
-            if let result {
-                roots[index].scan = result
-                roots[index].problem = nil
+            if let (result, changed) = result {
+                if changed { roots[index].scan = result }
+                if roots[index].problem != nil { roots[index].problem = nil }
                 let milliseconds = Int(((ContinuousClock.now - started) / .milliseconds(1)).rounded())
-                Log.folders.notice("Listed \(result.trackCount) files in \(milliseconds) ms (\(result.folders.count) folders at the top)")
+                Log.folders.notice("Listed \(result.trackCount) files in \(milliseconds) ms (\(result.folders.count) folders at the top\(changed ? "" : ", unchanged", privacy: .public))")
             } else if !FileManager.default.fileExists(atPath: url.path) {
                 // Moved or renamed while the app was open: its bookmark may find it (§3); else it shows as not found.
                 Log.folders.notice("A sidebar folder isn't where it was; looking for it")
