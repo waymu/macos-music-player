@@ -8,6 +8,8 @@ struct WaveformPalette {
     var increasedContrast = false
     var reduceMotion = false
     var accent = NSColor.controlAccentColor.cgColor
+    /// The loop playing now (LoopsStyle.activeLoopColor).
+    var activeLoop = NSColor.systemOrange.cgColor
     var laneBackground = NSColor.quaternarySystemFill.cgColor
     var envelope = NSColor.secondaryLabelColor.cgColor
     var majorTick = NSColor.secondaryLabelColor.cgColor
@@ -29,6 +31,7 @@ struct WaveformPalette {
         appearance.performAsCurrentDrawingAppearance {
             palette.isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             palette.accent = NSColor.controlAccentColor.cgColor
+            palette.activeLoop = LoopsStyle.activeLoopColor().cgColor
             palette.laneBackground = NSColor.quaternarySystemFill.cgColor
             // Translucent, so loop tints show through even where the envelope is at full scale (§3.2, §3.5).
             palette.envelope = NSColor.labelColor.withAlphaComponent(palette.increasedContrast ? 0.75 : 0.45).cgColor
@@ -45,10 +48,10 @@ struct WaveformPalette {
         return palette
     }
 
-    /// A loop band's fill (LoopsStyle's opacities: accent, or grey while Loops are off).
+    /// A loop band's fill (LoopsStyle's opacities: accent, the playing loop's own colour, or grey while Loops are off).
     func fill(_ band: LoopsStyle.Band) -> CGColor {
         let opacity = LoopsStyle.fillOpacity(band, isDark: isDark, increasedContrast: increasedContrast)
-        let base = band == .off ? NSColor.secondaryLabelColor.cgColor : accent
+        let base = band == .off ? NSColor.secondaryLabelColor.cgColor : band == .active ? activeLoop : accent
         return base.copy(alpha: opacity) ?? base
     }
 

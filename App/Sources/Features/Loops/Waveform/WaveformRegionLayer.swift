@@ -66,22 +66,23 @@ final class WaveformRegionLayer {
         tint.backgroundColor = palette.fill(appearance.band)
 
         // Edges: 1 pt accent at 60%; the playing loop's are 1.5 pt full accent with 12 pt ticks at the top.
-        let edgeWidth: CGFloat = appearance.isActive ? 1.5 : 1
+        let edgeWidth: CGFloat = appearance.isActive ? 2 : 1
         let edgeColor = appearance.band == .off ? palette.secondaryLabel : palette.accent(alpha: appearance.isActive ? 1 : 0.6)
         startEdge.frame = CGRect(x: 0, y: 0, width: edgeWidth, height: height)
         endEdge.frame = CGRect(x: width - edgeWidth, y: 0, width: edgeWidth, height: height)
-        for edge in [startEdge, endEdge] { edge.backgroundColor = edgeColor }
+        for edge in [startEdge, endEdge] { edge.backgroundColor = appearance.isActive ? palette.activeLoop : edgeColor }
         for tick in [startTick, endTick] {
             tick.isHidden = !appearance.isActive
-            tick.backgroundColor = palette.accent
+            tick.backgroundColor = palette.activeLoop
         }
         startTick.frame = CGRect(x: 0, y: 0, width: min(Self.tickLength, width / 2), height: 2)
         endTick.frame = CGRect(x: max(width / 2, width - Self.tickLength), y: 0, width: min(Self.tickLength, width / 2), height: 2)
 
         // Selected: an outline and two capsule handles. Increase Contrast outlines every loop.
+        // The playing loop: a solid 2 pt outline in its colour, so it reads without colour too (with its ▶ label).
         outline.frame = bounds
-        outline.borderWidth = appearance.isSelected || palette.increasedContrast ? 1 : 0
-        outline.borderColor = palette.accent
+        outline.borderWidth = appearance.isActive ? 2 : appearance.isSelected || palette.increasedContrast ? 1 : 0
+        outline.borderColor = appearance.isActive ? palette.activeLoop : palette.accent
         for (handle, x, part) in [(startHandle, 0.0, LoopHit.Part.start), (endHandle, width, .end)] {
             handle.isHidden = !appearance.isSelected
             handle.frame = CGRect(x: x - Self.handleWidth / 2, y: 0, width: Self.handleWidth, height: height)
@@ -95,8 +96,8 @@ final class WaveformRegionLayer {
             chip.isHidden = false
             chip.contentsScale = scale
             chip.string = label
-            chip.foregroundColor = palette.label
-            chip.backgroundColor = palette.chipBackground
+            chip.foregroundColor = appearance.isActive ? NSColor.white.cgColor : palette.label
+            chip.backgroundColor = appearance.isActive ? palette.activeLoop : palette.chipBackground
             let textWidth = CGFloat(WaveformPalette.width(of: label, font: WaveformPalette.chipFont))
             chip.frame = CGRect(x: appearance.labelOrigin.x - appearance.x0, y: appearance.labelOrigin.y,
                                 width: textWidth + 6, height: Self.chipHeight)

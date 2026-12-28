@@ -74,6 +74,11 @@ final class WaveformAccessibility {
         return String(localized: "Loop \(index + 1), \(LoopText.time(section.start)) to \(LoopText.time(section.end)), \(plays), \(state)")
     }
 
+    /// "playing" for the loop playing now (its band's colour, outline and ▶), else nothing.
+    func value(ofLoop id: LoopSection.ID) -> String? {
+        controller.content.activeLoopID == id && controller.content.loops?.isEnabled == true ? String(localized: "playing") : nil
+    }
+
     func frame(ofLoop id: LoopSection.ID) -> NSRect {
         guard let section = indexed(id)?.section else { return .zero }
         return frame(from: section.start, to: section.end)
