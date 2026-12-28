@@ -4,14 +4,13 @@ import PlayerCore
 import SwiftUI
 
 /// The window's content, in AppKit (docs/design/v2-simple.md §1, §8): the sidebar and the detail column side by side
-/// in a split view, the practice bar under both, each in a hosting view of its own. A change in one re-lays out only
-/// that one; with no SwiftUI root above them, SwiftUI never works out the whole window's size limits (most of what was
-/// left of a folder selection, traced).
+/// in a split view, the practice bar under both. A change in one re-lays out only that one; with no SwiftUI root above
+/// them, SwiftUI never works out the whole window's size limits (most of what was left of a folder selection, traced).
 @MainActor
 final class WindowLayoutController: NSViewController {
     private let app: AppModel
     private let columns: ColumnsController
-    private let bar: NSHostingController<AnyView>
+    private let bar: PracticeBarController
     private let barRoom: BarRoom
     private var toggle: SidebarToggle?
     private var firstResponder: NSKeyValueObservation?
@@ -26,18 +25,11 @@ final class WindowLayoutController: NSViewController {
         let room = BarRoom()
         barRoom = room
         // Its height comes from the bar (BarRoom.barHeight) as a constraint, not by measuring the bar on every update.
-        bar = Self.host(PracticeBar(room: room), app: app)
+        bar = PracticeBarController(app: app, room: room)
         super.init(nibName: nil, bundle: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
-
-    /// A SwiftUI view with the app's models, in a hosting controller that tells AppKit nothing about its size.
-    static func host(_ view: some View, app: AppModel) -> NSHostingController<AnyView> {
-        let controller = NSHostingController(rootView: withModels(view, app: app))
-        controller.sizingOptions = []
-        return controller
-    }
 
     static func withModels(_ view: some View, app: AppModel) -> AnyView {
         AnyView(view.environment(app).environment(app.player).environment(app.browser).environment(app.loops)

@@ -22,7 +22,6 @@ struct PracticeBarLoops: View {
     @Environment(LoopsModel.self) private var model
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("practiceBar.listHeight") private var customListHeight: Double = 0
     @FocusState private var focus: Field?
     /// Whether the pointer is over the loop lines (the list doesn't scroll by itself then: the user may be about to edit
     /// one), and the part of the lines in view (a loop starting on a line in view scrolls nothing). Not observed, so
@@ -61,7 +60,7 @@ struct PracticeBarLoops: View {
     private var loops: TrackLoops? { player.currentTrack?.id == track.id ? model.loops : app.store.loops(for: track) }
     private var sections: [LoopSection] { loops?.sections ?? [] }
     private var listHeight: CGFloat {
-        PracticeBar.loopListHeight(count: sections.count, custom: customListHeight, dragged: layout.draggedHeight, windowHeight: room.windowHeight)
+        layout.listHeight(count: sections.count, windowHeight: room.windowHeight)
     }
     private var actions: LoopActions { LoopActions(player: player, loops: model, undoManager: undoManager) }
 

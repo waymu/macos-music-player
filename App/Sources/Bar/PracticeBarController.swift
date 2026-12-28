@@ -1,0 +1,406 @@
+import AppKit
+import PlayerCore
+import SwiftUI
+
+/// The practice bar (docs/design/v2-simple.md §1.4), in AppKit: the divider, the file's name and folder, playback with
+/// its slider and times, speed and volume, the waveform with its loops, and the loop rows (still SwiftUI for now,
+/// ``BarLoopsSection``, in the slot under the waveform). With no file it's one line: Play dimmed where it will be and
+/// how to start (§3).
+///
+/// Each part follows only what it shows and sets only what changed, and the rows have fixed heights (laid out by hand,
+/// nothing measured), so an action costs the bar only the controls it changes (the 16 ms rule, §8).
+@MainActor
+final class PracticeBarController: NSViewController {
+    private let app: AppModel
+    private let room: BarRoom
+    private let layout: BarLayout
+    private var player: PlayerController { app.player }
+
+    private let full = BarLayoutView()
+    private let empty = BarLayoutView()
+    private lazy var divider = BarDividerView(layout: layout, room: room) { [app] in app.loops.loops?.sections.count ?? 0 }
+    private let titleLine = BarTitleView()
+    private let transport = Transport()
+    private let elapsed = BarLabel(label: String(localized: "Elapsed"), identifier: "bar.elapsed")
+    private let position = BarSlider(label: String(localized: "Position"), identifier: "bar.position", controlSize: .small)
+    private let remaining = BarLabel(label: String(localized: "Remaining"), identifier: "bar.remaining")
+    private let slower = Transport.button(String(localized: "Slower"), symbol: "minus", identifier: "bar.slower")
+    private let speed = BarLabel(label: String(localized: "Speed"), identifier: "bar.speed")
+    private let faster = Transport.button(String(localized: "Faster"), symbol: "plus", identifier: "bar.faster")
+    private let speaker = NSImageView(image: NSImage(systemSymbolName: "speaker.fill", accessibilityDescription: nil) ?? NSImage())
+    private let volume = BarSlider(label: String(localized: "Volume"), identifier: "bar.volume")
+    private lazy var waveform = WaveformStripView(controller: app.waveform)
+    /// The loop rows: the Loops row and the loop list, below the waveform to the bottom.
+    private let loops: NSViewController
+    // The empty bar's line.
+    private let separator = NSBox()
+    private let emptyTransport = Transport()
+    private let hint = NSTextField(labelWithString: String(localized: "Double-click a file to play it"))
+
+    /// Where the position slider is being dragged to, until the drag ends.
+    private var dragged: TimeInterval?
+    /// The file changed during a drag: the rest of it does nothing (it was aimed at the other file).
+    private var dragOutlivedItsFile = false
+    private var shownTrackID: Track.ID?
+    /// When an arrow key last moved the place: a held key moves it at most every 50 ms, as on the waveform.
+    private var lastKeyStep: TimeInterval = 0
+    /// The times' ticks while playing (twice a second, on the same grid as the loop status line's).
+    private var clock: Timer?
+    private var occlusion: (any NSObjectProtocol)?
+    /// An NSSlider measures its track each time it's asked its size: once here.
+    private lazy var sliderHeights = (small: position.intrinsicContentSize.height, regular: volume.intrinsicContentSize.height)
+
+    init(app: AppModel, room: BarRoom) {
+        self.app = app
+        self.room = room
+        let layout = BarLayout(defaults: app.defaults)
+        self.layout = layout
+        let loops = NSHostingController(rootView: WindowLayoutController.withModels(BarLoopsSection(layout: layout, room: room), app: app))
+        loops.sizingOptions = []
+        loops.view.setAccessibilityLabel(String(localized: "Loops"))
+        self.loops = loops
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func loadView() {
+        let bar = BarBackground()
+        view = bar
+        for part in [full, empty] {
+            part.autoresizingMask = [.width, .height]
+            bar.addSubview(part)
+        }
+        addChild(loops)
+        buildFull()
+        buildEmpty()
+        full.isHidden = true // until there's a file (showFile)
+        follow({ [app] in app.player.currentTrack != nil }) { [weak self] in self?.showFile($0) }
+        // The bar's height, which the window's layout gives it: it changes with the number of loops, the divider and
+        // the window's height only.
+        follow({ [app, room, layout] in
+            guard app.player.currentTrack != nil else { return PracticeBar.emptyHeight }
+            return PracticeBar.fixedHeight + layout.listHeight(count: app.loops.loops?.sections.count ?? 0, windowHeight: room.windowHeight)
+        }) { [room] height in
+            if room.barHeight != height { room.barHeight = height }
+        }
+        follow({ [app] in app.player.currentTrack.map { ($0.name, Self.folderNames(of: $0, in: app.browser)) } }) { [titleLine] shown in
+            if let shown { titleLine.show(name: shown.0, folders: shown.1) }
+        }
+        follow({ [app] in app.player.isPlaying }) { [transport] in transport.showPlaying($0) }
+        follow({ [app] in app.player.hasNext }) { [transport] in transport.next.isEnabled = $0 }
+        follow({ [app] in (app.player.clock.seekRevision, app.player.isPlaying, app.player.currentTrack?.id) }) { [weak self] in
+            self?.playbackChanged(trackID: $0.2)
+        }
+        follow({ [app] in app.player.rate }) { [weak self] in self?.showSpeed($0) }
+        follow({ [app] in app.player.volume }) { [volume] in volume.show(Double($0), in: 0...1) }
+        follow({ [app] in Self.waveformInput(app) }) { [weak self] in self?.showWaveform($0) }
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        guard occlusion == nil, let window = view.window else { return }
+        // The times tick only while they can be seen (queue `.main`: the handler runs on the main thread, TEAM rule 3).
+        occlusion = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refreshTimes()
+                self?.updateClock()
+            }
+        }
+        app.waveform.undoManager = window.undoManager
+        updateClock()
+    }
+
+    // MARK: The bar
+
+    private func buildFull() {
+        titleLine.onClick = { [app] in app.revealPlayingTrack() }
+        transport.target(self)
+        position.onChange = { [weak self] value, isFinished in self?.positionMoved(to: value, isFinished: isFinished) }
+        position.onStep = { [weak self] in self?.stepPosition($0) }
+        volume.onChange = { [app] value, _ in app.player.setVolume(Float(value)) }
+        for button in [slower, faster] { button.target = self }
+        slower.action = #selector(slowerClicked)
+        faster.action = #selector(fasterClicked)
+        speed.alignment = .center
+        speaker.contentTintColor = .secondaryLabelColor
+        speaker.setAccessibilityElement(false)
+        for part in [divider, titleLine] + transport.buttons + [elapsed, position, remaining, slower, speed, faster, speaker, volume, waveform, loops.view] {
+            full.addSubview(part)
+        }
+        full.onLayout = { [weak self] bounds in self?.layoutFull(in: bounds) }
+    }
+
+    /// Top-down: divider, title line, playback row, waveform, then the loop rows to the bottom.
+    private func layoutFull(in bounds: NSRect) {
+        let width = bounds.width
+        let inset: CGFloat = 16
+        var y: CGFloat = 0
+        divider.frame = NSRect(x: 0, y: y, width: width, height: PracticeBar.dividerHeight)
+        y += PracticeBar.dividerHeight
+        titleLine.frame = NSRect(x: inset, y: y + 6, width: max(0, width - 2 * inset), height: PracticeBar.titleHeight - 6)
+        y += PracticeBar.titleHeight
+        layoutPlaybackRow(top: y, width: width, inset: inset)
+        y += PracticeBar.transportHeight
+        waveform.frame = NSRect(x: inset, y: y, width: max(0, width - 2 * inset), height: WaveformStripView.height)
+        y += WaveformStripView.height
+        loops.view.frame = NSRect(x: 0, y: y, width: width, height: max(0, bounds.height - y))
+    }
+
+    /// Previous, Play/Pause and Next; the elapsed time, the slider and the remaining time; speed; volume.
+    private func layoutPlaybackRow(top: CGFloat, width: CGFloat, inset: CGFloat) {
+        let middle = top + PracticeBar.transportHeight / 2
+        var x = transport.layout(left: inset, middle: middle) + 12
+        // From the right: volume, then speed.
+        var right = width - inset
+        volume.place(x: right - 100, width: 100, height: sliderHeights.regular, middle: middle)
+        right -= 100 + 4
+        let speakerSize = speaker.intrinsicContentSize
+        speaker.place(x: right - speakerSize.width, width: speakerSize.width, height: speakerSize.height, middle: middle)
+        right -= speakerSize.width + 12
+        faster.frame = Transport.frame(x: right - Transport.small.width, size: Transport.small, middle: middle)
+        right -= Transport.small.width + 4
+        let speedWidth = max(44, ceil(speed.intrinsicContentSize.width))
+        speed.place(x: right - speedWidth, width: speedWidth, height: speed.intrinsicContentSize.height, middle: middle)
+        right -= speedWidth + 4
+        slower.frame = Transport.frame(x: right - Transport.small.width, size: Transport.small, middle: middle)
+        right -= Transport.small.width + 12
+        // The times and the slider between.
+        let elapsedSize = elapsed.intrinsicContentSize
+        elapsed.place(x: x, width: ceil(elapsedSize.width), height: elapsedSize.height, middle: middle)
+        x += ceil(elapsedSize.width) + 8
+        let remainingSize = remaining.intrinsicContentSize
+        remaining.place(x: right - ceil(remainingSize.width), width: ceil(remainingSize.width), height: remainingSize.height, middle: middle)
+        right -= ceil(remainingSize.width) + 8
+        position.place(x: x, width: max(0, right - x), height: sliderHeights.small, middle: middle)
+    }
+
+    /// No file yet (§3): one line, Play dimmed where it will be and how to start. The list gets the room.
+    private func buildEmpty() {
+        separator.boxType = .separator
+        emptyTransport.buttons.forEach {
+            $0.isEnabled = false
+            $0.alphaValue = 0.5
+        }
+        hint.textColor = .secondaryLabelColor
+        hint.setAccessibilityIdentifier("bar.hint")
+        for part in [separator] + emptyTransport.buttons + [hint] {
+            empty.addSubview(part)
+        }
+        empty.onLayout = { [weak self] bounds in
+            guard let self else { return }
+            separator.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 1)
+            let middle: CGFloat = 1 + 8 + 18
+            let x = emptyTransport.layout(left: 16, middle: middle) + 12
+            let size = hint.intrinsicContentSize
+            hint.place(x: x, width: max(0, min(ceil(size.width), bounds.width - x - 16)), height: size.height, middle: middle)
+        }
+    }
+
+    /// The whole bar while there's a file, else the empty one.
+    private func showFile(_ hasFile: Bool) {
+        guard full.isHidden == hasFile else { return }
+        full.isHidden = !hasFile
+        empty.isHidden = hasFile
+        refreshTimes()
+        updateClock()
+    }
+
+    /// ["Japanese Course", "Lesson 1"]: from the file's sidebar folder down to its own folder.
+    private static func folderNames(of track: Track, in browser: FolderBrowser) -> [String] {
+        let names = browser.folderNames(of: track)
+        return names.isEmpty ? [track.folderURL.lastPathComponent] : names
+    }
+
+    // MARK: Playback: the slider and its times
+
+    /// A seek, a new file, Play or Pause: the times now, and their ticks while playing.
+    private func playbackChanged(trackID: Track.ID?) {
+        if trackID != shownTrackID {
+            shownTrackID = trackID
+            if dragged != nil {
+                dragged = nil
+                dragOutlivedItsFile = true
+            }
+        }
+        refreshTimes()
+        updateClock()
+    }
+
+    /// A click or drag seeks when it ends (the times follow the drag); it never makes a loop.
+    private func positionMoved(to value: TimeInterval, isFinished: Bool) {
+        if isFinished {
+            if !dragOutlivedItsFile { player.seek(to: value) }
+            dragged = nil
+            dragOutlivedItsFile = false
+        } else if !dragOutlivedItsFile {
+            dragged = value
+        }
+        refreshTimes()
+        updateClock()
+    }
+
+    /// ← / → and VoiceOver's increment and decrement: 5 s.
+    private func stepPosition(_ direction: Double) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastKeyStep >= 0.05 else { return } // a held key: at most every 50 ms
+        lastKeyStep = now
+        player.seek(to: PlaybackPosition.stepped(from: player.currentTime, by: direction * PlaybackPosition.step, duration: player.duration))
+    }
+
+    /// The times and the slider, which moves only by whole points (§8).
+    private func refreshTimes() {
+        guard !full.isHidden else { return }
+        let duration = player.duration
+        let time = min(dragged ?? player.currentTime, duration)
+        let left = max(0, duration - time)
+        var resized = elapsed.show(Formatting.duration(time))
+        resized = remaining.show("−" + Formatting.duration(left)) || resized
+        remaining.spokenValue = Formatting.duration(left)
+        position.spokenValue = PlaybackPosition.spokenPosition(time, of: duration)
+        position.show(PlaybackPosition.sliderValue(time, of: duration, width: position.frame.width), in: 0...max(duration, 1))
+        if resized { full.needsLayout = true }
+    }
+
+    /// Ticks twice a second while playing, not dragged and in view; none otherwise.
+    private func updateClock() {
+        let ticks = player.isPlaying && dragged == nil && !full.isHidden && view.window?.occlusionState.contains(.visible) == true
+        guard ticks != (clock != nil) else { return }
+        guard ticks else {
+            clock?.invalidate()
+            clock = nil
+            return
+        }
+        // On multiples of the interval since the reference date, like the SwiftUI timelines, so they tick together.
+        let interval: TimeInterval = 0.5
+        let first = Date(timeIntervalSinceReferenceDate: (Date.timeIntervalSinceReferenceDate / interval).rounded(.up) * interval)
+        let timer = Timer(fire: first, interval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshTimes() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        clock = timer
+    }
+
+    // MARK: Speed
+
+    /// Speed [−] 0.8× [+] (§1.4).
+    private func showSpeed(_ rate: Float) {
+        if speed.show(SpeedText.label(rate)) { full.needsLayout = true }
+        speed.spokenValue = String(localized: "\(rate.formatted()) times")
+        slower.isEnabled = rate > PlayerController.speeds.first ?? 0
+        faster.isEnabled = rate < PlayerController.speeds.last ?? 0
+    }
+
+    @objc private func slowerClicked() { player.slower() }
+    @objc private func fasterClicked() { player.faster() }
+
+    // MARK: Waveform
+
+    private struct WaveformInput: Equatable {
+        let track: Track?
+        let duration: TimeInterval
+        let content: LoopWaveformController.Content
+    }
+
+    /// The file, its length and its loops, the playing one and the selected one. (The length is read again after each
+    /// load: a load moves the seek revision.)
+    private static func waveformInput(_ app: AppModel) -> WaveformInput {
+        let player = app.player
+        let model = app.loops
+        _ = player.clock.seekRevision
+        let track = player.currentTrack
+        let duration = player.duration
+        return WaveformInput(track: track, duration: duration, content: .init(
+            trackID: track?.id, loops: model.loops, activeLoopID: model.activeLoopID,
+            selection: track.flatMap { model.selection(in: $0.id) }, isInteractive: duration >= 1
+        ))
+    }
+
+    private var shownWaveform: WaveformInput?
+
+    private func showWaveform(_ input: WaveformInput) {
+        guard input != shownWaveform else { return }
+        shownWaveform = input
+        app.waveform.undoManager = view.window?.undoManager
+        app.waveform.update(track: input.track, duration: input.duration, content: input.content)
+    }
+
+    // MARK: Transport actions
+
+    @objc fileprivate func previousClicked() { player.previous() }
+    @objc fileprivate func playPauseClicked() { player.togglePlayPause() }
+    @objc fileprivate func nextClicked() { player.next() }
+}
+
+/// Previous, Play/Pause and Next.
+@MainActor
+private final class Transport {
+    static let small = NSSize(width: 24, height: 28)
+    static let large = NSSize(width: 36, height: 36)
+
+    let previous = Transport.button(String(localized: "Previous File"), symbol: "backward.fill", identifier: "bar.previous")
+    let playPause = Transport.button(String(localized: "Play"), symbol: "play.fill", identifier: "bar.playPause", style: .title2)
+    let next = Transport.button(String(localized: "Next File"), symbol: "forward.fill", identifier: "bar.next")
+    var buttons: [NSButton] { [previous, playPause, next] }
+    private var isPlaying = false
+
+    func target(_ controller: PracticeBarController) {
+        for button in buttons { button.target = controller }
+        previous.action = #selector(PracticeBarController.previousClicked)
+        playPause.action = #selector(PracticeBarController.playPauseClicked)
+        next.action = #selector(PracticeBarController.nextClicked)
+    }
+
+    /// Play/Pause is labelled with what a press does: "Pause" while playing.
+    func showPlaying(_ playing: Bool) {
+        guard playing != isPlaying else { return }
+        isPlaying = playing
+        let title = playing ? String(localized: "Pause") : String(localized: "Play")
+        playPause.image = Self.image(playing ? "pause.fill" : "play.fill", title: title, style: .title2)
+        playPause.setAccessibilityLabel(title)
+    }
+
+    /// Lays the buttons out from `left`, centred on `middle`.
+    /// - Returns: their right edge.
+    func layout(left: CGFloat, middle: CGFloat) -> CGFloat {
+        var x = left
+        for (button, size) in [(previous, Self.small), (playPause, Self.large), (next, Self.small)] {
+            button.frame = Self.frame(x: x, size: size, middle: middle)
+            x += size.width + 6
+        }
+        return x - 6
+    }
+
+    /// A button's frame: `size` is its whole area, which takes the clicks.
+    static func frame(x: CGFloat, size: NSSize, middle: CGFloat) -> NSRect {
+        NSRect(x: x, y: (middle - size.height / 2).rounded(), width: size.width, height: size.height)
+    }
+
+    static func button(_ title: String, symbol: String, identifier: String, style: NSFont.TextStyle = .body) -> NSButton {
+        let button = NSButton(image: image(symbol, title: title, style: style), target: nil, action: nil)
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.setAccessibilityLabel(title)
+        button.setAccessibilityIdentifier(identifier)
+        return button
+    }
+
+    static func image(_ symbol: String, title: String, style: NSFont.TextStyle) -> NSImage {
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: title) ?? NSImage()
+        return image.withSymbolConfiguration(NSImage.SymbolConfiguration(textStyle: style)) ?? image
+    }
+}
+
+/// The bar's background: the material of the window's bars.
+private final class BarBackground: NSVisualEffectView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        material = .titlebar
+        blendingMode = .withinWindow
+        state = .followsWindowActiveState
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var isFlipped: Bool { true }
+}
