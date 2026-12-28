@@ -85,7 +85,8 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 - Double-click a track, or select it and press Return. It plays, then the tracks after it in this list, across
   subfolders, to the end. After the last track, playback stops. Pressing Play starts that track again from its
   beginning.
-- **The queue is the list playback started from.** Selecting other folders doesn't stop or change playback.
+- **The queue is the list playback started from.** Selecting other folders doesn't stop or change playback. A track
+  played while its folder is still being read gets the whole list once the read is done.
 - **Previous:** back to the start of the track, or to the previous track in its first 3 seconds. With Loops on, it
   restarts the first loop instead, and goes to the previous track only from the first loop's first play.
 - **Next:** the following track. It's dimmed on the last one.
@@ -98,6 +99,8 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 ### 1.4 The practice bar (bottom)
 
 **Height:**
+- **With no file,** the bar is one line: the transport buttons, dimmed, and "Double-click a file to play it". The list
+  gets the room.
 - **By itself,** the bar fits its loops: one line for the hint when there are none, then one more line per loop, up to
   four. With more loops, the list scrolls inside the bar.
 - **Drag the divider** above the bar to make it taller or shorter. From then on, the bar keeps your height
@@ -184,10 +187,9 @@ and 2 s between loops. Playback is in Y's pause after its first play.
   time), then End Loop Here (⌥⌘]).
 - **Select:** click its band in the waveform or its line in the list. Double-click either one to play the loop from
   its start. Esc deselects it.
-- **Adjust:** drag a loop's edge to change where it starts or ends, or drag its middle to move it. A small time
-  label follows the pointer while you drag.
+- **Adjust:** drag a loop's edge to change where it starts or ends, or drag its middle to move it.
 - **Zoom and move:**
-  - pinch, or ⌘-scroll, to zoom (or Controls › Zoom In, Zoom Out, Zoom to Fit);
+  - pinch, or ⌘-scroll, to zoom (or Controls › Zoom In, Zoom Out, Zoom to Fit, which zoom around the playhead);
   - two-finger scroll to move along the file;
   - when zoomed in, the view follows the playhead; after you scroll away, a **Follow** button brings it back.
 - **Change how it repeats:** use its line in the list: Plays, Forever and Pause between plays. Every change can be
@@ -209,6 +211,7 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 | Pause between loops | Loop 3 next in 2 s |
 | After the last loop | Loops done |
 | Marked a start with the keyboard | Loop start set · press ⌥⌘] at the end |
+| End Loop Here less than half a second after the start | Too short · press ⌥⌘] a bit later (for 3 s; the start stays marked) |
 | Playing up to a loop (after a seek) | Loop 2 next |
 | The file has loops, but the switch is off (or every loop is) | Loops are off |
 
@@ -226,15 +229,16 @@ Quoted text is the app's wording; the app itself uses curly apostrophes (’).
 | Dragging a folder over the window or the sidebar | An accent outline and "Drop to add this folder". Dropping a folder on the app's Dock icon adds it too. The new folder is selected. |
 | Dropping files instead of a folder | A friendly line for a few seconds: "Drop the folder that holds your files, not the files themselves." Nothing else changes: the Mac only lets the app read what you drop. |
 | Folders added, none selected | "Select a folder". |
-| A folder is selected, nothing played yet | The bar is dimmed, and the waveform area says "Double-click a file to play it". |
+| A folder is selected, nothing played yet | The bar is one line: the transport buttons, dimmed, and "Double-click a file to play it". |
 | The list is still being read | Rows appear as they're found; "Reading… 1,240 files" shows above the list until it's done. |
 | The selected folder has no audio files, even in subfolders | "No audio files in this folder". |
-| A sidebar folder is gone (moved, renamed, drive unplugged) | Its sidebar row is dimmed with "Folder not found". Selecting it shows "Can't find “Japanese Course”" · "It may have been moved or renamed, or its drive isn't connected." · **Locate…** · **Remove from Sidebar** |
+| A sidebar folder is gone (moved, renamed, drive unplugged) | Its sidebar row is dimmed with "Folder not found". Selecting it shows "Can't find “Japanese Course”" · "It may have been moved or renamed, or its drive isn't connected." · **Locate…** · **Remove from Sidebar**. Locate… brings the folder's selection, queue and open folders along; a folder that's in the sidebar already (or inside one) is used, not added twice. |
 | The Mac no longer lets the app read a sidebar folder | Its sidebar row is dimmed with "Folder not found". Selecting it shows "Add “Japanese Course” again to keep using it" · **Locate…** · **Remove from Sidebar** |
 | A subfolder can't be read | It's skipped, in the sidebar and in the list. |
 | The waveform is still being drawn | A flat line with a soft shimmer. Clicking to move the playhead already works. |
 | The waveform can't be drawn | "The waveform can’t be shown because the file couldn’t be read." (or "…couldn’t be found.", "…for this audio format.") |
 | A file can't be played | Its row is greyed: "Can't play this file". Playback skips it at once. |
+| The sound output won't start again (slow AirPods) | Playback pauses on the file, which isn't marked "Can't play this file"; Play tries again. |
 | A file was moved or deleted while playing or waiting its turn | The next track plays, and the list refreshes. |
 | The saved loops can't be read (a damaged file) | Once: "Your saved loops couldn't be opened, so the app started fresh. The old file was kept." with OK. The damaged file is set aside as State-2.1-unreadable.json (-unreadable-2.json and so on if there's one already), never replaced by 2.0's state or the next save. If it can't be moved, it stays, and nothing is saved that session. |
 | The file has no loops | The loop list's one line: "Drag across the waveform to make a loop" |
@@ -303,7 +307,7 @@ Quoted text is the app's wording; the app itself uses curly apostrophes (’).
 strip is "Visible part"; the waveform's Follow button is "Follow Playhead".
 
 **Announcements:** "Loop 2 made", "Loop 2 deleted", "Loop 2 on" / "Loop 2 off", "Start marked at 0:42" (⌥⌘[),
-"Showing 0:30 to 0:45" after a zoom from the keyboard or the menu, and the loop's number when playback moves to
+"Showing 0:30 to 0:45" after a zoom from the keyboard or the menu, and "Loop 2" when playback moves to
 another loop (not every countdown tick).
 
 ## 6. What's remembered
@@ -338,15 +342,15 @@ only read (while there's no State-2.1.json), never written, so going back to 2.0
 - The waveform: `bar.waveform` (a group); `bar.playhead` (its adjustable child); `bar.waveform.loop.N` (one child per
   loop, N counted from 0 in time order; pressing it selects the loop); `loops.waveform.follow`,
   `loops.waveform.minimap`.
-- Loops: `loops.toggle`, `loops.pauseBetween` (value "2 s"), `loops.status`.
-- Each loop's line (N counted from 0 in time order, the same N as `bar.waveform.loop.N`, except that a loop starting
-  past the file's end is only in the list):
+- Loops: `loops.toggle`, `loops.pauseBetween` (value "2 seconds"; the field shows "2 s"), `loops.status`.
+- Each loop's line (N counted from 0 in time order, the same N as `bar.waveform.loop.N`; a loop that starts past the
+  file's end is only in the list, so the waveform skips its N):
   - `loops.row.N` (the line);
   - `loops.row.N.enabled`, `loops.row.N.part` (value "0:31.2 – 0:35.8");
   - `loops.row.N.times` (value), `loops.row.N.forever`, `loops.row.N.pause` (value), `loops.row.N.delete`;
   - the steppers' buttons: `loops.row.N.times.less` / `.more` and `loops.row.N.pause.less` / `.more`;
   - likewise `bar.slower` / `bar.faster` for speed and `loops.pauseBetween.less` / `.more`.
-- `loops.hint` (the no-loops line) and `bar.divider` (the divider above the bar).
+- `loops.hint` (the no-loops line), `bar.hint` (the no-file line) and `bar.divider` (the divider above the bar).
 - The update window: `update.download`, `update.later`, `update.skip` and the other `update.*` items.
 
 **Test hooks (DEBUG builds only):**
