@@ -34,7 +34,6 @@ public final class AudioEngine: AudioOutput {
     public var loopStatus: LoopStatus? {
         guard pendingPosition == nil, !pending.contains(where: \.changesLoops) else { return nil }
         let time = timelinePosition
-        if let tail, time >= tail.timelineStart { return nil }
         return loopSchedule(at: time)?.status(at: time, timing: loopTiming)
     }
 
@@ -139,17 +138,15 @@ public final class AudioEngine: AudioOutput {
     var hasFinished = false
     /// The loop region playing now.
     var loop: LoopSchedule?
-    /// Its index in the sequence given to ``setLoops(_:)``.
+    /// Its index in ``loopPlans``.
     var loopIndex = 0
-    /// The regions after it, not scheduled yet.
-    var followingLoops: [LoopSchedule.Plan] = []
-    /// The next region, scheduled right behind the playing one's last step.
+    /// Every region of the sequence given to ``setLoops(_:)``, in order. They play as a cycle: after the last comes the
+    /// first, so playback never leaves the loops (§2.1, decision 43).
+    var loopPlans: [LoopSchedule.Plan] = []
+    /// The next region in the cycle, scheduled right behind the playing one's last step.
     var queuedLoop: LoopSchedule?
-    /// The rest of the item after the last region, scheduled right behind it.
-    var tail: Segment?
     /// A same-range region update that replans once the pause after `token`'s step starts.
     var deferredLoopPlan: (plan: LoopSchedule.Plan, token: Int)?
-    var loopFinishTask: Task<Void, Never>?
     /// Player timeline position while the player isn't rendering.
     var pausedSampleTime: AVAudioFramePosition = 0
     /// The player was paused mid-schedule (rather than freshly scheduled).
@@ -198,7 +195,6 @@ public final class AudioEngine: AudioOutput {
     isolated deinit {
         preloadTask?.cancel()
         resumeRetryTask?.cancel()
-        loopFinishTask?.cancel()
         ioPauseTask?.cancel()
         if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
         builtGraph?.stop()
@@ -625,8 +621,6 @@ public final class AudioEngine: AudioOutput {
     func haltPlayer() {
         isPlayerPaused = false
         cancelPreload()
-        loopFinishTask?.cancel()
-        loopFinishTask = nil
         deferredLoopPlan = nil
         if graph.player.isPlaying || lastToken != lastTokenAtHalt {
             graph.player.stop()
@@ -686,9 +680,6 @@ public final class AudioEngine: AudioOutput {
         guard let item else { return 0 }
         if let loop {
             let time = timelinePosition
-            if let tail, time >= tail.timelineStart {
-                return (tail.startFrame + time - tail.timelineStart).clamped(to: tail.startFrame...item.length)
-            }
             return (loopSchedule(at: time) ?? loop).frame(at: time)
         }
         guard let segment else { return hasFinished ? item.length : 0 }
@@ -718,7 +709,6 @@ public final class AudioEngine: AudioOutput {
         guard let time = renderedSampleTime else { return false }
         if let loop {
             return loop.hasUnrenderedStep(endingBy: time) || queuedLoop?.hasUnrenderedStep(endingBy: time) == true
-                || tail.map { $0.timelineEnd <= time } == true
         }
         return segment.map { $0.timelineEnd <= time } ?? false
     }

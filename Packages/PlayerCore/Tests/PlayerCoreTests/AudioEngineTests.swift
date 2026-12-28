@@ -199,7 +199,7 @@ final class AudioEngineTests {
         engine.pause()
         try engine.play()
         try await engine.render(seconds: 2)
-        #expect(spy.loopFinishes == 1)
+        #expect(spy.startedLoops.first == 0, "the loop's plays finished and it started over")
     }
 
     @Test func outputRenderedAtDifferentDeviceRate() async throws {

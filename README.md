@@ -56,8 +56,9 @@ Terminal commands above, with its version number, avoid that.
   in one list in Finder's order ("2" before "10", Japanese names too).
 - **Double-click a track:** it plays, then the tracks after it, across subfolders, and stops after the last one.
 - **Make a loop:** drag across the waveform at the bottom. Each loop plays a number of times (or forever) with a
-  pause between plays, and there's a pause between loops, so you can repeat after the speaker. Every loop of the file
-  is listed in the bar, where you change it, turn it off or delete it (⌘Z undoes).
+  pause between plays, and there's a pause between loops, so you can repeat after the speaker. After the last loop,
+  playback goes back to the first one and starts over; the next file starts only when every loop is off. Every loop
+  of the file is listed in the bar, where you change it, turn it off or delete it (⌘Z undoes).
 - The bar also has a playback slider, the **speed** (0.5× to 1.5×, with the voice's pitch kept) and the volume.
   Media keys, AirPods and Now Playing work, and unplugging headphones pauses.
 - The app **picks up where you left off**: your folders, the selected one, the track and the place in it (paused),

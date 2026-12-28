@@ -13,10 +13,8 @@ final class AudioOutputDelegateSpy: AudioOutputDelegate {
     func audioOutputDidFail(_ error: any Error) { failures.append(error) }
     func audioOutputDeviceDidChange() { deviceChanges += 1 }
 
-    /// Times the output reported its loops done, and each next region it went on to.
-    private(set) var loopFinishes = 0
+    /// Each next region the output went on to (after the last, 0 again).
     private(set) var startedLoops: [Int] = []
-    func audioOutputDidFinishLoops() { loopFinishes += 1 }
     func audioOutputDidStartLoop(at index: Int) { startedLoops.append(index) }
 }
 
