@@ -94,8 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Keys handled before AppKit's menu search, in the main window: Space plays or pauses even when the track list
     /// has focus (lists use Space for type-select before menu key equivalents see it), and the Controls shortcuts,
-    /// Show/Hide Sidebar, Undo and Redo run without the search's cost (``ControlShortcut``). Text fields and focused
-    /// buttons keep Space; a shortcut whose menu item is disabled goes on as usual.
+    /// Show/Hide Sidebar, Undo, Redo and the plain arrows run without the search's cost (``ControlShortcut``). Text
+    /// fields and focused buttons keep Space; a shortcut whose menu item is disabled goes on as usual.
     private func installKeyMonitor() {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let model = self?.model, let window = event.window, window.identifier?.rawValue.hasPrefix("main") == true,
@@ -109,6 +109,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if event.charactersIgnoringModifiers?.lowercased() == "s",
                event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .control] {
                 self?.sidebar.toggle() // View › Show/Hide Sidebar (⌃⌘S)
+                return nil
+            }
+            if Self.isPlainArrow(event) { // to the focused list, slider or waveform at once: no menu item uses a plain arrow
+                window.sendEvent(event)
                 return nil
             }
             if let undo = Self.undoKey(event) { // Edit › Undo and Redo: sent along the responder chain, as their items send them
@@ -134,6 +138,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         else { return }
         key.flags = [.maskCommand, .maskAlternate, .maskControl]
         if let event = NSEvent(cgEvent: key) { _ = NSApp.mainMenu?.performKeyEquivalent(with: event) }
+    }
+
+    /// An arrow key without ⌘, ⌥ or ⌃ (⇧ extends a selection). AppKit's menu search, which every arrow goes through
+    /// (they're function keys), updates the menus first: 3–6 ms a press on a slider, the lists and the waveform (§8).
+    private static func isPlainArrow(_ event: NSEvent) -> Bool {
+        guard let key = event.charactersIgnoringModifiers?.unicodeScalars.first?.value,
+              [NSUpArrowFunctionKey, NSDownArrowFunctionKey, NSLeftArrowFunctionKey, NSRightArrowFunctionKey].contains(Int(key))
+        else { return false }
+        return event.modifierFlags.intersection([.command, .option, .control]).isEmpty
     }
 
     /// ⌘Z is Undo (true), ⇧⌘Z Redo (false).
