@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         window.makeKeyAndOrderFront(nil)
         self.window = window
+        primeMenuSearch()
         model.browser.follow(model.player)
         // The saved state was damaged and set aside: said once, at launch (§3).
         if model.store.recoveredFromDamage {
@@ -92,9 +93,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var pendingFolder: URL?
 
     /// Keys handled before AppKit's menu search, in the main window: Space plays or pauses even when the track list
-    /// has focus (lists use Space for type-select before menu key equivalents see it), and the Controls shortcuts, Undo
-    /// and Redo run without the search's cost (``ControlShortcut``). Text fields and focused buttons keep Space; a
-    /// shortcut whose menu item is disabled goes on as usual.
+    /// has focus (lists use Space for type-select before menu key equivalents see it), and the Controls shortcuts,
+    /// Show/Hide Sidebar, Undo and Redo run without the search's cost (``ControlShortcut``). Text fields and focused
+    /// buttons keep Space; a shortcut whose menu item is disabled goes on as usual.
     private func installKeyMonitor() {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let model = self?.model, let window = event.window, window.identifier?.rawValue.hasPrefix("main") == true,
@@ -103,6 +104,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let shortcut = ControlShortcut(event) {
                 guard shortcut.takesKeyPress(model) else { return event }
                 shortcut.perform(model)
+                return nil
+            }
+            if event.charactersIgnoringModifiers?.lowercased() == "s",
+               event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .control] {
+                self?.sidebar.toggle() // View › Show/Hide Sidebar (⌃⌘S)
                 return nil
             }
             if let undo = Self.undoKey(event) { // Edit › Undo and Redo: sent along the responder chain, as their items send them
@@ -118,6 +124,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.player.togglePlayPause()
             return nil
         }
+    }
+
+    /// AppKit fills in the menus (its own items and SwiftUI's) the first time it searches them for a key press: 20–45 ms
+    /// that the user's first ↓, Return or slider key would pay (§8). A key press nothing answers to (⌃⌥⌘F19), given to
+    /// the menu bar here, does it while the app launches. It has to be a real key event: a made-up NSEvent doesn't.
+    private func primeMenuSearch() {
+        guard let key = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: 80, keyDown: true)
+        else { return }
+        key.flags = [.maskCommand, .maskAlternate, .maskControl]
+        if let event = NSEvent(cgEvent: key) { _ = NSApp.mainMenu?.performKeyEquivalent(with: event) }
     }
 
     /// ⌘Z is Undo (true), ⇧⌘Z Redo (false).

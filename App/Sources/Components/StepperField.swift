@@ -14,9 +14,9 @@ final class StepperField: NSView, NSTextFieldDelegate {
         get { field.spokenText }
         set { field.spokenText = newValue }
     }
-    var canDecrement = true { didSet { less.isEnabled = canDecrement } }
-    var canIncrement = true { didSet { more.isEnabled = canIncrement } }
-    var isFieldEnabled = true { didSet { field.isEnabled = isFieldEnabled } }
+    var canDecrement = true { didSet { if canDecrement != oldValue { less.isEnabled = canDecrement } } }
+    var canIncrement = true { didSet { if canIncrement != oldValue { more.isEnabled = canIncrement } } }
+    var isFieldEnabled = true { didSet { if isFieldEnabled != oldValue { field.isEnabled = isFieldEnabled } } }
     var decrement: () -> Void = {}
     var increment: () -> Void = {}
     /// Applies a typed value; `false` rejects it (a beep, and the value shows again).
@@ -26,6 +26,8 @@ final class StepperField: NSView, NSTextFieldDelegate {
     private let less = NudgeButton()
     private let more = NudgeButton()
     private let field = ValueField()
+    /// The field's focus ring: AppKit's own fades in over several frames, each a blurred render (``FocusRingView``).
+    private let ring = FocusRingView()
     /// Whether the field holds something typed that isn't committed yet.
     private var hasDraft = false
 
@@ -47,10 +49,13 @@ final class StepperField: NSView, NSTextFieldDelegate {
         field.lineBreakMode = .byClipping
         field.cell?.isScrollable = true
         field.delegate = self
+        field.focusRingType = .none
+        field.focused = { [weak self] in self?.showRing($0) }
         let stack = NSStackView(views: [less, field, more])
         stack.spacing = 3
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
+        addSubview(ring)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
@@ -89,6 +94,10 @@ final class StepperField: NSView, NSTextFieldDelegate {
     }
 
     // MARK: Typing
+
+    private func showRing(_ isFocused: Bool) {
+        ring.show(around: isFocused ? field.convert(field.bounds, to: self) : nil, cornerRadius: 6)
+    }
 
     /// Commits what was typed, if anything; the value shows again either way.
     private func commitDraft() {
@@ -136,6 +145,32 @@ final class StepperField: NSView, NSTextFieldDelegate {
     /// The value: VoiceOver hears it spoken out ("1 second") while it isn't being typed.
     private final class ValueField: NSTextField {
         var spokenText: String?
+        var focused: (Bool) -> Void = { _ in }
+
+        /// Whether this click started typing: it selects the whole value, so what's typed replaces it.
+        private var selectsAllAfterClick = false
+
+        override func becomeFirstResponder() -> Bool {
+            let became = super.becomeFirstResponder()
+            if became {
+                selectsAllAfterClick = NSApp.currentEvent?.type == .leftMouseDown // Tab selects it all by itself
+                focused(true)
+            }
+            return became
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            super.mouseDown(with: event) // the field editor's click, until the mouse goes up
+            if selectsAllAfterClick {
+                selectsAllAfterClick = false
+                currentEditor()?.selectAll(nil)
+            }
+        }
+
+        override func textDidEndEditing(_ notification: Notification) {
+            super.textDidEndEditing(notification)
+            focused(false)
+        }
 
         override func accessibilityValue() -> String? {
             currentEditor() == nil ? spokenText ?? super.accessibilityValue() : super.accessibilityValue()
