@@ -64,14 +64,6 @@ struct DetailView: View {
                 TrackListView()
             }
         }
-        // VoiceOver names for the window's groups that SwiftUI and the split view leave unnamed (§5, the audit): once
-        // their views exist, after each selection.
-        .task(id: browser.selectedName) {
-            try? await Task.sleep(for: .milliseconds(300))
-            let title = browser.selectedName ?? "Simple Music Player"
-            let content = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.contentView
-            content?.nameUnnamedGroups(title)
-        }
     }
 }
 
@@ -121,36 +113,19 @@ private struct ProblemView: View {
     }
 }
 
-private extension NSView {
-    /// Names this view and every unnamed group below it: in the sidebar's column "Folders" inside its list and
-    /// "Sidebar" around it; `title` elsewhere. Groups named here before are named again (the title changes).
-    func nameUnnamedGroups(_ title: String) {
-        setAccessibilityLabel(title)
-        let sidebar = (firstSubview { $0 is NSSplitView } as? NSSplitView)?.arrangedSubviews.first
-        var stack = subviews
+extension NSView {
+    /// Names this view and the groups below it that SwiftUI and the split view leave unnamed (§5, the audit): "Folders"
+    /// inside the sidebar's list, "Sidebar" around it.
+    func nameSidebarGroups() {
+        var stack = [self]
         while let view = stack.popLast() {
-            if view is TrackTable.Table { continue } // AppKit rows with their own labels: nothing unnamed inside
             stack.append(contentsOf: view.subviews)
-            let namedHere = view.accessibilityIdentifier() == Self.namedHere
-            guard view.accessibilityRole() == .group, namedHere || (view.accessibilityLabel() ?? "").isEmpty else { continue }
-            let inSidebar = sidebar.map { view.isDescendant(of: $0) } ?? false
-            let inList = view.firstSuperview(of: NSOutlineView.self) != nil
-            view.setAccessibilityLabel(inSidebar ? String(localized: inList ? "Folders" : "Sidebar") : title)
-            view.setAccessibilityIdentifier(Self.namedHere)
+            guard view.accessibilityRole() == .group, (view.accessibilityLabel() ?? "").isEmpty else { continue }
+            view.setAccessibilityLabel(String(localized: view.firstSuperview(of: NSOutlineView.self) != nil ? "Folders" : "Sidebar"))
         }
     }
 
-    private static let namedHere = "smp.named"
-
-    func firstSubview(where matches: (NSView) -> Bool) -> NSView? {
-        for subview in subviews {
-            if matches(subview) { return subview }
-            if let match = subview.firstSubview(where: matches) { return match }
-        }
-        return nil
-    }
-
-    func firstSuperview<View: NSView>(of type: View.Type) -> View? {
+    private func firstSuperview<View: NSView>(of type: View.Type) -> View? {
         var view = superview
         while let current = view {
             if let match = current as? View { return match }
