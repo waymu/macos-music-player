@@ -56,7 +56,8 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 - **Adding a folder:** the **+** button at the bottom of the sidebar, **File › Add Folder… (⌘O)**, dragging folders
   from Finder onto the sidebar or the window, or dropping one on the app's Dock icon. Each one is remembered with a
   security-scoped bookmark. Adding a folder that's already there (or inside one that is) selects it instead;
-  adding the folder that holds one that's there puts it in that one's place, with that one inside its tree.
+  adding the folder that holds one that's there puts it in that one's place, with that one inside its tree, and a folder
+  selected inside it stays selected.
 - **Removing:** **Remove from Sidebar** in its context menu, or ⌫ with it selected. The files are never touched.
 - **The tree:** each folder with subfolders has a disclosure triangle. → opens and ← closes the selected folder, like
   Finder; ⌥-click on a triangle opens or closes everything under it. Subfolders are in Finder's order
