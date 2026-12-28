@@ -1,11 +1,16 @@
 import AppKit
 import PlayerCore
 
-/// App lifecycle hooks SwiftUI doesn't cover: saving on quit, quitting when the window closes, re-reading the folder
-/// when the app becomes active, and keys handled before the menus (Space, the Controls shortcuts).
+/// The app's model and its one window, and the lifecycle hooks SwiftUI doesn't cover: saving on quit, quitting when the
+/// window closes, re-reading the folder when the app becomes active, and keys handled before the menus (Space, the
+/// Controls shortcuts).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var model: AppModel?
+    lazy var model = AppModel()
+    let sidebar = SidebarState()
+    private var window: NSWindow?
+    /// The model has started: a folder opened now opens at once.
+    private var started = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installKeyMonitor()
@@ -17,11 +22,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         default: break
         }
         #endif
+        showWindow()
+        Task {
+            await model.start(opening: pendingFolder)
+            pendingFolder = nil
+            started = true
+        }
+    }
+
+    /// The one window (docs/design/v2-simple.md §1), in AppKit: a SwiftUI window would work out its whole content's size
+    /// limits again on every change (§8). It keeps the frame the window had (the same autosave name as before).
+    private func showWindow() {
+        NSWindow.allowsAutomaticWindowTabbing = false // one window: no tab items in the menus
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 692),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false
+        )
+        window.identifier = NSUserInterfaceItemIdentifier("main") // the key monitor and the window lookups go by it
+        window.title = String(localized: "Simple Music Player")
+        window.isReleasedWhenClosed = false
+        window.contentViewController = WindowLayoutController(app: model, sidebar: sidebar)
+        window.contentMinSize = NSSize(width: 900, height: 640)
+        window.setContentSize(NSSize(width: 900, height: 692))
+        window.center()
+        window.setFrameAutosaveName("main")
+        window.makeKeyAndOrderFront(nil)
+        self.window = window
+        model.browser.follow(model.player)
+        // The saved state was damaged and set aside: said once, at launch (§3).
+        if model.store.recoveredFromDamage {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Your saved loops couldn’t be opened, so the app started fresh. The old file was kept.")
+            alert.addButton(withTitle: String(localized: "OK"))
+            alert.beginSheetModal(for: window)
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Log.app.notice("Quitting")
-        model?.saveState()
+        model.saveState()
         return .terminateNow
     }
 
@@ -29,16 +68,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        model?.refresh()
+        model.refresh()
     }
 
     /// A folder dropped on the Dock icon opens like Open Folder… (files are ignored: the app plays folders).
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let folder = urls.first(where: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }) else { return }
-        if let model { model.open(folder) } else { pendingFolder = folder }
+        if started { model.open(folder) } else { pendingFolder = folder }
     }
 
-    /// A folder opened before the window's task wired up the model.
+    /// A folder opened before the model started.
     var pendingFolder: URL?
 
     /// Keys handled before AppKit's menu search, in the main window: Space plays or pauses even when the track list

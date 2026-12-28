@@ -34,8 +34,6 @@ struct SidebarView: View {
                 Button("Remove from Sidebar") { browser.remove(path) }
             }
         }
-        // ⌫ removes the selected folder you added while the sidebar has focus (File › Remove from Sidebar).
-        .focusedValue(\.sidebarFolder, browser.selection.flatMap { path in browser.roots.contains { $0.id == path } ? path : nil })
         .safeAreaInset(edge: .bottom) {
             HStack {
                 Button { FolderPanel.choose(for: app) } label: { Image(systemName: "plus").padding(4) }
@@ -48,11 +46,6 @@ struct SidebarView: View {
             .padding(.horizontal, 10).padding(.bottom, 8)
         }
     }
-}
-
-extension FocusedValues {
-    /// The sidebar folder you added that's selected while the sidebar has focus: what File › Remove from Sidebar removes.
-    @Entry var sidebarFolder: FolderBrowser.Root.ID?
 }
 
 /// A folder and, when it's open, the folders below it that have audio.

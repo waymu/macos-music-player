@@ -36,6 +36,14 @@ final class FolderBrowser {
     }
     /// Whether the sidebar has folders: the window reads this, not `roots`, which changes with every read.
     private(set) var hasFolders = false
+    /// The sidebar has the keyboard focus (the window follows its first responder).
+    var sidebarHasFocus = false
+    /// The sidebar folder you added that's selected while the sidebar has focus: what File › Remove from Sidebar (⌫)
+    /// removes, so ⌫ elsewhere doesn't.
+    var focusedSidebarFolder: Root.ID? {
+        guard sidebarHasFocus, let selection, roots.contains(where: { $0.id == selection }) else { return nil }
+        return selection
+    }
     /// The selected folder (a sidebar folder or one below it), by path.
     private(set) var selection: String?
     /// The selected folder's list: every audio file below it, in order.

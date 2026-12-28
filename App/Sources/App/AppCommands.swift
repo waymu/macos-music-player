@@ -14,7 +14,7 @@ struct AppCommands: Commands {
     /// While a text field is being edited, Space and the arrow shortcuts reach it.
     private var isTyping: Bool { model.textInput.isEditingText }
     /// A folder you added, selected in the sidebar while it has focus (so ⌫ there doesn't reach Delete Loop).
-    @FocusedValue(\.sidebarFolder) private var sidebarFolder
+    private var sidebarFolder: FolderBrowser.Root.ID? { model.browser.focusedSidebarFolder }
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {

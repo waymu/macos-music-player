@@ -1,61 +1,6 @@
 import AppKit
 import PlayerCore
 import SwiftUI
-import UniformTypeIdentifiers
-
-/// The one window (docs/design/v2-simple.md §1): the sidebar of folders, the track list, the practice bar. The title bar
-/// has only the sidebar toggle, next to the window's buttons, and the title: the selected folder's name.
-struct MainWindow: View {
-    @Environment(AppModel.self) private var app
-    @State private var isDropTargeted = false
-    /// "Drop the folder that holds your files…", for a few seconds after files were dropped.
-    @State private var showsDropHint = false
-    @State private var hidingDropHint: Task<Void, Never>?
-    /// The saved state was damaged and set aside: said once, at launch (§3).
-    @State private var showsDamagedStateAlert = false
-
-    var body: some View {
-        WindowLayout(app: app)
-            .ignoresSafeArea() // the sidebar reaches up beside the window's buttons; each part keeps its own insets
-            .frame(minWidth: 900, minHeight: 640)
-            .alert("Your saved loops couldn’t be opened, so the app started fresh. The old file was kept.", isPresented: $showsDamagedStateAlert) {
-                Button("OK") {}
-            }
-            .onAppear {
-                showsDamagedStateAlert = app.store.recoveredFromDamage
-                app.browser.follow(app.player)
-            }
-            .dropDestination(for: URL.self) { urls, _ in drop(urls) } isTargeted: { isDropTargeted = $0 }
-            .overlay {
-                if isDropTargeted {
-                    RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor, lineWidth: 3).padding(4)
-                        .overlay { Text("Drop to add this folder").font(.title3).padding(8).background(.regularMaterial, in: .capsule) }
-                        .allowsHitTesting(false)
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if showsDropHint {
-                    Text("Drop the folder that holds your files, not the files themselves.")
-                        .padding(10).background(.regularMaterial, in: .capsule).padding(.bottom, 24)
-                }
-            }
-    }
-
-    private func drop(_ urls: [URL]) -> Bool {
-        let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
-        guard folders.isEmpty else {
-            folders.forEach(app.open)
-            return true
-        }
-        showsDropHint = true
-        hidingDropHint?.cancel() // another drop of files shows it for 4 s again
-        hidingDropHint = Task {
-            try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled { showsDropHint = false }
-        }
-        return false
-    }
-}
 
 /// The sidebar's width (§1): 220 pt at first, then as you leave it, within 180–320 pt.
 enum Sidebar {
