@@ -1,8 +1,7 @@
 import Foundation
 import PlayerCore
 
-/// The waveforms the loop editor shows, shared by its surfaces: the Loops panel's strip and the Edit Loops… window
-/// (docs/design/loop-waveform-editor.md §7.3–7.5).
+/// The waveforms the loop editor shows, shared by its surfaces: the Loops panel's strip and the Edit Loops… window.
 ///
 /// One analysis runs per song however many surfaces show it. A surface subscribes while it's visible and gets every
 /// update: the peaks decoded so far while loading, then the whole waveform. When the last subscriber leaves before

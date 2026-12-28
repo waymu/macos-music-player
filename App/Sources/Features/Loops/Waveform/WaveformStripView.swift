@@ -1,7 +1,7 @@
 import AppKit
 import PlayerCore
 
-/// The practice bar's waveform (docs/design/v2-simple.md §1.3): the 96 pt lane and, below it, the overview strip
+/// The practice bar's waveform (docs/design/v2-simple.md §1.4): the 96 pt lane and, below it, the overview strip
 /// (shown only when zoomed in; its row is always kept), as two subviews with their own accessibility frames; and the
 /// re-sync timer and display link that move the playhead.
 ///

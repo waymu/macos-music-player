@@ -1,7 +1,7 @@
 import Foundation
 import PlayerCore
 
-/// Pure text, parsing and number rules of the Loops UI (docs/design/ab-repeat.md §3, §5, §7).
+/// Pure text, parsing and number rules of the Loops UI (docs/design/v2-simple.md §1.4, §2).
 ///
 /// No SwiftUI and no player access: every function maps plain values to plain values, so the rules can
 /// be unit-tested. Copy is final English from the spec and goes through the String Catalog.

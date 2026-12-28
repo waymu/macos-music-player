@@ -1,8 +1,8 @@
 import AppKit
 import PlayerCore
 
-/// The waveform lane's overlays (docs/design/loop-waveform-editor.md §3.5, §4.1, §4.6): the draft with its inline Add
-/// Loop button, the ruler scrub's ghost playhead, the rubber band's offset and the Follow button.
+/// The waveform lane's overlays: the draft with its inline Add Loop button, the ruler scrub's ghost playhead, the
+/// rubber band's offset and the Follow button.
 extension WaveformLaneView {
     // MARK: A new loop being dragged out
 

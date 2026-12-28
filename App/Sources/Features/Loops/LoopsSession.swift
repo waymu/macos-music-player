@@ -19,7 +19,7 @@ final class LoopsSession {
     }
 
     /// The selected loop, shared by the panel's list, its waveform, the Edit Loops window and the Loops menu
-    /// (docs/design/loop-waveform-editor.md §7.5). It belongs to one song: read it through ``selection(in:)``.
+    /// (docs/design/v2-simple.md §1.4). It belongs to one song: read it through ``selection(in:)``.
     private(set) var selection: CreatedLoop?
 
     /// The selected loop of `trackID`'s loops, if the selection belongs to that song.
@@ -124,7 +124,7 @@ final class LoopUndoCoordinator {
 
     /// Makes `undoManager` (the window being edited) the owner of loop undo: steps restore whole snapshots, so an old
     /// step left in another window would wipe this edit. Loop steps go from every other manager (the panel and the Edit
-    /// Loops window each have one; docs/design/loop-waveform-editor.md §7.6).
+    /// Loops window each have one).
     func claim(_ undoManager: UndoManager) {
         if !managers.contains(where: { $0.value === undoManager }) {
             managers.removeAll { $0.value == nil }

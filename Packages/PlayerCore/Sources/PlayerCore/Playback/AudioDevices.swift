@@ -2,7 +2,8 @@ import CoreAudio
 import Foundation
 
 /// Where sound goes: the default output device, and whether it's personal listening (the headphone jack,
-/// AirPods or other Bluetooth audio), which pauses when it goes away (docs/design/output-devices.md).
+/// AirPods or other Bluetooth audio), which pauses when it goes away. Only leaving a personal route pauses, whatever
+/// takes over (a display's speakers too), so a configuration change on the same speakers doesn't.
 public struct OutputRoute: Equatable, Sendable {
     public var deviceID: UInt32?
     public var isPersonal: Bool
