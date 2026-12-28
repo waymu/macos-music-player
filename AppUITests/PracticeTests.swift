@@ -22,6 +22,17 @@ final class PracticeTests: PracticeTestCase {
     func testTheSidebarTreeAndTheRecursiveListPlayAcrossSubfolders() {
         XCTAssertEqual(app.windows.firstMatch.title, "Course", "the window is named after the selected folder")
         waitFor(sidebarFolder("Course"), "the course in the sidebar")
+        // One sidebar toggle, in the same place whether the sidebar shows or not, and no toolbar to overflow (§1).
+        let toggle = element("window.sidebarToggle"), toggles = app.windows.firstMatch.buttons.matching(NSPredicate(format: "label ENDSWITH ' Sidebar'"))
+        let place = toggle.frame.minX
+        toggle.click()
+        waitForDisappearance(element("sidebar.list"), "the sidebar, hidden")
+        XCTAssertEqual(toggles.count, 1, "one toggle while the sidebar is hidden")
+        XCTAssertEqual(toggle.frame.minX, place, "in the same place")
+        XCTAssertEqual(app.windows.firstMatch.toolbars.count, 0, "nothing that can overflow")
+        app.typeKey("s", modifierFlags: [.control, .command]) // View › Show Sidebar
+        waitFor(sidebarFolder("Course"), "the sidebar again")
+        XCTAssertEqual(toggles.count, 1, "one toggle while it shows")
         XCTAssertGreaterThan(element("sidebar.list").frame.width, 170, "a sidebar saved at 120 pt opens at 220 (§1)")
         let everything = ["1 Greetings", "2 Numbers", "10 Shopping", "broken", "1 Dialogue", "2 Review", "1 Bonus", "さくら"]
         waitUntil("the course's list: every file below it, in order (is \(trackNames))") { self.trackNames == everything }

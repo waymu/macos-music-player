@@ -20,7 +20,7 @@ above the bar to make it taller.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ ● ● ●  [sidebar toggle]              Lesson 3                                  │ title only, no buttons
+│ ● ● ● [sidebar toggle]                    Lesson 3                             │ the one toggle; the title
 ├───────────────────────┬──────────────────────────────────────────────────────┤
 │ FOLDERS               │  00 Introduction                                      │
 │ ▾ Japanese Course     │  01 Greetings                                         │ the track list
@@ -44,8 +44,10 @@ above the bar to make it taller.
 The sketch shows the user's example: loops X, Y and Z (numbered 1, 2, 3), each played 3 times with 1 s between plays,
 and 2 s between loops. Playback is in Y's pause after its first play.
 
-### 1.1 Header (the toolbar)
-- Only the standard sidebar toggle. No Back button, no path, no Open Folder… button.
+### 1.1 Header (the title bar)
+- One sidebar toggle, next to the window's buttons, in the same place whether the sidebar shows or not; View › Show/Hide
+  Sidebar (⌃⌘S) and dragging the sidebar closed do the same, and it's remembered. No toolbar: nothing else to show,
+  and nothing that can overflow into a "»" while the sidebar opens. No Back button, no path, no Open Folder… button.
 - The window title is the selected folder's name.
 
 ### 1.2 The sidebar: your folders, as trees (like Finder)

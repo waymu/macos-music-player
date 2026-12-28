@@ -3,8 +3,8 @@ import PlayerCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The one window (docs/design/v2-simple.md §1): the sidebar of folders, the track list, the practice bar. The toolbar
-/// has only the sidebar toggle; the title is the selected folder's name.
+/// The one window (docs/design/v2-simple.md §1): the sidebar of folders, the track list, the practice bar. The title bar
+/// has only the sidebar toggle, next to the window's buttons, and the title: the selected folder's name.
 struct MainWindow: View {
     @Environment(AppModel.self) private var app
     @Environment(FolderBrowser.self) private var browser
@@ -17,20 +17,30 @@ struct MainWindow: View {
     /// The content's height, for the practice bar's loop list (the track list keeps three rows).
     @State private var windowHeight: CGFloat = 640
     @State private var sidebarWidth: CGFloat?
+    /// Whether the sidebar shows: one toggle of ours drives it, as do View › Hide Sidebar (⌃⌘S) and dragging it closed.
+    @State private var columns: NavigationSplitViewVisibility = .all
+    @State private var toggle: SidebarToggle?
     @State private var savingWidth: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 0) {
-            NavigationSplitView {
+            NavigationSplitView(columnVisibility: $columns) {
                 SidebarView()
                     .navigationSplitViewColumnWidth(
                         min: Sidebar.widths.lowerBound, ideal: Sidebar.firstWidth(saved: app.store.state.sidebarWidth),
                         max: Sidebar.widths.upperBound
                     )
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { saveSidebarWidth($0) }
+                    // The split view's own toggle moves with the sidebar's edge (and macOS 27 adds another one when
+                    // it's hidden): ours stays next to the window's buttons.
+                    .toolbar(removing: .sidebarToggle)
             } detail: {
                 DetailView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .onChange(of: columns) {
+                app.store.update { $0.sidebarHidden = columns == .detailOnly }
+                toggle?.isSidebarHidden = columns == .detailOnly
             }
             if browser.hasFolders {
                 PracticeBar(windowHeight: windowHeight) // its own divider on top sets its height
@@ -43,6 +53,15 @@ struct MainWindow: View {
             Button("OK") {}
         }
         .onAppear {
+            if app.store.state.sidebarHidden { columns = .detailOnly }
+            if toggle == nil, let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) {
+                let toggle = SidebarToggle { [columns = $columns] in
+                    withAnimation { columns.wrappedValue = columns.wrappedValue == .detailOnly ? .all : .detailOnly }
+                }
+                toggle.isSidebarHidden = columns == .detailOnly
+                window.addTitlebarAccessoryViewController(toggle)
+                self.toggle = toggle
+            }
             showsDamagedStateAlert = app.store.recoveredFromDamage
             browser.follow(app.player)
         }
@@ -97,6 +116,41 @@ private enum Sidebar {
     static func firstWidth(saved: Double?) -> CGFloat {
         saved.map { min(max(CGFloat($0), widths.lowerBound), widths.upperBound) } ?? 220
     }
+}
+
+/// The window's one sidebar toggle (§1), next to its buttons whether the sidebar shows or not. The split view's own
+/// moves with the sidebar's edge, and macOS 27 adds a second one while the sidebar is hidden; this one is ours.
+private final class SidebarToggle: NSTitlebarAccessoryViewController {
+    private let button = NSButton()
+    private let toggled: () -> Void
+    var isSidebarHidden = false {
+        didSet {
+            let title = isSidebarHidden ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
+            button.setAccessibilityLabel(title)
+            button.toolTip = title
+        }
+    }
+
+    init(toggled: @escaping () -> Void) {
+        self.toggled = toggled
+        super.init(nibName: nil, bundle: nil)
+        button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: nil)
+        button.bezelStyle = .toolbar
+        button.target = self
+        button.action = #selector(toggle)
+        button.setAccessibilityIdentifier("window.sidebarToggle")
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 44, height: 28))
+        button.frame = container.bounds
+        button.autoresizingMask = [.width, .height]
+        container.addSubview(button)
+        view = container
+        layoutAttribute = .leading
+        isSidebarHidden = false
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func toggle() { toggled() }
 }
 
 /// What the detail column shows, and the window's title: their own view, so a folder selection doesn't re-evaluate
