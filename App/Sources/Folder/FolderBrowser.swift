@@ -48,7 +48,8 @@ final class FolderBrowser {
     var selectedName: String? { selection.map { URL(fileURLWithPath: $0).lastPathComponent } }
 
     @ObservationIgnored private let store: StateStore
-    @ObservationIgnored private var scans: [String: Task<ScannedFolder?, Never>] = [:]
+    /// Each sidebar folder's read in progress, until its result is in `roots`.
+    @ObservationIgnored private var scans: [String: Task<Void, Never>] = [:]
     /// When each sidebar folder was last read: clicking around inside it doesn't read it again for a moment.
     @ObservationIgnored private var lastRead: [String: ContinuousClock.Instant] = [:]
     /// Rows that came into view and need their length, and the task loading them.
@@ -160,10 +161,10 @@ final class FolderBrowser {
         scrollTarget = track.id
     }
 
-    /// The tracks under `folder` once its sidebar folder has been read (the queue at launch), or `[]`.
+    /// The tracks under `folder` once its sidebar folder has been read (the queue at launch), or `[]`. A read that's
+    /// replaced meanwhile (the app became active) is waited out, and so is the one that replaced it.
     func tracks(inFolder folder: String) async -> [Track] {
-        guard let id = root(containing: folder)?.id else { return [] }
-        if let scan = scans[id] { _ = await scan.value }
+        while let id = root(containing: folder)?.id, let scan = scans[id] { await scan.value }
         return root(containing: folder)?.scan?.folder(at: folder)?.tracks ?? []
     }
 
@@ -245,17 +246,16 @@ final class FolderBrowser {
         scans[id]?.cancel()
         let started = ContinuousClock.now
         let firstRead = roots[index].scan == nil
-        let scan = Task.detached(priority: .userInitiated) { [weak self] () -> ScannedFolder? in
+        let read = Task.detached(priority: .userInitiated) { [weak self] () -> ScannedFolder? in
             guard (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil else { return nil }
             return FolderListing.scan(url) { found in
                 guard firstRead else { return }
                 Task { @MainActor in self?.found(found, in: id) }
             }
         }
-        scans[id] = scan
-        Task {
-            let result = await scan.value
-            guard !scan.isCancelled, let index = roots.firstIndex(where: { $0.id == id }) else { return }
+        scans[id] = Task {
+            let result = await withTaskCancellationHandler { await read.value } onCancel: { read.cancel() }
+            guard !Task.isCancelled, let index = roots.firstIndex(where: { $0.id == id }) else { return }
             scans[id] = nil
             lastRead[id] = .now
             if let result {

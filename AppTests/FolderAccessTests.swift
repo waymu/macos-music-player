@@ -39,6 +39,27 @@ struct FolderAccessTests {
         #expect(browser.roots.isEmpty && browser.selection == nil && browser.tracks.isEmpty, "the files stay; the sidebar forgets")
     }
 
+    /// The app became active while the queue's folder was still being read at launch, so it's read again: the queue's
+    /// list waits for that read instead of coming back empty (§6).
+    @Test func theQueuesListWaitsOutAReadThatsReplaced() async throws {
+        let folder = try makeFolder(["Lesson 1/01.mp3", "Lesson 1/02.mp3", "Lesson 2/01.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = StateStore(fileURL: nil)
+        let before = FolderBrowser(store: store)
+        before.add(folder)
+        await waitUntil { before.tracks.count == 3 }
+        before.show(folder.appending(path: "Lesson 2", directoryHint: .isDirectory))
+        before.startedPlayingSelection()
+
+        let after = FolderBrowser(store: store)
+        after.restore()
+        let queue = Task { await after.tracks(inFolder: after.queueFolder ?? "") }
+        await Task.yield()
+        after.refresh()
+        #expect(await queue.value.map(\.id) == [folder.appending(path: "Lesson 2/01.mp3").libraryPath])
+        #expect(await after.tracks(inFolder: folder.libraryPath).count == 3, "and once it's read, at once")
+    }
+
     /// "/" is its own parent: opening down to a folder in it stops there instead of walking up forever.
     @Test func aFolderInsideTheWholeDiskIsSelectedWithTheFoldersAboveItOpen() {
         let store = StateStore(fileURL: nil)
