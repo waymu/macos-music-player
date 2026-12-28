@@ -9,14 +9,14 @@ import SwiftUI
 @MainActor
 struct LoopActions {
     let player: PlayerController
+    let loops: LoopsModel
     let undoManager: UndoManager?
 
-    private var session: LoopsSession { .shared }
     private var trackID: Track.ID? { player.currentTrack?.id }
 
     /// Actions for menu commands, which have no SwiftUI environment: they use the main window's undo manager.
-    static func forMenu(_ player: PlayerController) -> LoopActions {
-        LoopActions(player: player, undoManager: NSApp.mainWindow?.undoManager ?? NSApp.keyWindow?.undoManager)
+    static func forMenu(_ model: AppModel) -> LoopActions {
+        LoopActions(player: model.player, loops: model.loops, undoManager: NSApp.mainWindow?.undoManager ?? NSApp.keyWindow?.undoManager)
     }
 
     /// The marked start, while Set Start → Set End is in progress.
@@ -38,7 +38,7 @@ struct LoopActions {
 
     /// Start Loop Here: marks 0.2 s before the playhead (pressing again moves the mark).
     func markStart() {
-        session.clearTooShortHint()
+        loops.clearTooShortHint()
         player.markLoopStart()
         if let markedStart { announce(LoopText.announcementStartMarked(markedStart)) }
     }
@@ -48,7 +48,7 @@ struct LoopActions {
     func markEnd() -> LoopSection.ID? {
         guard let start = markedStart, let trackID else { return nil }
         guard abs(player.currentTime - start) >= LoopSection.minimumLength else {
-            session.flashTooShortHint()
+            loops.flashTooShortHint()
             announce(LoopText.tooShort)
             return nil
         }
@@ -137,12 +137,12 @@ struct LoopActions {
 
     private func didCreate(_ id: LoopSection.ID, in trackID: Track.ID, before: TrackLoops?) {
         register(before, trackID, .add)
-        session.select(id, in: trackID) // the new loop is selected (§2.2)
+        loops.select(id, in: trackID) // the new loop is selected (§2.2)
         announce(String(localized: "\(LoopPhase.name(id, player.loops(for: trackID))) made"))
     }
 
     private func register(_ before: TrackLoops?, _ trackID: Track.ID, _ action: LoopUndoAction, coalescingKey: String? = nil) {
-        session.undo.registerEdit(restoring: before, trackID: trackID, action: action, coalescingKey: coalescingKey, undoManager: undoManager, player: player)
+        loops.undo.registerEdit(restoring: before, trackID: trackID, action: action, coalescingKey: coalescingKey, undoManager: undoManager, player: player)
     }
 
     private func announce(_ text: String) {

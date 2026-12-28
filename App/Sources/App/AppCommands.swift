@@ -12,7 +12,7 @@ struct AppCommands: Commands {
     private var player: PlayerController { model.player }
     private var hasFile: Bool { player.currentTrack != nil }
     /// While a text field is being edited, Space and the arrow shortcuts reach it.
-    private var isTyping: Bool { LoopsSession.shared.textInput.isEditingText }
+    private var isTyping: Bool { model.textInput.isEditingText }
     /// A folder you added, selected in the sidebar while it has focus (so ⌫ there doesn't reach Delete Loop).
     @FocusedValue(\.sidebarFolder) private var sidebarFolder
 
@@ -43,16 +43,16 @@ struct AppCommands: Commands {
             Divider()
             Menu("Loops") {
                 item(.loopsOnOff)
-                Button("Start Loop Here") { LoopActions.forMenu(player).markStart() }
+                Button("Start Loop Here") { LoopActions.forMenu(model).markStart() }
                     .keyboardShortcut("[", modifiers: [.command, .option])
-                Button("End Loop Here") { LoopActions.forMenu(player).markEnd() }
+                Button("End Loop Here") { LoopActions.forMenu(model).markEnd() }
                     .keyboardShortcut("]", modifiers: [.command, .option])
                 item(.nextLoop)
                 item(.previousLoop)
                 Divider()
                 Button("Delete Loop") { model.waveform.deleteSelectedLoop(undoManager: NSApp.keyWindow?.undoManager) }
                     .keyboardShortcut(.delete, modifiers: [])
-                    .disabled(player.currentTrack.flatMap { LoopsSession.shared.selection(in: $0.id) } == nil)
+                    .disabled(player.currentTrack.flatMap { model.loops.selection(in: $0.id) } == nil)
             }
             .disabled(isTyping || !hasFile)
             Menu("Speed") {
@@ -123,7 +123,7 @@ enum ControlShortcut: CaseIterable {
     /// While its menu item is disabled, the key press goes on as usual (to a text field being edited, say).
     @MainActor func isEnabled(_ model: AppModel) -> Bool {
         let hasFile = model.player.currentTrack != nil
-        let isTyping = LoopsSession.shared.textInput.isEditingText
+        let isTyping = model.textInput.isEditingText
         return switch self {
         case .nextFile: !isTyping && model.player.hasNext
         case .previousFile, .loopsOnOff, .nextLoop, .previousLoop: !isTyping && hasFile
@@ -138,7 +138,7 @@ enum ControlShortcut: CaseIterable {
         case .previousFile: player.previous()
         case .back5Seconds: player.skipBackward()
         case .forward5Seconds: player.skipForward()
-        case .loopsOnOff: LoopActions.forMenu(player).setEnabled(player.currentLoops?.isEnabled != true)
+        case .loopsOnOff: LoopActions.forMenu(model).setEnabled(player.currentLoops?.isEnabled != true)
         case .nextLoop: player.nextLoopSection()
         case .previousLoop: player.previousLoopSection()
         }

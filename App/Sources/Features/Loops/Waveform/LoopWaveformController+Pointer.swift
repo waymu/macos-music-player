@@ -64,14 +64,14 @@ extension LoopWaveformController {
         case .seek(let time):
             player.seek(to: time)
         case .select(let id, let edge):
-            LoopsSession.shared.select(id, in: trackID)
+            loops.select(id, in: trackID)
             selectedEdge = edge
         case .create(let range):
             selectedEdge = nil
             actions(undoManager).createLoop(from: range.lowerBound, to: range.upperBound)
         case .update(let id, let range, let action):
             if case .loop(let hit) = gesture.target, hit.part != .body { selectedEdge = hit.part }
-            LoopsSession.shared.select(id, in: trackID)
+            loops.select(id, in: trackID)
             actions(undoManager).update(id, in: trackID, duration: viewport.duration, action: action) {
                 $0.start = range.lowerBound
                 $0.end = range.upperBound
@@ -87,7 +87,7 @@ extension LoopWaveformController {
         guard content.isInteractive, let trackID = content.trackID,
               let hit = viewport.hitTest(x: x, sections: playableSections, selected: content.selection, edgeTolerance: WaveformGesture.edgeTolerance)
         else { return }
-        LoopsSession.shared.select(hit.sectionID, in: trackID)
+        loops.select(hit.sectionID, in: trackID)
         player.playLoopSection(hit.sectionID)
         onChange?(.pointer)
     }
@@ -112,7 +112,7 @@ extension LoopWaveformController {
             return true
         }
         if let trackID = content.trackID, content.selection != nil {
-            LoopsSession.shared.select(nil, in: trackID)
+            loops.select(nil, in: trackID)
             return true
         }
         return false
@@ -128,6 +128,6 @@ extension LoopWaveformController {
 
     /// Loop actions with the surface's undo manager (the SwiftUI one), else `fallback` (the window's).
     func actions(_ fallback: UndoManager?) -> LoopActions {
-        LoopActions(player: player, undoManager: undoManager ?? fallback)
+        LoopActions(player: player, loops: loops, undoManager: undoManager ?? fallback)
     }
 }

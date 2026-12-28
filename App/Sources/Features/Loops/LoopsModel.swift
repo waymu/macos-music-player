@@ -2,15 +2,22 @@ import AppKit
 import Observation
 import PlayerCore
 
-/// Loops UI state shared by the practice bar, its waveform and the Controls menu.
-///
-/// One instance, because the Loops UI lives in the app's single main window and the menu commands
-/// can't reach the window's view state. It only holds UI hand-offs; the loops themselves live in
-/// `PlayerController`.
+/// The loops model (docs/design/v2-simple.md §2): the current file's loops and the loop playing now (kept by the
+/// player, which plays them), the selected loop, undo for loop edits and the "too short" hint. The bar gets it from
+/// the environment; the waveform and the menus from the app's model.
 @MainActor
 @Observable
-final class LoopsSession {
-    static let shared = LoopsSession()
+final class LoopsModel {
+    @ObservationIgnored let player: PlayerController
+
+    init(player: PlayerController) {
+        self.player = player
+    }
+
+    /// The current file's loops, if it has any.
+    var loops: TrackLoops? { player.currentLoops }
+    /// The loop playing now (also during its lead-in and pauses), while the file's loops are on.
+    var activeLoopID: LoopSection.ID? { player.activeLoopSectionID }
 
     /// A loop of a file: the selection.
     struct CreatedLoop: Equatable {
@@ -32,18 +39,13 @@ final class LoopsSession {
         let new = loopID.map { CreatedLoop(trackID: trackID, loopID: $0) }
         if new != selection { selection = new }
     }
+
     /// `true` for 3 s after End Loop Here would have made a loop under half a second: the status line says so (§2.3).
     private(set) var showsTooShortHint = false
 
     /// Undo for loop edits.
     @ObservationIgnored let undo = LoopUndoCoordinator()
-    /// Whether a text field is being edited, so ⇧⌘←/→ reach it.
-    @ObservationIgnored let textInput = TextInputMonitor()
     @ObservationIgnored private var tooShortTask: Task<Void, Never>?
-
-    private init() {
-        textInput.start()
-    }
 
     func flashTooShortHint() {
         showsTooShortHint = true

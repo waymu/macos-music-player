@@ -93,13 +93,13 @@ final class BarLayout {
 private struct BarDivider: View {
     let windowHeight: CGFloat
     let layout: BarLayout
-    @Environment(PlayerController.self) private var player
+    @Environment(LoopsModel.self) private var model
     /// The loop list's height set with the divider; 0 fits the loops (remembered; double-click the divider to fit).
     @AppStorage("practiceBar.listHeight") private var customListHeight: Double = 0
     @State private var dragStartHeight: CGFloat?
 
     private var listHeight: CGFloat {
-        PracticeBar.loopListHeight(count: player.currentLoops?.sections.count ?? 0, custom: customListHeight,
+        PracticeBar.loopListHeight(count: model.loops?.sections.count ?? 0, custom: customListHeight,
                                    dragged: layout.draggedHeight, windowHeight: windowHeight)
     }
 
@@ -204,12 +204,13 @@ private struct BarWaveform: View {
     let track: Track
     @Environment(AppModel.self) private var app
     @Environment(PlayerController.self) private var player
+    @Environment(LoopsModel.self) private var model
 
     var body: some View {
         LoopWaveformStrip(
             controller: app.waveform, track: track, duration: player.duration,
-            content: .init(trackID: track.id, loops: player.currentLoops, activeLoopID: player.activeLoopSectionID,
-                           selection: LoopsSession.shared.selection(in: track.id), isInteractive: player.duration >= 1)
+            content: .init(trackID: track.id, loops: model.loops, activeLoopID: model.activeLoopID,
+                           selection: model.selection(in: track.id), isInteractive: player.duration >= 1)
         )
     }
 }

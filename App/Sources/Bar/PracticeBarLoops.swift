@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The practice bar's loop rows (docs/design/v2-simple.md §1.4, rows 4–5): the file's Loops switch, its pause between
 /// loops and the status line; then every loop, one line each in time order, edited in place. Selection is shared with
-/// the waveform through ``LoopsSession``. What changes while playing (the playing loop's ▶, the selection, the status
+/// the waveform through ``LoopsModel``. What changes while playing (the playing loop's ▶, the selection, the status
 /// line) is read by small views of its own, so a loop starting doesn't evaluate every line again.
 struct PracticeBarLoops: View {
     let track: Track
@@ -16,6 +16,7 @@ struct PracticeBarLoops: View {
     static let fittedRows = 4
 
     @Environment(PlayerController.self) private var player
+    @Environment(LoopsModel.self) private var model
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("practiceBar.listHeight") private var customListHeight: Double = 0
@@ -41,12 +42,12 @@ struct PracticeBarLoops: View {
         count == 0 ? rowHeight : titlesHeight + CGFloat(min(count, fittedRows)) * rowHeight
     }
 
-    private var loops: TrackLoops? { player.currentLoops }
+    private var loops: TrackLoops? { model.loops }
     private var sections: [LoopSection] { loops?.sections ?? [] }
     private var listHeight: CGFloat {
         PracticeBar.loopListHeight(count: sections.count, custom: customListHeight, dragged: layout.draggedHeight, windowHeight: windowHeight)
     }
-    private var actions: LoopActions { LoopActions(player: player, undoManager: undoManager) }
+    private var actions: LoopActions { LoopActions(player: player, loops: model, undoManager: undoManager) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -177,6 +178,7 @@ private struct LoopLine: View, Equatable {
     let duration: TimeInterval
     let focus: FocusState<PracticeBarLoops.Field?>.Binding
     @Environment(PlayerController.self) private var player
+    @Environment(LoopsModel.self) private var model
     @Environment(\.undoManager) private var undoManager
 
     private typealias Column = PracticeBarLoops.Column
@@ -185,7 +187,7 @@ private struct LoopLine: View, Equatable {
         lhs.section == rhs.section && lhs.index == rhs.index && lhs.trackID == rhs.trackID && lhs.duration == rhs.duration
     }
 
-    private var actions: LoopActions { LoopActions(player: player, undoManager: undoManager) }
+    private var actions: LoopActions { LoopActions(player: player, loops: model, undoManager: undoManager) }
 
     var body: some View {
         let name = String(localized: "Loop \(index + 1)")
@@ -235,7 +237,7 @@ private struct LoopLine: View, Equatable {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { actions.play(section.id) }
         // At once, not after the double-click wait.
-        .simultaneousGesture(TapGesture().onEnded { LoopsSession.shared.select(section.id, in: trackID) })
+        .simultaneousGesture(TapGesture().onEnded { model.select(section.id, in: trackID) })
         .contextMenu {
             Button(section.isEnabled ? "Turn Off" : "Turn On") {
                 actions.setLoop(section.id, enabled: !section.isEnabled, in: trackID, duration: duration)
@@ -301,7 +303,7 @@ private struct LoopLine: View, Equatable {
     }
 
     private func delete(_ id: LoopSection.ID) {
-        if LoopsSession.shared.selection(in: trackID) == id { LoopsSession.shared.select(nil, in: trackID) }
+        if model.selection(in: trackID) == id { model.select(nil, in: trackID) }
         actions.delete(id)
     }
 }
@@ -310,10 +312,10 @@ private struct LoopLine: View, Equatable {
 private struct LoopNumber: View {
     let id: LoopSection.ID
     let number: Int
-    @Environment(PlayerController.self) private var player
+    @Environment(LoopsModel.self) private var model
 
     var body: some View {
-        let isPlaying = player.activeLoopSectionID == id
+        let isPlaying = model.activeLoopID == id
         Text(isPlaying ? "▶ \(number)" : "\(number)")
             .fontWeight(isPlaying ? .semibold : nil)
             .foregroundStyle(isPlaying ? Color(nsColor: LoopsStyle.activeLoopColor()) : .primary) // as its band on the waveform
@@ -324,19 +326,20 @@ private struct LoopNumber: View {
 private struct SelectionHighlight: View {
     let id: LoopSection.ID
     let trackID: Track.ID
+    @Environment(LoopsModel.self) private var model
 
     var body: some View {
-        LoopsSession.shared.selection(in: trackID) == id ? Color.accentColor.opacity(0.15) : .clear
+        model.selection(in: trackID) == id ? Color.accentColor.opacity(0.15) : .clear
     }
 }
 
 /// Calls `scroll` with the loop that starts playing, to bring its line into view.
 private struct ActiveLoopFollower: View {
     let scroll: (LoopSection.ID) -> Void
-    @Environment(PlayerController.self) private var player
+    @Environment(LoopsModel.self) private var model
 
     var body: some View {
-        Color.clear.onChange(of: player.activeLoopSectionID) { _, id in if let id { scroll(id) } }
+        Color.clear.onChange(of: model.activeLoopID) { _, id in if let id { scroll(id) } }
     }
 }
 
@@ -344,9 +347,10 @@ private struct ActiveLoopFollower: View {
 private struct SelectionFollower: View {
     let trackID: Track.ID
     let scroll: (LoopSection.ID?) -> Void
+    @Environment(LoopsModel.self) private var model
 
     var body: some View {
-        Color.clear.onChange(of: LoopsSession.shared.selection(in: trackID)) { _, id in scroll(id) }
+        Color.clear.onChange(of: model.selection(in: trackID)) { _, id in scroll(id) }
     }
 }
 
@@ -373,12 +377,13 @@ private struct LoopCheckboxStyle: ToggleStyle {
 private struct LoopStatusLine: View {
     let loops: TrackLoops?
     @Environment(PlayerController.self) private var player
+    @Environment(LoopsModel.self) private var model
 
     var body: some View {
         TimelineView(.playback(every: 0.5, paused: !player.isPlaying)) { _ in
             let _ = player.clock.seekRevision
             let phase = LoopPhase(state: player.loopState, status: player.loopStatus, loops: loops)
-            Text(LoopsSession.shared.showsTooShortHint ? LoopText.tooShort : LoopPhase.status(phase, loops: loops))
+            Text(model.showsTooShortHint ? LoopText.tooShort : LoopPhase.status(phase, loops: loops))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -386,7 +391,7 @@ private struct LoopStatusLine: View {
                 .accessibilityIdentifier("loops.status")
         }
         // VoiceOver hears the loop's number when playback moves to another loop (§5).
-        .onChange(of: player.activeLoopSectionID) { _, id in
+        .onChange(of: model.activeLoopID) { _, id in
             guard let id, player.isPlaying else { return }
             AccessibilityNotification.Announcement(LoopPhase.name(id, loops)).post()
         }

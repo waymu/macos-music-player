@@ -16,8 +16,12 @@ final class AppModel {
     let browser: FolderBrowser
     let updates: UpdateChecker
     @ObservationIgnored let waveforms: WaveformStore
+    /// The current file's loops, the selected one and loop undo.
+    let loops: LoopsModel
     /// The practice bar's waveform (one window, one bar): its zoom and selected loop, for the menus too.
     @ObservationIgnored let waveform: LoopWaveformController
+    /// Whether a text field is being edited, so Space and the arrow shortcuts reach it.
+    @ObservationIgnored let textInput = TextInputMonitor()
     @ObservationIgnored private var nowPlaying: NowPlayingService?
     @ObservationIgnored private var started = false
     @ObservationIgnored private let launchSignpost: OSSignpostIntervalState
@@ -38,7 +42,8 @@ final class AppModel {
         browser = FolderBrowser(store: store)
         updates = UpdateChecker(environment: environment, defaults: defaults)
         waveforms = WaveformStore(cacheDirectory: WaveformStore.cacheDirectory(for: environment))
-        waveform = LoopWaveformController(player: player, store: waveforms)
+        loops = LoopsModel(player: player)
+        waveform = LoopWaveformController(player: player, loops: loops, store: waveforms)
     }
 
     /// Reopens the folder and the last file (paused), or opens `folder` (dropped on the Dock icon at launch), and starts
@@ -46,6 +51,7 @@ final class AppModel {
     func start(opening folder: URL? = nil) async {
         guard !started else { return }
         started = true
+        textInput.start()
         browser.folderMoved = { [player] old, new in player.followMove(from: old, to: new) }
         browser.restore()
         if let folder = folder ?? environment.testFolder { browser.add(folder) }

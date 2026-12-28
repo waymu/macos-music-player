@@ -15,7 +15,7 @@ extension LoopWaveformController {
     @discardableResult
     func deleteSelectedLoop(undoManager: UndoManager?) -> Bool {
         guard let trackID = content.trackID, let id = content.selection else { return false }
-        LoopsSession.shared.select(nil, in: trackID)
+        loops.select(nil, in: trackID)
         actions(undoManager).delete(id)
         return true
     }

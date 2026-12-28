@@ -47,6 +47,8 @@ final class LoopWaveformController {
     var isFollowing = true
 
     @ObservationIgnored let player: PlayerController
+    /// The selected loop and loop undo, shared with the bar's loop list and the menus.
+    @ObservationIgnored let loops: LoopsModel
     @ObservationIgnored private let store: WaveformStore
     @ObservationIgnored var viewport = WaveformViewport(duration: 0, width: 0)
     @ObservationIgnored private(set) var waveform: WaveformStore.State = .loading(nil, fractionCompleted: 0)
@@ -95,8 +97,9 @@ final class LoopWaveformController {
     @ObservationIgnored var lastKeySeek: TimeInterval = 0
     @ObservationIgnored var isSeekScheduled = false
 
-    init(player: PlayerController, store: WaveformStore) {
+    init(player: PlayerController, loops: LoopsModel, store: WaveformStore) {
         self.player = player
+        self.loops = loops
         self.store = store
     }
 

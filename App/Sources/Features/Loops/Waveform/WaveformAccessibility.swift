@@ -90,6 +90,6 @@ final class WaveformAccessibility {
 
     func select(_ id: LoopSection.ID) {
         guard let trackID = controller.content.trackID else { return }
-        LoopsSession.shared.select(id, in: trackID)
+        controller.loops.select(id, in: trackID)
     }
 }
