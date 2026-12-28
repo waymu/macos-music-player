@@ -222,6 +222,19 @@ public final class AudioEngine: AudioOutput {
         }
     }
 
+    /// Opens `url` off the main actor for the ``load(_:at:)`` that follows (a file chosen in the list), so the main
+    /// actor doesn't wait for it; a file that can't be opened then fails its load at once.
+    public func prepareToLoad(_ url: URL) async {
+        guard openedAhead[url] == nil, failedAhead[url] == nil, !graph.isOffline else { return }
+        let opened = await Task.detached(priority: .userInitiated) {
+            OpenedFile(url: url, result: Result { () throws(AudioEngineError) in try AudioEngineError.openFile(url) })
+        }.value
+        switch opened.result {
+        case .success(let file): openedAhead[url] = file
+        case .failure(let error): failedAhead[url] = error
+        }
+    }
+
     public func openAhead(_ urls: [URL]) {
         openedAhead = openedAhead.filter { urls.contains($0.key) }
         failedAhead = failedAhead.filter { urls.contains($0.key) }

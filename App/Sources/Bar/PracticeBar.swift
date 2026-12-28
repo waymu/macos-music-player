@@ -9,7 +9,7 @@ import SwiftUI
 /// so a loop starting or a press of Play doesn't evaluate the whole bar again (the 16 ms budget, §8).
 struct PracticeBar: View {
     /// The window's content height: the loop list never grows into the track list's last three rows (§1.4).
-    let windowHeight: CGFloat
+    let room: BarRoom
     @Environment(PlayerController.self) private var player
     @State private var layout = BarLayout()
 
@@ -24,7 +24,7 @@ struct PracticeBar: View {
         Group {
             if let track = player.currentTrack {
                 VStack(spacing: 0) {
-                    BarDivider(windowHeight: windowHeight, layout: layout)
+                    BarDivider(room: room, layout: layout)
                     BarTitle(track: track)
                         .padding(.horizontal, 16)
                         .padding(.top, 6)
@@ -32,7 +32,7 @@ struct PracticeBar: View {
                     playbackRow
                     BarWaveform(track: track)
                         .padding(.horizontal, 16)
-                    PracticeBarLoops(track: track, layout: layout, windowHeight: windowHeight)
+                    PracticeBarLoops(track: track, layout: layout, room: room)
                 }
             } else {
                 emptyBar
@@ -89,9 +89,16 @@ final class BarLayout {
     var draggedHeight: CGFloat?
 }
 
+/// The window's content height, set by the window's layout when it changes (a resize, never per action): the loop
+/// list keeps the track list's three rows.
+@Observable
+final class BarRoom {
+    var windowHeight: CGFloat = 640
+}
+
 /// Above the bar: drag to set the loop list's height, double-click to fit the loops again (§1.4).
 private struct BarDivider: View {
-    let windowHeight: CGFloat
+    let room: BarRoom
     let layout: BarLayout
     @Environment(LoopsModel.self) private var model
     /// The loop list's height set with the divider; 0 fits the loops (remembered; double-click the divider to fit).
@@ -100,7 +107,7 @@ private struct BarDivider: View {
 
     private var listHeight: CGFloat {
         PracticeBar.loopListHeight(count: model.loops?.sections.count ?? 0, custom: customListHeight,
-                                   dragged: layout.draggedHeight, windowHeight: windowHeight)
+                                   dragged: layout.draggedHeight, windowHeight: room.windowHeight)
     }
 
     var body: some View {
@@ -115,7 +122,7 @@ private struct BarDivider: View {
                 .onChanged { drag in
                     let start = dragStartHeight ?? listHeight
                     dragStartHeight = start
-                    layout.draggedHeight = PracticeBar.clamped(start - drag.translation.height, windowHeight: windowHeight)
+                    layout.draggedHeight = PracticeBar.clamped(start - drag.translation.height, windowHeight: room.windowHeight)
                 }
                 .onEnded { _ in
                     if let dragged = layout.draggedHeight { customListHeight = Double(dragged) } // stored once, when the drag ends
@@ -126,7 +133,7 @@ private struct BarDivider: View {
             .accessibilityRepresentation {
                 // A slider for VoiceOver: the loop list's height.
                 Slider(value: Binding(get: { Double(listHeight) }, set: { customListHeight = $0 }),
-                       in: Double(PracticeBarLoops.rowHeight)...Double(max(listHeight, PracticeBar.clamped(.infinity, windowHeight: windowHeight)))) {
+                       in: Double(PracticeBarLoops.rowHeight)...Double(max(listHeight, PracticeBar.clamped(.infinity, windowHeight: room.windowHeight)))) {
                     Text("Practice bar height")
                 }
             }

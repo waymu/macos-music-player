@@ -20,13 +20,16 @@ final class WindowLayoutController: NSViewController {
     private let app: AppModel
     private let columns: ColumnsController
     private let bar: NSHostingController<AnyView>
+    private let barRoom: BarRoom
     private var toggle: SidebarToggle?
 
     init(app: AppModel) {
         self.app = app
         columns = ColumnsController(app: app)
         // The bar sets its own height (its divider); it's given the window's for keeping the list's three rows.
-        bar = Self.host(PracticeBar(windowHeight: 640), app: app, sizing: [.intrinsicContentSize])
+        let room = BarRoom()
+        barRoom = room
+        bar = Self.host(PracticeBar(room: room), app: app, sizing: [.intrinsicContentSize])
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -40,7 +43,8 @@ final class WindowLayoutController: NSViewController {
     }
 
     private static func withModels(_ view: some View, app: AppModel) -> AnyView {
-        AnyView(view.environment(app).environment(app.player).environment(app.browser).defaultAppStorage(app.defaults))
+        AnyView(view.environment(app).environment(app.player).environment(app.browser).environment(app.loops)
+            .defaultAppStorage(app.defaults))
     }
 
     override func loadView() {
@@ -62,12 +66,8 @@ final class WindowLayoutController: NSViewController {
     override func viewDidLayout() {
         super.viewDidLayout()
         let height = view.bounds.height
-        guard height != windowHeight else { return }
-        windowHeight = height
-        bar.rootView = Self.withModels(PracticeBar(windowHeight: height), app: app)
+        if barRoom.windowHeight != height { barRoom.windowHeight = height }
     }
-
-    private var windowHeight: CGFloat = 0
 
     override func viewDidAppear() {
         super.viewDidAppear()

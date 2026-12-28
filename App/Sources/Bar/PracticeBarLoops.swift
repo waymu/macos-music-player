@@ -9,7 +9,7 @@ struct PracticeBarLoops: View {
     let track: Track
     /// The divider's drag, for the loop list's height (it fits up to four lines by default, then scrolls).
     let layout: BarLayout
-    let windowHeight: CGFloat
+    let room: BarRoom
 
     static let rowHeight: CGFloat = 30
     static let titlesHeight: CGFloat = 16
@@ -48,7 +48,7 @@ struct PracticeBarLoops: View {
     private var loops: TrackLoops? { model.loops }
     private var sections: [LoopSection] { loops?.sections ?? [] }
     private var listHeight: CGFloat {
-        PracticeBar.loopListHeight(count: sections.count, custom: customListHeight, dragged: layout.draggedHeight, windowHeight: windowHeight)
+        PracticeBar.loopListHeight(count: sections.count, custom: customListHeight, dragged: layout.draggedHeight, windowHeight: room.windowHeight)
     }
     private var actions: LoopActions { LoopActions(player: player, loops: model, undoManager: undoManager) }
 
