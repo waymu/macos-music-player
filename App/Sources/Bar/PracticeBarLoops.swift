@@ -20,6 +20,13 @@ struct PracticeBarLoops: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Field?
+    /// Whether the pointer is over the loop lines: the list doesn't scroll by itself then (the user may be about to edit
+    /// one). Not observed, so the pointer coming and going doesn't evaluate the lines again.
+    @State private var pointer = Pointer()
+
+    private final class Pointer {
+        var isOverList = false
+    }
 
     /// What a stepper edits: it changes when the bar shows another file, which ends any typing (committed to the file
     /// it was typed for).
@@ -114,7 +121,13 @@ struct PracticeBarLoops: View {
                     SelectionFollower(trackID: track.id) { id in
                         if let index = sections.firstIndex(where: { $0.id == id }) { withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(index) } }
                     }
+                    // The loop that starts playing brings its line into view, unless a line is being edited.
+                    ActiveLoopFollower { id in
+                        guard !pointer.isOverList, focus == nil, let index = sections.firstIndex(where: { $0.id == id }) else { return }
+                        withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(index) }
+                    }
                 }
+                .onHover { pointer.isOverList = $0 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Loops")
             }
@@ -288,6 +301,16 @@ private struct SelectionHighlight: View {
 
     var body: some View {
         LoopsSession.shared.selection(in: trackID) == id ? Color.accentColor.opacity(0.15) : .clear
+    }
+}
+
+/// Calls `scroll` with the loop that starts playing, to bring its line into view.
+private struct ActiveLoopFollower: View {
+    let scroll: (LoopSection.ID) -> Void
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        Color.clear.onChange(of: player.activeLoopSectionID) { _, id in if let id { scroll(id) } }
     }
 }
 
