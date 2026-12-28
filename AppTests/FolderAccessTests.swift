@@ -243,6 +243,45 @@ struct FolderAccessTests {
         #expect(moves.count == 1 && moves.first?.0 == folder.libraryPath && moves.first?.1 == renamed.libraryPath)
     }
 
+    /// A subfolder made since the last read and then dropped (or selected) shows its own list once it's read, not its
+    /// sidebar folder's.
+    @Test func aSubfolderMadeSinceTheLastReadIsShown() async throws {
+        let folder = try makeFolder(["Lesson 1/01.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let browser = FolderBrowser(store: StateStore(fileURL: nil))
+        browser.add(folder)
+        await waitUntil { browser.tracks.count == 1 }
+        let lesson2 = folder.appending(path: "Lesson 2", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: lesson2, withIntermediateDirectories: true)
+        try Data(count: 4).write(to: lesson2.appending(path: "01.mp3"))
+        browser.add(lesson2)
+        #expect(browser.selection == lesson2.libraryPath, "not redirected by the old read")
+        await waitUntil { browser.tracks.first?.id == lesson2.appending(path: "01.mp3").libraryPath }
+        #expect(browser.selection == lesson2.libraryPath && browser.tracks.map(\.id) == [lesson2.appending(path: "01.mp3").libraryPath])
+    }
+
+    /// A sidebar folder moved into another one joins its tree: the outer one stays, the inner one goes (as when adding).
+    @Test func aSidebarFolderMovedIntoAnotherJoinsIt() async throws {
+        let outer = try makeFolder(["Lesson 1/01.mp3"])
+        let inner = try makeFolder(["01.mp3"])
+        let moved = outer.appending(path: "Extra-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: outer); try? FileManager.default.removeItem(at: inner) }
+        let store = StateStore(fileURL: nil)
+        let before = FolderBrowser(store: store)
+        before.add(outer)
+        before.add(inner)
+        await waitUntil { before.roots.allSatisfy { $0.scan != nil } }
+        try FileManager.default.moveItem(at: inner, to: moved)
+
+        let after = FolderBrowser(store: store)
+        after.restore()
+        #expect(after.roots.map(\.id) == [outer.libraryPath])
+        #expect(store.state.folders.map(\.path) == [outer.libraryPath])
+        #expect(after.selection == moved.libraryPath, "what was selected inside it stays selected")
+        await waitUntil { after.roots.first?.scan?.folder(at: moved.libraryPath) != nil }
+        #expect(after.roots.first?.scan?.folder(at: moved.libraryPath) != nil, "part of the outer one's tree")
+    }
+
     /// The selected subfolder was deleted (or renamed) since: the relaunch selects its sidebar folder instead of an
     /// empty list.
     @Test func aSelectedSubfolderThatsGoneSelectsItsSidebarFolder() async throws {
