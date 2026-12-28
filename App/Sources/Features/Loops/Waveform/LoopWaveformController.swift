@@ -3,7 +3,7 @@ import Observation
 import PlayerCore
 
 /// The state behind one waveform surface, the Loops panel's strip or the Edit Loops window
-/// (docs/design/loop-waveform-editor.md §7.4, §7.5): the viewport, the song's peaks from the shared ``WaveformStore``,
+/// (docs/design/v2-simple.md §1.4, §2.2): the viewport, the song's peaks from the shared ``WaveformStore``,
 /// what the loops look like, and the smoothed playhead.
 ///
 /// The SwiftUI wrapper hands it plain values on each update (no environment reads in the view). It observes the few

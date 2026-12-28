@@ -1,7 +1,7 @@
 import AppKit
 import PlayerCore
 
-/// The drawn shape of one loop on the waveform lane (docs/design/loop-waveform-editor.md §3.5): its tint over the full
+/// The drawn shape of one loop on the waveform lane (docs/design/v2-simple.md §1.4): its tint over the full
 /// lane height, its edges and label chip, plus the handles when it's selected and the end ticks when it's playing.
 /// Pooled by the lane (one per visible loop); only frames, colours and text change. A plain class owning a container
 /// layer rather than a `CALayer` subclass: Core Animation's nonisolated initializers don't mix with main-actor state.

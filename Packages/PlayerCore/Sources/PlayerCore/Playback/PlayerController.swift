@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Plays the files of one folder in list order: the single queue (docs/design/v2-simple.md §1.2).
+/// Plays the files of one folder in list order: the single queue (docs/design/v2-simple.md §1.3).
 ///
 /// Playing a file plays it and then the files after it; after the last one, playback stops on it, paused at its
 /// start. Files that can't be played are marked (``unplayable``) and skipped. A-B loops are in

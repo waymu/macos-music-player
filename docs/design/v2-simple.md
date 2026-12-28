@@ -1,13 +1,6 @@
 # Simple Music Player 2: the practice player
 
-Status: **2.1 approved by the lead** (2026-12-28). Sources: `smp-team/simplify-brief.md` and `smp-team/v2.1-brief.md`;
-the user's decisions 19, 20 and 30. 2.0 was approved on 2026-12-27 (helper).
-
-**What changed in 2.1** (the user, after trying 2.0): the header buttons are gone; a Finder-like sidebar holds the
-user's folders as trees; the list on the right is every audio file under the selected folder, nested ones included,
-and that list is what plays; a relaunch restores everything, and 2.0's state carries over; the practice bar's title
-has its own line, and a plain playback slider sits next to the transport buttons. Loops, the waveform and the loop
-list don't change.
+What the app does, for 2.1. What changed in each version is in `docs/release-notes/`.
 
 **Who it's for:** someone learning Japanese who has a course on their Mac as a folder of audio files. They open the
 folder and play a lesson. They mark the phrases they want to practise, and the app repeats each phrase as many times
@@ -15,13 +8,13 @@ as they ask, with pauses to repeat after it. There's no library, no settings and
 
 ## 1. The window
 
-There's one window: a sidebar of folders on the left, the track list on the right, and the practice bar at the
-bottom. There's no inspector and no search. Its title is the selected folder's name. Its minimum size is
-900 × 640 pt; the sidebar is 180–320 pt wide (220 at first) and can be hidden. Closing the window quits the app
-(after saving).
+There's one window: a sidebar of folders on the left, the track list on the right, and the practice bar at the bottom.
+There's no inspector and no search. Its title is the selected folder's name ("Simple Music Player" when none is
+selected). It opens at 900 × 720 pt, and its minimum size is 900 × 640 pt; the sidebar is 180–320 pt wide (220 at
+first) and can be hidden. Closing the window quits the app (after saving).
 
-**Everything about loops happens in this one window,** in the practice bar at the bottom (the user's amendment,
-21:25). There's no loop window, popover or sheet. When a file has several loops, the bar lists them all, one line
+**Everything about loops happens in this one window,** in the practice bar at the bottom. There's no loop window,
+popover, sheet or Edit Loops… command. When a file has several loops, the bar lists them all, one line
 each, with their settings in aligned columns, so they read at a glance. If you want more room, drag the divider
 above the bar to make it taller.
 
@@ -56,14 +49,14 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 - The window title is the selected folder's name.
 
 ### 1.2 The sidebar: your folders, as trees (like Finder)
-- **Top level:** the folders you added, in the order you added them, under one **Folders** heading. The app can only see folders you give it (it's
-  sandboxed), so there's no browsing of the whole disk.
+- **Top level:** the folders you added, in the order you added them, under one **Folders** heading. The app can only
+  see folders you give it (it's sandboxed), so there's no browsing of the whole disk.
 - **Adding a folder:** the **+** button at the bottom of the sidebar, **File › Add Folder… (⌘O)**, dragging folders
   from Finder onto the sidebar or the window, or dropping one on the app's Dock icon. Each one is remembered with a
   security-scoped bookmark. Adding a folder that's already there (or inside one that is) selects it instead.
 - **Removing:** **Remove from Sidebar** in its context menu, or ⌫ with it selected. The files are never touched.
-- **The tree:** each folder has a disclosure triangle. → opens and ← closes the selected folder, like Finder;
-  ⌥-click on a triangle opens or closes everything under it. Subfolders are in Finder's order
+- **The tree:** each folder with subfolders has a disclosure triangle. → opens and ← closes the selected folder, like
+  Finder; ⌥-click on a triangle opens or closes everything under it. Subfolders are in Finder's order
   (`localizedStandardCompare`).
 - **What shows:** under your folders, only subfolders with playable audio somewhere below them, so there's no empty
   clutter. Hidden folders and packages (.app, .bundle, libraries) are left out; symlinked folders aren't followed.
@@ -93,13 +86,14 @@ and 2 s between loops. Playback is in Y's pause after its first play.
   subfolders, to the end. After the last track, playback stops. Pressing Play starts that track again from its
   beginning.
 - **The queue is the list playback started from.** Selecting other folders doesn't stop or change playback.
-- **Previous:** back to the start of the track, or to the previous track in its first 3 seconds.
+- **Previous:** back to the start of the track, or to the previous track in its first 3 seconds. With Loops on, it
+  restarts the first loop instead, and goes to the previous track only from the first loop's first play.
 - **Next:** the following track. It's dimmed on the last one.
 - **A file that can't be played:** once playback has tried it, it's greyed, with a small "Can't play this file" at
   the row's trailing edge. Playback skips it.
-- **The playing track:** a speaker icon and an accent-coloured name, also when you browse away and come back.
-  Clicking the title in the practice bar shows it: it selects the queue's folder in the sidebar and scrolls to the
-  track.
+- **The playing track:** a speaker icon (the other rows have a music note) and an accent-coloured name, also when you
+  browse away and come back. Clicking the title in the practice bar shows it: it selects the queue's folder in the
+  sidebar and scrolls to the track.
 
 ### 1.4 The practice bar (bottom)
 
@@ -111,11 +105,11 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 
 **From top to bottom:**
 
-1. **Title (new in 2.1):** the file name on its own line, then its folder path, dimmed ("02 At the Station ·
+1. **Title:** the file name on its own line, then its folder path, dimmed ("02 At the Station ·
    Japanese Course › Lesson 1"). Clicking it shows the track in the list (§1.3).
 2. **Playback:**
-   - Previous, Play/Pause and Next (Play/Pause is 36 pt; the others are 28 pt);
-   - **a plain playback slider (new in 2.1)**, with the elapsed time on its left and the remaining time on its right
+   - Previous, Play/Pause and Next (Play/Pause is the larger one, 36 pt);
+   - **a plain playback slider**, with the elapsed time on its left and the remaining time on its right
      ("0:42", "−1:28", monospaced digits). It fills the free width. Clicking or dragging it moves the playhead, like
      clicking the waveform; dragging it never makes a loop. Focused, ←/→ move 5 s. It's updated only as often as it
      needs to be, so it costs no CPU worth measuring;
@@ -123,15 +117,15 @@ and 2 s between loops. Playback is in Y's pause after its first play.
    - the volume slider.
 3. **Waveform (96 pt), the scrubber:**
    - the playhead;
-   - each loop as a tinted band with its number and repeat count ("×3", "∞");
-   - **the loop playing now (new in 2.1),** also during its pauses: its own colour (orange, or blue when the accent
+   - each loop as a tinted band with its number and repeat count ("2 ×3", "2 ∞"; just "2" for one play);
+   - **the loop playing now,** also during its pauses: its own colour (orange, or blue when the accent
      colour is warm), a solid outline and a ▶ before its number, so it reads without colour too. The loop list's ▶
      number takes the same colour;
-   - loops that are off, hatched and dimmed;
+   - loops that are off, grey (every band is grey while the Loops switch is off);
    - a thin overview strip below, only when zoomed in. Its space is always kept, so zooming doesn't move anything.
 4. **Loops for this file:**
-   - the **Loops** switch, standing alone at the left, not grouped with anything (an rc.1 lesson);
-   - **Pause between loops [−] 2 s [+]**;
+   - the **Loops** switch, standing alone at the left, not grouped with anything (dimmed until the file has a loop);
+   - **Pause between loops [−] 2 s [+]** (dimmed with fewer than two loops);
    - on the right, the status line (§2.3).
 5. **The loop list: every loop of the file, one line each, in time order** (the same order and numbers as the
    waveform):
@@ -142,13 +136,14 @@ and 2 s between loops. Playback is in Y's pause after its first play.
    - **Pause between plays [−] 1 s [+]**;
    - a **Delete** button (a trash icon, help tag "Delete Loop 2").
    - **Layout:** small column titles sit above the lines, so each line holds only values and controls, and the
-     values line up down the columns. Rows are 30 pt.
+     values line up down the columns. Rows are 30 pt. A stepper's number can also be clicked and typed, and
+     − / + repeat while held.
    - **Marks:** the playing loop has a ▶, and a loop that's off is dimmed.
    - **Selection, both ways:** clicking a line or a band selects that loop in both places. Selecting a loop scrolls
      its line into view, and its band if you're zoomed in. Every line can be edited directly, selected or not.
    - **No loops:** the list area shows the hint (§3).
 
-**No text is ever clipped (an rc.1 lesson):**
+**No text is ever clipped:**
 - every label and value gets room for its longest form ("Pause between plays", "−88:88", "1.25×", "99", "Forever",
   "88:88.8 – 88:88.8");
 - only the title line can shorten, in the middle, so the lesson number stays visible ("02 At the Sta…ation"); the
@@ -170,7 +165,8 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 - **Order:** loops play in the order they start in the file.
 - **Loops that are off** are skipped, with no pause for them.
 - **With the Loops switch on:**
-  - playback starts at the first loop, or at the loop you're in;
+  - playback stays in the loop you're in; before or between loops it goes to the next one, and after the last
+    one to the first. A seek into a loop starts it at play 1; a seek to before a loop plays on into it;
   - it jumps from loop to loop;
   - after the last loop, the file plays on to its end;
   - then the next file starts.
@@ -182,9 +178,10 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 
 ### 2.2 Making and changing loops
 - **Make one:** drag across the waveform, at least half a second. **The loop exists as soon as you let go**, with
-  no Add button (an rc.1 lesson). It becomes selected, Loops turns on, and playback jumps to its start (playing if it
+  no Add button. It becomes selected, Loops turns on, and playback jumps to its start (playing if it
   was playing). ⌘Z undoes it. A shorter drag, or a click, just moves the playhead.
-- **With the keyboard:** Controls › Loops › Start Loop Here (⌥⌘[), then End Loop Here (⌥⌘]).
+- **With the keyboard:** Controls › Loops › Start Loop Here (⌥⌘[; it marks 0.2 s before the playhead, for reaction
+  time), then End Loop Here (⌥⌘]).
 - **Select:** click its band in the waveform or its line in the list. Double-click either one to play the loop from
   its start. Esc deselects it.
 - **Adjust:** drag a loop's edge to change where it starts or ends, or drag its middle to move it. A small time
@@ -192,15 +189,16 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 - **Zoom and move:**
   - pinch, or ⌘-scroll, to zoom (or Controls › Zoom In, Zoom Out, Zoom to Fit);
   - two-finger scroll to move along the file;
-  - when zoomed in, the view follows the playhead.
+  - when zoomed in, the view follows the playhead; after you scroll away, a **Follow** button brings it back.
 - **Change how it repeats:** use its line in the list: Plays, Forever and Pause between plays. Every change can be
   undone with ⌘Z.
 - **Turn one off:** untick its **On**, or right-click its band or line › Turn Off.
 - **Delete:** its trash button, ⌫ for the selected loop, or right-click › Delete. There's no confirmation; ⌘Z brings
   the loop back.
 - **Defaults:** a new loop takes the values you set last. The first time, that's 3 times with 1 s between plays. A
-  file's pause between loops starts at 2 s.
+  file's pause between loops starts at the last one you set (2 s the first time).
 - **Numbering:** loops are numbered by position: Loop 1 is the earliest in the file. Loops may overlap.
+- **Next and Previous Loop** (§4): Previous Loop restarts the loop playing when you're more than 2 s into it.
 
 ### 2.3 Status line (right end of the Loops row)
 | What's happening | Text |
@@ -211,7 +209,8 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 | Pause between loops | Loop 3 next in 2 s |
 | After the last loop | Loops done |
 | Marked a start with the keyboard | Loop start set · press ⌥⌘] at the end |
-| The file has loops, switch off | Loops are off |
+| Playing up to a loop (after a seek) | Loop 2 next |
+| The file has loops, but the switch is off (or every loop is) | Loops are off |
 
 These are the exact words ("s", not "sec"). The seconds count down in whole seconds, rounded up. The status line is
 reserved space, so it never shifts the controls around it. Tests check the start of the text and "next in", not the
@@ -219,23 +218,28 @@ number of seconds.
 
 ## 3. Every state and its words
 
+Quoted text is the app's wording; the app itself uses curly apostrophes (’).
+
 | State | What you see |
 |---|---|
 | First launch, no folders | The sidebar is empty apart from **+**. In the middle: a big button **Add a Folder with Your Audio Files**, then "or drag a folder here". No practice bar yet. |
 | Dragging a folder over the window or the sidebar | An accent outline and "Drop to add this folder". Dropping a folder on the app's Dock icon adds it too. The new folder is selected. |
 | Dropping files instead of a folder | A friendly line for a few seconds: "Drop the folder that holds your files, not the files themselves." Nothing else changes: the Mac only lets the app read what you drop. |
+| Folders added, none selected | "Select a folder". |
 | A folder is selected, nothing played yet | The bar is dimmed, and the waveform area says "Double-click a file to play it". |
 | The list is still being read | Rows appear as they're found; "Reading… 1,240 files" shows above the list until it's done. |
 | The selected folder has no audio files, even in subfolders | "No audio files in this folder". |
 | A sidebar folder is gone (moved, renamed, drive unplugged) | Its sidebar row is dimmed with "Folder not found". Selecting it shows "Can't find “Japanese Course”" · "It may have been moved or renamed, or its drive isn't connected." · **Locate…** · **Remove from Sidebar** |
-| The Mac no longer lets the app read a sidebar folder | "Add “Japanese Course” again to keep using it" · **Locate…** · **Remove from Sidebar** |
+| The Mac no longer lets the app read a sidebar folder | Its sidebar row is dimmed with "Folder not found". Selecting it shows "Add “Japanese Course” again to keep using it" · **Locate…** · **Remove from Sidebar** |
 | A subfolder can't be read | It's skipped, in the sidebar and in the list. |
 | The waveform is still being drawn | A flat line with a soft shimmer. Clicking to move the playhead already works. |
-| A file can't be played | Its row is greyed: "Can't play this file". If you chose it, the bar says so for 3 s, then the next file plays. |
-| A file was moved or deleted while playing or waiting its turn | The bar says "“02 At the Station” isn't in the folder any more" for 3 s, then the next track plays. The list refreshes. |
-| The saved loops can't be read (a damaged file) | Once: "Your saved loops couldn't be opened, so the app started fresh. The old file was kept." with OK. The damaged file is set aside, never overwritten. |
+| The waveform can't be drawn | "The waveform can’t be shown because the file couldn’t be read." (or "…couldn’t be found.", "…for this audio format.") |
+| A file can't be played | Its row is greyed: "Can't play this file". Playback skips it at once. |
+| A file was moved or deleted while playing or waiting its turn | The next track plays, and the list refreshes. |
+| The saved loops can't be read (a damaged file) | Once: "Your saved loops couldn't be opened, so the app started fresh. The old file was kept." with OK. The damaged file is set aside as State-2.1-unreadable.json (-unreadable-2.json and so on if there's one already), never replaced by 2.0's state or the next save. If it can't be moved, it stays, and nothing is saved that session. |
 | The file has no loops | The loop list's one line: "Drag across the waveform to make a loop" |
 | Playing / pause countdown | The status line (§2.3) |
+| A new version is out (checked about 10 s after launch, at most once a day) | A window with what's new: **Skip This Version**, **Remind Me Later**, **Download** (opens the release's DMG). |
 
 ## 4. Menus and keys
 
@@ -243,7 +247,7 @@ number of seconds.
 - **File:**
   - Add Folder… ⌘O;
   - Remove from Sidebar ⌫ (a sidebar folder you added is selected);
-  - Close Window ⌘W.
+  - Close ⌘W.
   - There's no Open Recent and no Back: the sidebar replaces them.
 - **View:** Show/Hide Sidebar ⌃⌘S.
 - **Edit:** Undo and Redo (for loop changes) and the standard items.
@@ -254,7 +258,7 @@ number of seconds.
   - Back 5 Seconds: ⌥⌘←
   - Forward 5 Seconds: ⌥⌘→
   - **Loops ▸**
-    - Loops On/Off: ⌃⌘L
+    - Turn Loops On/Off: ⌃⌘L
     - Start Loop Here: ⌥⌘[
     - End Loop Here: ⌥⌘]
     - Next Loop: ⇧⌘→
@@ -265,17 +269,16 @@ number of seconds.
     - Faster: ⌘=
     - Normal Speed: ⌘0
     - the steps, with a checkmark on the current one
-  - Zoom In, Zoom Out, Zoom to Fit (the waveform). **No shortcuts:** ⌘−, ⌘= and ⌘0 are speed only (the old loop
-    editor used them for zoom).
-- **Window and Help:** the standard menus (no Quick Tips sheet in 2.0: lead, to keep the code minimal).
+  - Zoom In, Zoom Out, Zoom to Fit (the waveform). **No shortcuts:** ⌘−, ⌘= and ⌘0 are speed only.
+- **Window and Help:** the standard menus.
 - **In the sidebar:** ↑/↓ select a folder (its tracks show at once); → opens and ← closes it; ⌥-click on a triangle
   opens or closes everything under it; ⌫ removes a folder you added.
 - **In the list:** ↑/↓ select; Return plays the track; Space plays or pauses.
 - **On the playback slider** (Tab moves to it): ←/→ move 5 s.
 - **In the waveform** (Tab moves to it): ←/→ move the playhead 1 s; Esc deselects. Tab and ⇧Tab move through every
   bar control.
-- **Media keys and AirPods:** play/pause, next and previous (by file). Now Playing shows the file name and the folder.
-  Unplugging headphones pauses playback.
+- **Media keys and AirPods:** play/pause, next and previous (by file). Now Playing shows the file name and the folder,
+  and can move the playhead and change the speed. Unplugging headphones pauses playback.
 
 ## 5. VoiceOver
 
@@ -283,7 +286,7 @@ number of seconds.
 |---|---|---|
 | Sidebar folder | "Lesson 1" (an outline row, expanded or collapsed) | ", playing" / ", folder not found" |
 | Track row | "02 At the Station" | ", playing" / ", can't play this file" |
-| Title line | "02 At the Station, in Japanese Course, Lesson 1" (a button: shows it in the list) | |
+| Title line | "02 At the Station" (a button: shows it in the list) | "in Japanese Course, Lesson 1" |
 | Transport | Previous File · Play or Pause (what a press does) · Next File | |
 | Playback slider | Position, adjustable | "0:42 of 2:10". Increment and decrement move 5 s |
 | Time | Elapsed · Remaining | "0:42" · "1:28" |
@@ -296,7 +299,11 @@ number of seconds.
 | Pause between loops | Pause between loops | "2 seconds" |
 | A loop's line | "Loop 2, 0:31 to 0:35" (row) · Loop 2 on · Loop 2, plays · Loop 2, play forever · Loop 2, pause between plays · Delete Loop 2 | "3" · "1 second" |
 
-**Announcements:** "Loop 2 made", "Loop 2 deleted", "Loop 2 off", and the loop number when playback moves to
+**Other controls:** the sidebar's + is "Add Folder"; the divider is "Practice bar height" (adjustable); the overview
+strip is "Visible part"; the waveform's Follow button is "Follow Playhead".
+
+**Announcements:** "Loop 2 made", "Loop 2 deleted", "Loop 2 on" / "Loop 2 off", "Start marked at 0:42" (⌥⌘[),
+"Showing 0:30 to 0:45" after a zoom from the keyboard or the menu, and the loop's number when playback moves to
 another loop (not every countdown tick).
 
 ## 6. What's remembered
@@ -305,83 +312,85 @@ On a relaunch, the app comes back exactly where you left off:
 - **The selected folder** and where the list was scrolled.
 - **The queue's folder, the track and the place in it.** The app reopens there, paused; it never starts playing by
   itself. With Loops on, it reopens at the loop you were in (or the track's first loop), ready to practise.
-- **Each file's loops and loop settings, and its Loops switch.** Saved in one small file in the app's own folder. If
+- **Each file's loops and loop settings, and its Loops switch,** and the values new loops start with. Saved in one
+  small file in the app's container (State-2.1.json). If
   a course folder is moved, a file's loops follow it by file name and size.
-- **Speed, volume, the window's size, the sidebar's width and the bar's height.**
+- **Speed, volume, the window's size, the sidebar's width and the bar's height** (the window's size and the bar's
+  height are in the app's user defaults).
 
 **From 2.0 (nothing is lost):** 2.0's open folder becomes the first sidebar folder (2.0's Open Recent list isn't
-added), and the subfolder you were in becomes the selected folder; the queue is the last file's folder; the last file and its place, every loop and loop setting, and speed and volume carry
-over. The 2.1 gate checks this on a real 2.0.0 state with loops.
+added), and the subfolder you were in becomes the selected folder, opened down to it; the queue is the last file's
+folder; the last file and its place, every loop and loop setting, and speed and volume carry over. 2.0's State.json is
+only read (while there's no State-2.1.json), never written, so going back to 2.0 is safe.
 
-**From 1.x:** nothing is read; 1.x's files are left alone (as in 2.0).
+**From 1.x:** nothing is read; 1.x's files are left alone.
 
 ## 7. For the builders and the UI suite
 
 **Accessibility identifiers:**
-- Sidebar: `sidebar.list` (an outline; rows found by name), `sidebar.add` (the + button). The empty state: `empty.addFolder`.
-  The missing-folder state: `folder.locate`, `folder.remove`.
-- The track list: `tracks.list`. Its rows are found by name; the reading line is `tracks.reading`.
+- Sidebar: `sidebar.list` (an outline; rows found by name), `sidebar.add` (the + button). The empty state:
+  `empty.addFolder`. The missing-folder state: `folder.locate`, `folder.remove`.
+- The track list: `tracks.list`; its rows are `tracks.row`, found by name; the reading line is `tracks.reading`.
 - The bar: `bar.title` (the title line's button), `bar.previous`, `bar.playPause` (labelled with what a press does:
   "Play" or "Pause"), `bar.next`, `bar.position` (the playback slider, value "0:42 of 2:10"), `bar.elapsed`,
   `bar.remaining`, `bar.slower`, `bar.speed` (value "0.8 times", as in §5), `bar.faster`,
   `bar.volume`.
 - The waveform: `bar.waveform` (a group); `bar.playhead` (its adjustable child); `bar.waveform.loop.N` (one child per
-  loop, N counted from 0 in time order; pressing it selects the loop).
+  loop, N counted from 0 in time order; pressing it selects the loop); `loops.waveform.follow`,
+  `loops.waveform.minimap`.
 - Loops: `loops.toggle`, `loops.pauseBetween` (value "2 s"), `loops.status`.
-- Each loop's line (N counted from 0 in time order, the same N as `bar.waveform.loop.N`):
+- Each loop's line (N counted from 0 in time order, the same N as `bar.waveform.loop.N`, except that a loop starting
+  past the file's end is only in the list):
   - `loops.row.N` (the line);
   - `loops.row.N.enabled`, `loops.row.N.part` (value "0:31.2 – 0:35.8");
   - `loops.row.N.times` (value), `loops.row.N.forever`, `loops.row.N.pause` (value), `loops.row.N.delete`;
   - the steppers' buttons: `loops.row.N.times.less` / `.more` and `loops.row.N.pause.less` / `.more`;
   - likewise `bar.slower` / `bar.faster` for speed and `loops.pauseBetween.less` / `.more`.
 - `loops.hint` (the no-loops line) and `bar.divider` (the divider above the bar).
+- The update window: `update.download`, `update.later`, `update.skip` and the other `update.*` items.
 
 **Test hooks (DEBUG builds only):**
 - **`-SMPTestFolder <path>`:** the app copies that folder into a fresh place in its own container and adds it to the
-  sidebar as if the user had chosen it (selected). The UI-test runner is sandboxed and can't write fixtures or /private/tmp, so tests change
-  files only through the app.
+  sidebar as if the user had chosen it (selected). The UI-test runner is sandboxed and can't write fixtures or
+  /private/tmp, so tests change files only through the app.
 - **`-SMPScratchState <name>`:** state that survives a relaunch, kept apart from real use.
 - **`-SMPEphemeralDefaults`:** a throwaway store for every other test.
+- The other launch arguments (the soak, the update check, appearance, the hang watchdog) are in
+  `App/Sources/App/LaunchEnvironment.swift`.
 
-**Fixture:** `scripts/make-fixtures.sh` gains a small `Course` folder:
-- names that only sort right naturally ("1", "2", "10");
-- a Japanese name;
-- a `Lesson 1` subfolder;
-- an unreadable file;
-- files of 24–30 s.
+**Fixtures:** `scripts/make-fixtures.sh` makes `Course`: files of 24–30 s whose names only sort right naturally
+("1", "2", "10"), a Japanese name, a file that isn't audio and one that isn't listed, and `Lesson 1` with a subfolder of
+its own, so the recursive order shows. With `FIXTURE_BIG=1` it also makes `Big` (1,000 files in about 100 folders),
+and with `FIXTURE_HUGE=1` `Huge` (10,000 files), for the scanning budgets (§8).
 
-In 2.1 the `Course` fixture gets a nested level (a file directly in it, and `Lesson 1` with a subfolder of its own),
-so the recursive order is visible in the UI suite. With `FIXTURE_BIG=1`, it also makes `Big`: 1,000 copies of a 1 s
-file spread over about 100 nested folders; with `FIXTURE_HUGE=1`, `Huge`: 10,000 files, for the scanning budgets (§8).
-
-**UI suite: lean (user, amendment 2).** About ten end-to-end flows; the details underneath are core tests.
+**UI suite:** eight end-to-end flows; the details underneath are core and app tests.
 `docs/v2-tests.md` maps every test to the behavior it covers.
-1. The first launch (the empty state; adding a folder).
-2. The sidebar: open a folder's tree, select a subfolder, the recursive list in its order, and play across subfolders.
+1. The first launch (the empty state).
+2. The sidebar: the course's tree, a subfolder's list, the recursive list in its order, and playing across subfolders.
 3. Next and Previous through the list, skipping an unplayable file; the playback slider seeks.
 4. Drag makes a loop (⌘Z removes it), and its line edits it: plays, forever, pause, on/off, delete and undo.
 5. The user's example values, with the countdown.
 6. Speed.
 7. Every control has a label for VoiceOver (an accessibility audit).
-8. A relaunch restores the sidebar folders and what's open, the selection, the queue, the track and its place, the
-   loops and the speed.
+8. A relaunch restores the sidebar folders and what's open (→ opens a folder first), the selection, the queue, the
+   track and its place, the loops and the speed.
 
 There's also the opt-in perf test (§8).
 
-## 8. Lean and fast (user, amendment 2)
+## 8. Lean and fast
 
 The app does as little as possible, so it starts at once and runs cool. These are the budgets, for the Release build
-on mbp2. The lead measures them at the gate and records before and after.
+on mbp2, measured at the gate.
 
 | Budget | How it's measured |
 |---|---|
-| Cold launch to a usable window < 0.5 s, also with several sidebar folders | Opt-in UI perf test `PracticePerfTests.testColdLaunch` (`SMP_PERF=1`, `XCTApplicationLaunchMetric`, median of 5); gate step: the Release app's first window, median of 5 |
-| 1,000 files nested in about 100 folders listed < 100 ms (warm); 10,000 within 1 s, rows appearing as they're found | Opt-in core perf tests on the recursive scanner (made in a temporary folder). Gate step: drop `Big` and `Huge` (`FIXTURE_BIG=1` / `FIXTURE_HUGE=1 scripts/make-fixtures.sh`) on the running app and read its log line "Listed N files in N ms" |
-| Selecting a folder never stalls the main thread > 16 ms | The scan runs off the main thread, is cancelled when another folder is selected, and hands rows over in batches. Gate step: the action probe selects folders (below) |
+| Cold launch to a usable window < 0.5 s, also with several sidebar folders | Opt-in UI perf test `PracticePerfTests.testColdLaunch` (`SMP_PERF=1`, `XCTApplicationLaunchMetric`, median of 5, on its own scratch state with the course in the sidebar); gate step: the Release app's first window with several sidebar folders, median of 5 |
+| 1,000 files nested in about 100 folders listed < 100 ms (warm); 10,000 within 1 s, rows appearing as they're found | Opt-in core perf tests on the recursive scanner (made in a temporary folder). Gate step: drop `Big` and `Huge` (`FIXTURE_BIG=1` / `FIXTURE_HUGE=1 scripts/make-fixtures.sh`) on the running app and read its log line "Listed N files in N ms (N folders at the top)" |
+| Selecting a folder never stalls the main thread > 16 ms | The scan runs off the main thread, is cancelled when its folder is read again, and hands rows over in batches. Gate step: the action probe selects folders (below) |
 | Idle CPU 0% (paused: no timers, polling or animation) | Gate step: a file paused for 60 s, `top -l 60 -s 1 -pid <pid>`. Mean ≤ 0.1% |
 | Playing ≤ 2% CPU, playhead and playback slider included | Same, while playing with loops on (the playhead's display link runs only while playing; the slider updates no more often than it moves a point) |
 | Memory < 60 MB | Gate step: `footprint <pid>` after a minute of playing with loops |
-| No main-thread stall > 16 ms, from the first idle after launch (the first layout counts toward launch) | Loop jumps, double-clicks on a loop's line and selecting a folder: ≤ 16 ms at p90. The Loops switch and file changes (2.0: ~20 and ~25 ms, decision 28): ≤ 16 ms is the goal, and the numbers are reported. Gate step: the self-driving action probe on the Release build (the app posts its own key and mouse events; each run-loop busy period is timed; no XCTest, whose accessibility queries stall the app by themselves). The hang watchdog (`-SMPHangWatchdog 16`) logs stalls in the soak; it samples every 100 ms, so it can miss short ones |
+| No main-thread stall > 16 ms, from the first idle after launch (the first layout counts toward launch) | Loop jumps, double-clicks on a loop's line and selecting a folder: ≤ 16 ms at p90. The Loops switch and file changes (about 20 and 25 ms in 2.0): ≤ 16 ms is the goal, and the numbers are reported. Gate step: the self-driving action probe on the Release build (the app posts its own key and mouse events; each run-loop busy period is timed; no XCTest, whose accessibility queries stall the app by themselves). The hang watchdog (`-SMPHangWatchdog 16`) logs stalls in the soak; it samples every 100 ms, so it can miss short ones |
 
 How the app keeps to them:
 - folders are read off the main thread, cancellably, and the list fills in batches;
@@ -394,5 +403,5 @@ How the app keeps to them:
 ## 9. Not in 2.1
 Library sections, playlists, multiple queues, search, shuffle and repeat modes, tags and artwork, lyrics, the queue
 and Now Playing panels, the equalizer, sleep timer, YouTube downloads, a settings window and loop names. Browsing the
-whole disk, sorting the track list's columns, live folder watching and Open Recent. Loops have
-no window, popover or sheet of their own, and no Edit Loops… command: everything is in the practice bar (user, 21:25).
+whole disk, sorting the track list's columns, live folder watching and Open Recent. Loop windows, popovers and sheets
+(§1).

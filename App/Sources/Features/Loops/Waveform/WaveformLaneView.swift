@@ -1,7 +1,7 @@
 import AppKit
 import PlayerCore
 
-/// The waveform lane (docs/design/loop-waveform-editor.md §3): the envelope, the loops drawn over it, the loading
+/// The waveform lane (docs/design/v2-simple.md §1.4): the envelope, the loops drawn over it, the loading
 /// placeholder or error message, the pending band of a marked start, and the playhead. Drawing only (commit 5); pointer
 /// and keyboard handling come later.
 ///

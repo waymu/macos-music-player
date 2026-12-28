@@ -1,7 +1,7 @@
 import AppKit
 import PlayerCore
 
-/// The overview strip (docs/design/loop-waveform-editor.md §3.6): the whole song's envelope at 50%, the loops as 4 pt
+/// The overview strip (docs/design/v2-simple.md §1.4): the whole song's envelope at 50%, the loops as 4 pt
 /// bands along the bottom, a 1 pt playhead, and the visible range as a rectangle with the rest dimmed. The envelope is
 /// redrawn only when peaks arrive or the width changes; scrolling moves only the rectangle. Drawing only (commit 5).
 final class WaveformMinimapView: NSView {

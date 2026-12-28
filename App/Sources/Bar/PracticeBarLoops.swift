@@ -1,7 +1,7 @@
 import PlayerCore
 import SwiftUI
 
-/// The practice bar's loop rows (docs/design/v2-simple.md §1.3, rows 3–4): the file's Loops switch, its pause between
+/// The practice bar's loop rows (docs/design/v2-simple.md §1.4, rows 4–5): the file's Loops switch, its pause between
 /// loops and the status line; then every loop, one line each in time order, edited in place. Selection is shared with
 /// the waveform through ``LoopsSession``. What changes while playing (the playing loop's ▶, the selection, the status
 /// line) is read by small views of its own, so a loop starting doesn't evaluate every line again.

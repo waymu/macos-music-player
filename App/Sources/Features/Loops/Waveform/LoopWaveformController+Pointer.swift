@@ -10,7 +10,7 @@ extension LoopWaveformController {
         min(max(0, viewport.time(at: x)), max(0, viewport.duration))
     }
 
-    /// The loops that can be drawn and edited (loops past the song's end only show in the list, ab-repeat §8).
+    /// The loops that can be drawn and edited (loops past the song's end only show in the list).
     var playableSections: [LoopSection] {
         (content.loops?.sections ?? []).filter { !LoopText.isPastEnd($0, duration: viewport.duration) }
     }

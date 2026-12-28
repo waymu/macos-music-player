@@ -1,7 +1,7 @@
 import AppKit
 import PlayerCore
 
-/// Laying out the loops on the waveform lane (docs/design/loop-waveform-editor.md §3.5): pooled region layers, the
+/// Laying out the loops on the waveform lane (docs/design/v2-simple.md §1.4): pooled region layers, the
 /// label form that fits, chip collisions, narrower loops on top, and a dragged loop drawn where the drag puts it.
 extension WaveformLaneView {
     // MARK: Loops

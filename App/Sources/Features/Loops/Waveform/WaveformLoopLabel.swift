@@ -1,7 +1,7 @@
 import Foundation
 import PlayerCore
 
-/// The text of a loop's label chip on the waveform (docs/design/loop-waveform-editor.md §3.5): the longest form that fits
+/// The text of a loop's label chip on the waveform (docs/design/v2-simple.md §1.4): the longest form that fits
 /// the loop's width, from "Chorus · 2 of 3" down to "2", else none.
 enum WaveformLoopLabel {
     /// The forms for the loop at `index` (time order), longest first: its number and repeat count ("2 ×3", "2 ∞"),

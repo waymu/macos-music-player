@@ -24,7 +24,7 @@ struct ViewportAnimation {
 }
 
 /// Zooming, panning, smart zoom, the rubber band, Follow and drag autoscroll
-/// (docs/design/loop-waveform-editor.md §4.1, §4.5, §4.6). Continuous motion runs on the strip's display link, which
+/// (docs/design/v2-simple.md §2.2). Continuous motion runs on the strip's display link, which
 /// asks ``advance(at:)`` on each tick; nothing here runs while nothing moves.
 extension LoopWaveformController {
     /// Rubber-band spring-back, Follow paging and smart-zoom durations.
