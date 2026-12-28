@@ -342,8 +342,13 @@ final class FolderBrowser {
             return
         }
         isReading = false
-        let list = scan.folder(at: selection)?.tracks ?? []
-        if list != tracks { tracks = list }
+        guard let folder = scan.folder(at: selection) else {
+            guard selection != root.id else { return tracks = [] }
+            // The selected folder is gone from its sidebar folder (moved, renamed or emptied since): that one is selected.
+            Log.folders.notice("The selected folder isn't there any more; its sidebar folder is selected")
+            return show(URL(fileURLWithPath: root.id, isDirectory: true))
+        }
+        if folder.tracks != tracks { tracks = folder.tracks }
     }
 
     /// Opens the folders above `path` (inside its sidebar folder), so it shows in the tree.

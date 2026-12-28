@@ -85,6 +85,26 @@ struct FolderAccessTests {
         #expect(store.state.folders.map(\.path) == [renamed.libraryPath], "remembered under the new path")
     }
 
+    /// The selected subfolder was deleted (or renamed) since: the relaunch selects its sidebar folder instead of an
+    /// empty list.
+    @Test func aSelectedSubfolderThatsGoneSelectsItsSidebarFolder() async throws {
+        let folder = try makeFolder(["Lesson 1/01.mp3", "Lesson 2/01.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = StateStore(fileURL: nil)
+        let before = FolderBrowser(store: store)
+        before.add(folder)
+        await waitUntil { before.tracks.count == 2 }
+        before.show(folder.appending(path: "Lesson 2", directoryHint: .isDirectory))
+        try FileManager.default.removeItem(at: folder.appending(path: "Lesson 2"))
+
+        let after = FolderBrowser(store: store)
+        after.restore()
+        await waitUntil { after.selection == folder.libraryPath }
+        #expect(after.selection == folder.libraryPath && store.state.selectedFolder == folder.libraryPath)
+        await waitUntil { after.tracks.count == 1 }
+        #expect(after.tracks.map(\.id) == [folder.appending(path: "Lesson 1/01.mp3").libraryPath])
+    }
+
     /// A relaunch brings back the sidebar, what's open, the selection, the list's place and the queue's list (§6).
     @Test func aRelaunchRestoresTheSidebarSelectionAndQueue() async throws {
         let folder = try makeFolder(["Lesson 1/01.mp3", "Lesson 1/02.mp3", "Lesson 2/01.mp3"])
