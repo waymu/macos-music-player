@@ -39,6 +39,12 @@ struct PracticeBar: View {
             }
         }
         .background(.bar)
+        // The bar's own height, for the window's layout (a constraint, so a bar update doesn't measure the bar again):
+        // it changes with the number of loop lines, the divider and the window's height only.
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            if room.barHeight != height { room.barHeight = height }
+        }
     }
 
     /// No file yet (§3): one line, Play dimmed where it will be and how to start. The list gets the room.
@@ -89,11 +95,13 @@ final class BarLayout {
     var draggedHeight: CGFloat?
 }
 
-/// The window's content height, set by the window's layout when it changes (a resize, never per action): the loop
-/// list keeps the track list's three rows.
+/// Between the bar and the window's layout: the window's content height, set by the layout when it changes (a
+/// resize, never per action), so the loop list keeps the track list's three rows; and the bar's height, set by the bar
+/// when it changes, which the layout gives the bar's view.
 @Observable
 final class BarRoom {
     var windowHeight: CGFloat = 640
+    var barHeight: CGFloat = 49
 }
 
 /// Above the bar: drag to set the loop list's height, double-click to fit the loops again (§1.4).
