@@ -11,11 +11,7 @@ struct PracticeBar: View {
     /// The window's content height: the loop list never grows into the track list's last three rows (§1.4).
     let windowHeight: CGFloat
     @Environment(PlayerController.self) private var player
-    /// The loop list's height set with the divider; 0 fits the loops (remembered; double-click the divider to fit).
-    @AppStorage("practiceBar.listHeight") private var customListHeight: Double = 0
-    /// The height while the divider is being dragged (stored when the drag ends).
-    @State private var draggedHeight: CGFloat?
-    @State private var dragStartHeight: CGFloat?
+    @State private var layout = BarLayout()
 
     /// The bar without its loop list: divider, title line, playback row, waveform and the Loops row.
     private static let fixedHeight: CGFloat = 7 + titleHeight + 44 + WaveformStripView.height + 34
@@ -23,11 +19,12 @@ struct PracticeBar: View {
     /// Three track-list rows with the list's insets.
     private static let trackListMinimum: CGFloat = 3 * 32 + 24
 
+    // The container reads only which file is current; each part reads its own slice (the 16 ms budget, §8).
     var body: some View {
         Group {
             if let track = player.currentTrack {
                 VStack(spacing: 0) {
-                    divider
+                    BarDivider(windowHeight: windowHeight, layout: layout)
                     BarTitle(track: track)
                         .padding(.horizontal, 16)
                         .padding(.top, 6)
@@ -35,7 +32,7 @@ struct PracticeBar: View {
                     playbackRow
                     BarWaveform(track: track)
                         .padding(.horizontal, 16)
-                    PracticeBarLoops(track: track, loops: player.currentLoops, duration: player.duration, listHeight: listHeight)
+                    PracticeBarLoops(track: track, layout: layout, windowHeight: windowHeight)
                 }
             } else {
                 emptyBar
@@ -74,21 +71,39 @@ struct PracticeBar: View {
         .padding(.vertical, 6)
     }
 
-    /// The loop list's height now: the one being dragged or set with the divider, else the one that fits the loops;
-    /// never more than the window leaves after the track list's three rows.
-    private var listHeight: CGFloat {
-        let wanted = draggedHeight ?? (customListHeight > 0 ? CGFloat(customListHeight)
-            : PracticeBarLoops.fittedListHeight(count: player.currentLoops?.sections.count ?? 0))
-        return clamped(wanted)
+    /// The loop list's height: the one being dragged or set with the divider (`custom`, 0 for none), else the one that
+    /// fits `count` loops; never more than the window leaves after the track list's three rows.
+    static func loopListHeight(count: Int, custom: Double, dragged: CGFloat?, windowHeight: CGFloat) -> CGFloat {
+        clamped(dragged ?? (custom > 0 ? CGFloat(custom) : PracticeBarLoops.fittedListHeight(count: count)), windowHeight: windowHeight)
     }
 
-    private func clamped(_ height: CGFloat) -> CGFloat {
-        let room = windowHeight - Self.fixedHeight - Self.trackListMinimum
+    static func clamped(_ height: CGFloat, windowHeight: CGFloat) -> CGFloat {
+        let room = windowHeight - fixedHeight - trackListMinimum
         return min(max(height, PracticeBarLoops.rowHeight), max(PracticeBarLoops.rowHeight, room))
     }
+}
 
-    /// Above the bar: drag to set the loop list's height, double-click to fit the loops again (§1.4).
-    private var divider: some View {
+/// The loop list's height while the divider is being dragged (stored when the drag ends): read by the loop list only.
+@Observable
+final class BarLayout {
+    var draggedHeight: CGFloat?
+}
+
+/// Above the bar: drag to set the loop list's height, double-click to fit the loops again (§1.4).
+private struct BarDivider: View {
+    let windowHeight: CGFloat
+    let layout: BarLayout
+    @Environment(PlayerController.self) private var player
+    /// The loop list's height set with the divider; 0 fits the loops (remembered; double-click the divider to fit).
+    @AppStorage("practiceBar.listHeight") private var customListHeight: Double = 0
+    @State private var dragStartHeight: CGFloat?
+
+    private var listHeight: CGFloat {
+        PracticeBar.loopListHeight(count: player.currentLoops?.sections.count ?? 0, custom: customListHeight,
+                                   dragged: layout.draggedHeight, windowHeight: windowHeight)
+    }
+
+    var body: some View {
         Rectangle()
             .fill(Color(nsColor: .separatorColor))
             .frame(height: 1)
@@ -100,22 +115,23 @@ struct PracticeBar: View {
                 .onChanged { drag in
                     let start = dragStartHeight ?? listHeight
                     dragStartHeight = start
-                    draggedHeight = clamped(start - drag.translation.height)
+                    layout.draggedHeight = PracticeBar.clamped(start - drag.translation.height, windowHeight: windowHeight)
                 }
                 .onEnded { _ in
-                    if let draggedHeight { customListHeight = Double(draggedHeight) } // stored once, when the drag ends
-                    draggedHeight = nil
+                    if let dragged = layout.draggedHeight { customListHeight = Double(dragged) } // stored once, when the drag ends
+                    layout.draggedHeight = nil
                     dragStartHeight = nil
                 })
             .onTapGesture(count: 2) { customListHeight = 0 }
             .accessibilityRepresentation {
                 // A slider for VoiceOver: the loop list's height.
                 Slider(value: Binding(get: { Double(listHeight) }, set: { customListHeight = $0 }),
-                       in: Double(PracticeBarLoops.rowHeight)...Double(max(listHeight, clamped(.infinity)))) { Text("Practice bar height") }
+                       in: Double(PracticeBarLoops.rowHeight)...Double(max(listHeight, PracticeBar.clamped(.infinity, windowHeight: windowHeight)))) {
+                    Text("Practice bar height")
+                }
             }
             .accessibilityIdentifier("bar.divider")
     }
-
 }
 
 /// Row 1: the file's name, then its folder, dimmed; the folder shortens first, then the name in the middle (in full
