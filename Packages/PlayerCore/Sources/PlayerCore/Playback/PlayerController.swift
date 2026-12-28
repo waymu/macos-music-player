@@ -357,11 +357,11 @@ extension PlayerController: AudioOutputDelegate {
         finishCurrentItem()
     }
 
+    /// The output couldn't start again (a device that went away or isn't ready yet). The file is fine, so it isn't
+    /// marked: playback pauses on it, and Play tries the output again.
     public func audioOutputDidFail(_ error: any Error) {
-        if let track = currentTrack { markFailed(track, after: error) } else { report(error, track: nil) }
-        guard let index = currentIndex, index + 1 < files.count else { return unload() }
-        currentIndex = index + 1
-        prepareCurrent(autoplay: isPlaying, startAt: 0)
+        report(error, track: currentTrack)
+        pause()
     }
 
     /// Pauses when personal listening ends (headphones unplugged, AirPods or Bluetooth gone), whatever takes over.
