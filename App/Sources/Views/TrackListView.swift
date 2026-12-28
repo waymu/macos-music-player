@@ -28,8 +28,8 @@ struct TrackListView: View {
                             cantPlay: browser.unreadable.contains(track.id) || player.unplayable.contains(track.id),
                             isCurrent: player.currentTrack?.id == track.id
                         )
-                        .tag(track.id)
-                        .id(track.id)
+                        // No .tag or .id: the ForEach's ids select and scroll, and explicit ones make SwiftUI read
+                        // every row of a long list on each change (650 ms for 10,000 rows, §8).
                         .onAppear {
                             browser.wantsLength(of: track)
                             onScreen.appeared(track.id, in: browser)
