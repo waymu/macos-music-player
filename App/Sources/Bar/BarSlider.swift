@@ -25,6 +25,7 @@ struct BarSlider: NSViewRepresentable {
         slider.isContinuous = true
         slider.target = context.coordinator
         slider.action = #selector(Coordinator.moved(_:))
+        slider.coordinator = context.coordinator
         slider.setAccessibilityElement(false) // SwiftUI's representation is the element (``accessible()``)
         context.coordinator.height = slider.intrinsicContentSize.height
         update(slider, context: context)
@@ -52,19 +53,32 @@ struct BarSlider: NSViewRepresentable {
     final class Coordinator: NSObject {
         var onChange: ((Double, Bool) -> Void)?
         var height: CGFloat = 0
-        /// A drag (or a click) is in progress.
-        private(set) var isTracking = false
+        /// A click or drag is in progress (``Slider/mouseDown(with:)``).
+        fileprivate(set) var isTracking = false
 
+        /// A move during a click or drag, or a change from the keyboard (finished at once).
         @objc func moved(_ slider: NSSlider) {
-            let isFinished = NSApp.currentEvent?.type == .leftMouseUp
-            isTracking = !isFinished && NSApp.currentEvent?.type != .keyDown
-            onChange?(slider.doubleValue, isFinished || NSApp.currentEvent?.type == .keyDown)
+            onChange?(slider.doubleValue, !isTracking)
+        }
+
+        /// The click or drag ended: its value is the one to act on.
+        fileprivate func trackingEnded(at value: Double) {
+            isTracking = false
+            onChange?(value, true)
         }
     }
 
-    /// An `NSSlider` whose ← / → go to `onStep`.
+    /// An `NSSlider` whose ← / → go to `onStep`, and whose click or drag ends when its tracking loop does (whether or
+    /// not the slider sends an action for the mouse-up).
     final class Slider: NSSlider {
         var onStep: ((Double) -> Void)?
+        fileprivate weak var coordinator: Coordinator?
+
+        override func mouseDown(with event: NSEvent) {
+            coordinator?.isTracking = true
+            super.mouseDown(with: event) // tracks until the mouse is released
+            coordinator?.trackingEnded(at: doubleValue)
+        }
 
         override func keyDown(with event: NSEvent) {
             guard let onStep, let key = event.specialKey, key == .leftArrow || key == .rightArrow else { return super.keyDown(with: event) }
