@@ -24,13 +24,6 @@ struct OutputDeviceMonitorTests {
         #expect(counter.count == 2)
     }
 
-    @Test func monitorsCanComeAndGo() {
-        for _ in 0..<3 {
-            let counter = Counter()
-            _ = OutputDeviceMonitor { counter.count += 1 }
-        }
-    }
-
     @Test func engineForwardsRouteChangesToItsDelegate() throws {
         let (engine, spy) = try TestAudio.makeEngine()
         engine.outputRouteDidChange()

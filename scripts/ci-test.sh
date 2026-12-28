@@ -16,10 +16,7 @@
 # UI steps (not part of `all`; they drive the GUI, so run them only on a machine nobody is using):
 #   audio      report the default output device; in CI (CI=true) install BlackHole 2ch if there is none
 #   ui-preflight  Automation Mode (enabled without authentication in CI) and the display resolution
-#   ui         Debug build-for-testing, then SmokeTests + StabilityTests
-#   ui-tour    QATourTests; screenshots in /tmp/smp-shots
-# Network step (not part of `all`; never gates a build or release):
-#   live       YouTube downloads through the real downloader service and network (two songs; LiveDownloadTests)
+#   ui         Debug build-for-testing, then the whole UI suite (the opt-in perf test skips itself without SMP_PERF=1)
 #
 # Environment:
 #   RESULTS_DIR        logs, xcresult bundles and xUnit files, default build/ci-results (CI uploads it on failure)
@@ -38,7 +35,7 @@ cd "$ROOT"
 PROJECT=SimpleMusicPlayer.xcodeproj
 SCHEME=SimpleMusicPlayer
 FIXTURES="${SMP_FIXTURES:-/private/tmp/SimpleMusicPlayerFixtures}"
-FIXTURE_AUDIO_COUNT=25 # Tests/PlayerCoreTests/Support/Fixtures.swift `audioFileCount`
+FIXTURE_AUDIO_COUNT=32 # the audio files scripts/make-fixtures.sh makes (without Big)
 RESULTS_DIR="${RESULTS_DIR:-$ROOT/build/ci-results}"
 DERIVED="${DERIVED:-$ROOT/build/ci/DerivedData}"
 JOBS="${JOBS:-8}"
@@ -107,7 +104,7 @@ step_fixtures() {
   # Hidden folders (e.g. .rowstates, the row-state tests' own files) don't count: the scanner skips them too, and
   # counting them made every cache hit "regenerate", which needs ffmpeg the cached runs don't install.
   [[ -d "$FIXTURES" ]] && count="$(find "$FIXTURES" -type f \( -name '*.mp3' -o -name '*.m4a' -o -name '*.flac' -o -name '*.wav' \) \
-    -not -path '*/Perf/*' -not -path '*/.*' | wc -l | tr -d ' ')"
+    -not -path '*/Perf/*' -not -path '*/Big/*' -not -path '*/.*' | wc -l | tr -d ' ')"
   if [[ "$count" == "$FIXTURE_AUDIO_COUNT" ]]; then
     echo "Using the existing fixtures at $FIXTURES ($count audio files)"
   else
@@ -165,14 +162,12 @@ watched() {
   wait "$pid"
 }
 
-# run_core_tests <xunit name>: the PlayerCore suite with pinned packages. NSUnbufferedIO makes the test process write
-# each line as it happens; through a pipe its output is otherwise block-buffered, and a hang then hid the last
+# run_core_tests <xunit name>: the PlayerCore suite (no third-party packages). NSUnbufferedIO makes the test process
+# write each line as it happens; through a pipe its output is otherwise block-buffered, and a hang then hid the last
 # 4–16 KB of output, including which tests were still running (CI run 51955970457).
 run_core_tests() {
   cd Packages/PlayerCore
-  retry 3 swift package ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} --force-resolved-versions resolve
-  NSUnbufferedIO=YES swift test ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} --force-resolved-versions -j "$JOBS" \
-    --xunit-output "$RESULTS_DIR/$1.xml"
+  NSUnbufferedIO=YES swift test ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} -j "$JOBS" --xunit-output "$RESULTS_DIR/$1.xml"
 }
 
 # core_tests <title> <log name>: runs the suite under the hang guard and reports the result.
@@ -222,12 +217,7 @@ step_core_strict() {
 }
 
 generate_project() {
-  xcodegen generate -q
-  # The project is generated; seed its Package.resolved from the package's committed one.
-  mkdir -p "$PROJECT/project.xcworkspace/xcshareddata/swiftpm"
-  cp Packages/PlayerCore/Package.resolved "$PROJECT/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
-  retry 3 xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme "$SCHEME" \
-    -derivedDataPath "$DERIVED" -onlyUsePackageVersionsFromResolvedFile
+  xcodegen generate -q # PlayerCore is local, with no third-party dependencies: nothing to resolve
 }
 
 # summary_xcresult <bundle> <title> <exit status>: pass/fail counts and failing tests for the job summary.
@@ -258,7 +248,7 @@ step_app() {
   rm -rf "$bundle"
   xcodebuild test -project "$PROJECT" -scheme "$SCHEME" -destination 'platform=macOS' \
     -derivedDataPath "$DERIVED" -jobs "$JOBS" -resultBundlePath "$bundle" \
-    -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution \
+   \
     -only-testing:SimpleMusicPlayerTests CODE_SIGN_IDENTITY=- 2>&1 | tee "$RESULTS_DIR/app-tests.log" || status=$?
   summary_xcresult "$bundle" "App unit tests" "$status"
   return "$status"
@@ -406,7 +396,7 @@ ui_build() {
   generate_project
   # Debug: its entitlements let the app read the fixture library in /private/tmp.
   xcodebuild build-for-testing -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -destination 'platform=macOS' \
-    -derivedDataPath "$DERIVED" -jobs "$JOBS" -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution \
+    -derivedDataPath "$DERIVED" -jobs "$JOBS"\
     CODE_SIGN_IDENTITY=- 2>&1 | tee "$RESULTS_DIR/ui-build.log"
 }
 
@@ -424,62 +414,9 @@ ui_run() {
 }
 
 step_ui() {
-  log "UI tests: SmokeTests + StabilityTests + DownloadTests"
+  log "UI tests"
   ui_build
-  ui_run ui-tests -only-testing:SimpleMusicPlayerUITests/SmokeTests -only-testing:SimpleMusicPlayerUITests/StabilityTests \
-    -only-testing:SimpleMusicPlayerUITests/DownloadTests
-}
-
-# MARK: Live step
-
-# Real network: datacenter IPs often get YouTube's bot check, so this is informational only.
-step_live() {
-  log "Live YouTube downloads (real network; informational)"
-  generate_project
-  local bundle="$RESULTS_DIR/live.xcresult" status=0
-  rm -rf "$bundle"
-  TEST_RUNNER_SMP_LIVE=1 TEST_RUNNER_SMP_LIVE_QUICK=1 \
-  xcodebuild test -project "$PROJECT" -scheme "$SCHEME" -destination 'platform=macOS' \
-    -derivedDataPath "$DERIVED" -jobs "$JOBS" -resultBundlePath "$bundle" \
-    -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution \
-    -only-testing:SimpleMusicPlayerTests/LiveDownloadTests CODE_SIGN_IDENTITY=- 2>&1 | tee "$RESULTS_DIR/live.log" || status=$?
-  summary_xcresult "$bundle" "Live YouTube downloads" "$status"
-  return "$status"
-}
-
-# export_tour_shots <bundle> <dir>: the tour's screenshot attachments as <dir>/tour-NN-name.png. They come from the
-# result bundle because the UI test runner may be sandboxed and unable to write outside its container.
-export_tour_shots() {
-  local bundle="$1" dir="$2" work
-  work="$(mktemp -d "${TMPDIR:-/tmp}/smp-attachments.XXXXXX")"
-  mkdir -p "$dir"
-  if xcrun xcresulttool export attachments --path "$bundle" --output-path "$work" >/dev/null 2>&1; then
-    python3 -I - "$work" "$dir" <<'PY'
-import json, re, shutil, sys
-work, out = sys.argv[1], sys.argv[2]
-for test in json.load(open(f"{work}/manifest.json")):
-    for item in test.get("attachments", []):
-        name = item.get("suggestedHumanReadableName", "")
-        if name.startswith("tour-"):
-            base = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(\.\w+)?$", "", name).removesuffix(".png")
-            shutil.copy(f"{work}/{item['exportedFileName']}", f"{out}/{base}.png")
-PY
-  else
-    echo "warning: couldn't export attachments from $bundle" >&2
-  fi
-  rm -rf "$work"
-}
-
-step_ui_tour() {
-  log "UI: QA tour screenshots"
-  rm -rf /tmp/smp-shots
-  ui_build
-  local status=0
-  ui_run qa-tour -only-testing:SimpleMusicPlayerUITests/QATourTests || status=$?
-  export_tour_shots "$RESULTS_DIR/qa-tour.xcresult" /tmp/smp-shots
-  echo "Screenshots: $(find /tmp/smp-shots -name '*.png' 2>/dev/null | wc -l | tr -d ' ') in /tmp/smp-shots"
-  summary "QA tour: $(find /tmp/smp-shots -name '*.png' 2>/dev/null | wc -l | tr -d ' ') screenshots"
-  return "$status"
+  ui_run ui-tests -only-testing:SimpleMusicPlayerUITests
 }
 
 steps=("$@")
@@ -487,10 +424,9 @@ steps=("$@")
 for step in "${steps[@]}"; do
   case "$step" in
     all) step_preflight; step_fixtures; step_core; step_core_strict; step_app; step_build ;;
-    preflight|fixtures|core|app|build|audio|ui|live) "step_$step" ;;
+    preflight|fixtures|core|app|build|audio|ui) "step_$step" ;;
     core-strict) step_core_strict ;;
     ui-preflight) step_ui_preflight ;;
-    ui-tour) step_ui_tour ;;
-    *) die "unknown step '$step' (all, preflight, fixtures, core, core-strict, app, build, audio, ui-preflight, ui, ui-tour, live)" ;;
+    *) die "unknown step '$step' (all, preflight, fixtures, core, core-strict, app, build, audio, ui-preflight, ui)" ;;
   esac
 done

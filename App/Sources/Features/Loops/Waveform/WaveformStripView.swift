@@ -1,31 +1,18 @@
 import AppKit
 import PlayerCore
 
-/// The waveform strip of the Loops panel, or the waveform block of the Edit Loops window
-/// (docs/design/loop-waveform-editor.md §2): the ruler, the lane and the overview minimap as three subviews (each
-/// with its own accessibility frame and exact XCUITest coordinates), and the display link that moves the playhead.
+/// The practice bar's waveform (docs/design/v2-simple.md §1.3): the 96 pt lane and, below it, the overview strip
+/// (shown only when zoomed in; its row is always kept), as two subviews with their own accessibility frames; and the
+/// re-sync timer and display link that move the playhead.
 ///
-/// Layout stability (TEAM rule 2): no intrinsic width and, in the panel, a fixed height; nothing measured here is fed
-/// back into SwiftUI.
+/// Layout stability: no intrinsic width and a fixed height; nothing measured here is fed back into SwiftUI.
 final class WaveformStripView: NSView {
-    enum Style {
-        /// In the Loops panel: 14 pt ruler, 56 pt lane, 12 pt overview row (88 pt with the gaps).
-        case panel
-        /// In the Edit Loops window: 20 pt ruler, a flexible lane, 28 pt minimap.
-        case window
+    static let laneHeight: CGFloat = 96
+    static let overviewHeight: CGFloat = 12
+    static let gap: CGFloat = 3
+    static let height = laneHeight + gap + overviewHeight
 
-        var rulerHeight: CGFloat { self == .panel ? 14 : 20 }
-        var overviewHeight: CGFloat { self == .panel ? 12 : 28 }
-        var laneCornerRadius: CGFloat { self == .panel ? 6 : 0 }
-        /// Minimum distance between major ruler labels (§3.3).
-        var minimumLabelSpacing: Double { self == .panel ? 48 : 56 }
-        static let gap: CGFloat = 3
-        static let panelHeight: CGFloat = 88
-    }
-
-    let style: Style
     let controller: LoopWaveformController
-    let ruler: WaveformRulerView
     let lane: WaveformLaneView
     let minimap: WaveformMinimapView
     private var displayLink: CADisplayLink?
@@ -34,20 +21,17 @@ final class WaveformStripView: NSView {
     private var followTimer: Timer?
     private var observers: [(center: NotificationCenter, token: any NSObjectProtocol)] = []
 
-    init(controller: LoopWaveformController, style: Style) {
+    init(controller: LoopWaveformController) {
         self.controller = controller
-        self.style = style
-        ruler = WaveformRulerView(controller: controller, minimumLabelSpacing: style.minimumLabelSpacing)
-        lane = WaveformLaneView(controller: controller, cornerRadius: style.laneCornerRadius)
+        lane = WaveformLaneView(controller: controller, cornerRadius: 6)
         minimap = WaveformMinimapView(controller: controller)
         super.init(frame: .zero)
         wantsLayer = true
         userInterfaceLayoutDirection = .leftToRight // time runs left to right in every locale (§3.8)
-        for subview in [ruler, lane, minimap] {
+        for subview in [lane, minimap] {
             addSubview(subview)
         }
         controller.onChange = { [weak self] changes in self?.controllerChanged(changes) }
-        lane.hoverChanged = { [weak self] time in self?.ruler.showHoverTime(time) }
         lane.focusChanged = { [weak controller] focused in controller?.hasKeyboardFocus = focused }
         setAccessibilityElement(false)
     }
@@ -59,17 +43,14 @@ final class WaveformStripView: NSView {
     override var isFlipped: Bool { true }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: style == .panel ? Style.panelHeight : NSView.noIntrinsicMetric)
+        NSSize(width: NSView.noIntrinsicMetric, height: Self.height)
     }
 
     override func layout() {
         super.layout()
         let width = bounds.width
-        let gap = Style.gap
-        let laneHeight = max(0, bounds.height - style.rulerHeight - style.overviewHeight - 2 * gap)
-        ruler.frame = CGRect(x: 0, y: 0, width: width, height: style.rulerHeight)
-        lane.frame = CGRect(x: 0, y: style.rulerHeight + gap, width: width, height: laneHeight)
-        minimap.frame = CGRect(x: 0, y: lane.frame.maxY + gap, width: width, height: style.overviewHeight)
+        lane.frame = CGRect(x: 0, y: 0, width: width, height: max(0, bounds.height - Self.overviewHeight - Self.gap))
+        minimap.frame = CGRect(x: 0, y: lane.frame.maxY + Self.gap, width: width, height: Self.overviewHeight)
         updateMinimapVisibility()
         if syncTimer != nil { sync() } else { showPlayhead() } // playing: keep the playhead moving
     }
@@ -78,7 +59,6 @@ final class WaveformStripView: NSView {
 
     private func controllerChanged(_ changes: LoopWaveformController.Changes) {
         lane.redraw(changes)
-        ruler.redraw(changes)
         minimap.redraw(changes)
         if changes.contains(.viewport) { updateMinimapVisibility() }
         if !changes.isDisjoint(with: [.playback, .viewport, .motion, .pointer]) { updateDisplayLink() }
@@ -87,12 +67,11 @@ final class WaveformStripView: NSView {
 
     /// The panel's overview row stays reserved but empty while the whole song fits (§2.1); the window always shows it.
     private func updateMinimapVisibility() {
-        minimap.isHidden = style == .panel && controller.isFitted
+        minimap.isHidden = controller.isFitted
     }
 
     private func applyPalette() {
         lane.applyPalette()
-        ruler.applyPalette()
         minimap.applyPalette()
     }
 
@@ -235,7 +214,6 @@ final class WaveformStripView: NSView {
 
     private func showPlayhead(at time: TimeInterval, movingTo target: TimeInterval? = nil, over duration: TimeInterval = 0) {
         lane.showPlayhead(at: time, movingTo: target, over: duration)
-        ruler.showPlayhead(at: time, movingTo: target, over: duration)
         minimap.showPlayhead(at: time, movingTo: target, over: duration)
         lane.showFollowButton(controller.showsFollowButton(playhead: time))
     }

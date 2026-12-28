@@ -111,4 +111,23 @@ printf 'not audio %.0s' $(seq 500) > "$OUT/.rowstates/broken.mp3"
 echo "not audio" > "$OUT/Unsorted/notes.txt"
 cp "$WORK/north.png" "$OUT/$A/cover.png"
 
+# The v2 practice course (AppUITests/Practice*, opened with -SMPTestFolder): names that only sort right naturally
+# (1, 2, 10), a Japanese name, a subfolder, a file that isn't audio and a text file. No tags: v2 shows file names.
+C="Course"
+track "$C/1 Greetings.mp3"          262 - "" "" "" "" "" "" "" ""   # 27 s
+track "$C/2 Numbers.mp3"            294 - "" "" "" "" "" "" "" ""   # 24 s
+track "$C/10 Shopping.mp3"          330 - "" "" "" "" "" "" "" ""   # 25 s
+track "$C/さくら.m4a"                392 - "" "" "" "" "" "" "" ""   # 24 s
+track "$C/Lesson 1/1 Dialogue.mp3"  440 - "" "" "" "" "" "" "" ""   # 30 s
+track "$C/Lesson 1/2 Review.mp3"    494 - "" "" "" "" "" "" "" ""   # 28 s
+printf 'not audio %.0s' $(seq 500) > "$OUT/$C/broken.mp3"
+echo "not audio" > "$OUT/$C/notes.txt"
+
+# The listing budget (docs/design/v2-simple.md §8: 1,000 files listed in under 100 ms), only with FIXTURE_BIG=1.
+if [[ "${FIXTURE_BIG:-0}" == 1 ]]; then
+  ff -f lavfi -i "sine=frequency=440:duration=1:sample_rate=44100" -c:a aac -b:a 64k "$WORK/one.m4a"
+  mkdir -p "$OUT/Big"
+  for i in $(seq 1 1000); do cp "$WORK/one.m4a" "$OUT/Big/Track $i.m4a"; done
+fi
+
 echo "Fixtures written to $OUT ($(find "$OUT" -type f | wc -l | tr -d ' ') files)"

@@ -11,8 +11,6 @@ extension WaveformLaneView {
         let viewport = controller.viewport
         let sections = content.loops?.sections ?? []
         let isEnabled = content.loops?.isEnabled == true
-        let phase = controller.phase // fresh, for drawing
-        livePhase = controller.tickPhase // what ticks compare against
         let height = bounds.height
         let preview = controller.dragPreview
         var visible: [(id: LoopSection.ID, appearance: WaveformRegionLayer.Appearance)] = []
@@ -23,12 +21,12 @@ extension WaveformLaneView {
             let x1 = Self.timeInset + CGFloat(viewport.x(for: range.upperBound))
             guard x1 >= 0, x0 <= bounds.width else { continue }
             let isActive = section.id == content.activeLoopID
-            let band: LoopsStyle.Band = isEnabled ? (isActive ? .active : .other) : .off
-            let candidates = WaveformLoopLabel.candidates(for: section, at: index, phase: phase)
+            let band: LoopsStyle.Band = isEnabled && section.isEnabled ? (isActive ? .active : .other) : .off
+            let candidates = WaveformLoopLabel.candidates(for: section, at: index)
             let left = max(x0, 0) + 3
             let available = Double(min(x1, bounds.width) - left - 3) - 6
             let label = WaveformLoopLabel.fitting(candidates, width: available) { WaveformPalette.width(of: $0, font: WaveformPalette.chipFont) }
-            let isSelected = section.id == content.selection && controller.draft == nil
+            let isSelected = section.id == content.selection
             visible.append((section.id, .init(x0: x0, x1: x1, band: band, isActive: isActive, isSelected: isSelected,
                                               selectedEdge: isSelected ? controller.selectedEdge : nil,
                                               label: label, labelOrigin: CGPoint(x: left, y: 3))))

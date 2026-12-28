@@ -2,26 +2,20 @@ import AppKit
 import MediaPlayer
 import PlayerCore
 
-/// Publishes the current song to Control Center / the Lock Screen and handles media keys, AirPods and
-/// headset buttons through `MPRemoteCommandCenter` (docs/research/android-ui.md B17).
+/// Publishes the current file (its name and folder) to Control Center and handles media keys, AirPods and headset
+/// buttons through `MPRemoteCommandCenter` (docs/design/v2-simple.md §4).
 ///
-/// Info is refreshed on song, play/pause, seek and rate changes — never per tick; the system
-/// extrapolates the elapsed time from the playback rate. A-B loops jump back inside the engine without a
-/// seek, so while they play the elapsed time is resynced once a second (parity M-3).
+/// Info is refreshed on file, play/pause, seek and rate changes, never per tick: the system extrapolates the elapsed
+/// time from the playback rate. Loops jump back inside the engine without a seek, so while they play the elapsed time
+/// is resynced once a second.
 @MainActor
 final class NowPlayingService {
     private let player: PlayerController
-    private let artwork: ArtworkProvider
     private let center = MPNowPlayingInfoCenter.default()
-    private var artworkTask: Task<Void, Never>?
-    /// The file whose artwork is shown: artwork belongs to the file, and files from Finder have ids of their own
-    /// only within one open (each open numbers them -1, -2, …).
-    private var artworkURL: URL?
     private var loopResync: Task<Void, Never>?
 
-    init(player: PlayerController, artwork: ArtworkProvider) {
+    init(player: PlayerController) {
         self.player = player
-        self.artwork = artwork
         registerCommands()
         observe()
     }
@@ -42,8 +36,6 @@ final class NowPlayingService {
         let isPlaying = player.isPlaying
         let rate = player.rate
         _ = player.seekRevision
-        _ = player.repeatMode
-        _ = player.isShuffled
         resyncWhileLooping(isPlaying && player.loopState != .inactive)
 
         guard let track else {
@@ -51,31 +43,17 @@ final class NowPlayingService {
             center.playbackState = .stopped
             return
         }
-        var info: [String: Any] = [
-            MPMediaItemPropertyTitle: track.displayTitle,
+        let info: [String: Any] = [
+            MPMediaItemPropertyTitle: track.name,
+            MPMediaItemPropertyAlbumTitle: track.folderURL.lastPathComponent,
             MPMediaItemPropertyPlaybackDuration: player.duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: player.currentTime,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(rate) : 0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
-        if let artist = track.artist { info[MPMediaItemPropertyArtist] = artist }
-        if let album = track.album { info[MPMediaItemPropertyAlbumTitle] = album }
-        if artworkURL == track.url, let existing = center.nowPlayingInfo?[MPMediaItemPropertyArtwork] {
-            info[MPMediaItemPropertyArtwork] = existing
-        } else {
-            loadArtwork(for: track)
-        }
         center.nowPlayingInfo = info
         center.playbackState = isPlaying ? .playing : .paused
-
-        let commands = MPRemoteCommandCenter.shared()
-        commands.changeRepeatModeCommand.currentRepeatType = switch player.repeatMode {
-        case .off, .stopAfterCurrent: .off
-        case .all: .all
-        case .one: .one
-        }
-        commands.changeShuffleModeCommand.currentShuffleType = player.isShuffled ? .items : .off
     }
 
     private func resyncWhileLooping(_ isLooping: Bool) {
@@ -96,26 +74,6 @@ final class NowPlayingService {
         }
     }
 
-    private func loadArtwork(for track: Track) {
-        artworkTask?.cancel()
-        artworkURL = track.url
-        guard track.metadata.hasArtwork else { return }
-        artworkTask = Task { [weak self, artwork] in
-            guard let image = await artwork.image(for: track.url, maxPixelSize: 600), !Task.isCancelled,
-                  let self, self.player.currentTrack?.url == track.url else { return }
-            let item = Self.makeArtwork(image)
-            var info = self.center.nowPlayingInfo ?? [:]
-            info[MPMediaItemPropertyArtwork] = item
-            self.center.nowPlayingInfo = info
-        }
-    }
-
-    /// MediaPlayer calls the artwork handler on its own queue, so it must not be MainActor-isolated.
-    nonisolated private static func makeArtwork(_ image: CGImage) -> MPMediaItemArtwork {
-        let size = CGSize(width: image.width, height: image.height)
-        return MPMediaItemArtwork(boundsSize: size) { @Sendable _ in NSImage(cgImage: image, size: size) }
-    }
-
     // MARK: Commands
 
     private func registerCommands() {
@@ -130,21 +88,7 @@ final class NowPlayingService {
                        extract: { ($0 as? MPChangePlaybackPositionCommandEvent)?.positionTime }) { service, position in
             service.player.seek(to: position)
         }
-        Self.addTarget(commands.changeRepeatModeCommand, service: self, extract: { event -> RepeatMode? in
-            guard let event = event as? MPChangeRepeatModeCommandEvent else { return nil }
-            return switch event.repeatType {
-            case .one: .one
-            case .all: .all
-            default: .off
-            }
-        }) { service, mode in
-            service.player.setRepeatMode(mode)
-        }
-        Self.addTarget(commands.changeShuffleModeCommand, service: self,
-                       extract: { ($0 as? MPChangeShuffleModeCommandEvent).map { $0.shuffleType != .off } }) { service, shuffled in
-            service.player.setShuffled(shuffled)
-        }
-        commands.changePlaybackRateCommand.supportedPlaybackRates = [0.5, 0.75, 1, 1.25, 1.5, 2]
+        commands.changePlaybackRateCommand.supportedPlaybackRates = PlayerController.speeds.map { NSNumber(value: $0) }
         Self.addTarget(commands.changePlaybackRateCommand, service: self,
                        extract: { ($0 as? MPChangePlaybackRateCommandEvent)?.playbackRate }) { service, rate in
             service.player.setRate(rate)

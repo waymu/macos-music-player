@@ -17,14 +17,33 @@ public struct LoopSection: Identifiable, Hashable, Codable, Sendable {
     public var repeatCount: Int?
     /// Silence between repeats, in seconds.
     public var pauseBetweenRepeats: TimeInterval
+    /// A turned-off loop keeps its settings but playback skips it (v1.1.1). Saved loops without the field are on.
+    public var isEnabled: Bool
 
-    public init(id: UUID = UUID(), name: String? = nil, start: TimeInterval, end: TimeInterval, repeatCount: Int? = 3, pauseBetweenRepeats: TimeInterval = 0) {
+    public init(id: UUID = UUID(), name: String? = nil, start: TimeInterval, end: TimeInterval, repeatCount: Int? = 3,
+                pauseBetweenRepeats: TimeInterval = 0, isEnabled: Bool = true) {
         self.id = id
         self.name = name
         self.start = start
         self.end = end
         self.repeatCount = repeatCount
         self.pauseBetweenRepeats = pauseBetweenRepeats
+        self.isEnabled = isEnabled
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, start, end, repeatCount, pauseBetweenRepeats, isEnabled
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decodeIfPresent(String.self, forKey: .name)
+        start = try container.decode(TimeInterval.self, forKey: .start)
+        end = try container.decode(TimeInterval.self, forKey: .end)
+        repeatCount = try container.decodeIfPresent(Int.self, forKey: .repeatCount)
+        pauseBetweenRepeats = try container.decode(TimeInterval.self, forKey: .pauseBetweenRepeats)
+        isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
     }
 
     public var length: TimeInterval { end - start }
@@ -71,8 +90,16 @@ public struct TrackLoops: Hashable, Codable, Sendable {
         self.pauseBetweenSections = pauseBetweenSections
     }
 
-    /// `true` when loops are on and there is something to loop.
-    public var isActive: Bool { isEnabled && !sections.isEmpty }
+    /// `true` when loops are on and at least one loop is on: turning every loop off is the same as turning loops off.
+    public var isActive: Bool { isEnabled && sections.contains(where: \.isEnabled) }
+
+    /// What playback uses: only the loops that are on, in the same order (indices are positions in this list).
+    public var playback: TrackLoops {
+        guard sections.contains(where: { !$0.isEnabled }) else { return self }
+        var copy = self
+        copy.sections = sections.filter(\.isEnabled)
+        return copy
+    }
 
     public func index(of id: LoopSection.ID) -> Int? { sections.firstIndex { $0.id == id } }
 

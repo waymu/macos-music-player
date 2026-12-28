@@ -11,10 +11,6 @@ on:
     - cron: "23 5 * * 1" # Mondays 05:23 UTC
   workflow_dispatch:
     inputs:
-      qa_tour:
-        description: Also run the QA tour (UI screenshots, uploaded as an artifact)
-        type: boolean
-        default: true
       ui:
         description: Run the UI test job (off for a quick test-only run)
         type: boolean
@@ -129,11 +125,6 @@ jobs:
         timeout-minutes: 5
         run: scripts/ci-test.sh fixtures
 
-      - name: Restore Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ matrix.xcode }}-${{ hashFiles('Packages/PlayerCore/Package.resolved') }}
 
       - name: PlayerCore tests
         timeout-minutes: 20
@@ -171,15 +162,10 @@ jobs:
   # NON-BLOCKING until it has passed 3 times in a row on the same commit (then remove continue-on-error;
   # see docs/RELEASING.md). Runs on pushes to main and manual runs, not on PRs, the weekly run or release gates.
   ui:
-    name: "UI tests (non-blocking): ${{ matrix.suite }}"
+    name: "UI tests (non-blocking)"
     if: >-
       format('{0}', inputs.ui) != 'false' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')
-    strategy:
-      fail-fast: false
-      matrix:
-        # `ui` = SmokeTests + StabilityTests; `ui-tour` = QATourTests screenshots (manual runs only).
-        suite: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('{0}', inputs.qa_tour) == 'true' && '["ui", "ui-tour"]' || '["ui"]') }}
     runs-on: macos-26
     continue-on-error: true
     timeout-minutes: 90
@@ -243,11 +229,6 @@ jobs:
         timeout-minutes: 5
         run: scripts/ci-test.sh fixtures
 
-      - name: Restore Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/org.swift.swiftpm
-          key: spm-${{ runner.os }}-26.6-${{ hashFiles('Packages/PlayerCore/Package.resolved') }}
 
       - name: Audio output device (BlackHole 2ch if there is none)
         timeout-minutes: 5
@@ -257,24 +238,15 @@ jobs:
         timeout-minutes: 3
         run: scripts/ci-test.sh ui-preflight
 
-      - name: Run ${{ matrix.suite }}
+      - name: UI tests
         timeout-minutes: 60
-        run: scripts/ci-test.sh ${{ matrix.suite }}
-
-      - name: Upload screenshots
-        if: always() && matrix.suite == 'ui-tour'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: qa-tour-screenshots-${{ github.run_attempt }}
-          path: /tmp/smp-shots/*.png
-          retention-days: 14
-          if-no-files-found: warn
+        run: scripts/ci-test.sh ui
 
       - name: Upload logs and test results
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.suite }}-results-${{ github.run_attempt }}
+          name: ui-results-${{ github.run_attempt }}
           path: build/ci-results
           retention-days: 14
           if-no-files-found: ignore

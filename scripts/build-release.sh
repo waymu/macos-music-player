@@ -113,15 +113,7 @@ xcodegen generate -q
 # shellcheck disable=SC2016 # literal build-setting references
 /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString $(MARKETING_VERSION)' \
   -c 'Set :CFBundleVersion $(CURRENT_PROJECT_VERSION)' App/Info.plist
-# The project is generated, so seed its Package.resolved from the package's committed one (GRDB is the only
-# dependency) and refuse any other resolution.
-resolved_dir="$PROJECT/project.xcworkspace/xcshareddata/swiftpm"
-mkdir -p "$resolved_dir"
-cp Packages/PlayerCore/Package.resolved "$resolved_dir/Package.resolved"
-
-log "Resolving packages from Package.resolved"
-retry 3 xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme "$SCHEME" \
-  -derivedDataPath "$DERIVED" -onlyUsePackageVersionsFromResolvedFile
+# No package resolution: PlayerCore is local and has no third-party dependencies.
 
 # MARK: Build
 
@@ -134,7 +126,6 @@ if (( ! ADHOC )); then
 fi
 xcodebuild build -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
   -destination 'generic/platform=macOS' -derivedDataPath "$DERIVED" -jobs "$JOBS" \
-  -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" "${sign_settings[@]}"
 
 BUILT_APP="$DERIVED/Build/Products/Release/$APP_NAME.app"
@@ -151,19 +142,12 @@ DSYM_ZIP="$OUTPUT_DIR/Simple-Music-Player-$VERSION.dSYM.zip"
 app_uuids="$(dwarfdump --uuid "$APP/Contents/MacOS/$APP_NAME" | awk '{ print $2 }' | sort)"
 dsym_uuids="$(dwarfdump --uuid "$DSYM" | awk '{ print $2 }' | sort)"
 [[ -n "$app_uuids" && "$app_uuids" == "$dsym_uuids" ]] || die "the dSYM doesn't match the app binary"
-# The downloader service is fully stripped too; its dSYM goes into the same zip.
-XPC_DSYM="$DERIVED/Build/Products/Release/SimpleMusicPlayerDownloader.xpc.dSYM"
-[[ -d "$XPC_DSYM" ]] || die "no dSYM at $XPC_DSYM"
-xpc_uuids="$(dwarfdump --uuid "$APP/Contents/XPCServices/SimpleMusicPlayerDownloader.xpc/Contents/MacOS/SimpleMusicPlayerDownloader" | awk '{ print $2 }' | sort)"
-xpc_dsym_uuids="$(dwarfdump --uuid "$XPC_DSYM" | awk '{ print $2 }' | sort)"
-[[ -n "$xpc_uuids" && "$xpc_uuids" == "$xpc_dsym_uuids" ]] || die "the downloader service's dSYM doesn't match its binary"
 rm -f "$DSYM_ZIP"
 DSYM_STAGE="$(mktemp -d)"
 ditto "$DSYM" "$DSYM_STAGE/$(basename "$DSYM")"
-ditto "$XPC_DSYM" "$DSYM_STAGE/$(basename "$XPC_DSYM")"
-ditto -c -k "$DSYM_STAGE" "$DSYM_ZIP" # both dSYMs at the zip root, as the app one was before
+ditto -c -k "$DSYM_STAGE" "$DSYM_ZIP" # the dSYM at the zip root
 rm -rf "$DSYM_STAGE"
-echo "dSYM: $DSYM_ZIP (app + downloader service)"
+echo "dSYM: $DSYM_ZIP"
 
 # MARK: Verify
 
@@ -191,24 +175,7 @@ else
   grep -Eq 'flags=0x[0-9a-f]*\(.*runtime' <<<"$details" || die "hardened runtime is not enabled"
 fi
 
-# The YouTube downloader service (docs/design/youtube-download.md §2): embedded, same signature, not sandboxed (it
-# must run the tools it downloads), hardened, and no debugging or temporary-exception entitlements.
-XPC="$APP/Contents/XPCServices/SimpleMusicPlayerDownloader.xpc"
-[[ -d "$XPC" ]] || die "the downloader XPC service is missing"
-codesign --verify --strict --verbose=2 "$XPC"
-xpc_details="$(codesign -dvvv "$XPC" 2>&1)"
-xpc_entitlements="$(codesign -d --entitlements - --xml "$XPC" 2>/dev/null | plutil -convert xml1 -o - - 2>/dev/null || true)"
-[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$XPC/Contents/Info.plist")" == "dev.simplemusicplayer.mac.downloader" ]] \
-  || die "unexpected downloader bundle identifier"
-if grep -qE 'app-sandbox|get-task-allow|temporary-exception' <<<"$xpc_entitlements"; then
-  die "the downloader service has unexpected entitlements: $xpc_entitlements"
-fi
-if (( ! ADHOC )); then
-  grep -Eq 'flags=0x[0-9a-f]*\(.*runtime' <<<"$xpc_details" || die "hardened runtime is not enabled on the downloader service"
-  [[ "$(grep '^Authority=' <<<"$xpc_details" | head -1)" == "$(grep '^Authority=' <<<"$details" | head -1)" ]] \
-    || die "the downloader service isn't signed with the app's certificate"
-fi
-echo "Sizes: app $(du -sk "$APP" | cut -f1) KB, downloader service $(du -sk "$XPC" | cut -f1) KB"
+echo "Size: app $(du -sk "$APP" | cut -f1) KB"
 
 if [[ "${SKIP_DMG:-0}" == 1 ]]; then
   log "Done: $APP (SKIP_DMG=1)"

@@ -2,7 +2,7 @@ import AVFoundation
 
 /// The AVAudioEngine node graph used by ``AudioEngine``:
 ///
-///     player ─(pan = balance)→ balanceMixer → [timePitch] → equalizer → mainMixer (volume) → output
+///     player → [timePitch] → mainMixer (volume) → output
 ///
 /// The time-pitch unit is only connected while the rate isn't 1: even bypassed it buffers ~70 ms,
 /// which makes the player run ahead of what's heard and delays every start.
@@ -10,24 +10,18 @@ import AVFoundation
 /// The player always outputs **stereo at the current item's sample rate**: it upmixes mono files to
 /// both channels at unity gain, and the mixers resample to the device rate in one continuous stream,
 /// so same-rate items can follow each other gaplessly regardless of their channel count.
-///
-/// Balance is the player's `pan` at the balance mixer's input. For a stereo bus `AVAudioMixerNode`
-/// applies it as linear per-channel gain (b < 0 scales right by 1 + b, b > 0 scales left by 1 − b).
-/// It has to be a dedicated mixer, because `mainMixerNode` ignores input pan.
 @MainActor
 final class AudioEngineGraph {
-    let engine = AVAudioEngine()
-    let player = AVAudioPlayerNode()
-    let balanceMixer = AVAudioMixerNode()
-    let timePitch = AVAudioUnitTimePitch()
-    let equalizer = AVAudioUnitEQ(numberOfBands: EqualizerSettings.frequencies.count)
+    let engine: AVAudioEngine
+    let player: AVAudioPlayerNode
+    let timePitch: AVAudioUnitTimePitch
 
     /// Format of the player's output connection: stereo at the current item's sample rate.
     private(set) var format: AVAudioFormat?
     /// Sample rate of the player's output connection.
     var sampleRate: Double { format?.sampleRate ?? 0 }
-    /// One second of silence in ``format``, reused for loop pauses.
-    private var secondOfSilence: AVAudioPCMBuffer?
+    /// One chunk of silence (``silenceChunk``) in ``format``, reused for loop pauses.
+    private var chunkOfSilence: AVAudioPCMBuffer?
 
     /// `true` when rendering offline (tests): no audio device is used.
     var isOffline: Bool { engine.isInManualRenderingMode }
@@ -38,30 +32,66 @@ final class AudioEngineGraph {
         isOffline ? .dataRendered : .dataPlayedBack
     }
 
-    /// Renders to the default output device.
-    init() {
-        setUp()
+    /// Frames per audio I/O cycle. The player's play() and stop() wait for an I/O cycle on the calling (main) thread: at
+    /// the usual 512 frames up to 11 ms each, so a restart (a loop jump, a seek, the next file) took up to ~30 ms on mbp2;
+    /// at 128 frames under 3 ms each (v2 spec §8, no stall over 16 ms). That's 375 I/O cycles a second at 48 kHz, only
+    /// while playing.
+    nonisolated static let ioBufferFrames: UInt32 = 128
+
+    /// The engine with its nodes attached and the player connected for items at 44.1 kHz (without the time-pitch unit).
+    /// Making them takes about 100 ms (mbp2), so ``AudioEngine/prepare()`` does it off the main thread and hands them over
+    /// to the main actor whole: never used from two threads at once.
+    struct Parts: @unchecked Sendable {
+        let engine: AVAudioEngine
+        let player: AVAudioPlayerNode
+        let timePitch: AVAudioUnitTimePitch
+        let format: AVAudioFormat?
+    }
+
+    /// Parts that render to the default output device.
+    nonisolated static func makeParts() -> Parts {
+        let engine = AVAudioEngine()
+        setIOBufferFrames(of: engine)
+        let parts = wire(engine)
+        engine.prepare() // allocates what start() needs, so the first start is quicker
+        return parts
+    }
+
+    nonisolated private static func wire(_ engine: AVAudioEngine) -> Parts {
+        let player = AVAudioPlayerNode()
+        let timePitch = AVAudioUnitTimePitch()
+        engine.attach(player)
+        engine.attach(timePitch)
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)
+        if let format { engine.connect(player, to: engine.mainMixerNode, format: format) }
+        return Parts(engine: engine, player: player, timePitch: timePitch, format: format)
+    }
+
+    init(_ parts: Parts) {
+        engine = parts.engine
+        player = parts.player
+        timePitch = parts.timePitch
+        format = parts.format
+    }
+
+    /// Renders to the default output device (made right here: see ``makeParts()``).
+    convenience init() {
+        self.init(Self.makeParts())
     }
 
     /// Renders offline in `offlineFormat`, driven by `engine.renderOffline` (for tests).
-    init(offlineFormat: AVAudioFormat) throws {
+    convenience init(offlineFormat: AVAudioFormat) throws {
+        let engine = AVAudioEngine()
         try engine.enableManualRenderingMode(.offline, format: offlineFormat, maximumFrameCount: 4_096)
-        setUp()
+        self.init(Self.wire(engine))
     }
 
-    private func setUp() {
-        for node in [player, balanceMixer, timePitch, equalizer] as [AVAudioNode] {
-            engine.attach(node)
-        }
-        for (band, frequency) in zip(equalizer.bands, EqualizerSettings.frequencies) {
-            band.filterType = .parametric
-            band.frequency = frequency
-            band.bandwidth = 1 // octaves
-            band.gain = 0
-            band.bypass = false
-        }
-        equalizer.bypass = true
-        connect(sampleRate: 44_100)
+    nonisolated private static func setIOBufferFrames(of engine: AVAudioEngine) {
+        guard let unit = engine.outputNode.audioUnit else { return }
+        var frames = ioBufferFrames
+        let status = AudioUnitSetProperty(unit, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0,
+                                          &frames, UInt32(MemoryLayout<UInt32>.size))
+        if status != noErr { Log.playback.error("Can't set the audio I/O buffer to \(frames) frames: \(status)") }
     }
 
     /// `true` while the time-pitch unit is part of the chain (rate ≠ 1).
@@ -73,7 +103,7 @@ final class AudioEngineGraph {
         guard sampleRate != self.sampleRate,
               let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)
         else { return }
-        secondOfSilence = nil
+        chunkOfSilence = nil
         self.format = format
         connectChain()
         Log.playback.debug("Audio graph connected at \(sampleRate) Hz")
@@ -90,22 +120,15 @@ final class AudioEngineGraph {
     /// the rest of the engine's life.
     private func connectChain() {
         guard let format else { return }
-        let pan = player.pan
         let volume = engine.mainMixerNode.outputVolume
         engine.stop()
-        engine.connect(player, to: balanceMixer, format: format)
         if usesTimePitch {
-            engine.connect(balanceMixer, to: timePitch, format: format)
-            engine.connect(timePitch, to: equalizer, format: format)
+            engine.connect(player, to: timePitch, format: format)
+            engine.connect(timePitch, to: engine.mainMixerNode, format: format)
         } else {
-            engine.connect(balanceMixer, to: equalizer, format: format)
+            engine.connect(player, to: engine.mainMixerNode, format: format)
         }
-        engine.connect(equalizer, to: engine.mainMixerNode, format: format)
         engine.reset()
-        // A new connection resets the mixer bus's pan, but `pan` caches its value and ignores an
-        // identical assignment, so set a different value first.
-        player.pan = pan == 0 ? 1 : 0
-        player.pan = pan
         engine.mainMixerNode.outputVolume = volume
     }
 
@@ -117,6 +140,7 @@ final class AudioEngineGraph {
         engine.stop()
         let hardware = engine.outputNode.outputFormat(forBus: 0)
         guard hardware.sampleRate > 0, hardware.channelCount > 0 else { return }
+        Self.setIOBufferFrames(of: engine) // a new device starts at its own default
         engine.connect(engine.mainMixerNode, to: engine.outputNode, format: hardware)
     }
 
@@ -127,10 +151,13 @@ final class AudioEngineGraph {
         isOffline ? 0 : max(0, engine.outputNode.presentationLatency)
     }
 
-    /// A silent buffer of `frameCount` frames in ``format``; full seconds share one buffer.
+    /// Loop pauses are scheduled as silence in steps of this many seconds (of player frames) at most.
+    static let silenceChunk: TimeInterval = 0.25
+
+    /// A silent buffer of `frameCount` frames in ``format``; full chunks (``silenceChunk``) share one buffer.
     func silence(frameCount: AVAudioFrameCount) -> AVAudioPCMBuffer? {
-        let isFullSecond = Double(frameCount) == sampleRate
-        if isFullSecond, let secondOfSilence { return secondOfSilence }
+        let isFullChunk = Double(frameCount) == (sampleRate * Self.silenceChunk).rounded()
+        if isFullChunk, let chunkOfSilence { return chunkOfSilence }
         guard let format, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount),
               let channels = buffer.floatChannelData
         else { return nil }
@@ -138,7 +165,7 @@ final class AudioEngineGraph {
         for channel in 0..<Int(format.channelCount) {
             channels[channel].update(repeating: 0, count: Int(frameCount))
         }
-        if isFullSecond { secondOfSilence = buffer }
+        if isFullChunk { chunkOfSilence = buffer }
         return buffer
     }
 
@@ -188,17 +215,5 @@ final class AudioEngineGraph {
         guard requiresReconnect(forRate: rate) else { return }
         usesTimePitch = rate != 1
         connectChain()
-    }
-
-    func setBalance(_ balance: Float) {
-        player.pan = balance
-    }
-
-    func apply(_ settings: EqualizerSettings) {
-        for (index, band) in equalizer.bands.enumerated() {
-            band.gain = settings.gain(forBand: index)
-        }
-        equalizer.globalGain = settings.preamp.isFinite ? settings.preamp.clamped(to: EqualizerSettings.preampRange) : 0
-        equalizer.bypass = !settings.isEnabled || settings.isFlat
     }
 }

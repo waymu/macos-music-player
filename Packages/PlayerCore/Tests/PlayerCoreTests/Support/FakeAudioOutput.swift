@@ -13,12 +13,12 @@ final class FakeAudioOutput: AudioOutput {
     private(set) var duration: TimeInterval = 0
     private(set) var loadedURL: URL?
     private(set) var nextURL: URL?
-    private(set) var loopRegion: LoopRegion?
+    /// The loops given with ``setLoops(_:from:)``; ``loopRegion`` is the one playing.
+    private(set) var loops: LoopSequence?
+    var loopRegion: LoopRegion? { loops.map { $0.regions[$0.index] } }
     var loopStatus: LoopStatus?
-    private(set) var appliedEqualizer: EqualizerSettings?
     var volume: Float = 1
     var rate: Float = 1
-    var balance: Float = 0
 
     /// URLs whose `load` throws.
     var failingURLs: Set<URL> = []
@@ -35,7 +35,7 @@ final class FakeAudioOutput: AudioOutput {
         duration = durations[url] ?? 180
         currentTime = time
         nextURL = nil
-        loopRegion = nil
+        loops = nil
         isPlaying = false
     }
 
@@ -51,15 +51,20 @@ final class FakeAudioOutput: AudioOutput {
     func stop() {
         loadedURL = nil
         nextURL = nil
-        loopRegion = nil
+        loops = nil
         isPlaying = false
         currentTime = 0
         duration = 0
     }
 
+    /// The calls that make the engine reschedule its player (stop it and start it again: the cost behind the stall
+    /// budget): seeks, jumps, going back to normal playback, and another range for the loop playing.
+    var reschedules = 0
+
     /// Follows the loop-region seek rules: inside or before (lead-in) keeps the target, at/after the
     /// end moves to the start.
     func seek(to time: TimeInterval) {
+        reschedules += 1
         guard let region = loopRegion else {
             currentTime = time
             return
@@ -68,14 +73,16 @@ final class FakeAudioOutput: AudioOutput {
         loopStatus?.isLeadIn = currentTime < region.start
     }
 
-    func apply(_ equalizer: EqualizerSettings) { appliedEqualizer = equalizer }
-
     private(set) var loopRegionChanges = 0
 
-    func setLoopRegion(_ region: LoopRegion?) {
+    /// With `time`, a jump: playback goes there and the loop starts at play 1.
+    func setLoops(_ sequence: LoopSequence?, from time: TimeInterval?) {
         loopRegionChanges += 1
-        let sameRange = region != nil && loopRegion.map { ($0.start, $0.end) == (region!.start, region!.end) } == true
-        loopRegion = region
+        let region = sequence.map { $0.regions[$0.index] }
+        let sameRange = time == nil && region != nil && loopRegion.map { ($0.start, $0.end) == (region!.start, region!.end) } == true
+        if time != nil || (region == nil ? loops != nil : !sameRange) { reschedules += 1 }
+        loops = sequence
+        if let time { currentTime = time }
         guard let region else { loopStatus = nil; return }
         if currentTime >= region.end { currentTime = region.start }
         let leadIn = currentTime < region.start
@@ -98,12 +105,36 @@ final class FakeAudioOutput: AudioOutput {
         }
     }
 
-    /// Simulates the active loop region finishing all its repeats.
+    /// Simulates the playing region finishing all its plays and its pause: like the engine, playback goes on by
+    /// itself to the next region, or after the last one to the rest of the item.
     func finishLoopRegion() {
-        isPlaying = false
-        currentTime = loopRegion?.end ?? currentTime
-        delegate?.audioOutputDidFinishLoopRegion()
+        guard var sequence = loops else { return }
+        if sequence.index + 1 < sequence.regions.count {
+            sequence.index += 1
+            loops = sequence
+            currentTime = sequence.regions[sequence.index].start
+            loopStatus = LoopStatus(repeatNumber: 1, pauseRemaining: nil)
+            delegate?.audioOutputDidStartLoop(at: sequence.index)
+        } else {
+            currentTime = sequence.regions[sequence.index].end
+            loops = nil
+            loopStatus = nil
+            delegate?.audioOutputDidFinishLoops()
+        }
     }
 
     func changeDevice() { delegate?.audioOutputDeviceDidChange() }
+}
+
+/// A deterministic random number generator (SplitMix64) for fuzz tests.
+struct SeededRandom: RandomNumberGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
 }

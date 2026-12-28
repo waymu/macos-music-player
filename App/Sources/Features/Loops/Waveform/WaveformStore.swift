@@ -19,14 +19,14 @@ final class WaveformStore {
         case failed(WaveformError)
     }
 
-    /// A song file as it is now. A tag edit changes the stamp, so the edited file gets its waveform loaded again.
+    /// A file as it is now: a changed file gets its waveform loaded again.
     struct Key: Hashable {
         let url: URL
         let stamp: FileStamp
 
         init(_ track: Track) {
             url = track.url
-            stamp = track.stamp
+            stamp = FileStamp(contentsOf: track.url) ?? FileStamp(size: track.size ?? 0, modifiedAt: .distantPast)
         }
 
         init(url: URL, stamp: FileStamp) {
@@ -92,8 +92,7 @@ final class WaveformStore {
     /// `Caches/<bundle id>/Waveforms`; for test, demo and scratch runs a folder of this process's own in the temporary
     /// folder, so they start cold and never touch the user's cache (TEAM rule 6).
     static func cacheDirectory(for environment: LaunchEnvironment) -> URL {
-        let throwaway = environment.usesEphemeralDefaults || environment.usesInMemoryDatabase
-            || environment.scratchStateName != nil || environment.isHostingUnitTests
+        let throwaway = environment.usesEphemeralState || environment.scratchStateName != nil || environment.isHostingUnitTests
         if throwaway {
             let temporary = URL(fileURLWithPath: NSTemporaryDirectory())
             removeOldThrowawayCaches(in: temporary)

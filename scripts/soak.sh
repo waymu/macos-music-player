@@ -1,96 +1,104 @@
 #!/usr/bin/env bash
-# Unattended soak: AppUITests/SoakTests on the performance library for MINUTES, with the hang watchdog on, while
-# this script samples the app's memory footprint and CPU every 30 s. Writes samples.csv and summary.txt and
-# exits non-zero if a pass criterion fails. Run from a terminal on the Mac under test (it takes over the GUI
-# through scripts/gui-run.sh, so build first: xcodebuild … build-for-testing).
+# The v2 soak (docs/design/v2-simple.md §8): the Debug app plays the Course fixture with the user's loops for MINUTES,
+# with the hang watchdog at 16 ms, while this script samples CPU and memory every 30 s. Then it checks the budgets and
+# exits non-zero if one fails. Stalls count from the first idle after launch: the first layout belongs to the cold-launch
+# budget. Debug (and the VM) overstate stalls; the gate measures them on the Release app on the desktop. No XCTest: the
+# app is launched directly, so run it in the GUI session, on mbp2 through the desktop lock:
 #
-#   scripts/soak.sh [MINUTES]          default 60
+#   scripts/gui-run.sh -t 1800 -- scripts/soak.sh 20
 #
-# Environment: PERF_LIBRARY (default /private/tmp/SimpleMusicPlayerPerfFixtures, generated with
-# scripts/make-perf-fixtures.sh if missing), OUT (default build/soak/<stamp>), DERIVED, IDLE_MINUTES (3),
-# HANG_MS (1000), MAX_GROWTH_MB (50), MAX_IDLE_CPU (5).
-# Pass criteria: no crash report, no main-thread hang over HANG_MS, footprint growth after a 5-minute warm-up
-# under MAX_GROWTH_MB, median CPU in the idle-playback stretch under MAX_IDLE_CPU percent, and the test passed.
+# The app opens a copy of Course (-SMPTestFolder) on scratch state seeded here: every file has loops X, Y and Z
+# (3 plays, 1 s between plays, 2 s between loops), and the last file's Z plays forever, so playback goes through the
+# folder (including its unreadable file) and then keeps looping. Volume 0 unless SOAK_VOLUME is set (0...1).
+#
+# Environment: APP (default build/DerivedData/Build/Products/Debug/Simple Music Player.app), FIXTURES
+# (/private/tmp/SimpleMusicPlayerFixtures), OUT (build/soak/<stamp>), WARMUP_MINUTES (2), MAX_CPU (2, percent, median
+# while playing), MAX_MB (60), MAX_GROWTH_MB (5, after the warm-up).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
-MINUTES="${1:-60}"
-IDLE_MINUTES="${IDLE_MINUTES:-3}"
-HANG_MS="${HANG_MS:-1000}"
-MAX_GROWTH_MB="${MAX_GROWTH_MB:-50}"
-MAX_IDLE_CPU="${MAX_IDLE_CPU:-5}"
-PERF_LIBRARY="${PERF_LIBRARY:-/private/tmp/SimpleMusicPlayerPerfFixtures}"
-DERIVED="${DERIVED:-$ROOT/build/DerivedData}"
-STAMP="$(date +%Y%m%d-%H%M%S)"
-OUT="${OUT:-$ROOT/build/soak/$STAMP}"
+MINUTES="${1:-20}"
+APP="${APP:-$ROOT/build/DerivedData/Build/Products/Debug/Simple Music Player.app}"
+COURSE="${FIXTURES:-/private/tmp/SimpleMusicPlayerFixtures}/Course"
+OUT="${OUT:-$ROOT/build/soak/$(date +%Y%m%d-%H%M%S)}"
+WARMUP_MINUTES="${WARMUP_MINUTES:-2}"
+MAX_CPU="${MAX_CPU:-2}"
+MAX_MB="${MAX_MB:-60}"
+MAX_GROWTH_MB="${MAX_GROWTH_MB:-5}"
+STATE="$HOME/Library/Containers/dev.simplemusicplayer.mac/Data/Library/Application Support/dev.simplemusicplayer.mac/Scratch/Soak.json"
+
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+[[ -x "$APP/Contents/MacOS/Simple Music Player" ]] || die "no app at $APP (make build)"
+[[ -d "$COURSE" ]] || die "no Course fixture at $COURSE (scripts/make-fixtures.sh)"
 mkdir -p "$OUT"
-# Only this build's app: other sessions may run their own builds of the same app on this Mac.
-APP_PATTERN="^$DERIVED/Build/Products/Debug/Simple Music Player.app/Contents/MacOS/Simple Music Player"
+# The sandbox container is the system's to create: launch once on throwaway state if there's none yet.
+if [[ ! -d "$HOME/Library/Containers/dev.simplemusicplayer.mac" ]]; then
+  "$APP/Contents/MacOS/Simple Music Player" -SMPEphemeralDefaults YES >/dev/null 2>&1 & sleep 5; kill $! 2>/dev/null || true
+fi
+mkdir -p "$(dirname "$STATE")"
 
-[[ -d "$PERF_LIBRARY" ]] || scripts/make-perf-fixtures.sh 10000 "$PERF_LIBRARY"
-crash_stamp="$(date +%Y-%m-%d-%H%M%S)"
-log_start="$(date '+%Y-%m-%d %H:%M:%S')"
+# Seed the loops under paths that don't exist: the app finds them by file name and size (spec §6) in its copy.
+python3 -I - "$COURSE" "$STATE" "${SOAK_VOLUME:-0}" <<'PY'
+import json, os, sys, uuid
+course, state, volume = sys.argv[1], sys.argv[2], float(sys.argv[3])
+files = sorted(f for f in os.listdir(course) if f.lower().endswith((".mp3", ".m4a")))
+def loop(start, forever=False):
+    section = {"id": str(uuid.uuid4()), "start": start, "end": start + 4, "pauseBetweenRepeats": 1, "isEnabled": True}
+    if not forever: section["repeatCount"] = 3
+    return section
+loops = {}
+for index, name in enumerate(files):
+    last = index == len(files) - 1
+    loops[f"/soak-seed/{name}"] = {"fileName": name, "size": os.path.getsize(os.path.join(course, name)),
+        "loops": {"isEnabled": True, "pauseBetweenSections": 2, "sections": [loop(2), loop(9), loop(16, forever=last)]}}
+json.dump({"volume": volume, "rate": 1, "loops": loops}, open(state, "w"))
+PY
 
-echo "soak: ${MINUTES} min (last ${IDLE_MINUTES} idle) on $PERF_LIBRARY; output $OUT"
-scripts/gui-run.sh -t $(( (MINUTES + 20) * 60 )) -l "$OUT/test.log" -- env \
-  TEST_RUNNER_SMP_SOAK_MINUTES="$MINUTES" TEST_RUNNER_SMP_SOAK_IDLE_MINUTES="$IDLE_MINUTES" \
-  TEST_RUNNER_SMP_SOAK_LIBRARY="$PERF_LIBRARY" TEST_RUNNER_SMP_SOAK_HANG_MS="$HANG_MS" \
-  xcodebuild test-without-building -project SimpleMusicPlayer.xcodeproj -scheme SimpleMusicPlayer \
-  -derivedDataPath "$DERIVED" -resultBundlePath "$OUT/soak.xcresult" \
-  -only-testing:SimpleMusicPlayerUITests/SoakTests > "$OUT/gui-run.out" 2>&1 &
-runner=$!
+START="$(date '+%Y-%m-%d %H:%M:%S')"
+touch "$OUT/started"
+"$APP/Contents/MacOS/Simple Music Player" -SMPScratchState Soak -SMPTestFolder "$COURSE" -SMPPlayOnLaunch "1 Greetings.mp3" \
+  -SMPHangWatchdog 16 -ApplePersistenceIgnoreState YES >/dev/null 2>&1 &
+PID=$!
+trap 'kill "$PID" 2>/dev/null || true' EXIT
+echo "Soak: pid $PID, $MINUTES min, output in $OUT"
 
-echo "time,elapsed_s,pid,footprint_mb,rss_mb,cpu_percent" > "$OUT/samples.csv"
-# gui-run may wait for the desktop first: the soak's clock starts when its app appears.
-until pgrep -f "$APP_PATTERN" >/dev/null || ! kill -0 "$runner" 2>/dev/null; do sleep 5; done
-started=$(date +%s)
-while kill -0 "$runner" 2>/dev/null; do
-  pid="$(pgrep -f "$APP_PATTERN" | head -1 || true)"
-  if [[ -n "$pid" ]]; then
-    footprint_bytes="$(footprint -p "$pid" -f bytes 2>/dev/null | sed -n 's/.*Footprint: \([0-9]*\) B.*/\1/p' | head -1)"
-    read -r rss cpu < <(ps -o rss=,%cpu= -p "$pid" 2>/dev/null || echo "0 0")
-    printf '%s,%s,%s,%s,%s,%s\n' "$(date +%H:%M:%S)" $(( $(date +%s) - started )) "$pid" \
-      "$(awk -v b="${footprint_bytes:-0}" 'BEGIN { printf "%.1f", b / 1048576 }')" \
-      "$(awk -v k="${rss:-0}" 'BEGIN { printf "%.1f", k / 1024 }')" "${cpu:-0}" >> "$OUT/samples.csv"
-  fi
-  sleep 30
+# Samples: CPU over 1 s (top's second sample) and the memory footprint, every 30 s.
+echo "seconds,cpu_percent,footprint_mb" > "$OUT/samples.csv"
+footprint_mb() { footprint "$1" 2>/dev/null | sed -nE 's/.*Footprint: ([0-9.]+) (KB|MB|GB).*/\1 \2/p' | head -1 |
+  awk '{ print ($2 == "KB" ? $1 / 1024 : ($2 == "GB" ? $1 * 1024 : $1)) }'; }
+for (( elapsed = 30; elapsed <= MINUTES * 60; elapsed += 30 )); do
+  sleep 29
+  kill -0 "$PID" 2>/dev/null || { echo "the app quit after $elapsed s" | tee "$OUT/summary.txt"; break; }
+  cpu="$(top -l 2 -s 1 -pid "$PID" -stats cpu | tail -1 | tr -d ' ')"
+  echo "$elapsed,$cpu,$(footprint_mb "$PID")" | tee -a "$OUT/samples.csv"
 done
-test_status=0
-wait "$runner" || test_status=$?
 
-/usr/bin/log show --start "$log_start" --style compact \
-  --predicate 'subsystem == "dev.simplemusicplayer" AND eventMessage BEGINSWITH "Main thread hang"' 2>/dev/null \
-  | grep 'Main thread hang' > "$OUT/hangs.txt" || true
-crashes="$(python3 scripts/crash-summary.py --since "$crash_stamp" --count 2>/dev/null || echo "?")"
-
-python3 -I - "$OUT" "$MINUTES" "$IDLE_MINUTES" "$MAX_GROWTH_MB" "$MAX_IDLE_CPU" "$test_status" "$crashes" <<'PY'
-import csv, re, statistics, sys
-out, minutes, idle, max_growth, max_cpu, status, crashes = sys.argv[1:]
-minutes, idle, max_growth, max_cpu = float(minutes), float(idle), float(max_growth), float(max_cpu)
-rows = [r for r in csv.DictReader(open(f"{out}/samples.csv")) if float(r["footprint_mb"]) > 0]
-hangs = [int(m) for m in re.findall(r"Main thread hang: (\d+) ms", open(f"{out}/hangs.txt").read())]
-warm = [float(r["footprint_mb"]) for r in rows if 300 <= int(r["elapsed_s"]) < 600]
-late = [float(r["footprint_mb"]) for r in rows if int(r["elapsed_s"]) >= (minutes - idle) * 60 - 300]
-idle_cpu = [float(r["cpu_percent"]) for r in rows if int(r["elapsed_s"]) >= (minutes - idle) * 60 + 60]
-growth = statistics.median(late) - statistics.median(warm) if warm and late else float("nan")
-cpu = statistics.median(idle_cpu) if idle_cpu else float("nan")
-checks = {
-    "test passed": status == "0",
-    "no crash reports": crashes == "0",
-    "no main-thread hangs": not hangs,
-    f"footprint growth after warm-up < {max_growth:g} MB": growth == growth and growth < max_growth,
-    f"idle-playback CPU < {max_cpu:g}%": cpu == cpu and cpu < max_cpu,
-}
-lines = [
-    f"Soak {minutes:g} min ({idle:g} idle), {len(rows)} samples",
-    f"footprint MB: start {rows[0]['footprint_mb'] if rows else '?'}, warm-up median {statistics.median(warm) if warm else float('nan'):.1f}, "
-    f"late median {statistics.median(late) if late else float('nan'):.1f}, max {max((float(r['footprint_mb']) for r in rows), default=0):.1f}, growth {growth:.1f}",
-    f"idle CPU median {cpu:.2f}% ({len(idle_cpu)} samples)",
-    f"main-thread hangs: {len(hangs)} (max {max(hangs, default=0)} ms)",
-    f"crash reports: {crashes}; test exit status: {status}",
-] + [f"{'PASS' if ok else 'FAIL'}  {name}" for name, ok in checks.items()]
-open(f"{out}/summary.txt", "w").write("\n".join(lines) + "\n")
-print("\n".join(lines))
-sys.exit(0 if all(checks.values()) else 1)
+# The budgets.
+log show --start "$START" --style compact --predicate 'subsystem == "dev.simplemusicplayer"' > "$OUT/app.log" 2>/dev/null || true
+stalls="$(grep -c 'Main thread hang' "$OUT/app.log" || true)"
+watching="$(grep -c 'Hang watchdog on' "$OUT/app.log" || true)"
+loaded="$(grep -c 'Loaded ' "$OUT/app.log" || true)"
+crashes="$(find "$HOME/Library/Logs/DiagnosticReports" -name 'Simple Music Player*' -newer "$OUT/started" 2>/dev/null | wc -l | tr -d ' ')"
+alive=$(kill -0 "$PID" 2>/dev/null && echo yes || echo no)
+python3 -I - "$OUT" "$WARMUP_MINUTES" "$MAX_CPU" "$MAX_MB" "$MAX_GROWTH_MB" "$stalls" "$crashes" "$alive" "$loaded" "$watching" <<'PY' | tee -a "$OUT/summary.txt"
+import csv, statistics, sys
+out, warmup, max_cpu, max_mb, max_growth = sys.argv[1], float(sys.argv[2]) * 60, *map(float, sys.argv[3:6])
+stalls, crashes, alive, loaded, watching = int(sys.argv[6]), int(sys.argv[7]), sys.argv[8] == "yes", int(sys.argv[9]), int(sys.argv[10])
+rows = [(float(r["seconds"]), float(r["cpu_percent"] or 0), float(r["footprint_mb"] or 0)) for r in csv.DictReader(open(f"{out}/samples.csv"))]
+steady = [r for r in rows if r[0] > warmup] or rows
+cpu = statistics.median(r[1] for r in steady) if steady else float("nan")
+peak = max((r[2] for r in rows), default=float("nan"))
+growth = steady[-1][2] - steady[0][2] if steady else float("nan")
+checks = [
+    ("still running, no crash report", alive and crashes == 0, f"running: {alive}, crash reports: {crashes}"),
+    ("files loaded (it played)", loaded >= 2, f"{loaded} files loaded"),
+    ("no main-thread stall over 16 ms, from the first idle after launch", watching > 0 and stalls == 0,
+     f"{stalls} stalls" if watching else "the watchdog never started"),
+    (f"CPU median ≤ {max_cpu:g}% after the warm-up", cpu <= max_cpu, f"{cpu:.1f}%"),
+    (f"footprint < {max_mb:g} MB", peak < max_mb, f"peak {peak:.1f} MB"),
+    (f"memory flat (growth ≤ {max_growth:g} MB after the warm-up)", growth <= max_growth, f"{growth:+.1f} MB"),
+]
+for name, ok, detail in checks:
+    print(f"{'PASS' if ok else 'FAIL'}  {name}: {detail}")
+sys.exit(0 if all(ok for _, ok, _ in checks) else 1)
 PY

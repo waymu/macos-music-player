@@ -6,7 +6,8 @@ import AVFoundation
 /// `[leadIn] audio(1) pause(1) audio(2) pause(2) … audio(N) pauseAfter`. A lead-in plays from a
 /// position before the region up to its start and isn't a repeat. Pauses are silence and are split
 /// into chunks of at most ``Timing/pauseChunk`` frames. The engine appends steps a little ahead of
-/// playback; this type maps player sample times back to positions in the region.
+/// playback, and the next region's schedule right behind this one's last step (its timeline starts there);
+/// this type maps player sample times back to positions in the region.
 struct LoopSchedule {
     /// A sanitized ``LoopRegion`` in frames of the current item.
     struct Plan: Equatable {
@@ -93,15 +94,18 @@ struct LoopSchedule {
     private(set) var steps: [Step] = []
     /// Where the next step starts; `nil` once the final step is scheduled.
     private(set) var nextCursor: Cursor?
-    private(set) var isFinished = false
     /// Number of leading `steps` the player has rendered.
     private var renderedCount = 0
     var renderedStepCount: Int { renderedCount }
     private var lastRepeat: Int
 
-    /// Starts a timeline at sample time 0 that plays `plan` from `cursor`.
-    init(plan: Plan, cursor: Cursor) {
+    /// Where the first step starts on the player timeline.
+    let timelineStart: AVAudioFramePosition
+
+    /// A timeline starting at sample time `timelineStart` that plays `plan` from `cursor`.
+    init(plan: Plan, cursor: Cursor, timelineStart: AVAudioFramePosition = 0) {
         self.plan = plan
+        self.timelineStart = timelineStart
         let cursor = Self.normalized(cursor, in: plan)
         nextCursor = cursor
         lastRepeat = cursor.repeatNumber
@@ -116,7 +120,7 @@ struct LoopSchedule {
             return nil
         }
         let step = Step(token: token, cursor: next.cursor, frameCount: next.frames,
-                        timelineStart: steps.last?.timelineEnd ?? 0)
+                        timelineStart: steps.last?.timelineEnd ?? timelineStart)
         steps.append(step)
         nextCursor = next.following
         lastRepeat = step.cursor.repeatNumber
@@ -148,19 +152,17 @@ struct LoopSchedule {
         nextCursor == nil && renderedCount == steps.count
     }
 
+    /// Where the final step ends on the timeline, once it's scheduled.
+    var timelineEnd: AVAudioFramePosition? {
+        nextCursor == nil ? steps.last?.timelineEnd : nil
+    }
+
     /// Drops steps that ended before sample time `time`, keeping the last one.
     mutating func prune(before time: AVAudioFramePosition) {
         let count = min(steps.prefix { $0.timelineEnd <= time }.count, steps.count - 1)
         guard count > 0 else { return }
         steps.removeFirst(count)
         renderedCount = max(0, renderedCount - count)
-    }
-
-    mutating func markFinished() {
-        isFinished = true
-        steps.removeAll()
-        renderedCount = 0
-        nextCursor = nil
     }
 
     // MARK: Plan changes (same range)
@@ -191,10 +193,29 @@ struct LoopSchedule {
         }
     }
 
+    /// The rate changed at `time` by `factor` (new / old). A pause playing then rendered its frames so far at the old
+    /// rate, so its elapsed frames are rescaled; the rest of it plays at the new rate. Silence already scheduled stays
+    /// as it is: a chunk or two (half a second or so) of the pause is off by the rate change.
+    mutating func rescalePause(at time: AVAudioFramePosition, by factor: Double) {
+        guard let index = steps.lastIndex(where: { $0.timelineStart <= time }), time < steps[index].timelineEnd else { return }
+        let playing = steps[index].cursor.advanced(by: time - steps[index].timelineStart)
+        guard case .pause(let rendered) = playing.phase, case .pause(let rescaled) = playing.rescaledPause(by: factor).phase else { return }
+        let shift = rescaled - rendered
+        let repeatNumber = playing.repeatNumber
+        let shifted = { (cursor: Cursor) -> Cursor in
+            guard cursor.repeatNumber == repeatNumber, case .pause = cursor.phase else { return cursor }
+            return cursor.advanced(by: shift)
+        }
+        for i in index..<steps.count {
+            let step = steps[i]
+            steps[i] = Step(token: step.token, cursor: shifted(step.cursor), frameCount: step.frameCount, timelineStart: step.timelineStart)
+        }
+        nextCursor = nextCursor.map(shifted)
+    }
+
     // MARK: Position
 
     func location(at time: AVAudioFramePosition) -> Location {
-        if isFinished { return .finished(repeatNumber: lastRepeat) }
         guard let index = steps.lastIndex(where: { $0.timelineStart <= time }) else {
             if let first = steps.first { return .playing(first.cursor) }
             return nextCursor.map(Location.playing) ?? .finished(repeatNumber: lastRepeat)
@@ -298,5 +319,12 @@ extension LoopSchedule.Cursor {
         case .audio(let from): Self(repeatNumber: repeatNumber, phase: .audio(from: from + frames))
         case .pause(let elapsed): Self(repeatNumber: repeatNumber, phase: .pause(elapsed: elapsed + frames))
         }
+    }
+
+    /// After a rate change by `factor` (new / old): a pause's elapsed frames at the new rate. Audio positions are item
+    /// frames and stay.
+    func rescaledPause(by factor: Double) -> Self {
+        guard case .pause(let elapsed) = phase else { return self }
+        return Self(repeatNumber: repeatNumber, phase: .pause(elapsed: AVAudioFramePosition((Double(elapsed) * factor).rounded())))
     }
 }

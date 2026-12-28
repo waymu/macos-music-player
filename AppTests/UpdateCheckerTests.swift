@@ -31,7 +31,7 @@ struct UpdateCheckerTests {
     @Test func automaticChecksAreOffInTestAndDemoRuns() {
         var environment = LaunchEnvironment()
         #expect(environment.allowsAutomaticUpdateChecks, "a normal launch checks")
-        environment.usesEphemeralDefaults = true
+        environment.usesEphemeralState = true
         #expect(!environment.allowsAutomaticUpdateChecks)
         environment.forcesAutomaticUpdateCheck = true
         #expect(environment.allowsAutomaticUpdateChecks, "UI tests can force it")

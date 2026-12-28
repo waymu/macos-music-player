@@ -26,32 +26,23 @@ final class WaveformLaneView: NSView {
     let message = makeStillLayer(CATextLayer.self)
     let pending = makeStillLayer(CAShapeLayer.self)
     let playhead = makeStillLayer()
-    /// The draft: pending fill, dashed outline and handles (§3.5).
+    /// A new loop being dragged out: pending fill, dashed outline and handles.
     let draftLayer = makeStillLayer(CAShapeLayer.self)
     let draftHandles = makeStillLayer(CAShapeLayer.self)
-    /// The ruler scrub's ghost playhead (accent, 50%).
-    let ghostPlayhead = makeStillLayer()
-    /// The inline Add Loop button over the draft.
-    let addButton = NSButton(title: String(localized: "Add Loop", comment: "Inline button over a waveform selection"),
-                             image: NSImage(systemSymbolName: "plus", accessibilityDescription: nil) ?? NSImage(), target: nil, action: nil)
     var trackingArea: NSTrackingArea?
-    /// The time under the pointer while it hovers (`nil` when it leaves), for the ruler's time chip.
-    var hoverChanged: ((TimeInterval?) -> Void)?
     /// Keyboard focus gained or lost.
     var focusChanged: ((Bool) -> Void)?
     /// The Follow button, shown when Follow is off while playing or with the playhead off-screen (§4.6).
     let followButton = NSButton(title: String(localized: "Follow", comment: "Waveform button: follow the playhead again"), target: nil, action: nil)
     /// The scroll gesture's axis, decided at its `.began` and kept through its momentum (§4.1).
     var scrollAxis: ScrollAxis?
-    /// The loops, the playhead and the draft as accessibility elements (§6).
+    /// The playhead and the loops as accessibility elements.
     lazy var accessibilityTree = WaveformAccessibility(lane: self)
 
     enum ScrollAxis {
         case horizontal, vertical
     }
     var regions: [LoopSection.ID: WaveformRegionLayer] = [:]
-    /// The loop phase the loops were last laid out for (display-link ticks compare it).
-    var livePhase: LoopPhase?
 
     init(controller: LoopWaveformController, cornerRadius: CGFloat) {
         self.controller = controller
@@ -63,7 +54,7 @@ final class WaveformLaneView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(String(localized: "Waveform", comment: "Accessibility label of the loop editor's waveform"))
-        setAccessibilityIdentifier("loops.waveform")
+        setAccessibilityIdentifier("bar.waveform")
         setAccessibilityEnabled(true)
     }
 
@@ -99,17 +90,9 @@ final class WaveformLaneView: NSView {
         draftLayer.lineWidth = 1
         draftLayer.lineDashPattern = [3, 2]
         for sublayer in [background, tintContainer, placeholderLine, shimmerClip, envelope, regionContainer, draftLayer, draftHandles, pending,
-                         message, ghostPlayhead, playhead] {
+                         message, playhead] {
             root.addSublayer(sublayer)
         }
-        addButton.controlSize = .small
-        addButton.bezelStyle = .push
-        addButton.imagePosition = .imageLeading
-        addButton.isHidden = true
-        addButton.target = self
-        addButton.action = #selector(addDraftClicked(_:))
-        addButton.setAccessibilityIdentifier("loops.waveform.addSelection")
-        addSubview(addButton)
         followButton.controlSize = .mini
         followButton.bezelStyle = .push
         followButton.isHidden = true
@@ -128,7 +111,6 @@ final class WaveformLaneView: NSView {
         if changes.contains(.peaks) || changes.contains(.viewport) { drawEnvelope() }
         if !changes.isDisjoint(with: [.peaks, .viewport, .loops, .playback, .pointer]) { layoutRegions() }
         if !changes.isDisjoint(with: [.viewport, .loops, .pointer]) { drawDraft() }
-        if changes.contains(.pointer) || changes.contains(.viewport) { showGhostPlayhead(at: controller.scrubTime) }
         if changes.contains(.viewport) { applyRubberBand() }
         // VoiceOver hears about loading, edits and zooms, but not every frame of an animation.
         if !changes.isDisjoint(with: [.peaks, .viewport, .loops]), controller.animation == nil, controller.gesture?.isDragging != true {
@@ -141,7 +123,7 @@ final class WaveformLaneView: NSView {
         super.layout()
         let scale = scale
         for sublayer in [background, tintContainer, regionContainer, envelope, placeholderLine, shimmerClip, shimmer, message, pending, playhead,
-                         draftLayer, draftHandles, ghostPlayhead] {
+                         draftLayer, draftHandles] {
             sublayer.contentsScale = scale
         }
         for sublayer in [background, tintContainer, regionContainer, envelope, pending, draftLayer, draftHandles] {
@@ -175,7 +157,6 @@ final class WaveformLaneView: NSView {
         playhead.backgroundColor = palette.accent
         playhead.borderColor = palette.background
         playhead.borderWidth = palette.increasedContrast ? 1 : 0
-        ghostPlayhead.backgroundColor = palette.accent(alpha: 0.5)
         draftHandles.fillColor = palette.accent
         draftHandles.strokeColor = palette.background
         shimmer.colors = [NSColor.clear.cgColor, palette.shimmer, NSColor.clear.cgColor]
@@ -290,14 +271,6 @@ final class WaveformLaneView: NSView {
             }
         } else {
             pending.isHidden = true
-        }
-
-        // The playing loop's live text ("2 of 3", "again in 2 sec") changes a few times a second at most: compare the
-        // phase (cheap) and lay the loops out again only when it changed.
-        let phase = controller.tickPhase
-        if phase != livePhase {
-            livePhase = phase
-            layoutRegions()
         }
     }
 

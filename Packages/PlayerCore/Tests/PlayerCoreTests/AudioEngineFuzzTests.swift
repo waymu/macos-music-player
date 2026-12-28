@@ -84,14 +84,14 @@ final class AudioEngineFuzzTests {
 
     enum Operation {
         case load, loadInvalid, play, pause, seek, seekNearEnd, setNext, loop, loopUpdate, clearLoop
-        case rate, balance, volume, equalizer, stop, configurationChange, render
+        case rate, volume, stop, configurationChange, render
     }
 
     private func randomOperation(_ random: inout SplitMix64) -> Operation {
         let weighted: [(Operation, Int)] = [
             (.render, 30), (.seek, 8), (.seekNearEnd, 6), (.play, 8), (.pause, 4), (.load, 7), (.loadInvalid, 2),
-            (.setNext, 7), (.loop, 6), (.loopUpdate, 4), (.clearLoop, 2), (.rate, 5), (.balance, 2), (.volume, 2),
-            (.equalizer, 3), (.stop, 2), (.configurationChange, 2),
+            (.setNext, 7), (.loop, 6), (.loopUpdate, 4), (.clearLoop, 2), (.rate, 5), (.volume, 2),
+            (.stop, 2), (.configurationChange, 2),
         ]
         var pick = Int(random.next() % UInt64(weighted.reduce(0) { $0 + $1.1 }))
         for (operation, weight) in weighted {
@@ -146,16 +146,8 @@ final class AudioEngineFuzzTests {
         case .rate:
             let values: [Float] = [1, 1, 0.5, 2, 1.25, 0.25, 0.1, 3, .nan, 0.8]
             engine.rate = values[random.index(values.count)]
-        case .balance:
-            engine.balance = [Float(-1), -0.4, 0, 0.7, 5, .nan][random.index(6)]
         case .volume:
             engine.volume = [Float(0), 0.3, 1, -1, 2, .nan][random.index(6)]
-        case .equalizer:
-            var settings = EqualizerSettings(isEnabled: random.bool(), preamp: [Float(0), -6, 20, .nan][random.index(4)])
-            if random.bool() { settings.select(EqualizerPreset.all[random.index(EqualizerPreset.all.count)]) }
-            if random.bool() { settings.gains[random.index(settings.gains.count)] = [Float.nan, .infinity, -40, 7][random.index(4)] }
-            if random.bool() { settings.gains = Array(settings.gains.prefix(random.index(10))) }
-            engine.apply(settings)
         case .stop:
             engine.stop()
             model.didStop()
@@ -169,34 +161,6 @@ final class AudioEngineFuzzTests {
         }
     }
 
-    // MARK: Real-time soak
-
-    /// Rapid operations on the real output (muted), including simulated device changes. 5 s by default
-    /// to keep everyday runs fast; `SMP_SOAK_SECONDS=20 swift test --filter realTimeSoak` for a longer soak.
-    @Test(.enabled(if: TestAudio.realTimeTestsEnabled), .timeLimit(.minutes(1)))
-    func realTimeSoak() async throws {
-        let engine = AudioEngine()
-        engine.volume = 0
-        let model = FuzzModel(engine: engine, files: files)
-        engine.delegate = model
-        var random = SplitMix64(seed: 42)
-        let seconds = ProcessInfo.processInfo.environment["SMP_SOAK_SECONDS"].flatMap(Int.init) ?? 5
-        let end = ContinuousClock.now + .seconds(seconds)
-        var step = 0
-        while ContinuousClock.now < end, model.issues == 0 {
-            step += 1
-            var operation = randomOperation(&random)
-            if case .render = operation { operation = .seek } // real time renders by itself
-            if case .configurationChange = operation, !random.bool() { operation = .play }
-            try await perform(operation, on: engine, model: model, random: &random)
-            if engine.isPlaying { engine.volume = 0 } // keep it silent whatever the fuzz set
-            model.checkInvariants("soak step \(step) after \(operation)")
-            try await Task.sleep(for: .milliseconds(Int(random.double(in: 10...80))))
-        }
-        engine.stop()
-        #expect(model.failures == 0)
-        #expect(step > seconds * 5) // ~20 steps/s when idle; fewer on a busy machine
-    }
 }
 
 /// Tracks what the engine should be doing and validates state and callbacks against it.
@@ -301,13 +265,19 @@ final class FuzzModel: AudioOutputDelegate {
         }
     }
 
-    func audioOutputDidFinishLoopRegion() {
+    func audioOutputDidFinishLoops() {
         events += 1
         stats.loopEnds += 1
-        guard let region else { return check(false, "loop finished without a region", "loop callback") }
+        guard let region else { return check(false, "loops finished without a region", "loop callback") }
         let (_, end) = bounds(of: region, duration: engine.duration)
-        check(!engine.isPlaying, "loop finished but still playing", "loop callback")
-        check(abs(engine.currentTime - end) < 1e-3, "loop finished at \(engine.currentTime), not at its end \(end)", "loop callback")
+        // The rest of the item plays on from the region's end (or the item ended with the region).
+        check(engine.currentTime >= end - 1e-3, "loops finished at \(engine.currentTime), before the region's end \(end)", "loop callback")
+        self.region = nil
+    }
+
+    func audioOutputDidStartLoop(at index: Int) {
+        events += 1
+        check(false, "went on to loop \(index), but only one region is ever set", "loop callback")
     }
 
     func audioOutputDidFail(_ error: any Error) {

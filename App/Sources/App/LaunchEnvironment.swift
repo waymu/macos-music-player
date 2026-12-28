@@ -1,85 +1,64 @@
 import Foundation
 import PlayerCore
 
-/// How the app was launched. UI tests and demos pass launch arguments, e.g.
-/// `-SMPInMemoryDatabase YES -SMPEphemeralDefaults YES -SMPLibraryFolder /private/tmp/SimpleMusicPlayerFixtures`.
+/// How the app was launched. UI tests pass launch arguments (Debug only, except the update feed), e.g.
+/// `-SMPEphemeralDefaults YES -SMPTestFolder /private/tmp/SimpleMusicPlayerFixtures`.
 struct LaunchEnvironment {
-    /// Use a throwaway in-memory database instead of the user's library.
-    var usesInMemoryDatabase = false
-    /// Use a fresh, empty `UserDefaults` suite instead of the user's settings.
-    var usesEphemeralDefaults = false
-    /// Use these folders as the library folders (no bookmarks needed; must be readable by the sandbox).
-    /// `-SMPLibraryFolder` takes one path or several separated by `:`; a path starting with `SMP_TEMP/` is created
-    /// inside the app's temporary folder (writable in the sandbox; used by the download UI tests).
-    var libraryFolderOverrides: [URL] = []
-    var libraryFolderOverride: URL? {
-        get { libraryFolderOverrides.first }
-        set { libraryFolderOverrides = newValue.map { [$0] } ?? [] }
-    }
-    /// `-SMPFakeDownloader <scenario>`: a deterministic, offline download engine (UI tests).
-    var fakeDownloader: String?
-    /// `-SMPUpdateFeedURL <url>`: a local releases JSON (`file:` or `data:` only) the update check reads instead of GitHub
-    /// (tests and demos).
+    /// A throwaway state store and settings (`-SMPEphemeralDefaults YES`): nothing is read from or written to the
+    /// user's state.
+    var usesEphemeralState = false
+    /// State of its own that survives relaunches, apart from the user's (`-SMPScratchState <name>`), started over by
+    /// `-SMPResetScratchState YES`.
+    var scratchStateName: String?
+    var resetsScratchState = false
+    /// `-SMPTestFolder <path>`: the folder is copied into the app's container and opened as if the user had chosen
+    /// it (the UI-test runner can't write fixtures).
+    var testFolder: URL?
+    /// `-SMPPlayOnLaunch <file name>`: plays that file of the opened folder once it's listed (scripts/soak.sh).
+    var playOnLaunch: String?
+    /// `-SMPUpdateFeedURL <url>`: a local releases JSON (`file:` or `data:` only) instead of GitHub.
     var updateFeedURL: URL?
-    /// Debug only, for UI tests: `-SMPUpdateAutoCheck YES` runs the automatic update check a second after launch even
-    /// in a test run and whenever it was last done; `-SMPUpdateCurrentVersion 1.1.0` stands in for the app's version;
-    /// `-SMPUpdateDryRun YES` copies Download's link to the pasteboard instead of opening it.
+    /// `-SMPUpdateAutoCheck YES` runs the automatic update check a second after launch even in a test run;
+    /// `-SMPUpdateCurrentVersion 1.1.0` stands in for the app's version; `-SMPUpdateDryRun YES` copies Download's
+    /// link to the pasteboard instead of opening it.
     var forcesAutomaticUpdateCheck = false
     var updateCurrentVersion: String?
     var isUpdateDryRun = false
-    /// Files opened at launch as if from Finder's Open With, in this order (`-SMPOpenFiles path:path`; Debug only, for
-    /// UI tests: XCUITest can't open several files with the app at once).
-    var openFiles: [URL] = []
-    /// Named scratch state for persistence tests: a database and a settings suite of their own that survive
-    /// relaunches (unlike the in-memory/ephemeral ones) without touching the user's (`-SMPScratchState <name>`).
-    var scratchStateName: String?
-    /// Start the scratch state over: the first launch of a persistence test (`-SMPResetScratchState YES`).
-    var resetsScratchState = false
-
-    /// `true` when hosting unit tests: never touch the user's library or settings then.
+    /// Log main-thread stalls longer than this many milliseconds (``HangWatchdog``); soak, performance and gate runs.
+    var hangWatchdogMilliseconds = 0
+    /// `true` when hosting unit tests: never touch the user's state then.
     var isHostingUnitTests = false
 
-    /// Automatic update checks are off in test and demo runs (no network, no surprise window), unless forced.
+    /// Automatic update checks are off in test runs (no network, no surprise window), unless forced.
     var allowsAutomaticUpdateChecks: Bool {
-        forcesAutomaticUpdateCheck || !(usesEphemeralDefaults || isHostingUnitTests || scratchStateName != nil)
+        forcesAutomaticUpdateCheck || !(usesEphemeralState || isHostingUnitTests || scratchStateName != nil)
     }
-    /// Log main-thread stalls longer than this many milliseconds (``HangWatchdog``); soak and performance runs.
-    var hangWatchdogMilliseconds = 0
 
     static var current: LaunchEnvironment {
         let arguments = UserDefaults.standard
         var environment = LaunchEnvironment()
         environment.isHostingUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        environment.usesInMemoryDatabase = arguments.bool(forKey: "SMPInMemoryDatabase") || environment.isHostingUnitTests
-        environment.usesEphemeralDefaults = arguments.bool(forKey: "SMPEphemeralDefaults") || environment.isHostingUnitTests
-        environment.hangWatchdogMilliseconds = arguments.integer(forKey: "SMPHangWatchdog")
-        if let paths = arguments.string(forKey: "SMPLibraryFolder"), !paths.isEmpty {
-            environment.libraryFolderOverrides = paths.split(separator: ":").map { path in
-                guard path.hasPrefix("SMP_TEMP/") else { return URL(fileURLWithPath: String(path), isDirectory: true) }
-                let url = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: String(path.dropFirst(9)), directoryHint: .isDirectory)
-                try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-                return url
-            }
-        }
-        environment.fakeDownloader = arguments.string(forKey: "SMPFakeDownloader")
         environment.updateFeedURL = Self.updateFeedURL(arguments.string(forKey: "SMPUpdateFeedURL"))
+        // A diagnostic, not a test hook: Release has it too, so the gate measures stalls on what ships. Only from the
+        // launch arguments, never a stored default, so it can't stay on (its pings would keep an idle app awake).
+        let launchArguments = arguments.volatileDomain(forName: UserDefaults.argumentDomain)
+        environment.hangWatchdogMilliseconds = (launchArguments["SMPHangWatchdog"] as? String).flatMap { Int($0) } ?? 0
         #if DEBUG
+        environment.usesEphemeralState = arguments.bool(forKey: "SMPEphemeralDefaults") || environment.isHostingUnitTests
         environment.forcesAutomaticUpdateCheck = arguments.bool(forKey: "SMPUpdateAutoCheck")
         environment.updateCurrentVersion = arguments.string(forKey: "SMPUpdateCurrentVersion")
         environment.isUpdateDryRun = arguments.bool(forKey: "SMPUpdateDryRun")
-        // UI tests check tag edits written back to files. Their runner is sandboxed read-only, so the app copies the
-        // files into its writable test folder: `-SMPWritableLibrary "<fixture folder>|<relative path>;<relative path>"`.
-        if let spec = arguments.string(forKey: "SMPWritableLibrary"), let folder = Self.prepareWritableLibrary(spec) {
-            environment.libraryFolderOverride = folder
-        }
-        if let paths = arguments.string(forKey: "SMPOpenFiles"), !paths.isEmpty {
-            environment.openFiles = paths.split(separator: ":").map { URL(fileURLWithPath: String($0)) }
-        }
-        #endif
         if let name = arguments.string(forKey: "SMPScratchState"), !name.isEmpty, !environment.isHostingUnitTests {
             environment.scratchStateName = name
             environment.resetsScratchState = arguments.bool(forKey: "SMPResetScratchState")
         }
+        if let path = arguments.string(forKey: "SMPTestFolder"), !path.isEmpty {
+            environment.testFolder = Self.copyTestFolder(URL(fileURLWithPath: path, isDirectory: true))
+        }
+        environment.playOnLaunch = arguments.string(forKey: "SMPPlayOnLaunch")
+        #else
+        environment.usesEphemeralState = environment.isHostingUnitTests
+        #endif
         return environment
     }
 
@@ -89,63 +68,55 @@ struct LaunchEnvironment {
         return url
     }
 
-    #if DEBUG
-    /// The writable test folder (a Debug-only read-write sandbox exception).
-    static let writableLibraryFolder = URL(fileURLWithPath: "/private/tmp/SimpleMusicPlayerWritable", isDirectory: true)
+    /// The state store's file: the user's, a scratch one, or none (in memory).
+    func stateFileURL() -> URL? {
+        if usesEphemeralState { return nil }
+        guard let defaultURL = try? StateStore.defaultFileURL() else { return nil }
+        guard let scratchStateName else { return defaultURL }
+        let url = defaultURL.deletingLastPathComponent().appending(path: "Scratch", directoryHint: .isDirectory)
+            .appending(path: "\(scratchStateName).json")
+        if resetsScratchState { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
 
-    /// Replaces the writable test folder's contents with copies of the listed fixtures; `nil` if that fails.
-    private static func prepareWritableLibrary(_ spec: String) -> URL? {
-        let parts = spec.split(separator: "|", maxSplits: 1).map(String.init)
-        guard parts.count == 2 else { return nil }
-        let source = URL(fileURLWithPath: parts[0], isDirectory: true)
-        let files = FileManager.default
+    /// The settings store (the update notifier's): throwaway in test runs.
+    func makeDefaults() -> UserDefaults {
+        let name: String
+        if let scratchStateName {
+            name = "SimpleMusicPlayer.Scratch.\(scratchStateName)"
+            if resetsScratchState { UserDefaults.standard.removePersistentDomain(forName: name) }
+        } else if usesEphemeralState {
+            name = "SimpleMusicPlayer.Ephemeral"
+            UserDefaults.standard.removePersistentDomain(forName: name)
+        } else {
+            return .standard
+        }
+        if resetsScratchState || usesEphemeralState { Self.clearAutosavedLayout() }
+        return UserDefaults(suiteName: name) ?? .standard
+    }
+
+    /// AppKit autosaves window geometry in the app's standard domain, shared with real runs.
+    private static func clearAutosavedLayout() {
+        let standard = UserDefaults.standard
+        for key in standard.dictionaryRepresentation().keys where key.hasPrefix("NSWindow Frame") {
+            standard.removeObject(forKey: key)
+        }
+    }
+
+    #if DEBUG
+    /// A fresh copy of `folder` in the app's temporary folder (writable in the sandbox), or `nil` if that fails.
+    private static func copyTestFolder(_ folder: URL) -> URL? {
+        let copy = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appending(path: "TestFolder-\(UUID().uuidString)", directoryHint: .isDirectory)
+            .appending(path: folder.lastPathComponent, directoryHint: .isDirectory)
         do {
-            try? files.removeItem(at: writableLibraryFolder)
-            try files.createDirectory(at: writableLibraryFolder, withIntermediateDirectories: true)
-            for path in parts[1].split(separator: ";") {
-                let from = source.appending(path: String(path))
-                try files.copyItem(at: from, to: writableLibraryFolder.appending(path: from.lastPathComponent))
-            }
-            return writableLibraryFolder
+            try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: folder, to: copy)
+            return copy
         } catch {
-            Log.library.error("Couldn't prepare the writable test library: \(error)")
+            Log.folders.error("Couldn't copy the test folder: \(error, privacy: .public)")
             return nil
         }
     }
     #endif
-
-    /// The scratch database (in the app's Application Support folder), when running with scratch state.
-    func scratchDatabaseURL() throws -> URL? {
-        guard let scratchStateName else { return nil }
-        return try AppDatabase.defaultURL().deletingLastPathComponent()
-            .appending(path: "Scratch", directoryHint: .isDirectory)
-            .appending(path: "\(scratchStateName).sqlite")
-    }
-
-    /// The defaults store for settings and player state.
-    func makeDefaults() -> UserDefaults {
-        if let scratchStateName {
-            let name = "SimpleMusicPlayer.Scratch.\(scratchStateName)"
-            if resetsScratchState {
-                Self.clearAutosavedLayout()
-                UserDefaults.standard.removePersistentDomain(forName: name)
-            }
-            return UserDefaults(suiteName: name) ?? .standard
-        }
-        guard usesEphemeralDefaults else { return .standard }
-        // Test and demo runs start from the default layout so they are independent of each other.
-        Self.clearAutosavedLayout()
-        let name = "SimpleMusicPlayer.Ephemeral"
-        UserDefaults.standard.removePersistentDomain(forName: name)
-        return UserDefaults(suiteName: name) ?? .standard
-    }
-
-    /// AppKit autosaves window/split/toolbar geometry in the app's standard domain, shared with real runs.
-    private static func clearAutosavedLayout() {
-        let standard = UserDefaults.standard
-        for key in standard.dictionaryRepresentation().keys
-        where key.hasPrefix("NSWindow Frame") || key.hasPrefix("NSSplitView Subview Frames") || key.hasPrefix("NSToolbar Configuration") {
-            standard.removeObject(forKey: key)
-        }
-    }
 }

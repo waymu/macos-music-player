@@ -10,8 +10,6 @@ enum LoopText {
     static let maximumNameLength = 60
     /// Step of the − / + buttons on Start and End, and the drag snap.
     static let timeStep: TimeInterval = 0.1
-    /// Step of ⌥-click / ⇧↑↓ on Start and End.
-    static let largeTimeStep: TimeInterval = 1
 
     // MARK: Times
 
@@ -41,24 +39,6 @@ enum LoopText {
         String(localized: "\(preciseTime(start, locale: locale)) – \(preciseTime(end, locale: locale))", comment: "Timeline drag label: start – end")
     }
 
-    /// Parses a typed time: "42", "1:05", "1:05.25", "1:02:03.4", with "." or the locale's decimal
-    /// separator. Returns `nil` for anything else (negative, letters, "1:75").
-    static func parseTime(_ text: String, locale: Locale = .current) -> TimeInterval? {
-        let normalized = normalizeDecimal(text.trimmingCharacters(in: .whitespaces), locale: locale)
-        let parts = normalized.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-        guard (1...3).contains(parts.count), let last = parts.last, let seconds = decimal(last) else { return nil }
-        var wholeParts: [Int] = []
-        for part in parts.dropLast() {
-            // At most 6 digits per part, so the arithmetic below can't overflow.
-            guard !part.isEmpty, part.count <= 6, part.allSatisfy(\.isASCIIDigit), let value = Int(part) else { return nil }
-            wholeParts.append(value)
-        }
-        if !wholeParts.isEmpty, seconds >= 60 { return nil }
-        if wholeParts.count == 2, wholeParts[1] >= 60 { return nil }
-        let minutes = wholeParts.reduce(0) { $0 * 60 + $1 }
-        return TimeInterval(minutes * 60) + seconds
-    }
-
     // MARK: Plays and pauses
 
     /// "Once", "3 times", "Forever".
@@ -68,12 +48,9 @@ enum LoopText {
         return String(localized: "\(count) times", comment: "Loop play count (plural; one = Once)")
     }
 
-    /// "1 sec", "1.5 sec".
+    /// "1 s", "1.5 s" (v2-simple.md copy).
     static func pause(_ seconds: TimeInterval) -> String {
-        let value = rounded(seconds)
-        let fraction: Duration.UnitsFormatStyle.FractionalPartDisplayStrategy = value == value.rounded() ? .hide : .show(length: 1)
-        return Duration.milliseconds(Int64((value * 1000).rounded()))
-            .formatted(.units(allowed: [.seconds], width: .abbreviated, fractionalPart: fraction))
+        String(localized: "\(rounded(seconds).formatted(.number.precision(.fractionLength(0...1)))) s", comment: "A pause: \"1 s\", \"0.5 s\"")
     }
 
     /// "1 second", "1.5 seconds" (VoiceOver).
@@ -137,34 +114,7 @@ enum LoopText {
         section.name ?? defaultName(position: position)
     }
 
-    /// A typed name trimmed and cut to 60 characters; `nil` (back to "Loop N") when empty.
-    static func sanitizedName(_ text: String) -> String? {
-        let trimmed = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maximumNameLength))
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
     // MARK: Editor rules
-
-    /// Allowed starts: from 0:00 to half a second before the end.
-    static func startRange(of section: LoopSection) -> ClosedRange<TimeInterval> {
-        0...max(0, section.end - LoopSection.minimumLength)
-    }
-
-    /// Allowed ends: from half a second after the start to the song's end.
-    static func endRange(of section: LoopSection, duration: TimeInterval) -> ClosedRange<TimeInterval> {
-        let lower = section.start + LoopSection.minimumLength
-        return lower...max(lower, duration > 0 ? duration : section.end)
-    }
-
-    /// "Start must be before 1:05.5".
-    static func startTooLate(end: TimeInterval) -> String {
-        String(localized: "Start must be before \(preciseTime(end))", comment: "Invalid typed loop start")
-    }
-
-    /// "End must be after 0:42.3".
-    static func endTooEarly(start: TimeInterval) -> String {
-        String(localized: "End must be after \(preciseTime(start))", comment: "Invalid typed loop end")
-    }
 
     /// A loop that starts at or after the song's end (§8); kept, dimmed, and skipped in playback.
     static func isPastEnd(_ section: LoopSection, duration: TimeInterval) -> Bool {
@@ -173,64 +123,14 @@ enum LoopText {
 
     // MARK: Accessibility and confirmations
 
-    /// "Chorus, 0:42 to 1:05, 3 times, 1 second pause"; with `precise`, tenths ("0:42.3 to 1:05.5", the waveform's loops).
-    static func spokenRow(name: String, section: LoopSection, precise: Bool = false) -> String {
-        let pause = section.pauseBetweenRepeats > 0
-            ? String(localized: "\(spokenPause(section.pauseBetweenRepeats)) pause", comment: "VoiceOver: pause between plays")
-            : String(localized: "no pause", comment: "VoiceOver: no pause between plays")
-        let (start, end) = precise ? (preciseTime(section.start), preciseTime(section.end)) : (time(section.start), time(section.end))
-        return String(
-            localized: "\(name), \(start) to \(end), \(plays(section.repeatCount)), \(pause)",
-            comment: "VoiceOver label of a loop row"
-        )
-    }
-
-    /// The Loops header's subtitle for a song without loops.
-    static let noLoops = String(localized: "No loops", comment: "Loops panel header: the song has no loops")
-
     /// "1 loop", "3 loops".
     static func loopCount(_ count: Int) -> String {
         String(AttributedString(localized: "^[\(count) loop](inflect: true)").characters)
     }
 
-    /// Timeline value: "3 loops, playing Chorus" or "3 loops".
-    static func timelineValue(count: Int, playingName: String?) -> String {
-        guard let playingName else { return loopCount(count) }
-        return String(localized: "\(loopCount(count)), playing \(playingName)", comment: "VoiceOver value of the loops timeline")
-    }
-
-    static func deleteAllTitle(songTitle: String) -> String {
-        String(localized: "Delete all loops in “\(songTitle)”?", comment: "Delete All Loops alert title")
-    }
-
-    static func deleteAllMessage(count: Int) -> String {
-        String(localized: "This deletes \(loopCount(count)).", comment: "Delete All Loops alert text")
-    }
-
-    static func announcementAdded(_ section: LoopSection) -> String {
-        String(localized: "Loop added, \(time(section.start)) to \(time(section.end))", comment: "VoiceOver announcement")
-    }
-
     static func announcementStartMarked(_ start: TimeInterval) -> String {
         String(localized: "Start marked at \(time(start))", comment: "VoiceOver announcement")
     }
-
-    /// "Started at 0:42.3 — click Set End when the part ends."
-    static func markingHint(start: TimeInterval) -> String {
-        String(localized: "Started at \(preciseTime(start)) — click Set End when the part ends.", comment: "Hint while a loop start is marked")
-    }
-
-    static let tooShortHint = String(localized: "Too short — a loop needs at least half a second.", comment: "Set End made a loop under 0.5 s")
-
-    /// The panel title's help tag: what loops are for and how to make one (the empty state keeps to one line).
-    static let howTo = String(
-        localized: """
-        Pick parts of a song to hear again, like a chorus, a guitar solo, or a sentence in a language lesson. \
-        Click Set Start when the part begins and Set End when it ends, or drag across the waveform and click Add Loop. \
-        Each part plays as many times as you like, then the next part plays.
-        """,
-        comment: "Help tag on the Loops panel's title"
-    )
 
     // MARK: Helpers
 
