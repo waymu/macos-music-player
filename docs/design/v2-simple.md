@@ -386,7 +386,7 @@ on mbp2, measured at the gate.
 |---|---|
 | Cold launch to a usable window < 0.5 s, also with several sidebar folders | Opt-in UI perf test `PracticePerfTests.testColdLaunch` (`SMP_PERF=1`, `XCTApplicationLaunchMetric`, median of 5; a plain launch); gate step: the Release app's first window with several sidebar folders, median of 5 |
 | 1,000 files nested in about 100 folders listed < 100 ms (warm); 10,000 within 1 s, rows appearing as they're found | Opt-in core perf tests on the recursive scanner (made in a temporary folder). Gate step: drop `Big` and `Huge` (`FIXTURE_BIG=1` / `FIXTURE_HUGE=1 scripts/make-fixtures.sh`) on the running app and read its log line "Listed N files in N ms (N folders at the top)" |
-| Selecting a folder never stalls the main thread > 16 ms | The scan runs off the main thread, is cancelled when another folder is selected, and hands rows over in batches. Gate step: the action probe selects folders (below) |
+| Selecting a folder never stalls the main thread > 16 ms | The scan runs off the main thread, is cancelled when its folder is read again, and hands rows over in batches. Gate step: the action probe selects folders (below) |
 | Idle CPU 0% (paused: no timers, polling or animation) | Gate step: a file paused for 60 s, `top -l 60 -s 1 -pid <pid>`. Mean ≤ 0.1% |
 | Playing ≤ 2% CPU, playhead and playback slider included | Same, while playing with loops on (the playhead's display link runs only while playing; the slider updates no more often than it moves a point) |
 | Memory < 60 MB | Gate step: `footprint <pid>` after a minute of playing with loops |
