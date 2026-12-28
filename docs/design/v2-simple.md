@@ -29,11 +29,11 @@ above the bar to make it taller.
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ ● ● ●  [sidebar toggle]              Lesson 3                                  │ title only, no buttons
 ├───────────────────────┬──────────────────────────────────────────────────────┤
-│ FOLDERS               │  Name                      Folder        Loops  Length │
-│ ▾ Japanese Course     │  00 Introduction                                 1:02 │
-│   ▸ Dialogues         │  01 Greetings              Lesson 1     3 loops  1:24 │ the track list
-│   ▾ Lesson 1   🔊     │🔊02 At the Station         Lesson 1              2:10 │ (playing)
-│   ▸ Lesson 2          │  01 Shopping               Lesson 2              1:52 │
+│ FOLDERS               │  00 Introduction                                      │
+│ ▾ Japanese Course     │  01 Greetings                                         │ the track list
+│   ▸ Dialogues         │🔊02 At the Station                                    │ (playing)
+│   ▾ Lesson 1   🔊     │  01 Shopping                                          │
+│   ▸ Lesson 2          │  02 Bad Copy                     Can't play this file │
 │ ▸ Podcast Japanese    │  …                                                    │
 │ [+]                   │                                                       │
 ╞═══════════════════════╧══════════════ (drag to resize) ══════════════════════╡ divider
@@ -79,10 +79,8 @@ and 2 s between loops. Playback is in Y's pause after its first play.
   (Finder's default, folders not kept on top), so "00 Introduction" comes before "Lesson 1/…", and Lesson 1's files
   come before Lesson 2's. Names sort the way Finder sorts them: "2" before "10", Japanese names, and names stored in
   decomposed Unicode (NFD) alike.
-- **Columns** (fixed widths, not sortable or reorderable): the name without its extension; **Folder**, the subfolder path from the selected folder ("Lesson 1",
-  "Unit 2 › Lesson 3"), dimmed and empty for files directly in it; the loop badge ("3 loops", only when there are
-  loops); and the length, read in the background and only for the rows you can see. The columns can't be sorted:
-  the order is the course's order.
+- **Names only:** each row is the file's name without its extension, with no column titles. The list can't be
+  sorted: the order is the course's order. The playing file's folders show in the practice bar's title line.
 - **Reading:** the list is read off the main thread and fills in as files are found; a small "Reading… 1,240 files"
   line shows until it's done. It's read again when a folder is selected and when you come back to the app. It doesn't
   watch folders live.
@@ -97,7 +95,8 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 - **The queue is the list playback started from.** Selecting other folders doesn't stop or change playback.
 - **Previous:** back to the start of the track, or to the previous track in its first 3 seconds.
 - **Next:** the following track. It's dimmed on the last one.
-- **A file that can't be played:** greyed, with "Can't play this file" where its length would be. Playback skips it.
+- **A file that can't be played:** once playback has tried it, it's greyed, with a small "Can't play this file" at
+  the row's trailing edge. Playback skips it.
 - **The playing track:** a speaker icon and an accent-coloured name, also when you browse away and come back.
   Clicking the title in the practice bar shows it: it selects the queue's folder in the sidebar and scrolls to the
   track.
@@ -226,7 +225,7 @@ number of seconds.
 | Dragging a folder over the window or the sidebar | An accent outline and "Drop to add this folder". Dropping a folder on the app's Dock icon adds it too. The new folder is selected. |
 | Dropping files instead of a folder | A friendly line for a few seconds: "Drop the folder that holds your files, not the files themselves." Nothing else changes: the Mac only lets the app read what you drop. |
 | A folder is selected, nothing played yet | The bar is dimmed, and the waveform area says "Double-click a file to play it". |
-| The list is still being read | Rows appear as they're found; "Reading… 1,240 files" shows under the column titles until it's done. |
+| The list is still being read | Rows appear as they're found; "Reading… 1,240 files" shows above the list until it's done. |
 | The selected folder has no audio files, even in subfolders | "No audio files in this folder". |
 | A sidebar folder is gone (moved, renamed, drive unplugged) | Its sidebar row is dimmed with "Folder not found". Selecting it shows "Can't find “Japanese Course”" · "It may have been moved or renamed, or its drive isn't connected." · **Locate…** · **Remove from Sidebar** |
 | The Mac no longer lets the app read a sidebar folder | "Add “Japanese Course” again to keep using it" · **Locate…** · **Remove from Sidebar** |
@@ -283,7 +282,7 @@ number of seconds.
 | Control | Label | Value or extra |
 |---|---|---|
 | Sidebar folder | "Lesson 1" (an outline row, expanded or collapsed) | ", playing" / ", folder not found" |
-| Track row | "02 At the Station, in Lesson 1, 2 minutes 10 seconds, 3 loops" | ", playing" / ", can't play this file" |
+| Track row | "02 At the Station" | ", playing" / ", can't play this file" |
 | Title line | "02 At the Station, in Japanese Course, Lesson 1" (a button: shows it in the list) | |
 | Transport | Previous File · Play or Pause (what a press does) · Next File | |
 | Playback slider | Position, adjustable | "0:42 of 2:10". Increment and decrement move 5 s |
@@ -388,7 +387,6 @@ How the app keeps to them:
 - folders are read off the main thread, cancellably, and the list fills in batches;
 - the audio graph is made off the main thread, and audio I/O runs in 128-frame cycles, so the player's stops and starts
   (a loop jump, a seek, the next file) wait only briefly on the main thread;
-- lengths are read only for visible rows;
 - nothing runs while paused;
 - waveform peaks are bounded and cached on disk;
 - one JSON file is written atomically, at most once a second.

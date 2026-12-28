@@ -22,7 +22,10 @@ struct MainWindow: View {
         VStack(spacing: 0) {
             NavigationSplitView {
                 SidebarView()
-                    .navigationSplitViewColumnWidth(min: 180, ideal: CGFloat(app.store.state.sidebarWidth ?? 220), max: 320)
+                    .navigationSplitViewColumnWidth(
+                        min: Sidebar.widths.lowerBound, ideal: Sidebar.firstWidth(saved: app.store.state.sidebarWidth),
+                        max: Sidebar.widths.upperBound
+                    )
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { saveSidebarWidth($0) }
             } detail: {
                 content
@@ -41,7 +44,9 @@ struct MainWindow: View {
         .task(id: browser.selectedName) {
             try? await Task.sleep(for: .milliseconds(300))
             let title = browser.selectedName ?? "Simple Music Player"
-            NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.contentView?.nameUnnamedGroups(title)
+            let content = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.contentView
+            content?.nameUnnamedGroups(title)
+            content?.keepSidebarWidth(within: Sidebar.widths, else: Sidebar.firstWidth(saved: app.store.state.sidebarWidth))
         }
         .alert("Your saved loops couldn’t be opened, so the app started fresh. The old file was kept.", isPresented: $showsDamagedStateAlert) {
             Button("OK") {}
@@ -80,7 +85,7 @@ struct MainWindow: View {
 
     /// The sidebar's width is remembered once the user stops dragging (§6).
     private func saveSidebarWidth(_ width: CGFloat) {
-        guard width >= 180, width != sidebarWidth else { return }
+        guard Sidebar.widths.contains(width), width != sidebarWidth else { return }
         sidebarWidth = width
         savingWidth?.cancel()
         savingWidth = Task {
@@ -102,6 +107,15 @@ struct MainWindow: View {
             showsDropHint = false
         }
         return false
+    }
+}
+
+/// The sidebar's width (§1): 220 pt at first, then as you leave it, within 180–320 pt.
+private enum Sidebar {
+    static let widths: ClosedRange<CGFloat> = 180...320
+
+    static func firstWidth(saved: Double?) -> CGFloat {
+        saved.map { min(max(CGFloat($0), widths.lowerBound), widths.upperBound) } ?? 220
     }
 }
 
@@ -170,6 +184,20 @@ private extension NSView {
     }
 
     private static let namedHere = "smp.named"
+
+    /// Keeps an open sidebar within `widths`. AppKit restores the split view's saved frames over SwiftUI's column
+    /// width, limits included (preview 1 opened at 120 pt on the user's Mac), so the sidebar item gets the limits too,
+    /// and a sidebar outside them is set to `width`. One the user collapsed stays collapsed.
+    func keepSidebarWidth(within widths: ClosedRange<CGFloat>, else width: CGFloat) {
+        guard let split = firstSubview(where: { $0 is NSSplitView }) as? NSSplitView, let sidebar = split.arrangedSubviews.first
+        else { return }
+        let item = (split.delegate as? NSSplitViewController)?.splitViewItems.first
+        item?.minimumThickness = widths.lowerBound
+        item?.maximumThickness = widths.upperBound
+        if item?.isCollapsed != true, !sidebar.isHidden, !widths.contains(sidebar.frame.width) {
+            split.setPosition(width, ofDividerAt: 0)
+        }
+    }
 
     func firstSubview(where matches: (NSView) -> Bool) -> NSView? {
         for subview in subviews {

@@ -24,7 +24,7 @@ are proposals; their owners fill in the final names.
 | 1 | **The recursive list:** every audio file below the folder, in Finder's order walked depth-first, files and subfolders sorted together (loose files before the folders they sort before, "2" before "10", Japanese and NFD names, any depth); a subfolder's own part; only subfolders with audio below; hidden items, packages and other files left out (§1.2, §1.3) | `FolderListingTests.everythingBelowInFindersOrderDepthFirst`, `.hiddenItemsPackagesAndOtherFilesAreLeftOut` | core | reviewer |
 | 1a | **A symlink cycle** isn't followed; **an unreadable subfolder** is skipped (§1.2, §3) | `FolderListingTests.symlinkCyclesAndUnreadableSubfolders` | core | reviewer |
 | 1b | The list fills in as files are found, in list order; a cancelled read (another folder selected) stops early (§1.3, §8) | `FolderListingTests.progressComesInListOrderAndCancellingStops` | core | reviewer |
-| 2 | **The sidebar:** the course as a tree; selecting a subfolder shows its own list with the Folder column and the title; the bar's path; adding a folder inside one that's there selects it; Remove from Sidebar forgets it, the files stay (§1.1, §1.2, §1.3) | `FolderAccessTests.aFolderListsEveryTrackBelowItAndASubfolderItsOwn` | app | reviewer |
+| 2 | **The sidebar:** the course as a tree; selecting a subfolder shows its own list (names only) and the title; the bar's path; adding a folder inside one that's there selects it; Remove from Sidebar forgets it, the files stay (§1.1, §1.2, §1.3) | `FolderAccessTests.aFolderListsEveryTrackBelowItAndASubfolderItsOwn` | app | reviewer |
 | | …end to end: the tree, the recursive list in its order, a subfolder's list, playing across subfolders to the list's end, browsing elsewhere doesn't change what plays (flow 2) | `PracticeTests.testTheSidebarTreeAndTheRecursiveListPlayAcrossSubfolders` | UI | reviewer |
 | 3 | A track plays the rest of its list in order, across subfolders; stops after the last; Previous restarts after 3 s, else goes back; Next dimmed on the last (§1.3) | `PlayerControllerTests` (advance, end of the list, Previous at 3 s) | core | reviewer |
 | | …the same, end to end through the bar, on into Lesson 1 (flow 3) | `PracticeTests.testNextAndPreviousGoThroughTheFolder` | UI | reviewer |
@@ -50,7 +50,7 @@ are proposals; their owners fill in the final names.
 | 23 | Headphones unplugged → pause (§4) | `OutputDeviceMonitorTests`, `PlayerControllerTests.pausesWhenHeadphonesGoAway` | core | reviewer |
 | 24 | Check for Updates… and the daily check (kept) | `UpdateCheckTests`; app `UpdateCheckerTests` | core, app | reviewer |
 | 25 | Cold launch < 0.5 s (§8) | `PracticePerfTests.testColdLaunch` (`SMP_PERF=1`) | perf | helper |
-| 26 | 1,000 files nested in about 100 folders listed < 100 ms (warm), 10,000 within 1 s with rows as they're found, off the main thread; lengths only for visible rows (§1.3, §8) | `FolderListingTests.scanningBudgets` (`SMP_PERF=1`: 1,000 in 100 ms, 10,000 in 1 s) + gate step (add `Big` and `Huge`, `FIXTURE_BIG=1 FIXTURE_HUGE=1 scripts/make-fixtures.sh`; the log line "Listed N files in N ms (N folders at the top)") | perf | reviewer, lead |
+| 26 | 1,000 files nested in about 100 folders listed < 100 ms (warm), 10,000 within 1 s with rows as they're found, off the main thread (§1.3, §8) | `FolderListingTests.scanningBudgets` (`SMP_PERF=1`: 1,000 in 100 ms, 10,000 in 1 s) + gate step (add `Big` and `Huge`, `FIXTURE_BIG=1 FIXTURE_HUGE=1 scripts/make-fixtures.sh`; the log line "Listed N files in N ms (N folders at the top)") | perf | reviewer, lead |
 | 27 | Idle CPU 0%, playing ≤ 2%, memory < 60 MB (§8) | Gate steps (`top`, `footprint`); waveform memory and cache in core: `WaveformAnalyzerTests` (sine peaks match; an hour-long file stays small), `WaveformPeaksTests` (a 3-hour file under 5 MB), `WaveformCacheTests` (round trip and compact; a changed file misses and its entry is deleted; damaged entries are deleted) | perf, core | lead, youtube |
 | 28 | No main-thread stall > 16 ms from the first idle after launch: loop jumps, double-clicks on a loop's line and selecting a folder ≤ 16 ms at p90; the Loops switch and file changes reported (§8) | The action probe on the Release build at the gate (`smp-team/review/tools`); hang watchdog log (`-SMPHangWatchdog 16`) on the Release app at the gate: zero lines; the Debug soak and the UI suite log them too. App: `ControlShortcutTests` (the Controls keys run before AppKit's menu search, the same keys as the menus, §4). Core: `everyJumpIsOneReschedule` (a jump to a loop, Next/Previous Loop, a seek into or past the loops, a new loop: one stop and start of the player each), `preparedGraphIsMadeOnceWithTheSmallIOBuffer` (the graph made off the main thread, the 128-frame I/O buffer) | perf, core | lead |
 | 29 | The engine plays files, reports the position, goes gapless from one file to the next, ignores stale completions and follows device changes (§1.2) | the `AudioEngine` playback, position, gapless, stale-completion and device tests (19) | core | reviewer |
@@ -68,9 +68,9 @@ Release build reads only what you choose). "X/Y/Z" means three
 loops on a file, each 3 plays with 1 s between plays, and 2 s between loops (§2.1).
 
 1. **Adding folders (§1.2, §4).** The sidebar's **+**, choose Course; File › Add Folder… (⌘O), choose the waveform
-   fixtures; then add Course › Lesson 1 again. → Course's list: 1 Greetings, 2 Numbers, 10 Shopping, broken (greyed,
-   "Can't play this file"), 1 Dialogue, 2 Review, 1 Bonus, さくら, with Lesson 1 and Lesson 1 › Extra in the Folder
-   column; the window is named Course; adding Lesson 1 again selects it instead of adding it; File has no Open Recent
+   fixtures; then add Course › Lesson 1 again. → Course's list, names only and no column titles: 1 Greetings,
+   2 Numbers, 10 Shopping, broken (greyed, "Can't play this file", once playback has skipped it), 1 Dialogue,
+   2 Review, 1 Bonus, さくら; the window is named Course; adding Lesson 1 again selects it instead of adding it; File has no Open Recent
    and there's no Back.
 2. **Drops (§3).** Drag Course onto the sidebar, then the waveform fixtures onto the window, then Big onto the Dock
    icon; then drag two of Course's files onto the window. → An accent outline and "Drop to add this folder"; each
@@ -127,7 +127,7 @@ loops on a file, each 3 plays with 1 s between plays, and 2 s between loops (§2
 15. **Big and long files (§1.3, §2.2, §8).** Add Big (1,000 files in 100 folders) and Huge (10,000 in 1,000); scroll
     Big to the end and back; select another folder while Huge is still reading; open the waveform fixtures, play sixty.m4a, zoom in (pinch or ⌘-scroll) and move with a two-finger scroll; choose damaged.m4a and
     not-audio.mp3. → Big lists at once and Huge fills in with "Reading… N files" until it's done, and selecting
-    another folder meanwhile shows that folder at once; lengths appear as rows come into view; the zoomed waveform follows the
+    another folder meanwhile shows that folder at once; the zoomed waveform follows the
     playhead and shows the overview strip; the damaged files never hang or crash the app: each is greyed ("Can't play
     this file") and skipped, or plays up to the damage and then the next file plays.
 

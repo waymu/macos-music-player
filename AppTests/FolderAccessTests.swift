@@ -28,17 +28,26 @@ struct FolderAccessTests {
         browser.add(folder)
         await waitUntil { browser.tracks.count == 4 }
         #expect(browser.tracks.map(\.name) == ["00 Intro", "01 Greetings", "01 Bonus", "01 Numbers"])
-        #expect(browser.tracks.map(browser.folderColumn) == ["", "Lesson 1", "Lesson 1 › Extra", "Lesson 2"])
         let bonus = browser.tracks[2]
         #expect(browser.displayPath(of: bonus) == "\(folder.lastPathComponent) › Lesson 1 › Extra")
         // A folder inside one that's in the sidebar is selected, not added again.
         browser.add(folder.appending(path: "Lesson 1", directoryHint: .isDirectory))
         #expect(browser.roots.count == 1)
         #expect(browser.tracks.map(\.name) == ["01 Greetings", "01 Bonus"])
-        #expect(browser.folderColumn(of: bonus) == "Extra")
         #expect(browser.openFolders.contains(folder.libraryPath), "open down to the selection")
         browser.remove(folder.libraryPath)
         #expect(browser.roots.isEmpty && browser.selection == nil && browser.tracks.isEmpty, "the files stay; the sidebar forgets")
+    }
+
+    /// "/" is its own parent: opening down to a folder in it stops there instead of walking up forever.
+    @Test func aFolderInsideTheWholeDiskIsSelectedWithTheFoldersAboveItOpen() {
+        let store = StateStore(fileURL: nil)
+        store.update { $0.folders = [SidebarFolder(path: "/", bookmark: Data("not a bookmark".utf8))] }
+        let browser = FolderBrowser(store: store)
+        browser.restore()
+        browser.add(URL(fileURLWithPath: "/Volumes/USB/Lesson 1", isDirectory: true))
+        #expect(browser.roots.count == 1 && browser.selection == "/Volumes/USB/Lesson 1")
+        #expect(browser.openFolders.isSuperset(of: ["/", "/Volumes", "/Volumes/USB"]))
     }
 
     @Test func aBookmarkThatDoesntResolveShowsFolderNotFound() {
