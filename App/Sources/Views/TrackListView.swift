@@ -45,6 +45,7 @@ struct TrackListView: View {
                 }
                 .onChange(of: browser.scrollTarget, initial: true) { scroll(proxy) }
                 .onChange(of: browser.tracks) { scroll(proxy) }
+                .onChange(of: browser.isReading) { scroll(proxy) }
             }
             .accessibilityLabel(browser.selectedName ?? String(localized: "Files"))
             .accessibilityIdentifier("tracks.list")
@@ -54,10 +55,15 @@ struct TrackListView: View {
         .onChange(of: player.lastFailure) { _, failure in if failure?.isMissing == true { browser.refresh() } }
     }
 
-    /// A reveal, or the saved place at launch, once its row is in the list.
+    /// A reveal, or the saved place at launch, once its row is in the list. One whose file is gone is dropped once the
+    /// list is read, so the list's place is remembered again.
     private func scroll(_ proxy: ScrollViewProxy) {
-        guard let target = browser.scrollTarget, browser.tracks.contains(where: { $0.id == target }) else { return }
-        proxy.scrollTo(target, anchor: .top)
+        guard let target = browser.scrollTarget else { return }
+        if browser.tracks.contains(where: { $0.id == target }) {
+            proxy.scrollTo(target, anchor: .top)
+        } else if browser.isReading {
+            return
+        }
         browser.scrollTarget = nil
     }
 }

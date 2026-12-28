@@ -119,7 +119,8 @@ public final class StateStore {
             try data.write(to: fileURL, options: .atomic)
             Log.app.debug("State saved (\(data.count) bytes)")
         } catch {
-            Log.app.error("Couldn't save the state: \(error, privacy: .public)")
+            // Errors about the state file name it (and a decoding error, the loops' keys: paths): domain and code only.
+            Log.app.error("Couldn't save the state: \((error as NSError).domain, privacy: .public) \((error as NSError).code) \(error, privacy: .private)")
         }
     }
 
@@ -132,10 +133,10 @@ public final class StateStore {
             let aside = unusedAsideURL(for: fileURL)
             do {
                 try FileManager.default.moveItem(at: fileURL, to: aside)
-                Log.app.error("Couldn't read the saved state, starting fresh (kept as \(aside.lastPathComponent, privacy: .public)): \(error, privacy: .public)")
+                Log.app.error("Couldn't read the saved state, starting fresh (kept as \(aside.lastPathComponent, privacy: .public)): \((error as NSError).domain, privacy: .public) \((error as NSError).code) \(error, privacy: .private)")
                 return (nil, true, false)
             } catch let moveError {
-                Log.app.error("Couldn't read the saved state or set it aside, so it's left as it is and nothing is saved this session: \(error, privacy: .public); \(moveError, privacy: .public)")
+                Log.app.error("Couldn't read the saved state or set it aside, so it's left as it is and nothing is saved this session: \((error as NSError).domain, privacy: .public) \((error as NSError).code) \(error, privacy: .private); \((moveError as NSError).code) \(moveError, privacy: .private)")
                 return (nil, true, true)
             }
         }

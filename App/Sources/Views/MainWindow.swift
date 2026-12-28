@@ -11,6 +11,7 @@ struct MainWindow: View {
     @State private var isDropTargeted = false
     /// "Drop the folder that holds your files…", for a few seconds after files were dropped.
     @State private var showsDropHint = false
+    @State private var hidingDropHint: Task<Void, Never>?
     /// The saved state was damaged and set aside: said once, at launch (§3).
     @State private var showsDamagedStateAlert = false
     /// The content's height, for the practice bar's loop list (the track list keeps three rows).
@@ -102,9 +103,10 @@ struct MainWindow: View {
             return true
         }
         showsDropHint = true
-        Task {
+        hidingDropHint?.cancel() // another drop of files shows it for 4 s again
+        hidingDropHint = Task {
             try? await Task.sleep(for: .seconds(4))
-            showsDropHint = false
+            if !Task.isCancelled { showsDropHint = false }
         }
         return false
     }
