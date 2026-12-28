@@ -231,6 +231,14 @@ final class PracticeBarController: NSViewController {
         empty.isHidden = hasFile
         refreshTimes()
         updateClock()
+        #if DEBUG
+        // Screenshot runs: `-SMPFocusOnFile bar.position|bar.volume` gives that slider the keyboard focus once there's a
+        // file (a click doesn't while keyboard navigation is off), for its focus ring.
+        let focus = UserDefaults.standard.string(forKey: "SMPFocusOnFile")
+        if hasFile, let slider = [position, volume].first(where: { $0.accessibilityIdentifier() == focus }) {
+            view.window?.makeFirstResponder(slider)
+        }
+        #endif
     }
 
     /// ["Japanese Course", "Lesson 1"]: from the file's sidebar folder down to its own folder.
