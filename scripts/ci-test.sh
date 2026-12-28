@@ -35,7 +35,7 @@ cd "$ROOT"
 PROJECT=SimpleMusicPlayer.xcodeproj
 SCHEME=SimpleMusicPlayer
 FIXTURES="${SMP_FIXTURES:-/private/tmp/SimpleMusicPlayerFixtures}"
-FIXTURE_AUDIO_COUNT=32 # the audio files scripts/make-fixtures.sh makes (without Big)
+FIXTURE_AUDIO_COUNT=33 # the audio files scripts/make-fixtures.sh makes (without Big and Huge)
 RESULTS_DIR="${RESULTS_DIR:-$ROOT/build/ci-results}"
 DERIVED="${DERIVED:-$ROOT/build/ci/DerivedData}"
 JOBS="${JOBS:-8}"
@@ -104,7 +104,7 @@ step_fixtures() {
   # Hidden folders (e.g. .rowstates, the row-state tests' own files) don't count: the scanner skips them too, and
   # counting them made every cache hit "regenerate", which needs ffmpeg the cached runs don't install.
   [[ -d "$FIXTURES" ]] && count="$(find "$FIXTURES" -type f \( -name '*.mp3' -o -name '*.m4a' -o -name '*.flac' -o -name '*.wav' \) \
-    -not -path '*/Perf/*' -not -path '*/Big/*' -not -path '*/.*' | wc -l | tr -d ' ')"
+    -not -path '*/Perf/*' -not -path '*/Big/*' -not -path '*/Huge/*' -not -path '*/.*' | wc -l | tr -d ' ')"
   if [[ "$count" == "$FIXTURE_AUDIO_COUNT" ]]; then
     echo "Using the existing fixtures at $FIXTURES ($count audio files)"
   else
