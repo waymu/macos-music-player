@@ -14,6 +14,7 @@ extension WaveformLaneView {
     override func accessibilityValue() -> Any? {
         let count = controller.content.loops?.sections.count ?? 0
         let time = String(localized: "\(LoopText.time(controller.player.currentTime)) of \(LoopText.time(controller.viewport.duration))")
-        return count == 0 ? time : String(AttributedString(localized: "\(time), ^[\(count) loop](inflect: true)").characters)
+        let value = count == 0 ? time : String(AttributedString(localized: "\(time), ^[\(count) loop](inflect: true)").characters)
+        return controller.dragChipText.map { "\(value), \($0)" } ?? value // while a loop is dragged, its chip too
     }
 }

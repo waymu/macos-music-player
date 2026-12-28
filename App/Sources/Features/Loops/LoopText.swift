@@ -81,6 +81,18 @@ enum LoopText {
 
     // MARK: Accessibility and confirmations
 
+    /// The chip that follows the pointer while a loop is dragged (§2.2): its edge's time ("Start 0:42.3", "End 1:05.5"),
+    /// or the whole part and its length when it's moved or drawn ("0:42.3 – 1:05.5 · 23.2 s").
+    static func dragChip(_ range: ClosedRange<TimeInterval>, edge: LoopHit.Part?) -> String {
+        switch edge {
+        case .start: String(localized: "Start \(preciseTime(range.lowerBound))", comment: "Waveform drag chip")
+        case .end: String(localized: "End \(preciseTime(range.upperBound))", comment: "Waveform drag chip")
+        case .body, nil:
+            String(localized: "\(preciseRange(range.lowerBound, range.upperBound)) · \(pause(range.upperBound - range.lowerBound))",
+                   comment: "Waveform drag chip: part · length")
+        }
+    }
+
     /// End Loop Here less than half a second after the start: the status line for 3 s, and VoiceOver.
     static var tooShort: String { String(localized: "Too short · press ⌥⌘] a bit later", comment: "Status and VoiceOver: a loop under half a second") }
 
