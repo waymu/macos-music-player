@@ -398,14 +398,14 @@ struct LoopPlaybackTests {
         h.player.setLoops(twoSections(), for: h.ids[0])
         h.player.play(h.tracks)
         h.player.pause()
-        var revision = h.player.seekRevision
+        var revision = h.player.clock.seekRevision
         for jump in [{ h.player.nextLoopSection() }, { h.player.previousLoopSection() }, { h.player.playLoopSection(chorus.id, autoplay: false) }] {
             jump()
-            #expect(h.player.seekRevision > revision)
-            revision = h.player.seekRevision
+            #expect(h.player.clock.seekRevision > revision)
+            revision = h.player.clock.seekRevision
         }
         h.player.nextLoopSection() // past the last loop
-        #expect(h.player.loopState == .pastLastLoop && h.player.seekRevision > revision)
+        #expect(h.player.loopState == .pastLastLoop && h.player.clock.seekRevision > revision)
         #expect(!h.player.isPlaying)
     }
 

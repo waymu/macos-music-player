@@ -33,9 +33,8 @@ public final class PlayerController {
     public private(set) var unplayable: Set<Track.ID> = []
     /// The most recent playback problem, for display.
     public private(set) var lastFailure: PlaybackFailure?
-    /// Incremented on every explicit seek and every load (a new place in a file), so observers (the bar's times and
-    /// waveform, Now Playing) resync the elapsed time, also while paused.
-    public internal(set) var seekRevision = 0
+    /// The place in the file, as observers see it (seeks and loads), apart from the rest of the player.
+    @ObservationIgnored public let clock = PlaybackClock()
     /// The current file's loops, if it has any.
     public internal(set) var currentLoops: TrackLoops?
     /// What the loop system is doing for the current file.
@@ -177,7 +176,7 @@ public final class PlayerController {
         guard isLoaded else { return }
         let target = min(max(0, time), duration)
         if !seekLoops(to: target) { output.seek(to: target) }
-        seekRevision += 1
+        clock.seekRevision += 1
         savePosition()
     }
 
@@ -263,7 +262,7 @@ public final class PlayerController {
                 if currentLoops != loops { currentLoops = loops }
                 if loopState != .inactive { loopState = .inactive }
                 startLoopsAfterLoad(from: position)
-                seekRevision += 1
+                clock.seekRevision += 1
                 updateNextItem()
                 savePosition()
                 if autoplay { playOutput() } else { setPaused() }

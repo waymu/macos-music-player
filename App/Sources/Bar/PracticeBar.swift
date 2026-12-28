@@ -237,7 +237,7 @@ struct PlaybackPosition: View {
 
     var body: some View {
         // Reading seekRevision redraws the paused position after a seek or a new file.
-        let _ = player.seekRevision
+        let _ = player.clock.seekRevision
         TimelineView(.playback(every: 0.5, paused: !player.isPlaying || dragged != nil)) { _ in
             let duration = player.duration
             let elapsed = min(dragged ?? player.currentTime, duration)

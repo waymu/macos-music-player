@@ -256,7 +256,7 @@ final class LoopWaveformController {
     private func observePlayer() {
         withObservationTracking {
             _ = player.isPlaying
-            _ = player.seekRevision
+            _ = player.clock.seekRevision
             _ = player.loopState
             _ = player.rate
         } onChange: { [weak self] in
@@ -266,8 +266,8 @@ final class LoopWaveformController {
 
     private func playerChanged() {
         guard onChange != nil else { return } // torn down: stop observing
-        if player.seekRevision != seekRevision {
-            seekRevision = player.seekRevision
+        if player.clock.seekRevision != seekRevision {
+            seekRevision = player.clock.seekRevision
             clock.reset()
         }
         loopStateCheckedAt = -.infinity // the loop state may have changed: look again on the next tick

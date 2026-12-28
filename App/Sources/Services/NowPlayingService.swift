@@ -35,7 +35,7 @@ final class NowPlayingService {
         let track = player.currentTrack
         let isPlaying = player.isPlaying
         let rate = player.rate
-        _ = player.seekRevision
+        _ = player.clock.seekRevision
         resyncWhileLooping(isPlaying && player.loopState != .inactive)
 
         guard let track else {

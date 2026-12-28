@@ -376,7 +376,7 @@ private struct LoopStatusLine: View {
 
     var body: some View {
         TimelineView(.playback(every: 0.5, paused: !player.isPlaying)) { _ in
-            let _ = player.seekRevision
+            let _ = player.clock.seekRevision
             let phase = LoopPhase(state: player.loopState, status: player.loopStatus, loops: loops)
             Text(LoopsSession.shared.showsTooShortHint ? LoopText.tooShort : LoopPhase.status(phase, loops: loops))
                 .foregroundStyle(.secondary)
