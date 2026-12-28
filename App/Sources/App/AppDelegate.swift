@@ -21,7 +21,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Log.app.notice("Quitting")
-        model?.isQuitting = true
         model?.saveState()
         return .terminateNow
     }

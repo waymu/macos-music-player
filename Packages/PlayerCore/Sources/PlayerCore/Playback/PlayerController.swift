@@ -18,7 +18,6 @@ public final class PlayerController {
     public static let skipInterval: TimeInterval = 5
     /// The speed steps (the voice keeps its pitch).
     public static let speeds: [Float] = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5]
-    public static let rateRange: ClosedRange<Float> = 0.5...1.5
 
     // MARK: Observable state
 
