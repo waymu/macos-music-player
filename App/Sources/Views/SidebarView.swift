@@ -83,7 +83,10 @@ private struct FolderNode: View {
             Label(folder.name, systemImage: "folder").lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
             if isPlaying {
-                Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint).accessibilityLabel("playing")
+                // Not accent-coloured on the selection's accent background.
+                Image(systemName: "speaker.wave.2.fill")
+                    .foregroundStyle(browser.selection == folder.url.libraryPath ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
+                    .accessibilityLabel("playing")
             }
         }
         .help(folder.name)
