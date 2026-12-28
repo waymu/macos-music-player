@@ -3,18 +3,10 @@ import Observation
 import PlayerCore
 import SwiftUI
 
-/// The window's layout in AppKit (docs/design/v2-simple.md §1, §8): the sidebar and the detail column side by side in
-/// a split view, the practice bar under both, each in a hosting view of its own. A change in one re-lays out only
-/// that one, and SwiftUI no longer works out the whole window's size limits on every pass (most of what was left of
-/// a folder selection, sampled).
-struct WindowLayout: NSViewControllerRepresentable {
-    let app: AppModel
-
-    func makeNSViewController(context: Context) -> WindowLayoutController { WindowLayoutController(app: app) }
-
-    func updateNSViewController(_ controller: WindowLayoutController, context: Context) {}
-}
-
+/// The window's content, in AppKit (docs/design/v2-simple.md §1, §8): the sidebar and the detail column side by side
+/// in a split view, the practice bar under both, each in a hosting view of its own. A change in one re-lays out only
+/// that one; with no SwiftUI root above them, SwiftUI never works out the whole window's size limits (most of what was
+/// left of a folder selection, traced).
 @MainActor
 final class WindowLayoutController: NSViewController {
     private let app: AppModel
@@ -22,9 +14,13 @@ final class WindowLayoutController: NSViewController {
     private let bar: NSHostingController<AnyView>
     private let barRoom: BarRoom
     private var toggle: SidebarToggle?
+    private var firstResponder: NSKeyValueObservation?
 
-    init(app: AppModel) {
+    private let sidebar: SidebarState
+
+    init(app: AppModel, sidebar: SidebarState) {
         self.app = app
+        self.sidebar = sidebar
         columns = ColumnsController(app: app)
         // The bar sets its own height (its divider); it's given the window's for keeping the list's three rows.
         let room = BarRoom()
@@ -58,7 +54,7 @@ final class WindowLayoutController: NSViewController {
         for view in [columns.view, bar.view] { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         columns.view.setContentHuggingPriority(.defaultLow, for: .vertical)
         bar.view.setContentHuggingPriority(.required, for: .vertical)
-        view = stack
+        view = DropZone(app: app, content: stack)
         follow({ [app] in app.browser.hasFolders }) { [bar] in bar.view.isHidden = !$0 }
     }
 
@@ -72,12 +68,24 @@ final class WindowLayoutController: NSViewController {
     override func viewDidAppear() {
         super.viewDidAppear()
         guard toggle == nil, let window = view.window else { return }
-        window.styleMask.insert(.fullSizeContentView) // the sidebar reaches up to the title bar, as a sidebar does
         let toggle = SidebarToggle { [columns] in columns.toggleSidebar(nil) }
         toggle.isSidebarHidden = columns.isSidebarHidden
         window.addTitlebarAccessoryViewController(toggle)
-        columns.sidebarHiddenChanged = { [toggle] in toggle.isSidebarHidden = $0 }
+        sidebar.toggle = { [columns] in columns.toggleSidebar(nil) }
+        sidebar.isHidden = columns.isSidebarHidden
+        columns.sidebarHiddenChanged = { [toggle, sidebar] in
+            toggle.isSidebarHidden = $0
+            sidebar.isHidden = $0
+        }
         self.toggle = toggle
+        // Which part has the keyboard focus: File › Remove from Sidebar (⌫) acts only while the sidebar has it.
+        let sidebar = columns.sidebarView
+        firstResponder = window.observe(\.firstResponder, options: [.initial, .new]) { [app] window, _ in
+            MainActor.assumeIsolated {
+                let inSidebar = (window.firstResponder as? NSView)?.isDescendant(of: sidebar) ?? false
+                if app.browser.sidebarHasFocus != inSidebar { app.browser.sidebarHasFocus = inSidebar }
+            }
+        }
         follow({ [app] in app.browser.selectedName }) { [window] in window.title = $0 ?? String(localized: "Simple Music Player") }
     }
 
@@ -99,6 +107,7 @@ final class ColumnsController: NSSplitViewController {
     private var placed = false
     var sidebarHiddenChanged: ((Bool) -> Void)?
     var isSidebarHidden: Bool { sidebar.isCollapsed }
+    var sidebarView: NSView { sidebar.viewController.view }
 
     init(app: AppModel) {
         self.app = app
@@ -136,6 +145,128 @@ final class ColumnsController: NSSplitViewController {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
             app.store.update { $0.sidebarWidth = Double(width) }
+        }
+    }
+}
+
+/// Folders dropped anywhere on the window are added; dropped files get a hint for a few seconds (§3). The highlight
+/// and the hint are a SwiftUI overlay that's in the window only while one of them shows.
+@MainActor
+private final class DropZone: NSView {
+    private let app: AppModel
+    private let state = DropState()
+    private var overlay: NSView?
+    private var hidingHint: Task<Void, Never>?
+
+    init(app: AppModel, content: NSView) {
+        self.app = app
+        super.init(frame: .zero)
+        fill(with: content)
+        registerForDraggedTypes([.fileURL])
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        state.isTargeted = true
+        updateOverlay()
+        return .copy
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        state.isTargeted = false
+        updateOverlay()
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        state.isTargeted = false
+        defer { updateOverlay() }
+        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+        guard folders.isEmpty else {
+            folders.forEach(app.open)
+            return true
+        }
+        state.showsHint = true
+        hidingHint?.cancel() // another drop of files shows it for 4 s again
+        hidingHint = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled, let self else { return }
+            state.showsHint = false
+            updateOverlay()
+        }
+        return false
+    }
+
+    private func updateOverlay() {
+        let shows = state.isTargeted || state.showsHint
+        if shows, overlay == nil {
+            let host = PassThroughHostingView(rootView: DropOverlay(state: state))
+            host.sizingOptions = []
+            fill(with: host)
+            overlay = host
+        } else if !shows {
+            overlay?.removeFromSuperview()
+            overlay = nil
+        }
+    }
+
+    private func fill(with view: NSView) {
+        view.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: leadingAnchor), view.trailingAnchor.constraint(equalTo: trailingAnchor),
+            view.topAnchor.constraint(equalTo: topAnchor), view.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+}
+
+@MainActor @Observable
+private final class DropState {
+    var isTargeted = false
+    var showsHint = false
+}
+
+private struct DropOverlay: View {
+    let state: DropState
+
+    var body: some View {
+        ZStack {
+            if state.isTargeted {
+                RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor, lineWidth: 3).padding(4)
+                    .overlay { Text("Drop to add this folder").font(.title3).padding(8).background(.regularMaterial, in: .capsule) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if state.showsHint {
+                Text("Drop the folder that holds your files, not the files themselves.")
+                    .padding(10).background(.regularMaterial, in: .capsule).padding(.bottom, 24)
+            }
+        }
+    }
+}
+
+/// Shows without taking clicks: the window's parts under it keep them.
+private final class PassThroughHostingView<Content: View>: NSHostingView<Content> {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// Whether the sidebar shows, for View › Show/Hide Sidebar (⌃⌘S): the same state as the window's toggle.
+@MainActor @Observable
+final class SidebarState {
+    var isHidden = false
+    @ObservationIgnored var toggle: () -> Void = {}
+}
+
+/// View › Show/Hide Sidebar (⌃⌘S), in place of SwiftUI's, which follows only SwiftUI's split views.
+struct SidebarCommand: Commands {
+    let sidebar: SidebarState
+
+    var body: some Commands {
+        CommandGroup(replacing: .sidebar) {
+            Button(sidebar.isHidden ? "Show Sidebar" : "Hide Sidebar") { sidebar.toggle() }
+                .keyboardShortcut("s", modifiers: [.control, .command])
         }
     }
 }
