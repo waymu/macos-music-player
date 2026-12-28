@@ -28,7 +28,14 @@ final class FolderBrowser {
         var name: String { saved.name }
     }
 
-    private(set) var roots: [Root] = []
+    private(set) var roots: [Root] = [] {
+        didSet {
+            if hasFolders == roots.isEmpty { hasFolders = !roots.isEmpty }
+            updatePlayingFolder()
+        }
+    }
+    /// Whether the sidebar has folders: the window reads this, not `roots`, which changes with every read.
+    private(set) var hasFolders = false
     /// The selected folder (a sidebar folder or one below it), by path.
     private(set) var selection: String?
     /// The selected folder's list: every audio file below it, in order.
@@ -37,7 +44,18 @@ final class FolderBrowser {
     private(set) var isReading = false
     /// Folders open in the sidebar, by path.
     var openFolders: Set<String> = [] {
-        didSet { if openFolders != oldValue { store.update { $0.openFolders = openFolders.sorted() } } }
+        didSet {
+            guard openFolders != oldValue else { return }
+            store.update { $0.openFolders = openFolders.sorted() }
+            updatePlayingFolder()
+        }
+    }
+    /// The sidebar folder that shows the speaker: the playing file's folder, or the closed folder it's in. One value,
+    /// so the sidebar's rows don't each read the player and what's open.
+    private(set) var playingFolderPath: String?
+    /// The playing file (see `follow(_:)`).
+    @ObservationIgnored var playing: Track.ID? {
+        didSet { updatePlayingFolder() }
     }
     /// A row the list should scroll to (a reveal, or the saved place at launch); the list clears it once it's there.
     var scrollTarget: Track.ID?
@@ -187,12 +205,25 @@ final class FolderBrowser {
         return [root.name] + components(of: track.folderURL.libraryPath, below: root.id)
     }
 
-    /// Whether `folder` shows the speaker: it holds the playing file, or it's the nearest closed folder above it.
-    func showsPlayingMark(_ folder: ScannedFolder, playing: Track?) -> Bool {
-        guard let playing else { return false }
-        let path = folder.url.libraryPath
-        guard playing.id.isPath(within: path) else { return false }
-        return playing.folderURL.libraryPath == path || !openFolders.contains(path)
+    /// Follows the playing file for `playingFolderPath`, from the window's appearance on.
+    func follow(_ player: PlayerController) {
+        withObservationTracking {
+            playing = player.currentTrack?.id
+        } onChange: {
+            Task { @MainActor [weak self, weak player] in if let self, let player { self.follow(player) } }
+        }
+    }
+
+    /// From the playing file's sidebar folder down to the file's own, stopping at the first closed one.
+    private func updatePlayingFolder() {
+        var path = playing.flatMap { root(containing: $0)?.id }
+        if let playing, let root = path {
+            for name in components(of: URL(fileURLWithPath: playing).deletingLastPathComponent().libraryPath, below: root) {
+                guard let open = path, openFolders.contains(open) else { break }
+                path = open == "/" ? "/" + name : open + "/" + name
+            }
+        }
+        if path != playingFolderPath { playingFolderPath = path }
     }
 
     // MARK: Internals

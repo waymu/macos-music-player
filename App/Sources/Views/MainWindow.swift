@@ -29,11 +29,11 @@ struct MainWindow: View {
                     )
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { saveSidebarWidth($0) }
             } detail: {
-                content
+                DetailView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .navigationTitle(browser.selectedName ?? "Simple Music Player")
             }
-            if !browser.roots.isEmpty {
+            if browser.hasFolders {
                 PracticeBar(windowHeight: windowHeight) // its own divider on top sets its height
             }
         }
@@ -52,7 +52,10 @@ struct MainWindow: View {
         .alert("Your saved loops couldn’t be opened, so the app started fresh. The old file was kept.", isPresented: $showsDamagedStateAlert) {
             Button("OK") {}
         }
-        .onAppear { showsDamagedStateAlert = app.store.recoveredFromDamage }
+        .onAppear {
+            showsDamagedStateAlert = app.store.recoveredFromDamage
+            browser.follow(app.player)
+        }
         .dropDestination(for: URL.self) { urls, _ in drop(urls) } isTargeted: { isDropTargeted = $0 }
         .overlay {
             if isDropTargeted {
@@ -66,21 +69,6 @@ struct MainWindow: View {
                 Text("Drop the folder that holds your files, not the files themselves.")
                     .padding(10).background(.regularMaterial, in: .capsule).padding(.bottom, 24)
             }
-        }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if browser.roots.isEmpty {
-            EmptyStateView()
-        } else if let root = browser.selectedRoot, let problem = root.problem {
-            ProblemView(root: root, problem: problem)
-        } else if browser.selection == nil {
-            ContentUnavailableView("Select a folder", systemImage: "sidebar.left")
-        } else if browser.tracks.isEmpty, !browser.isReading {
-            ContentUnavailableView("No audio files in this folder", systemImage: "folder")
-        } else {
-            TrackListView()
         }
     }
 
@@ -118,6 +106,25 @@ private enum Sidebar {
 
     static func firstWidth(saved: Double?) -> CGFloat {
         saved.map { min(max(CGFloat($0), widths.lowerBound), widths.upperBound) } ?? 220
+    }
+}
+
+/// What the detail column shows: its own view, so the window doesn't read the list's state.
+private struct DetailView: View {
+    @Environment(FolderBrowser.self) private var browser
+
+    var body: some View {
+        if !browser.hasFolders {
+            EmptyStateView()
+        } else if let root = browser.selectedRoot, let problem = root.problem {
+            ProblemView(root: root, problem: problem)
+        } else if browser.selection == nil {
+            ContentUnavailableView("Select a folder", systemImage: "sidebar.left")
+        } else if browser.tracks.isEmpty, !browser.isReading {
+            ContentUnavailableView("No audio files in this folder", systemImage: "folder")
+        } else {
+            TrackListView()
+        }
     }
 }
 
