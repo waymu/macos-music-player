@@ -61,6 +61,30 @@ struct FolderAccessTests {
         #expect(browser.roots.map(\.problem) == [.missing])
     }
 
+    /// A folder renamed in Finder since (its bookmark finds it, stale): it keeps its place in the sidebar under its new
+    /// path, and the selection, the queue and what's open inside it follow (§3, §6).
+    @Test func aFolderRenamedSinceItWasAddedIsFollowed() async throws {
+        let folder = try makeFolder(["Lesson 1/01.mp3", "Lesson 2/01.mp3"])
+        let renamed = folder.deletingLastPathComponent().appending(path: "Renamed-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: renamed); try? FileManager.default.removeItem(at: folder) }
+        let store = StateStore(fileURL: nil)
+        let before = FolderBrowser(store: store)
+        before.add(folder)
+        await waitUntil { before.tracks.count == 2 }
+        before.show(folder.appending(path: "Lesson 2", directoryHint: .isDirectory))
+        before.startedPlayingSelection()
+        try FileManager.default.moveItem(at: folder, to: renamed)
+
+        let after = FolderBrowser(store: store)
+        after.restore()
+        #expect(after.roots.map(\.id) == [renamed.libraryPath] && after.roots.first?.problem == nil)
+        #expect(after.selection == renamed.appending(path: "Lesson 2").libraryPath)
+        #expect(after.queueFolder == after.selection && after.openFolders.contains(renamed.libraryPath))
+        await waitUntil { after.tracks.count == 1 }
+        #expect(after.tracks.map(\.id) == [renamed.appending(path: "Lesson 2/01.mp3").libraryPath])
+        #expect(store.state.folders.map(\.path) == [renamed.libraryPath], "remembered under the new path")
+    }
+
     /// A relaunch brings back the sidebar, what's open, the selection, the list's place and the queue's list (§6).
     @Test func aRelaunchRestoresTheSidebarSelectionAndQueue() async throws {
         let folder = try makeFolder(["Lesson 1/01.mp3", "Lesson 1/02.mp3", "Lesson 2/01.mp3"])

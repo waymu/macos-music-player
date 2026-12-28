@@ -69,9 +69,9 @@ final class FolderBrowser {
 
     /// Reopens the saved sidebar, selection and queue at launch.
     func restore() {
-        let state = store.state
-        roots = state.folders.map { Root(saved: $0) }
+        roots = store.state.folders.map { Root(saved: $0) }
         for index in roots.indices { open(index) }
+        let state = store.state // after the folders are opened: a moved one has taken its paths along
         openFolders = Set(state.openFolders)
         queueFolder = state.queueFolder
         scrollTarget = state.listTop
@@ -150,9 +150,11 @@ final class FolderBrowser {
         if !recentlyRead, let index = roots.firstIndex(where: { $0.id == root.id }) { scan(index) }
     }
 
-    /// Reads the selected folder again (the app became active).
+    /// The app became active: sidebar folders that couldn't be found are looked for again (a drive plugged back in), and
+    /// the selected folder is read again.
     func refresh() {
-        guard let id = selectedRoot?.id, let index = roots.firstIndex(where: { $0.id == id }) else { return }
+        for index in roots.indices where roots[index].problem != nil { open(index) }
+        guard let id = selectedRoot?.id, let index = roots.firstIndex(where: { $0.id == id }), roots[index].problem == nil else { return }
         scan(index)
     }
 
@@ -254,18 +256,22 @@ final class FolderBrowser {
         roots.first { path.isPath(within: $0.id) }
     }
 
-    /// Resolves a sidebar folder's bookmark (a stale one is renewed), opens its security scope and reads it.
+    /// Resolves a sidebar folder's bookmark, opens its security scope and reads it. A folder moved or renamed since (the
+    /// bookmark found it elsewhere) takes everything remembered inside it along, and its bookmark is renewed. A drive
+    /// that isn't connected isn't mounted for it (that could wait on a network share): the folder shows as not found
+    /// until the app is active again with the drive back.
     private func open(_ index: Int) {
         var stale = false
-        guard let url = try? URL(resolvingBookmarkData: roots[index].saved.bookmark, options: .withSecurityScope, relativeTo: nil,
-                                 bookmarkDataIsStale: &stale),
+        guard let url = try? URL(resolvingBookmarkData: roots[index].saved.bookmark, options: [.withSecurityScope, .withoutMounting],
+                                 relativeTo: nil, bookmarkDataIsStale: &stale),
               FileManager.default.fileExists(atPath: url.path)
         else {
             Log.folders.notice("A sidebar folder can't be found")
             roots[index].problem = .missing
             return
         }
-        _ = url.startAccessingSecurityScopedResource()
+        if roots[index].url != url { _ = url.startAccessingSecurityScopedResource() }
+        if url.libraryPath != roots[index].id { followMove(of: index, to: url.libraryPath) }
         if stale, let renewed = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) {
             roots[index].saved.bookmark = renewed
             saveRoots()
@@ -273,6 +279,20 @@ final class FolderBrowser {
         roots[index].url = url
         roots[index].problem = nil
         scan(index)
+    }
+
+    /// A sidebar folder found at `new`: its paths, and what's remembered and open inside it, follow (§3).
+    private func followMove(of index: Int, to new: String) {
+        let old = roots[index].id
+        Log.folders.notice("A sidebar folder was moved or renamed; its state follows it")
+        let moved = { (path: String) in path.movingFolder(old, to: new) }
+        store.update { $0.moveFolder(from: old, to: new) }
+        roots[index].saved = SidebarFolder(path: new, bookmark: roots[index].saved.bookmark)
+        if let scan = scans.removeValue(forKey: old) { scan.cancel() }
+        openFolders = Set(openFolders.map(moved))
+        selection = selection.map(moved)
+        queueFolder = queueFolder.map(moved)
+        scrollTarget = scrollTarget.map(moved)
     }
 
     /// Reads a sidebar folder whole, off the main actor; one read at a time per folder.

@@ -48,6 +48,19 @@ public struct SavedState: Codable, Equatable, Sendable {
         if folders.isEmpty { try migrate(from: decoder.container(keyedBy: Version2Keys.self)) }
     }
 
+    /// A sidebar folder was moved or renamed (its bookmark found it at `new`): everything remembered inside it follows,
+    /// its loops included.
+    public mutating func moveFolder(from old: String, to new: String) {
+        let moved = { (path: String) in path.movingFolder(old, to: new) }
+        folders = folders.map { $0.path == old ? SidebarFolder(path: new, bookmark: $0.bookmark) : $0 }
+        openFolders = openFolders.map(moved)
+        selectedFolder = selectedFolder.map(moved)
+        queueFolder = queueFolder.map(moved)
+        listTop = listTop.map(moved)
+        lastFile = lastFile.map(moved)
+        loops = Dictionary(loops.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// 2.0 kept one open folder (and an Open Recent list, which isn't carried over).
     private enum Version2Keys: String, CodingKey {
         case folderBookmark, folderPath, browsedFolder
@@ -104,5 +117,10 @@ public extension String {
     /// Whether this path is `folder`'s or lies inside it (component-wise).
     func isPath(within folder: String) -> Bool {
         self == folder || hasPrefix(folder.hasSuffix("/") ? folder : folder + "/")
+    }
+
+    /// This path with the folder `old` (itself, or a folder it's in) moved to `new`.
+    func movingFolder(_ old: String, to new: String) -> String {
+        isPath(within: old) ? new + dropFirst(old.count) : self
     }
 }
