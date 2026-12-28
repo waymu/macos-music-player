@@ -136,7 +136,7 @@ final class ColumnsController: NSSplitViewController {
 
     init(app: AppModel) {
         self.app = app
-        sidebar = NSSplitViewItem(sidebarWithViewController: WindowLayoutController.host(SidebarView(), app: app))
+        sidebar = NSSplitViewItem(sidebarWithViewController: SidebarController(app: app))
         sidebar.minimumThickness = Sidebar.widths.lowerBound
         sidebar.maximumThickness = Sidebar.widths.upperBound
         sidebar.canCollapse = true
