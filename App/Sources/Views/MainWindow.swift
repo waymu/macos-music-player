@@ -16,6 +16,7 @@ struct MainWindow: View {
 
     var body: some View {
         WindowLayout(app: app)
+            .ignoresSafeArea() // the sidebar reaches up beside the window's buttons; each part keeps its own insets
             .frame(minWidth: 900, minHeight: 640)
             .alert("Your saved loops couldn’t be opened, so the app started fresh. The old file was kept.", isPresented: $showsDamagedStateAlert) {
                 Button("OK") {}

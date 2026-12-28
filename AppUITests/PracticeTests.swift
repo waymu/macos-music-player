@@ -51,6 +51,10 @@ final class PracticeTests: PracticeTestCase {
         XCTAssertTrue(isPlaying, "browsing doesn't stop playback")
         waitUntil("the course's list again") { self.trackNames == everything }
         XCTAssertEqual(barTitle, "1 Bonus", "browsing doesn't change what plays")
+
+        // ⌫ in the sidebar is File › Remove from Sidebar: the sidebar forgets the course, the files stay (§1.2).
+        app.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
+        waitFor(element("empty.addFolder"), "the course out of the sidebar")
     }
 
     /// Next goes through the list in its order ("2" before "10", on into a subfolder) and skips a file that can't be
