@@ -18,30 +18,15 @@ final class WaveformStore {
         case failed(WaveformError)
     }
 
-    /// A file as it is now: a changed file gets its waveform loaded again.
+    /// A file as the folder read found it (its path and size): a file read again with another size gets its waveform
+    /// loaded again. No `stat` on the main actor (§8); the analyzer checks the file's date against its disk cache.
     struct Key: Hashable {
         let url: URL
-        let stamp: FileStamp
+        let size: Int64?
 
         init(_ track: Track) {
             url = track.url
-            stamp = Self.stamp(of: track)
-        }
-
-        /// The last track's stamp: the strip asks on every update, and each read is a `stat` (§8). A file read again
-        /// with another size is another track, so it's read anew.
-        private static var last: (track: Track, stamp: FileStamp)?
-
-        private static func stamp(of track: Track) -> FileStamp {
-            if let last, last.track == track { return last.stamp }
-            let stamp = FileStamp(contentsOf: track.url) ?? FileStamp(size: track.size ?? 0, modifiedAt: .distantPast)
-            last = (track, stamp)
-            return stamp
-        }
-
-        init(url: URL, stamp: FileStamp) {
-            self.url = url
-            self.stamp = stamp
+            size = track.size
         }
     }
 
