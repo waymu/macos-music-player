@@ -119,7 +119,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         applying = false
         expand(browser.openFolders)
         select(browser.selection)
-        showPlayingMark() // kept rows show the speaker as they did; it may have moved with the change
+        if playingShown != browser.playingFolderPath { showPlayingMark() } // it may have moved with the change; kept rows show it
     }
 
     /// Opens and closes rows to match `open`, from the top down (a row opens once its folder's row shows).
