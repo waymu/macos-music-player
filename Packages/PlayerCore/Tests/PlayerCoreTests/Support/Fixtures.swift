@@ -11,7 +11,7 @@ enum Fixtures {
     )
 
     static var isAvailable: Bool {
-        FileManager.default.fileExists(atPath: root.appending(path: "Aurora Fields").path)
+        FileManager.default.fileExists(atPath: root.appending(path: "Formats").path)
     }
 
     static func url(_ relativePath: String) -> URL {
@@ -19,8 +19,8 @@ enum Fixtures {
     }
 
     /// One real file of each format the engine tests play.
-    static let mp3 = url("Aurora Fields/Northern Lights (2019)/01 Morning Light.mp3")
-    static let m4a = url("Glass Harbor/Tidal/02 Paper Boats.m4a")
-    static let flac = url("Mira Solano/Desert Bloom/Disc 2/02 Cactus Flower.flac")
-    static let wav = url("Unsorted/voice memo 2024-03-02.wav")
+    static let mp3 = url("Formats/tone.mp3")
+    static let m4a = url("Formats/tone.m4a")
+    static let flac = url("Formats/tone.flac")
+    static let wav = url("Formats/tone.wav")
 }
