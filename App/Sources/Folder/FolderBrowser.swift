@@ -323,8 +323,8 @@ final class FolderBrowser {
     func follow(_ player: PlayerController) {
         withObservationTracking {
             playing = player.currentTrack?.id
-        } onChange: {
-            Task { @MainActor [weak self, weak player] in if let self, let player { self.follow(player) } }
+        } onChange: { [weak self, weak player] in
+            Task { @MainActor in if let self, let player { self.follow(player) } }
         }
     }
 
@@ -472,11 +472,11 @@ final class FolderBrowser {
         scans[id] = Task {
             if let cacheRead { await showSaved(cacheRead, for: id) }
             let previous = roots.first { $0.id == id }?.scan
-            let read = Task.detached(priority: previous == nil ? .userInitiated : .utility) { [weak self] () -> (ScannedFolder, changed: Bool)? in
+            let read = Task.detached(priority: previous == nil ? .userInitiated : .utility) { () -> (ScannedFolder, changed: Bool)? in
                 guard (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil else { return nil }
                 let scan = readFolder(url, cache, previous) { found in
                     guard previous == nil else { return }
-                    Task { @MainActor in self?.found(found, in: id) }
+                    Task { @MainActor in self.found(found, in: id) }
                 }
                 // Compared here, off the main actor: an unchanged folder changes nothing the sidebar or the list shows.
                 return (scan, scan != previous)

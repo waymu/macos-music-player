@@ -6,6 +6,7 @@ import os
 /// line paid for each of its buttons (8–16 ms a line, sampled; the 16 ms rule, §8). ``warm(_:for:scale:)`` makes the
 /// bitmaps off the main thread after launch, so neither the first line nor the idle main thread pays for them.
 nonisolated enum SymbolImage {
+    /// Sendable by hand: its only non-Sendable part is an NSColor, which is immutable.
     struct Symbol: Hashable, @unchecked Sendable {
         let name: String
         let pointSize: CGFloat
@@ -22,6 +23,7 @@ nonisolated enum SymbolImage {
         let scale: CGFloat
     }
 
+    /// Sendable by hand: its images are only reached under `cache`'s lock, and an image isn't changed once it's in.
     private struct Cache: @unchecked Sendable {
         var bitmaps: [Key: CGImage] = [:]
         var images: [Symbol: NSImage] = [:]

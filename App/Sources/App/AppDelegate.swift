@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         makeWindow()
         Task {
-            await model.start(opening: pendingFolder) { [weak self] in self?.showWindow() }
+            await model.start(opening: pendingFolder) { self.showWindow() }
             pendingFolder = nil
         }
     }
