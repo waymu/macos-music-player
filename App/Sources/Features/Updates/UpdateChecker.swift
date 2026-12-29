@@ -9,7 +9,6 @@ import PlayerCore
 @Observable
 final class UpdateChecker {
     var automaticallyChecks: Bool { didSet { defaults.set(automaticallyChecks, forKey: Key.automatic) } }
-    var includesPrereleases: Bool { didSet { defaults.set(includesPrereleases, forKey: Key.prereleases) } }
     /// The last check that got an answer from GitHub.
     private(set) var lastCheck: Date?
     private(set) var isChecking = false
@@ -25,7 +24,6 @@ final class UpdateChecker {
 
     private enum Key {
         static let automatic = "updates.automaticallyChecks"
-        static let prereleases = "updates.includesPrereleases"
         static let lastCheck = "updates.lastCheck"
         static let skippedVersion = "updates.skippedVersion"
         static let backoffUntil = "updates.backoffUntil"
@@ -34,9 +32,8 @@ final class UpdateChecker {
     init(environment: LaunchEnvironment, defaults: UserDefaults) {
         self.environment = environment
         self.defaults = defaults
-        defaults.register(defaults: [Key.automatic: true, Key.prereleases: false])
+        defaults.register(defaults: [Key.automatic: true])
         automaticallyChecks = defaults.bool(forKey: Key.automatic)
-        includesPrereleases = defaults.bool(forKey: Key.prereleases)
         lastCheck = defaults.object(forKey: Key.lastCheck) as? Date
         currentVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
     }
@@ -68,10 +65,10 @@ final class UpdateChecker {
         guard !isChecking else { return }
         isChecking = true
         defer { isChecking = false }
-        let url = environment.updateFeedURL ?? (includesPrereleases ? UpdateFeed.listURL : UpdateFeed.latestURL)
-        Log.updates.notice("Checking for updates (\(isManual ? "manual" : "automatic", privacy: .public), pre-releases: \(self.includesPrereleases))")
+        let url = environment.updateFeedURL ?? UpdateFeed.latestURL
+        Log.updates.notice("Checking for updates (\(isManual ? "manual" : "automatic", privacy: .public))")
         let outcome: UpdatePolicy.Outcome
-        switch await Self.fetchLatest(url, appVersion: currentVersion, includingPrereleases: includesPrereleases) {
+        switch await Self.fetchLatest(url, appVersion: currentVersion) {
         case .success(let latest):
             outcome = AppVersion(currentVersion).map { UpdatePolicy.outcome(current: $0, latest: latest) } ?? .failed(.unexpectedResponse)
             lastCheck = .now
@@ -125,7 +122,7 @@ final class UpdateChecker {
 
     // MARK: Network (off the main thread)
 
-    @concurrent nonisolated private static func fetchLatest(_ url: URL, appVersion: String, includingPrereleases: Bool) async -> Result<ReleaseInfo?, UpdateCheckError> {
+    @concurrent nonisolated private static func fetchLatest(_ url: URL, appVersion: String) async -> Result<ReleaseInfo?, UpdateCheckError> {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
         configuration.httpCookieStorage = nil
@@ -136,7 +133,7 @@ final class UpdateChecker {
             let (data, response) = try await session.data(for: UpdateFeed.request(url, appVersion: appVersion))
             if let http = response as? HTTPURLResponse, let error = UpdateFeed.error(forStatus: http.statusCode) { return .failure(error) }
             let releases = try UpdateFeed.releases(from: data)
-            return .success(UpdateFeed.latest(in: releases, includingPrereleases: includingPrereleases))
+            return .success(UpdateFeed.latest(in: releases))
         } catch let error as UpdateCheckError {
             return .failure(error)
         } catch let error as URLError where Self.offlineCodes.contains(error.code) {

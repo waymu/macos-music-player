@@ -70,7 +70,6 @@ public enum UpdateCheckError: Error, Equatable, Sendable {
 /// The GitHub Releases feed: the request and reading its JSON.
 public enum UpdateFeed {
     public static let latestURL = URL(string: "https://api.github.com/repos/waymu/macos-music-player/releases/latest")!
-    public static let listURL = URL(string: "https://api.github.com/repos/waymu/macos-music-player/releases?per_page=10")!
 
     /// No auth, no cookies; GitHub requires a User-Agent.
     public static func request(_ url: URL, appVersion: String) -> URLRequest {
@@ -119,9 +118,9 @@ public enum UpdateFeed {
         return url
     }
 
-    /// The highest release, release candidates only when asked for.
-    public static func latest(in releases: [ReleaseInfo], includingPrereleases: Bool) -> ReleaseInfo? {
-        releases.filter { includingPrereleases || !$0.version.isPrerelease }.max { $0.version < $1.version }
+    /// The highest release that isn't a release candidate.
+    public static func latest(in releases: [ReleaseInfo]) -> ReleaseInfo? {
+        releases.filter { !$0.version.isPrerelease }.max { $0.version < $1.version }
     }
 
     private struct GitHubRelease: Decodable {

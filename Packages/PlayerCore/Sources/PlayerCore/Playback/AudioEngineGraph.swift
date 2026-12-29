@@ -177,11 +177,6 @@ final class AudioEngineGraph {
 
     var isRunning: Bool { engine.isRunning }
 
-    /// Seconds between the player rendering audio and it being heard (0 offline).
-    var outputLatency: TimeInterval {
-        isOffline ? 0 : max(0, engine.outputNode.presentationLatency)
-    }
-
     /// Loop pauses are scheduled as silence in steps of this many seconds (of player frames) at most.
     static let silenceChunk: TimeInterval = 0.25
 

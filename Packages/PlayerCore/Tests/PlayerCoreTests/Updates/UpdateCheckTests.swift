@@ -56,9 +56,8 @@ struct UpdateCheckTests {
                           Self.release("v1.1.0-rc.2", prerelease: true), Self.release("v1.0.1")].joined(separator: ",") + "]"
         let releases = try UpdateFeed.releases(from: Data(list.utf8))
         #expect(releases.map(\.version.description) == ["1.0.0", "1.1.0-rc.2", "1.0.1"])
-        #expect(UpdateFeed.latest(in: releases, includingPrereleases: false)?.version.description == "1.0.1")
-        #expect(UpdateFeed.latest(in: releases, includingPrereleases: true)?.version.description == "1.1.0-rc.2")
-        #expect(UpdateFeed.latest(in: [], includingPrereleases: true) == nil)
+        #expect(UpdateFeed.latest(in: releases)?.version.description == "1.0.1", "release candidates aren't offered")
+        #expect(UpdateFeed.latest(in: []) == nil)
     }
 
     @Test func releasesWithLinksThatArentHTTPSAreLeftOut() throws {
@@ -96,7 +95,7 @@ struct UpdateCheckTests {
         let (data, response) = try await URLSession(configuration: .ephemeral).data(for: UpdateFeed.request(UpdateFeed.latestURL, appVersion: "1.0.0"))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         #expect(UpdateFeed.error(forStatus: status) == nil, "HTTP \(status)")
-        let latest = try #require(UpdateFeed.latest(in: try UpdateFeed.releases(from: data), includingPrereleases: false))
+        let latest = try #require(UpdateFeed.latest(in: try UpdateFeed.releases(from: data)))
         print("Latest release on GitHub: \(latest.version), download \(latest.downloadURL)")
         #expect(latest.version >= AppVersion("1.0.0")!)
         #expect(latest.downloadURL.pathExtension == "dmg")
