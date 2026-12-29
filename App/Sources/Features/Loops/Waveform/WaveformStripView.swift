@@ -1,7 +1,7 @@
 import AppKit
 import PlayerCore
 
-/// The practice bar's waveform (docs/design/v2-simple.md §1.3): the 96 pt lane and, below it, the overview strip
+/// The practice bar's waveform (docs/design/v2-simple.md §1.4): the 96 pt lane and, below it, the overview strip
 /// (shown only when zoomed in; its row is always kept), as two subviews with their own accessibility frames; and the
 /// re-sync timer and display link that move the playhead.
 ///
@@ -11,10 +11,13 @@ final class WaveformStripView: NSView {
     static let overviewHeight: CGFloat = 12
     static let gap: CGFloat = 3
     static let height = laneHeight + gap + overviewHeight
+    static let laneCornerRadius: CGFloat = 6
 
     let controller: LoopWaveformController
     let lane: WaveformLaneView
     let minimap: WaveformMinimapView
+    /// The lane's keyboard-focus ring, outside its edge.
+    private let focusRing = FocusRingView()
     private var displayLink: CADisplayLink?
     private var syncTimer: Timer?
     /// A one-off re-sync just before a Follow page is due, when that's sooner than the next timer fire.
@@ -23,16 +26,16 @@ final class WaveformStripView: NSView {
 
     init(controller: LoopWaveformController) {
         self.controller = controller
-        lane = WaveformLaneView(controller: controller, cornerRadius: 6)
+        lane = WaveformLaneView(controller: controller, cornerRadius: Self.laneCornerRadius)
         minimap = WaveformMinimapView(controller: controller)
         super.init(frame: .zero)
         wantsLayer = true
-        userInterfaceLayoutDirection = .leftToRight // time runs left to right in every locale (§3.8)
-        for subview in [lane, minimap] {
+        userInterfaceLayoutDirection = .leftToRight // time runs left to right in every locale
+        for subview in [lane, minimap, focusRing] {
             addSubview(subview)
         }
         controller.onChange = { [weak self] changes in self?.controllerChanged(changes) }
-        lane.focusChanged = { [weak controller] focused in controller?.hasKeyboardFocus = focused }
+        lane.onFocusChange = { [weak self] in self?.updateFocusRing() }
         setAccessibilityElement(false)
     }
 
@@ -52,6 +55,7 @@ final class WaveformStripView: NSView {
         lane.frame = CGRect(x: 0, y: 0, width: width, height: max(0, bounds.height - Self.overviewHeight - Self.gap))
         minimap.frame = CGRect(x: 0, y: lane.frame.maxY + Self.gap, width: width, height: Self.overviewHeight)
         updateMinimapVisibility()
+        updateFocusRing()
         if syncTimer != nil { sync() } else { showPlayhead() } // playing: keep the playhead moving
     }
 
@@ -65,7 +69,13 @@ final class WaveformStripView: NSView {
         if syncTimer != nil { sync() } else { showPlayhead() } // playing: keep the playhead moving
     }
 
-    /// The panel's overview row stays reserved but empty while the whole song fits (§2.1); the window always shows it.
+    /// Around the lane while it has the keyboard focus in the key window.
+    private func updateFocusRing() {
+        let focused = window?.isKeyWindow == true && lane.hasKeyboardFocus
+        focusRing.show(around: focused ? lane.frame : nil, cornerRadius: Self.laneCornerRadius)
+    }
+
+    /// The overview row stays reserved but empty while the whole file fits.
     private func updateMinimapVisibility() {
         minimap.isHidden = controller.isFitted
     }
@@ -96,6 +106,11 @@ final class WaveformStripView: NSView {
         observers.append((center, center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateDisplayLink() }
         }))
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            observers.append((center, center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateFocusRing() }
+            }))
+        }
         let workspace = NSWorkspace.shared.notificationCenter
         observers.append((workspace, workspace.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
@@ -135,7 +150,7 @@ final class WaveformStripView: NSView {
 
     /// Runs the display link only for animations (zoom steps, Follow pages, the rubber band's spring-back, autoscroll,
     /// a marked start's growing band) and the re-sync timer while plain playback moves the playhead, both only in a
-    /// visible window. Nothing runs when nothing moves (§7.4, §8).
+    /// visible window. Nothing runs when nothing moves (§8).
     private func updateDisplayLink() {
         let isVisible = window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor
         // (A marked start's growing band moves like the playhead, on the re-sync: no display link for it.)
@@ -147,7 +162,7 @@ final class WaveformStripView: NSView {
             link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
             link.add(to: .main, forMode: .common)
             displayLink = link
-            Log.ui.debug("Waveform display link started")
+            Log.waveform.debug("Waveform display link started")
         } else if !needsLink {
             stopDisplayLink()
         }
@@ -171,7 +186,7 @@ final class WaveformStripView: NSView {
         guard let displayLink else { return }
         displayLink.invalidate() // also releases the link's strong reference to this view
         self.displayLink = nil
-        Log.ui.debug("Waveform display link stopped")
+        Log.waveform.debug("Waveform display link stopped")
     }
 
     /// Display-link tick (animations): the playhead follows the moving viewport frame by frame.
@@ -196,7 +211,7 @@ final class WaveformStripView: NSView {
         scheduleFollowCheck(after: time)
     }
 
-    /// Zoomed in, the playhead can cross Follow's 90% mark between two re-syncs; re-sync again right then (§4.6).
+    /// Zoomed in, the playhead can cross Follow's 90% mark between two re-syncs; re-sync again right then.
     private func scheduleFollowCheck(after time: TimeInterval) {
         followTimer?.invalidate()
         followTimer = nil

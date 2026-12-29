@@ -36,13 +36,14 @@ struct TrackLoopsTests {
         #expect(loops.indexOfSection(forPlaybackFrom: 45) == nil)
     }
 
-    @Test func regionCarriesPausesAndOnlyNonLastSectionsPauseAfter() {
+    @Test func regionCarriesPausesAndEverySectionPausesAfter() {
         let loops = TrackLoops(
             sections: [LoopSection(start: 10, end: 20, repeatCount: 3, pauseBetweenRepeats: 2), LoopSection(start: 30, end: 40, repeatCount: nil)],
             pauseBetweenSections: 4
         )
         #expect(loops.region(at: 0) == LoopRegion(start: 10, end: 20, repeatCount: 3, pauseBetweenRepeats: 2, pauseAfter: 4))
-        #expect(loops.region(at: 1) == LoopRegion(start: 30, end: 40, repeatCount: nil, pauseBetweenRepeats: 0, pauseAfter: 0))
+        #expect(loops.region(at: 1) == LoopRegion(start: 30, end: 40, repeatCount: nil, pauseBetweenRepeats: 0, pauseAfter: 4),
+                "the last one too: the first loop follows it")
     }
 
     @Test func turnedOffLoopsAreKeptButLeftOutOfPlayback() {
@@ -51,7 +52,7 @@ struct TrackLoopsTests {
         let loops = TrackLoops(sections: [LoopSection(start: 10, end: 20), off, LoopSection(start: 50, end: 60)], pauseBetweenSections: 2)
         #expect(loops.sections.count == 3)
         #expect(loops.playback.sections.map(\.start) == [10, 50])
-        #expect(loops.playback.region(at: 1).pauseAfter == 0, "the last loop that's on gets no pause after it")
+        #expect(loops.playback.region(at: 1).pauseAfter == 2, "the last loop that's on pauses before the first again")
         #expect(loops.isActive)
         let allOff = TrackLoops(sections: [off])
         #expect(!allOff.isActive, "every loop off is the same as loops off")
@@ -93,23 +94,43 @@ struct LoopPlaybackTests {
         #expect(h.fake.currentTime == 10)
     }
 
-    @Test func sectionsPlayInOrderThenTheRestOfTheFile() async throws {
+    /// Decision 43 (tests map row 3): with a loop on, the loops repeat as a set and the file never advances by itself;
+    /// with every loop off it plays on to the next file.
+    @Test func sectionsRepeatAsASetAndTheFileAdvancesOnlyWithEveryLoopOff() async throws {
         let h = PlayerHarness.make()
         h.player.setLoops(twoSections(), for: h.ids[0])
         h.player.play(h.tracks)
         h.fake.finishLoopRegion()
         #expect(h.player.activeLoopSectionID == chorus.id)
         #expect(h.fake.loopRegion?.start == 40)
-        #expect(h.fake.loopRegion?.pauseAfter == 0, "no pause after the last section")
+        #expect(h.fake.loopRegion?.pauseAfter == 3, "the file's pause between loops after the last section too")
         #expect(h.player.isPlaying)
         #expect(h.fake.isPlaying, "output is resumed for the next section")
         h.fake.finishLoopRegion()
-        #expect(h.player.currentTrack?.id == h.ids[0], "after the last loop the file plays on")
-        #expect(h.player.loopState == .pastLastLoop)
-        #expect(h.fake.loopRegion == nil)
-        #expect(h.fake.currentTime == 50 && h.fake.isPlaying, "from the end of the last loop")
+        #expect(h.player.activeLoopSectionID == verse.id && h.fake.currentTime == 10, "after the last loop, the first again")
+        #expect(h.player.currentTrack?.id == h.ids[0] && h.fake.isPlaying, "the same file, playing")
+        var verseOff = verse, chorusOff = chorus
+        verseOff.isEnabled = false
+        chorusOff.isEnabled = false
+        h.player.setLoops(TrackLoops(sections: [verseOff, chorusOff], pauseBetweenSections: 3), for: h.ids[0])
+        #expect(h.player.loopState == .inactive && h.fake.loopRegion == nil, "every loop off: straight through")
         h.fake.finishItem()
         #expect(h.player.currentTrack?.id == h.ids[1], "then the next file")
+    }
+
+    /// Decision 43: the loop playing deleted (or turned off) goes on to the next loop that's on, after the last to the
+    /// first; with none left on, the file plays straight through.
+    @Test func theLoopPlayingDeletedGoesOnInTheLoops() async throws {
+        let h = PlayerHarness.make()
+        h.player.setLoops(twoSections(), for: h.ids[0])
+        h.player.play(h.tracks)
+        h.player.playLoopSection(chorus.id)
+        h.fake.currentTime = 45
+        h.player.setLoops(TrackLoops(sections: [verse], pauseBetweenSections: 3), for: h.ids[0])
+        #expect(h.player.activeLoopSectionID == verse.id && h.fake.currentTime == 10, "the last one deleted: the first")
+        h.player.setLoops(TrackLoops(sections: [], pauseBetweenSections: 3), for: h.ids[0])
+        #expect(h.player.loopState == .inactive && h.fake.loopRegion == nil, "none left: straight through")
+        #expect(h.player.isPlaying)
     }
 
     @Test func seekingIntoLoopsAndFreePlay() async throws {
@@ -126,11 +147,10 @@ struct LoopPlaybackTests {
         h.player.seek(to: 5) // before the first loop → lead-in to it
         #expect(h.player.activeLoopSectionID == verse.id)
         #expect(h.fake.currentTime == 5)
-        h.player.seek(to: 100) // past the last loop → free play to the end of the song
-        #expect(h.player.loopState == .pastLastLoop)
-        #expect(h.fake.loopRegion == nil)
+        h.player.seek(to: 100) // past the last loop → the first loop
+        #expect(h.player.activeLoopSectionID == verse.id)
+        #expect(h.fake.currentTime == 10)
         #expect(h.player.currentTrack?.id == h.ids[0])
-        #expect(h.fake.currentTime == 100)
     }
 
     @Test func seekWithinActiveLoopKeepsCount() async throws {
@@ -163,13 +183,13 @@ struct LoopPlaybackTests {
         jump("Next Loop") { h.player.nextLoopSection() }
         #expect(h.player.activeLoopSectionID == chorus.id)
         jump("Next Loop from the last") { h.player.nextLoopSection() }
-        #expect(h.player.loopState == .pastLastLoop && h.fake.currentTime == 50)
+        #expect(h.player.activeLoopSectionID == verse.id && h.fake.currentTime == 10, "wraps to the first")
         jump("a seek into a loop") { h.player.seek(to: 15) }
         #expect(h.player.activeLoopSectionID == verse.id && h.fake.currentTime == 15)
         jump("a seek before a loop") { h.player.seek(to: 30) }
         #expect(h.player.activeLoopSectionID == chorus.id && h.player.loopStatus?.isLeadIn == true)
         jump("a seek past the last loop") { h.player.seek(to: 100) }
-        #expect(h.player.loopState == .pastLastLoop && h.fake.currentTime == 100)
+        #expect(h.player.activeLoopSectionID == verse.id && h.fake.currentTime == 10, "to the first loop")
         jump("a new loop") { h.player.addLoop(from: 120, to: 130) }
         #expect(h.fake.currentTime == 120 && h.player.currentLoops?.sections.count == 3)
         #expect(h.player.isPlaying)
@@ -337,12 +357,11 @@ struct LoopPlaybackTests {
         #expect(regions == [
             LoopRegion(start: 10, end: 14, repeatCount: 3, pauseBetweenRepeats: 1, pauseAfter: 2),
             LoopRegion(start: 20, end: 24, repeatCount: 3, pauseBetweenRepeats: 1, pauseAfter: 2),
-            LoopRegion(start: 30, end: 34, repeatCount: 3, pauseBetweenRepeats: 1, pauseAfter: 0),
-        ], "song order, 2 s between loops, none after the last")
+            LoopRegion(start: 30, end: 34, repeatCount: 3, pauseBetweenRepeats: 1, pauseAfter: 2),
+        ], "song order, 2 s between loops, and after the last")
         h.fake.finishLoopRegion()
-        #expect(h.player.loopState == .pastLastLoop && h.fake.currentTime == 34, "then the rest of the file")
-        h.fake.finishItem()
-        #expect(h.player.currentTrack?.id == h.ids[1])
+        #expect(h.fake.loopRegion?.start == 10 && h.fake.currentTime == 10, "then X again, at play 1")
+        #expect(h.player.currentTrack?.id == h.ids[0])
 
         var yOff = y
         yOff.isEnabled = false
@@ -350,7 +369,7 @@ struct LoopPlaybackTests {
         h.player.play(h.tracks, startingAt: 1)
         #expect(h.fake.loopRegion == LoopRegion(start: 10, end: 14, repeatCount: 3, pauseBetweenRepeats: 1, pauseAfter: 2))
         h.fake.finishLoopRegion()
-        #expect(h.fake.loopRegion == LoopRegion(start: 30, end: 34, repeatCount: 3, pauseBetweenRepeats: 1, pauseAfter: 0),
+        #expect(h.fake.loopRegion == LoopRegion(start: 30, end: 34, repeatCount: 3, pauseBetweenRepeats: 1, pauseAfter: 2),
                 "Y is off: straight from X's pause to Z")
     }
 
@@ -391,6 +410,24 @@ struct LoopPlaybackTests {
         #expect(!h.player.isPlaying)
     }
 
+    /// A jump to a loop (or past the last one) moves the place while paused too: the bar's times and slider, which
+    /// follow seekRevision, show it (v2-simple.md §1.4).
+    @Test func aJumpWhilePausedTellsTheBarThePlaceMoved() async throws {
+        let h = PlayerHarness.make()
+        h.player.setLoops(twoSections(), for: h.ids[0])
+        h.player.play(h.tracks)
+        h.player.pause()
+        var revision = h.player.clock.seekRevision
+        for jump in [{ h.player.nextLoopSection() }, { h.player.previousLoopSection() }, { h.player.playLoopSection(chorus.id, autoplay: false) }] {
+            jump()
+            #expect(h.player.clock.seekRevision > revision)
+            revision = h.player.clock.seekRevision
+        }
+        h.player.nextLoopSection() // from the last loop to the first
+        #expect(h.player.activeLoopSectionID == verse.id && h.player.clock.seekRevision > revision)
+        #expect(!h.player.isPlaying)
+    }
+
     @Test func nextAndPreviousSection() async throws {
         let h = PlayerHarness.make()
         h.player.setLoops(twoSections(), for: h.ids[0])
@@ -401,8 +438,8 @@ struct LoopPlaybackTests {
         #expect(h.player.activeLoopSectionID == verse.id)
         h.player.nextLoopSection()
         h.player.nextLoopSection()
-        #expect(h.player.loopState == .pastLastLoop, "next loop after the last goes on past it")
-        #expect(h.player.currentTrack?.id == h.ids[0] && h.fake.currentTime == 50)
+        #expect(h.player.activeLoopSectionID == verse.id, "next loop after the last wraps to the first")
+        #expect(h.player.currentTrack?.id == h.ids[0] && h.fake.currentTime == 10)
     }
 
     @Test func noGaplessTransitionIntoTrackWithLoops() async throws {

@@ -17,14 +17,4 @@ public enum Formatting {
         guard seconds.isFinite, seconds > 0 else { return 0 }
         return Int(min(seconds, 1e12))
     }
-
-    /// "1 file", "8 files".
-    public static func fileCount(_ count: Int) -> String {
-        String(AttributedString(localized: "^[\(count) file](inflect: true)").characters)
-    }
-
-    /// "1 loop", "3 loops".
-    public static func loopCount(_ count: Int) -> String {
-        String(AttributedString(localized: "^[\(count) loop](inflect: true)").characters)
-    }
 }

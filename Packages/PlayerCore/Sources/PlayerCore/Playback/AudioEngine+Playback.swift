@@ -26,7 +26,7 @@ extension AudioEngine {
     func schedulePreload() {
         cancelPreload()
         guard isPlaying, loop == nil, let segment, upcoming == nil, nextURL != nil else { return }
-        let remaining = Double(segment.item.length - currentFrame) / segment.item.sampleRate / Double(rate)
+        let remaining = Double(segment.item.length - currentFrame) / segment.item.sampleRate / Double(appliedRate)
         let delay = remaining - preloadLeadTime
         guard delay > 0 else { return preloadNext() }
         preloadTask = Task { [weak self] in
@@ -62,6 +62,8 @@ extension AudioEngine {
     }
 
     func segmentDidFinish(token: Int) {
+        guard graphWork == nil else { return } // what was scheduled before the graph work: all of it is scheduled again
+        guard pendingItem == nil else { return } // the old item's: it's being replaced
         if loop != nil { return loopStepDidRender(token: token) }
         if token == segment?.token {
             if let upcoming { advance(to: upcoming) } else { finishItem() }
@@ -88,6 +90,12 @@ extension AudioEngine {
         stopRendering()
         delegate?.audioOutputDidFinishItem(startedNext: false)
     }
+}
+
+/// A file opened off the main actor (or why it couldn't be), handed to it once (nothing else holds it).
+struct OpenedFile: @unchecked Sendable {
+    let url: URL
+    let result: Result<AVAudioFile, AudioEngineError>
 }
 
 extension AudioEngine {

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Plays the files of one folder in list order: the single queue (docs/design/v2-simple.md §1.2).
+/// Plays the files of one folder in list order: the single queue (docs/design/v2-simple.md §1.3).
 ///
 /// Playing a file plays it and then the files after it; after the last one, playback stops on it, paused at its
 /// start. Files that can't be played are marked (``unplayable``) and skipped. A-B loops are in
@@ -18,7 +18,6 @@ public final class PlayerController {
     public static let skipInterval: TimeInterval = 5
     /// The speed steps (the voice keeps its pitch).
     public static let speeds: [Float] = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5]
-    public static let rateRange: ClosedRange<Float> = 0.5...1.5
 
     // MARK: Observable state
 
@@ -34,16 +33,12 @@ public final class PlayerController {
     public private(set) var unplayable: Set<Track.ID> = []
     /// The most recent playback problem, for display.
     public private(set) var lastFailure: PlaybackFailure?
-    /// Incremented on every explicit seek and every load (a new place in a file), so observers (the bar's times and
-    /// waveform, Now Playing) resync the elapsed time, also while paused.
-    public private(set) var seekRevision = 0
+    /// The place in the file, as observers see it (seeks and loads), apart from the rest of the player.
+    @ObservationIgnored public let clock = PlaybackClock()
     /// The current file's loops, if it has any.
     public internal(set) var currentLoops: TrackLoops?
     /// What the loop system is doing for the current file.
     public internal(set) var loopState: LoopPlaybackState = .inactive
-
-    /// Pause when sound switches to the built-in speakers (headphones unplugged, Bluetooth gone).
-    public var pausesWhenHeadphonesDisconnect = true
 
     public var currentTrack: Track? { currentIndex.map { files[$0] } }
     /// Whether there's a file after the current one (Next is dimmed on the last file).
@@ -111,9 +106,22 @@ public final class PlayerController {
     /// The queue's folder was read again: new and removed files are taken in, the current one keeps playing. If the
     /// current file is gone from the folder, the queue is left as it is.
     public func updateFiles(_ files: [Track]) {
-        guard let current = currentTrack, let index = files.firstIndex(of: current), files != self.files else { return }
+        // By path: a current file re-exported meanwhile (another size) is still the same file.
+        guard let current = currentTrack, let index = files.firstIndex(where: { $0.id == current.id }), files != self.files else { return }
         self.files = files
         currentIndex = index
+        updateNextItem()
+    }
+
+    /// The queue's sidebar folder was moved or renamed while the app was open (its bookmark followed it): the same files,
+    /// at their new paths, so Next finds them and the place is saved under the new path. The current file keeps playing.
+    public func followMove(from old: String, to new: String) {
+        guard files.contains(where: { $0.id.isPath(within: old) }) else { return }
+        files = files.map { track in
+            guard track.id.isPath(within: old) else { return track }
+            return Track(url: URL(fileURLWithPath: track.id.movingFolder(old, to: new)), size: track.size)
+        }
+        unplayable = Set(unplayable.map { $0.movingFolder(old, to: new) })
         updateNextItem()
     }
 
@@ -142,8 +150,14 @@ public final class PlayerController {
     /// The next file, keeping the play/pause state. Nothing after the last file.
     public func next() {
         guard let index = currentIndex, index + 1 < files.count else { return }
-        currentIndex = index + 1
+        currentIndex = nextIndex(after: index)
         prepareCurrent(autoplay: isPlaying, startAt: 0)
+    }
+
+    /// The file after `index` that isn't known to be unplayable, so moving on doesn't try one again (§3); the very next
+    /// one if none is (it's tried, as a file you choose is).
+    private func nextIndex(after index: Int) -> Int {
+        files.indices.dropFirst(index + 1).first { !unplayable.contains(files[$0].id) } ?? index + 1
     }
 
     /// Back to the start of the file; in its first 3 seconds, to the previous file that can be played. With loops on,
@@ -168,7 +182,7 @@ public final class PlayerController {
         guard isLoaded else { return }
         let target = min(max(0, time), duration)
         if !seekLoops(to: target) { output.seek(to: target) }
-        seekRevision += 1
+        clock.seekRevision += 1
         savePosition()
     }
 
@@ -254,7 +268,7 @@ public final class PlayerController {
                 if currentLoops != loops { currentLoops = loops }
                 if loopState != .inactive { loopState = .inactive }
                 startLoopsAfterLoad(from: position)
-                seekRevision += 1
+                clock.seekRevision += 1
                 updateNextItem()
                 savePosition()
                 if autoplay { playOutput() } else { setPaused() }
@@ -297,6 +311,11 @@ public final class PlayerController {
         }
         scheduledNextIndex = url == nil ? nil : next
         output.setNext(url)
+        // Next and Previous open their file off the main actor, ahead of time; two each way, so one that can't be
+        // played is known before it's reached and the one after it is ready.
+        output.openAhead([index + 1, index + 2, index - 1, index - 2].compactMap {
+            files.indices.contains($0) && !unplayable.contains(files[$0].id) ? files[$0].url : nil
+        })
     }
 
     /// The current file ended (or its loops finished): the next file plays; after the last one playback stops on it,
@@ -307,14 +326,14 @@ public final class PlayerController {
             Log.playback.notice("Reached the end of the folder")
             return prepareCurrent(autoplay: false, startAt: 0, skipsUnplayable: false)
         }
-        currentIndex = index + 1
+        currentIndex = nextIndex(after: index)
         prepareCurrent(autoplay: true, startAt: 0)
     }
 
     func report(_ error: any Error, track: Track?) {
         Log.playback.error("Playback error for \(track?.fileName ?? "-", privacy: .public): \(error, privacy: .public)")
         let isMissing = if case .fileNotFound = error as? AudioEngineError { true } else { false }
-        lastFailure = PlaybackFailure(trackID: track?.id, isMissing: isMissing, message: error.localizedDescription)
+        lastFailure = PlaybackFailure(trackID: track?.id, isMissing: isMissing)
     }
 
     /// A file failed to load or play: one that's gone is reported as such (the folder is read again); any other is
@@ -358,11 +377,11 @@ extension PlayerController: AudioOutputDelegate {
         finishCurrentItem()
     }
 
+    /// The output couldn't start again (a device that went away or isn't ready yet). The file is fine, so it isn't
+    /// marked: playback pauses on it, and Play tries the output again.
     public func audioOutputDidFail(_ error: any Error) {
-        if let track = currentTrack { markFailed(track, after: error) } else { report(error, track: nil) }
-        guard let index = currentIndex, index + 1 < files.count else { return unload() }
-        currentIndex = index + 1
-        prepareCurrent(autoplay: isPlaying, startAt: 0)
+        report(error, track: currentTrack)
+        pause()
     }
 
     /// Pauses when personal listening ends (headphones unplugged, AirPods or Bluetooth gone), whatever takes over.
@@ -370,7 +389,7 @@ extension PlayerController: AudioOutputDelegate {
     public func audioOutputDeviceDidChange() {
         let route = currentOutputRoute()
         defer { lastOutputRoute = route }
-        if isPlaying, pausesWhenHeadphonesDisconnect, lastOutputRoute.isPersonal, route != lastOutputRoute {
+        if isPlaying, lastOutputRoute.isPersonal, route != lastOutputRoute {
             Log.playback.notice("Personal listening ended (output route changed); pausing")
             pause()
         }
@@ -382,6 +401,5 @@ public struct PlaybackFailure: Equatable, Sendable {
     public let trackID: Track.ID?
     /// The file was moved or deleted ("isn't in the folder any more").
     public let isMissing: Bool
-    public let message: String
     public let date = Date()
 }

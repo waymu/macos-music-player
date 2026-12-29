@@ -12,7 +12,9 @@ struct AppCommands: Commands {
     private var player: PlayerController { model.player }
     private var hasFile: Bool { player.currentTrack != nil }
     /// While a text field is being edited, Space and the arrow shortcuts reach it.
-    private var isTyping: Bool { LoopsSession.shared.textInput.isEditingText }
+    private var isTyping: Bool { model.textInput.isEditingText }
+    /// A folder you added, selected in the sidebar while it has focus (so ⌫ there doesn't reach Delete Loop).
+    private var sidebarFolder: FolderBrowser.Root.ID? { model.browser.focusedSidebarFolder }
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -22,17 +24,11 @@ struct AppCommands: Commands {
 
         // File
         CommandGroup(replacing: .newItem) {
-            Button("Open Folder…") { FolderPanel.choose(for: model) }
+            Button("Add Folder…") { FolderPanel.choose(for: model) }
                 .keyboardShortcut("o")
-            Menu("Open Recent") {
-                ForEach(model.browser.recentFolders, id: \.path) { recent in
-                    Button(recent.name) { model.browser.openRecent(recent) }
-                }
-            }
-            .disabled(model.browser.recentFolders.isEmpty)
-            Button("Back") { model.browser.goBack() }
-                .keyboardShortcut("[")
-                .disabled(!model.browser.isInSubfolder)
+            Button("Remove from Sidebar") { if let sidebarFolder { model.browser.remove(sidebarFolder) } }
+                .keyboardShortcut(.delete, modifiers: [])
+                .disabled(sidebarFolder == nil)
         }
 
         CommandMenu("Controls") {
@@ -47,25 +43,18 @@ struct AppCommands: Commands {
             Divider()
             Menu("Loops") {
                 item(.loopsOnOff)
-                Button("Start Loop Here") { LoopActions.forMenu(player).markStart() }
-                    .keyboardShortcut("[", modifiers: [.command, .option])
-                Button("End Loop Here") { LoopActions.forMenu(player).markEnd() }
-                    .keyboardShortcut("]", modifiers: [.command, .option])
+                item(.startLoopHere)
+                item(.endLoopHere)
                 item(.nextLoop)
                 item(.previousLoop)
                 Divider()
-                Button("Delete Loop") { model.waveform.deleteSelectedLoop(undoManager: NSApp.keyWindow?.undoManager) }
-                    .keyboardShortcut(.delete, modifiers: [])
-                    .disabled(player.currentTrack.flatMap { LoopsSession.shared.selection(in: $0.id) } == nil)
+                item(.deleteLoop)
             }
             .disabled(isTyping || !hasFile)
             Menu("Speed") {
-                Button("Slower") { player.slower() }
-                    .keyboardShortcut("-")
-                Button("Faster") { player.faster() }
-                    .keyboardShortcut("=")
-                Button("Normal Speed") { player.setRate(1) }
-                    .keyboardShortcut("0")
+                item(.slower)
+                item(.faster)
+                item(.normalSpeed)
                 Divider()
                 ForEach(PlayerController.speeds, id: \.self) { speed in
                     Toggle(SpeedText.label(speed), isOn: Binding(get: { player.rate == speed }, set: { _ in player.setRate(speed) }))
@@ -73,9 +62,9 @@ struct AppCommands: Commands {
             }
             Divider()
             // The waveform's zoom: no shortcuts (⌘−, ⌘= and ⌘0 are speed), pinch and ⌘-scroll do it (v2-simple.md §4).
-            Button("Zoom In") { model.waveform.zoomStep(in: true, around: player.currentTime) }
+            Button("Zoom In") { model.waveform.zoomStep(in: true, playhead: player.currentTime) }
                 .disabled(!hasFile || !model.waveform.canZoomIn)
-            Button("Zoom Out") { model.waveform.zoomStep(in: false, around: player.currentTime) }
+            Button("Zoom Out") { model.waveform.zoomStep(in: false, playhead: player.currentTime) }
                 .disabled(!hasFile || !model.waveform.canZoomOut)
             Button("Zoom to Fit") { model.waveform.zoomToFit() }
                 .disabled(!hasFile || model.waveform.isFitted)
@@ -91,48 +80,75 @@ struct AppCommands: Commands {
 
 /// Controls shortcuts that a key press runs at once (AppDelegate's key monitor), before AppKit searches the menus for
 /// it: that search first updates the SwiftUI menu items, several ms of the main thread per press, more after anything
-/// in the window changed (the 16 ms budget, §8). Their menu items show the same shortcuts and do the same.
+/// in the window changed, and the first one after launch also sets up AppKit's menu-item donations (~50 ms in all; the
+/// 16 ms budget, §8). Their menu items show the same shortcuts and do the same.
 enum ControlShortcut: CaseIterable {
-    case nextFile, previousFile, back5Seconds, forward5Seconds, loopsOnOff, nextLoop, previousLoop
+    case nextFile, previousFile, back5Seconds, forward5Seconds
+    case loopsOnOff, startLoopHere, endLoopHere, nextLoop, previousLoop, deleteLoop
+    case slower, faster, normalSpeed
 
-    var title: LocalizedStringKey {
+    /// The menu item's title, also how the key monitor finds the key it was given (see ``character``).
+    var menuTitle: String {
         switch self {
         case .nextFile: "Next File"
         case .previousFile: "Previous File"
         case .back5Seconds: "Back 5 Seconds"
         case .forward5Seconds: "Forward 5 Seconds"
         case .loopsOnOff: "Turn Loops On/Off"
+        case .startLoopHere: "Start Loop Here"
+        case .endLoopHere: "End Loop Here"
         case .nextLoop: "Next Loop"
         case .previousLoop: "Previous Loop"
+        case .deleteLoop: "Delete Loop"
+        case .slower: "Slower"
+        case .faster: "Faster"
+        case .normalSpeed: "Normal Speed"
         }
     }
+
+    var title: LocalizedStringKey { LocalizedStringKey(menuTitle) }
 
     var key: KeyEquivalent {
         switch self {
         case .nextFile, .forward5Seconds, .nextLoop: .rightArrow
         case .previousFile, .back5Seconds, .previousLoop: .leftArrow
         case .loopsOnOff: "l"
+        case .startLoopHere: "["
+        case .endLoopHere: "]"
+        case .deleteLoop: .delete
+        case .slower: "-"
+        case .faster: "="
+        case .normalSpeed: "0"
         }
     }
 
     var modifiers: EventModifiers {
         switch self {
-        case .nextFile, .previousFile: .command
-        case .back5Seconds, .forward5Seconds: [.command, .option]
+        case .nextFile, .previousFile, .slower, .faster, .normalSpeed: .command
+        case .back5Seconds, .forward5Seconds, .startLoopHere, .endLoopHere: [.command, .option]
         case .nextLoop, .previousLoop: [.command, .shift]
         case .loopsOnOff: [.command, .control]
+        case .deleteLoop: []
         }
     }
 
     /// While its menu item is disabled, the key press goes on as usual (to a text field being edited, say).
     @MainActor func isEnabled(_ model: AppModel) -> Bool {
         let hasFile = model.player.currentTrack != nil
-        let isTyping = LoopsSession.shared.textInput.isEditingText
+        let isTyping = model.textInput.isEditingText
         return switch self {
         case .nextFile: !isTyping && model.player.hasNext
-        case .previousFile, .loopsOnOff, .nextLoop, .previousLoop: !isTyping && hasFile
+        case .previousFile, .loopsOnOff, .startLoopHere, .endLoopHere, .nextLoop, .previousLoop: !isTyping && hasFile
+        case .deleteLoop: !isTyping && model.player.currentTrack.flatMap { model.loops.selection(in: $0.id) } != nil
         case .back5Seconds, .forward5Seconds: hasFile
+        case .slower, .faster, .normalSpeed: true
         }
+    }
+
+    /// Whether the key monitor runs it: as its menu item would get the key press. ⌫ goes to File › Remove from Sidebar
+    /// first while a sidebar folder has focus (that menu comes first).
+    @MainActor func takesKeyPress(_ model: AppModel) -> Bool {
+        isEnabled(model) && (self != .deleteLoop || model.browser.focusedSidebarFolder == nil)
     }
 
     @MainActor func perform(_ model: AppModel) {
@@ -142,19 +158,51 @@ enum ControlShortcut: CaseIterable {
         case .previousFile: player.previous()
         case .back5Seconds: player.skipBackward()
         case .forward5Seconds: player.skipForward()
-        case .loopsOnOff: LoopActions.forMenu(player).setEnabled(player.currentLoops?.isEnabled != true)
+        case .loopsOnOff: LoopActions.forMenu(model).setEnabled(player.currentLoops?.isEnabled != true)
+        case .startLoopHere: LoopActions.forMenu(model).markStart()
+        case .endLoopHere: LoopActions.forMenu(model).markEnd()
         case .nextLoop: player.nextLoopSection()
         case .previousLoop: player.previousLoopSection()
+        case .deleteLoop: model.waveform.deleteSelectedLoop(undoManager: NSApp.keyWindow?.undoManager)
+        case .slower: player.slower()
+        case .faster: player.faster()
+        case .normalSpeed: player.setRate(1)
         }
     }
 
     /// The shortcut `event` presses, if any.
-    init?(_ event: NSEvent) {
+    @MainActor init?(_ event: NSEvent) {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        guard let key = event.charactersIgnoringModifiers?.lowercased().first,
-              let shortcut = Self.allCases.first(where: { $0.key.character == key && $0.modifierFlags == flags })
+        if event.keyCode == 51 { // ⌫ (kVK_Delete): its key equivalent is U+0008, the key types U+007F
+            guard flags.isEmpty else { return nil }
+            self = .deleteLoop
+            return
+        }
+        guard let key = event.charactersIgnoringModifiers?.lowercased().first else { return nil }
+        let menuKeys = flags.contains(.command) ? Self.menuKeys() : [:]
+        guard let shortcut = Self.allCases.first(where: { ($0.character(menuKeys) == key) && $0.modifierFlags == flags })
         else { return nil }
         self = shortcut
+    }
+
+    /// The key this shortcut's menu item answers to. SwiftUI moves punctuation shortcuts to the keyboard layout (on a
+    /// JIS keyboard Faster's ⌘= is on the ; key), so for those it's the menu item's own key equivalent.
+    private func character(_ menuKeys: [String: Character]) -> Character? {
+        menuKeys[menuTitle] ?? key.character
+    }
+
+    /// The menu's key equivalents for the shortcuts SwiftUI may move, by title: one walk of the menu bar (no update).
+    @MainActor private static func menuKeys() -> [String: Character] {
+        let titles = Set([slower, faster, startLoopHere, endLoopHere].map(\.menuTitle))
+        var keys: [String: Character] = [:]
+        func walk(_ menu: NSMenu) {
+            for item in menu.items {
+                if titles.contains(item.title), let key = item.keyEquivalent.lowercased().first { keys[item.title] = key }
+                if let submenu = item.submenu { walk(submenu) }
+            }
+        }
+        if let menu = NSApp.mainMenu { walk(menu) }
+        return keys
     }
 
     private var modifierFlags: NSEvent.ModifierFlags {
@@ -174,16 +222,19 @@ enum SpeedText {
     }
 }
 
-/// Open Folder…: the system panel, folders only.
+/// Add Folder… and Locate…: the system panel, folders only.
 enum FolderPanel {
     @MainActor static func choose(for model: AppModel) {
+        if let url = chooseFolder(prompt: String(localized: "Add")) { model.open(url) }
+    }
+
+    @MainActor static func chooseFolder(prompt: String) -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = String(localized: "Open")
+        panel.prompt = prompt
         panel.message = String(localized: "Choose the folder that holds your audio files.")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        model.open(url)
+        return panel.runModal() == .OK ? panel.url : nil
     }
 }

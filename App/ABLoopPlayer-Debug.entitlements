@@ -14,8 +14,8 @@
 	<!-- Debug only: -SMPTestFolder copies the generated fixtures into the container (UI tests and demo runs). -->
 	<key>com.apple.security.temporary-exception.files.absolute-path.read-only</key>
 	<array>
-		<string>/private/tmp/SimpleMusicPlayerFixtures/</string>
-		<string>/private/tmp/SimpleMusicPlayerWaveformFixtures/</string>
+		<string>/private/tmp/ABLoopPlayerFixtures/</string>
+		<string>/private/tmp/ABLoopPlayerWaveformFixtures/</string>
 	</array>
 </dict>
 </plist>

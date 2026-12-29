@@ -8,8 +8,6 @@ import PlayerCore
 enum LoopPhase: Equatable {
     /// A start is marked; playback runs straight through.
     case marking
-    /// Free play after the last loop.
-    case pastLastLoop
     /// Free play towards a loop (before its start).
     case leadIn(LoopSection.ID)
     /// A loop's `play`-th play of `total` (`nil` = forever).
@@ -30,8 +28,6 @@ enum LoopPhase: Equatable {
             return nil
         case .marking:
             self = .marking
-        case .pastLastLoop:
-            self = .pastLastLoop
         case .playing(let id):
             guard let playing = loops?.playback, let index = playing.index(of: id) else { return nil }
             let total = playing.sections[index].repeatCount
@@ -46,10 +42,9 @@ enum LoopPhase: Equatable {
                 let playedAll = total.map { play >= $0 } ?? false
                 if !playedAll {
                     self = .pauseBetweenPlays(id, play: play, total: total, seconds: seconds)
-                } else if index + 1 < playing.sections.count {
-                    self = .pauseBeforeNext(next: playing.sections[index + 1].id, seconds: seconds)
                 } else {
-                    self = .playing(id, play: play, total: total)
+                    // After the last loop, the first is next (the loops repeat as a set, §2.1).
+                    self = .pauseBeforeNext(next: playing.sections[(index + 1) % playing.sections.count].id, seconds: seconds)
                 }
             } else {
                 self = .playing(id, play: play, total: total)
@@ -59,7 +54,7 @@ enum LoopPhase: Equatable {
 
     // MARK: Texts
 
-    /// The status line, in the spec's exact words (§2.3): "Loop 2 · 1 of 3", "Loop 3 next in 2 s", "Loops done", …
+    /// The status line, in the spec's exact words (§2.3): "Loop 2 · 1 of 3", "Loop 3 next in 2 s", …
     /// `nil` phase: "Loops are off" when the file has loops and the switch is off, else nothing.
     static func status(_ phase: LoopPhase?, loops: TrackLoops?) -> String {
         guard let phase else {
@@ -68,8 +63,6 @@ enum LoopPhase: Equatable {
         switch phase {
         case .marking:
             return String(localized: "Loop start set · press ⌥⌘] at the end")
-        case .pastLastLoop:
-            return String(localized: "Loops done")
         case .leadIn(let id):
             return String(localized: "\(name(id, loops)) next")
         case .playing(let id, let play, let total):
@@ -78,15 +71,6 @@ enum LoopPhase: Equatable {
             return String(localized: "\(plays(name(id, loops), play, total)) · next in \(seconds) s", comment: "Status: pause between plays")
         case .pauseBeforeNext(let next, let seconds):
             return String(localized: "\(name(next, loops)) next in \(seconds) s", comment: "Status: pause between loops")
-        }
-    }
-
-    /// The loop VoiceOver names when playback moves to another loop.
-    var loopID: LoopSection.ID? {
-        switch self {
-        case .leadIn(let id), .playing(let id, _, _), .pauseBetweenPlays(let id, _, _, _): id
-        case .pauseBeforeNext(let next, _): next
-        case .marking, .pastLastLoop: nil
         }
     }
 

@@ -75,7 +75,7 @@ public enum UpdateFeed {
     /// No auth, no cookies; GitHub requires a User-Agent.
     public static func request(_ url: URL, appVersion: String) -> URLRequest {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        request.setValue("SimpleMusicPlayer/\(appVersion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("ABLoopPlayer/\(appVersion)", forHTTPHeaderField: "User-Agent")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.httpShouldHandleCookies = false
         return request

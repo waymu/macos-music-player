@@ -1,14 +1,14 @@
 import AppKit
 import PlayerCore
 
-/// The waveform lane (docs/design/loop-waveform-editor.md §3): the envelope, the loops drawn over it, the loading
-/// placeholder or error message, the pending band of a marked start, and the playhead. Drawing only (commit 5); pointer
-/// and keyboard handling come later.
+/// The waveform lane (docs/design/v2-simple.md §1.4): the envelope, the loops drawn over it, the loading placeholder or
+/// error message, the pending band of a marked start, and the playhead. Pointer, keys and accessibility are in its
+/// extensions.
 ///
 /// Everything is a CALayer with implicit animations off. Changes redraw only what they touch: the envelope on zoom or
 /// new peaks, the loop layers' frames on loop or zoom changes, and only the playhead (and the pending band) on ticks.
 final class WaveformLaneView: NSView {
-    /// The time area's inset on each side, so edges at 0:00 and at the end stay grabbable (§2.1).
+    /// The time area's inset on each side, so edges at 0:00 and at the end stay grabbable.
     static let timeInset: CGFloat = 6
 
     let controller: LoopWaveformController
@@ -16,7 +16,7 @@ final class WaveformLaneView: NSView {
     var palette = WaveformPalette()
 
     private let background = makeStillLayer()
-    /// Loop tints, under the envelope; their edges, handles and chips go in `regionContainer`, over it (§3.1).
+    /// Loop tints, under the envelope; their edges, handles and chips go in `regionContainer`, over it.
     let tintContainer = makeStillLayer()
     let regionContainer = makeStillLayer()
     let envelope = makeStillLayer(CAShapeLayer.self)
@@ -29,12 +29,12 @@ final class WaveformLaneView: NSView {
     /// A new loop being dragged out: pending fill, dashed outline and handles.
     let draftLayer = makeStillLayer(CAShapeLayer.self)
     let draftHandles = makeStillLayer(CAShapeLayer.self)
+    /// The time chip that follows the pointer while a loop is dragged.
+    let dragChip = makeStillLayer()
     var trackingArea: NSTrackingArea?
-    /// Keyboard focus gained or lost.
-    var focusChanged: ((Bool) -> Void)?
-    /// The Follow button, shown when Follow is off while playing or with the playhead off-screen (§4.6).
+    /// The Follow button, shown when Follow is off while playing or with the playhead off-screen.
     let followButton = NSButton(title: String(localized: "Follow", comment: "Waveform button: follow the playhead again"), target: nil, action: nil)
-    /// The scroll gesture's axis, decided at its `.began` and kept through its momentum (§4.1).
+    /// The scroll gesture's axis, decided at its `.began` and kept through its momentum.
     var scrollAxis: ScrollAxis?
     /// The playhead and the loops as accessibility elements.
     lazy var accessibilityTree = WaveformAccessibility(lane: self)
@@ -43,6 +43,9 @@ final class WaveformLaneView: NSView {
         case horizontal, vertical
     }
     var regions: [LoopSection.ID: WaveformRegionLayer] = [:]
+    /// Whether it's the window's first responder (set before the window says so), and its changes.
+    var hasKeyboardFocus = false
+    var onFocusChange: (() -> Void)?
 
     init(controller: LoopWaveformController, cornerRadius: CGFloat) {
         self.controller = controller
@@ -50,6 +53,7 @@ final class WaveformLaneView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
+        focusRingType = .none
         setUpLayers()
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -89,8 +93,10 @@ final class WaveformLaneView: NSView {
         pending.lineDashPattern = [3, 2]
         draftLayer.lineWidth = 1
         draftLayer.lineDashPattern = [3, 2]
+        dragChip.cornerRadius = 3
+        dragChip.isHidden = true
         for sublayer in [background, tintContainer, placeholderLine, shimmerClip, envelope, regionContainer, draftLayer, draftHandles, pending,
-                         message, playhead] {
+                         message, playhead, dragChip] {
             root.addSublayer(sublayer)
         }
         followButton.controlSize = .mini
@@ -98,7 +104,7 @@ final class WaveformLaneView: NSView {
         followButton.isHidden = true
         followButton.target = self
         followButton.action = #selector(followClicked(_:))
-        followButton.toolTip = String(localized: "Follow the playhead (F)", comment: "Help tag of the waveform's Follow button")
+        followButton.toolTip = String(localized: "Follow the playhead", comment: "Help tag of the waveform's Follow button")
         followButton.setAccessibilityLabel(String(localized: "Follow Playhead", comment: "Accessibility label of the waveform's Follow button"))
         followButton.setAccessibilityIdentifier("loops.waveform.follow")
         addSubview(followButton)
@@ -111,6 +117,7 @@ final class WaveformLaneView: NSView {
         if changes.contains(.peaks) || changes.contains(.viewport) { drawEnvelope() }
         if !changes.isDisjoint(with: [.peaks, .viewport, .loops, .playback, .pointer]) { layoutRegions() }
         if !changes.isDisjoint(with: [.viewport, .loops, .pointer]) { drawDraft() }
+        if !changes.isDisjoint(with: [.viewport, .pointer]) { drawDragChip() }
         if changes.contains(.viewport) { applyRubberBand() }
         // VoiceOver hears about loading, edits and zooms, but not every frame of an animation.
         if !changes.isDisjoint(with: [.peaks, .viewport, .loops]), controller.animation == nil, controller.gesture?.isDragging != true {
@@ -195,7 +202,7 @@ final class WaveformLaneView: NSView {
         }
         if case .failed(let error) = controller.waveform { showMessage(error.localizedDescription) } else { showMessage(nil) }
 
-        // The undecoded part: a centre line, plus the shimmer while loading (§3.7).
+        // The undecoded part: a centre line, plus the shimmer while loading.
         let undecoded = CGRect(x: decodedEndX, y: 0, width: max(0, timeArea.maxX - decodedEndX), height: height)
         placeholderLine.isHidden = isComplete || undecoded.width <= 0
         placeholderLine.frame = CGRect(x: undecoded.minX, y: (height - 1 / scale) / 2, width: undecoded.width, height: 1 / scale)

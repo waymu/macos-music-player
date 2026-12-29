@@ -6,21 +6,21 @@ import Foundation
 /// Tests depending on fixtures should use `.enabled(if: Fixtures.isAvailable)`.
 enum Fixtures {
     static let root = URL(
-        fileURLWithPath: ProcessInfo.processInfo.environment["SMP_FIXTURES"] ?? "/private/tmp/SimpleMusicPlayerFixtures",
+        fileURLWithPath: ProcessInfo.processInfo.environment["SMP_FIXTURES"] ?? "/private/tmp/ABLoopPlayerFixtures",
         isDirectory: true
     )
 
     static var isAvailable: Bool {
-        FileManager.default.fileExists(atPath: root.appending(path: "Aurora Fields").path)
+        FileManager.default.fileExists(atPath: root.appending(path: "Formats").path)
     }
 
     static func url(_ relativePath: String) -> URL {
         root.appending(path: relativePath)
     }
 
-    // Well-known files
-    static let mp3WithSyncedLyrics = url("Aurora Fields/Northern Lights (2019)/01 Morning Light.mp3")
-    static let m4aWithPlainLyrics = url("Glass Harbor/Tidal/02 Paper Boats.m4a")
-    static let flacMultiGenre = url("Mira Solano/Desert Bloom/Disc 2/02 Cactus Flower.flac")
-    static let untaggedWav = url("Unsorted/voice memo 2024-03-02.wav")
+    /// One real file of each format the engine tests play.
+    static let mp3 = url("Formats/tone.mp3")
+    static let m4a = url("Formats/tone.m4a")
+    static let flac = url("Formats/tone.flac")
+    static let wav = url("Formats/tone.wav")
 }

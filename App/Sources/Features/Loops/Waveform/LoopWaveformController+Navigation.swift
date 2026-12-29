@@ -2,7 +2,7 @@ import AppKit
 import PlayerCore
 import SwiftUI
 
-/// A zoom or pan animated on display-link ticks (§4.5, §4.6): the zoom interpolates in log space, the start time
+/// A zoom or pan animated on display-link ticks: the zoom interpolates in log space, the start time
 /// linearly, both eased out.
 struct ViewportAnimation {
     let from: WaveformViewport
@@ -23,22 +23,22 @@ struct ViewportAnimation {
     }
 }
 
-/// Zooming, panning, smart zoom, the rubber band, Follow and drag autoscroll
-/// (docs/design/loop-waveform-editor.md §4.1, §4.5, §4.6). Continuous motion runs on the strip's display link, which
-/// asks ``advance(at:)`` on each tick; nothing here runs while nothing moves.
+/// Zooming, panning, smart zoom, the rubber band, Follow and drag autoscroll on the practice bar's waveform
+/// (docs/design/v2-simple.md §2.2). Continuous motion runs on the strip's display link, which asks ``advance(at:)`` on
+/// each tick; nothing here runs while nothing moves.
 extension LoopWaveformController {
     /// Rubber-band spring-back, Follow paging and smart-zoom durations.
     static let springBackDuration: TimeInterval = 0.25
     static let pageDuration: TimeInterval = 0.3
     static let zoomStepDuration: TimeInterval = 0.2
     static let smartZoomDuration: TimeInterval = 0.25
-    /// Autoscroll zone at the lane's sides, and its top speed in view widths per second (§4.2).
+    /// Autoscroll zone at the lane's sides, and its top speed in view widths per second.
     static let autoscrollZone: Double = 16
     static let autoscrollSpeed: Double = 1.5
 
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    /// Whether something moves on its own, so the display link must run (§7.4).
+    /// Whether something moves on its own, so the display link must run.
     var wantsDisplayLink: Bool {
         isPlaying || animation != nil || springBack != nil || autoscrollDepth != 0
     }
@@ -50,7 +50,7 @@ extension LoopWaveformController {
 
     // MARK: Direct manipulation
 
-    /// Pinch (`magnify(with:)`) or ⌘-scroll: zoom by `factor` around `anchorX`; hard stop at the limits (§4.1).
+    /// Pinch (`magnify(with:)`) or ⌘-scroll: zoom by `factor` around `anchorX`; hard stop at the limits.
     func zoom(by factor: Double, around anchorX: Double) {
         guard viewport.duration > 0 else { return }
         stopFollowing()
@@ -60,7 +60,7 @@ extension LoopWaveformController {
     }
 
     /// A two-finger or wheel pan by `deltaX` points (positive shows later audio). `elastic` lets a trackpad pan go
-    /// past the ends as a rubber band, which springs back when the gesture ends (§4.1).
+    /// past the ends as a rubber band, which springs back when the gesture ends.
     func pan(by deltaX: Double, elastic: Bool) {
         guard viewport.duration > 0, viewport.pointsPerSecond > 0 else { return }
         stopFollowing()
@@ -96,7 +96,7 @@ extension LoopWaveformController {
     }
 
     /// Smart zoom (two-finger double-tap): fitted → the previous zoom (×8 if none) around the pointer; zoomed → fit,
-    /// remembering the zoom (§4.1).
+    /// remembering the zoom.
     func smartZoom(around anchorX: Double, at now: TimeInterval) {
         guard viewport.duration > 0 else { return }
         stopFollowing()
@@ -111,32 +111,19 @@ extension LoopWaveformController {
         animate(to: target, duration: Self.smartZoomDuration, at: now)
     }
 
-    /// ⌘+ / ⌘− (menu, keyboard): ×2 or ÷2 anchored at the playhead if it's visible, else the selected loop's centre if
-    /// visible, else the centre; animated 0.2 s. Follow stays on (§4.5, §4.6).
-    func zoomStep(in zoomsIn: Bool, playhead: TimeInterval, at now: TimeInterval) {
+    /// Controls › Zoom In / Zoom Out: ×2 or ÷2 anchored at the playhead if it's visible, else the selected loop's centre
+    /// if visible, else the centre; animated 0.2 s. Follow stays on.
+    func zoomStep(in zoomsIn: Bool, playhead: TimeInterval) {
         guard viewport.duration > 0 else { return }
         var target = viewport
         target.zoom(by: zoomsIn ? 2 : 0.5, around: anchorX(playhead: playhead))
-        animate(to: target, duration: Self.zoomStepDuration, at: now)
-        announceRange(of: target)
-    }
-
-    /// Context menu Zoom In / Zoom Out at the clicked `time` (animated).
-    func zoomStep(in zoomsIn: Bool, around time: TimeInterval) {
-        guard viewport.duration > 0 else { return }
-        var target = viewport
-        target.zoom(by: zoomsIn ? 2 : 0.5, around: viewport.x(for: time))
         animate(to: target, duration: Self.zoomStepDuration, at: CACurrentMediaTime())
+        announceRange(of: target)
     }
 
     /// Zoom to Fit (animated).
     func zoomToFit() {
         animateZoom(toShow: nil, at: CACurrentMediaTime())
-    }
-
-    /// Zoom to Loop / Selection: `range` with a 10% margin (animated).
-    func zoom(toShow range: ClosedRange<TimeInterval>) {
-        animateZoom(toShow: range, at: CACurrentMediaTime())
     }
 
     /// ⌘0 / ⇧⌘0: fit, or the selected loop with a 10% margin; animated.
@@ -147,7 +134,7 @@ extension LoopWaveformController {
         announceRange(of: target)
     }
 
-    /// Keyboard and menu zoom tell VoiceOver the new range: "Showing 0:30 to 0:45" (§6).
+    /// Keyboard and menu zoom tell VoiceOver the new range: "Showing 0:30 to 0:45" (§5).
     private func announceRange(of target: WaveformViewport) {
         let text = String(localized: "Showing \(LoopText.time(target.startTime)) to \(LoopText.time(target.endTime))",
                           comment: "VoiceOver announcement after a zoom")
@@ -164,7 +151,7 @@ extension LoopWaveformController {
         return viewport.width / 2
     }
 
-    /// Animates to `target` (instantly with Reduce Motion, §3.8).
+    /// Animates to `target` (instantly with Reduce Motion).
     /// - Returns: `true` when it was applied at once (and already redrawn).
     @discardableResult
     func animate(to target: WaveformViewport, duration: TimeInterval, at now: TimeInterval) -> Bool {
@@ -184,7 +171,7 @@ extension LoopWaveformController {
 
     // MARK: Minimap
 
-    /// Drags the minimap's visible-range rectangle so the view starts at `startTime` (§4.2).
+    /// Drags the minimap's visible-range rectangle so the view starts at `startTime`.
     func scrollMinimap(toStartTime startTime: TimeInterval) {
         stopFollowing()
         animation = nil
@@ -241,7 +228,7 @@ extension LoopWaveformController {
     }
 
     /// Seconds until the playing playhead reaches Follow's paging mark (90% of the width), if it's ahead and
-    /// Follow would page then (§4.6); `nil` otherwise.
+    /// Follow would page then; `nil` otherwise.
     func timeUntilFollowPage(from playhead: TimeInterval) -> TimeInterval? {
         guard isFollowing, isPlaying, !viewport.isZoomedToFit, player.rate > 0, viewport.visibleDuration > 0 else { return nil }
         let mark = viewport.startTime + WaveformFollow.playheadRange.upperBound * viewport.visibleDuration
@@ -249,7 +236,7 @@ extension LoopWaveformController {
         return (mark - playhead) / Double(player.rate)
     }
 
-    /// Whether the Follow button shows: Follow is off and either playing or the playhead is off-screen (§4.6).
+    /// Whether the Follow button shows: Follow is off and either playing or the playhead is off-screen.
     func showsFollowButton(playhead: TimeInterval) -> Bool {
         !isFollowing && !viewport.isZoomedToFit && (isPlaying || !(viewport.startTime...viewport.endTime).contains(playhead))
     }
@@ -319,12 +306,12 @@ extension LoopWaveformController {
         dragX = nil
         lastTick = nil
         if !isFollowing {
-            isFollowing = true // on again for each new song (§4.6)
+            isFollowing = true // on again for each new song
             onChange?(.follow)
         }
     }
 
-    /// A loop selected in the list scrolls into view when zoomed in (v2-simple.md §1.3); Follow stops meanwhile.
+    /// A loop selected in the list scrolls into view when zoomed in (v2-simple.md §1.4); Follow stops meanwhile.
     func revealSelection() {
         guard let id = content.selection, let section = playableSections.first(where: { $0.id == id }),
               section.end < viewport.startTime || section.start > viewport.endTime else { return }

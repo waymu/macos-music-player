@@ -29,7 +29,7 @@ final class AudioEngineTests {
     // MARK: Loading
 
     @Test(.enabled(if: Fixtures.isAvailable),
-          arguments: [Fixtures.mp3WithSyncedLyrics, Fixtures.m4aWithPlainLyrics, Fixtures.flacMultiGenre, Fixtures.untaggedWav])
+          arguments: [Fixtures.mp3, Fixtures.m4a, Fixtures.flac, Fixtures.wav])
     func loadReportsFileDuration(_ url: URL) throws {
         let (engine, _) = try TestAudio.makeEngine()
         try engine.load(url, at: 0)
@@ -199,7 +199,7 @@ final class AudioEngineTests {
         engine.pause()
         try engine.play()
         try await engine.render(seconds: 2)
-        #expect(spy.loopFinishes == 1)
+        #expect(spy.startedLoops.first == 0, "the loop's plays finished and it started over")
     }
 
     @Test func outputRenderedAtDifferentDeviceRate() async throws {

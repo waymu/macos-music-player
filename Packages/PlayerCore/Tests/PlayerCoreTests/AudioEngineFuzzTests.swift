@@ -35,7 +35,7 @@ final class AudioEngineFuzzTests {
             try TestAudio.writeTone(to: directory.appending(path: "tiny.caf"), seconds: 0.02),
         ]
         if Fixtures.isAvailable {
-            urls += [Fixtures.mp3WithSyncedLyrics, Fixtures.m4aWithPlainLyrics, Fixtures.flacMultiGenre, Fixtures.untaggedWav]
+            urls += [Fixtures.mp3, Fixtures.m4a, Fixtures.flac, Fixtures.wav]
         }
         files = try urls.map { url in
             let file = try AVAudioFile(forReading: url)
@@ -265,19 +265,11 @@ final class FuzzModel: AudioOutputDelegate {
         }
     }
 
-    func audioOutputDidFinishLoops() {
-        events += 1
-        stats.loopEnds += 1
-        guard let region else { return check(false, "loops finished without a region", "loop callback") }
-        let (_, end) = bounds(of: region, duration: engine.duration)
-        // The rest of the item plays on from the region's end (or the item ended with the region).
-        check(engine.currentTime >= end - 1e-3, "loops finished at \(engine.currentTime), before the region's end \(end)", "loop callback")
-        self.region = nil
-    }
-
     func audioOutputDidStartLoop(at index: Int) {
         events += 1
-        check(false, "went on to loop \(index), but only one region is ever set", "loop callback")
+        stats.loopEnds += 1
+        // One region at a time: after its plays and pause it starts over (the loops repeat as a set).
+        check(index == 0 && region != nil, "went on to loop \(index) (one region is set: \(region != nil))", "loop callback")
     }
 
     func audioOutputDidFail(_ error: any Error) {

@@ -2,24 +2,31 @@ import AppKit
 import Observation
 import PlayerCore
 
-/// Loops UI state shared by the panel, the Controls menu and the player bar.
-///
-/// One instance, because the Loops UI lives in the app's single main window and the menu commands
-/// can't reach the window's view state. It only holds UI hand-offs; the loops themselves live in
-/// `PlayerController`.
+/// The loops model (docs/design/v2-simple.md §2): the current file's loops and the loop playing now (kept by the
+/// player, which plays them), the selected loop, undo for loop edits and the "too short" hint. The bar gets it from
+/// the environment; the waveform and the menus from the app's model.
 @MainActor
 @Observable
-final class LoopsSession {
-    static let shared = LoopsSession()
+final class LoopsModel {
+    @ObservationIgnored let player: PlayerController
 
-    /// A loop that was just created (from the panel, the menu or the timeline).
+    init(player: PlayerController) {
+        self.player = player
+    }
+
+    /// The current file's loops, if it has any.
+    var loops: TrackLoops? { player.currentLoops }
+    /// The loop playing now (also during its lead-in and pauses), while the file's loops are on.
+    var activeLoopID: LoopSection.ID? { player.activeLoopSectionID }
+
+    /// A loop of a file: the selection.
     struct CreatedLoop: Equatable {
         let trackID: Track.ID
         let loopID: LoopSection.ID
     }
 
-    /// The selected loop, shared by the panel's list, its waveform, the Edit Loops window and the Loops menu
-    /// (docs/design/loop-waveform-editor.md §7.5). It belongs to one song: read it through ``selection(in:)``.
+    /// The selected loop, shared by the loop list, the waveform and the Controls menu. It belongs to one file: read it
+    /// through ``selection(in:)``.
     private(set) var selection: CreatedLoop?
 
     /// The selected loop of `trackID`'s loops, if the selection belongs to that song.
@@ -27,27 +34,18 @@ final class LoopsSession {
         selection?.trackID == trackID ? selection?.loopID : nil
     }
 
-    func clearSelection() {
-        if selection != nil { selection = nil }
-    }
-
     /// Selects `loopID` (or nothing) in `trackID`'s loops.
     func select(_ loopID: LoopSection.ID?, in trackID: Track.ID) {
         let new = loopID.map { CreatedLoop(trackID: trackID, loopID: $0) }
         if new != selection { selection = new }
     }
-    /// `true` for 3 s after Set End would have made a loop under half a second (spec §3 A.5).
+
+    /// `true` for 3 s after End Loop Here would have made a loop under half a second: the status line says so (§2.3).
     private(set) var showsTooShortHint = false
 
-    /// Undo for loop edits (spec §6).
+    /// Undo for loop edits.
     @ObservationIgnored let undo = LoopUndoCoordinator()
-    /// Whether a text field is being edited, so ⇧⌘←/→ reach it (spec §2).
-    @ObservationIgnored let textInput = TextInputMonitor()
     @ObservationIgnored private var tooShortTask: Task<Void, Never>?
-
-    private init() {
-        textInput.start()
-    }
 
     func flashTooShortHint() {
         showsTooShortHint = true
@@ -65,7 +63,7 @@ final class LoopsSession {
     }
 }
 
-/// The Edit › Undo names of loop edits (spec §6).
+/// The Edit › Undo names of loop edits.
 enum LoopUndoAction {
     case add, delete, changeStart, changeEnd, move, changePlays, changePause, turnOn, turnOff, turnLoopOn, turnLoopOff
 
@@ -87,7 +85,7 @@ enum LoopUndoAction {
 }
 
 /// Registers loop undo steps that restore the `TrackLoops` snapshot from before each edit, coalesces
-/// repeated nudges, and removes every loop step when the current song changes (spec §6, invariant f).
+/// repeated nudges, and removes every loop step when the current file changes.
 @MainActor
 final class LoopUndoCoordinator {
     /// Nudges on the same field within this interval form one undo step.
@@ -123,8 +121,8 @@ final class LoopUndoCoordinator {
     }
 
     /// Makes `undoManager` (the window being edited) the owner of loop undo: steps restore whole snapshots, so an old
-    /// step left in another window would wipe this edit. Loop steps go from every other manager (the panel and the Edit
-    /// Loops window each have one; docs/design/loop-waveform-editor.md §7.6).
+    /// step left in another window would wipe this edit. Loop steps go from every other manager (the menus and
+    /// the waveform can reach different ones).
     func claim(_ undoManager: UndoManager) {
         if !managers.contains(where: { $0.value === undoManager }) {
             managers.removeAll { $0.value == nil }

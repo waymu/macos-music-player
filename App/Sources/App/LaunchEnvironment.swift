@@ -2,7 +2,7 @@ import Foundation
 import PlayerCore
 
 /// How the app was launched. UI tests pass launch arguments (Debug only, except the update feed), e.g.
-/// `-SMPEphemeralDefaults YES -SMPTestFolder /private/tmp/SimpleMusicPlayerFixtures`.
+/// `-SMPEphemeralDefaults YES -SMPTestFolder /private/tmp/ABLoopPlayerFixtures`.
 struct LaunchEnvironment {
     /// A throwaway state store and settings (`-SMPEphemeralDefaults YES`): nothing is read from or written to the
     /// user's state.
@@ -18,12 +18,8 @@ struct LaunchEnvironment {
     var playOnLaunch: String?
     /// `-SMPUpdateFeedURL <url>`: a local releases JSON (`file:` or `data:` only) instead of GitHub.
     var updateFeedURL: URL?
-    /// `-SMPUpdateAutoCheck YES` runs the automatic update check a second after launch even in a test run;
-    /// `-SMPUpdateCurrentVersion 1.1.0` stands in for the app's version; `-SMPUpdateDryRun YES` copies Download's
-    /// link to the pasteboard instead of opening it.
+    /// Runs the automatic update check a second after launch even in a test run (the update notifier's app tests).
     var forcesAutomaticUpdateCheck = false
-    var updateCurrentVersion: String?
-    var isUpdateDryRun = false
     /// Log main-thread stalls longer than this many milliseconds (``HangWatchdog``); soak, performance and gate runs.
     var hangWatchdogMilliseconds = 0
     /// `true` when hosting unit tests: never touch the user's state then.
@@ -45,9 +41,6 @@ struct LaunchEnvironment {
         environment.hangWatchdogMilliseconds = (launchArguments["SMPHangWatchdog"] as? String).flatMap { Int($0) } ?? 0
         #if DEBUG
         environment.usesEphemeralState = arguments.bool(forKey: "SMPEphemeralDefaults") || environment.isHostingUnitTests
-        environment.forcesAutomaticUpdateCheck = arguments.bool(forKey: "SMPUpdateAutoCheck")
-        environment.updateCurrentVersion = arguments.string(forKey: "SMPUpdateCurrentVersion")
-        environment.isUpdateDryRun = arguments.bool(forKey: "SMPUpdateDryRun")
         if let name = arguments.string(forKey: "SMPScratchState"), !name.isEmpty, !environment.isHostingUnitTests {
             environment.scratchStateName = name
             environment.resetsScratchState = arguments.bool(forKey: "SMPResetScratchState")
@@ -79,14 +72,19 @@ struct LaunchEnvironment {
         return url
     }
 
+    /// 2.0's state file, carried over when 2.1 has none yet (§6): only for the user's own state.
+    func earlierStateFileURL() -> URL? {
+        usesEphemeralState || scratchStateName != nil ? nil : try? StateStore.defaultFileURL(named: "State.json")
+    }
+
     /// The settings store (the update notifier's): throwaway in test runs.
     func makeDefaults() -> UserDefaults {
         let name: String
         if let scratchStateName {
-            name = "SimpleMusicPlayer.Scratch.\(scratchStateName)"
+            name = "ABLoopPlayer.Scratch.\(scratchStateName)"
             if resetsScratchState { UserDefaults.standard.removePersistentDomain(forName: name) }
         } else if usesEphemeralState {
-            name = "SimpleMusicPlayer.Ephemeral"
+            name = "ABLoopPlayer.Ephemeral"
             UserDefaults.standard.removePersistentDomain(forName: name)
         } else {
             return .standard

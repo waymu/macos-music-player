@@ -1,70 +1,76 @@
-# Simple Music Player for macOS
+# AB Loop Player for macOS
 
-A simple Mac player for practising with audio files, such as a language course: open the folder that holds the
-lessons, play them in order, and mark the phrases to repeat. Based on Anrimian's
-[Simple Music Player for Android](https://github.com/Anrimian/music-player).
-
-- **One folder, in order.** Open a folder (or drop it on the window or the Dock icon). Its subfolders come first,
-  then the audio files, sorted the way Finder sorts ("2" before "10"; Japanese names too). Double-click a file: it
-  plays, then the files after it, and playback stops after the last one.
-- **Loops for practice.** Drag across the waveform at the bottom to make a loop. Each loop plays a number of times
-  (or forever) with a pause between plays, and there's a pause between loops, so you can repeat after the speaker.
-  Loops play in the order they appear in the file, exactly on time, and the file plays on after the last one. Every
-  loop of the file is listed in the bar, where you change it, turn it off or delete it (with undo).
-- **Speed** from 0.5× to 1.5× with the voice's pitch kept, and volume.
-- **Remembered:** the folder, the file and the place in it, every file's loops, the speed.
-- **Mac basics:** media keys and AirPods controls, Now Playing, pause when headphones are unplugged, and a daily
-  check for a new version.
-
-Version 2.0 removed the music library, playlists, search, shuffle and repeat, tag editing, lyrics, the equalizer and
-the sleep timer (see the release notes). Version 1.0.0 is still available on the Releases page.
+A simple Mac player for practising with audio files, such as a language course: add the folder that holds the
+lessons, play them in order, and mark the phrases to repeat.
 
 ## Install
 
 Requires macOS 26 or later.
 
-1. Download `Simple-Music-Player-<version>.dmg` from
+**In Terminal** (the quickest way): a DMG that `curl` downloads isn't marked as coming from the internet, so the app
+opens without the "Not Opened" warning below. This downloads 2.1.0, checks it and opens it:
+
+```sh
+cd ~/Downloads
+curl -LO https://github.com/waymu/macos-music-player/releases/download/v2.1.0/AB-Loop-Player-2.1.0.dmg
+curl -LO https://github.com/waymu/macos-music-player/releases/download/v2.1.0/AB-Loop-Player-2.1.0.dmg.sha256
+shasum -a 256 -c AB-Loop-Player-2.1.0.dmg.sha256 && open AB-Loop-Player-2.1.0.dmg
+```
+
+Then drag **AB Loop Player** to **Applications**.
+
+**In a browser:**
+
+1. Download `AB-Loop-Player-<version>.dmg` from
    [Releases](https://github.com/waymu/macos-music-player/releases/latest).
-2. Open the DMG and drag **Simple Music Player** to **Applications**.
+2. Open the DMG and drag **AB Loop Player** to **Applications**.
 3. Open the app. The first launch is blocked, because releases are signed with the project's own
    self-signed certificate (not an Apple Developer ID) and aren't notarized. macOS shows
-   **“Simple Music Player” Not Opened** ("Apple could not verify “Simple Music Player” is free of malware…").
+   **“AB Loop Player” Not Opened** ("Apple could not verify “AB Loop Player” is free of malware…").
    Click **Done**, then go to **System Settings › Privacy & Security**, scroll down to the Security section
-   where it says Simple Music Player was blocked, and click **Open Anyway** (macOS asks for your password).
+   where it says AB Loop Player was blocked, and click **Open Anyway** (macOS asks for your password).
    You only need to do this once.
 
    Or, after clicking **Done**, remove the quarantine flag in Terminal and open the app again:
 
    ```sh
-   xattr -dr com.apple.quarantine "/Applications/Simple Music Player.app"
+   xattr -dr com.apple.quarantine "/Applications/AB Loop Player.app"
    ```
 
    Close the warning first: while it's still on screen, opening the app again does nothing.
 
-To check the download, compare its checksum with the `.dmg.sha256` file published next to it:
+To check a browser download, compare `shasum -a 256 AB-Loop-Player-<version>.dmg` with the `.dmg.sha256` file
+published next to it.
 
-```sh
-shasum -a 256 Simple-Music-Player-<version>.dmg
-```
+**New versions.** The app looks for a new release on GitHub when you open it, at most once a day, and with
+**AB Loop Player › Check for Updates…**. When there is one, it shows what's new and a Download button; nothing
+installs by itself. The check sends only the app's version: no account, no cookies, no tracking. Every release from
+2.1.0 on is signed with the same certificate (SHA-1 `F967D90BC5340DC6329FD10ECEB76398695B525F`), so a new
+version keeps your folders and loops. A new version downloaded in a browser is blocked once in the same way; the
+Terminal commands above, with its version number, avoid that.
 
-**New versions.** Simple Music Player checks GitHub for a new release once a day (and with **Simple Music Player ›
-Check for Updates…**). When there is one, it shows what's new and a Download button that opens the release's DMG;
-nothing installs by itself. The check sends only the app's version (as its User-Agent): no account, no cookies, no
-tracking.
+## Use
 
-Updates install the same way. Every release is signed with the same certificate (SHA-1
-`CD8EE0C8C50C5ACD2D68AC014229FFC5D944F48B`), so macOS treats each new version as the same app and keeps your
-state and folder permissions. If you ran a build signed differently before (for example one you built
-yourself), macOS asks once whether "Simple Music Player" may use the data of the previous version: choose
-**Open Anyway** to keep your loops.
+- **Add your folders** to the sidebar: the **+** button, **File › Add Folder…** (⌘O), or drag them onto the window or
+  the Dock icon. Open them like trees in Finder. Click a folder to see every audio file in it and in its subfolders,
+  in one list in Finder's order ("2" before "10", Japanese names too).
+- **Double-click a track:** it plays, then the tracks after it, across subfolders, and stops after the last one.
+- **Make a loop:** drag across the waveform at the bottom. Each loop plays a number of times (or forever) with a
+  pause between plays, and there's a pause between loops, so you can repeat after the speaker. After the last loop,
+  playback goes back to the first one and starts over; the next file starts only when every loop is off. Every loop
+  of the file is listed in the bar, where you change it, turn it off or delete it (⌘Z undoes).
+- The bar also has a playback slider, the **speed** (0.5× to 1.5×, with the voice's pitch kept) and the volume.
+  Media keys, AirPods and Now Playing work, and unplugging headphones pauses.
+- The app **picks up where you left off**: your folders, the selected one, the track and the place in it (paused),
+  the loops, the speed and the volume.
 
-## Requirements
+Looking for the music library, playlists, search or the equalizer? Version 2.0 removed them; version 1.0.0 is still
+on the Releases page.
 
-- macOS 26 or later.
-- Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
-- To generate the demo/test folder: ffmpeg (`brew install ffmpeg`).
+## Build from source
 
-## Build and run
+You need Xcode 26.6 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`), and,
+for the demo and test folders, ffmpeg (`brew install ffmpeg`).
 
 ```sh
 make build      # generate the Xcode project and do a Debug build
@@ -72,52 +78,34 @@ make run        # open the app with your own state
 make demo       # run on a copy of a generated demo folder, with throwaway state
 make release    # Release build (ad-hoc signed) in build/DerivedData/Build/Products/Release
 make test       # package tests, app unit tests and UI tests
+make project    # just generate ABLoopPlayer.xcodeproj, to open in Xcode
 ```
 
-You can also run `make project` and open `SimpleMusicPlayer.xcodeproj` in Xcode.
+`App/` is the app (AppKit windows and views, SwiftUI for the menus and a few states); `Packages/PlayerCore/` holds
+everything that isn't UI (folders, playback, loops, the saved state, waveforms), unit tested with Swift Testing. Swift 6
+with strict concurrency, App Sandbox, no third-party dependencies. The spec is
+[docs/design/v2-simple.md](docs/design/v2-simple.md), [docs/v2-tests.md](docs/v2-tests.md) maps every test to it, and
+[docs/RELEASING.md](docs/RELEASING.md) covers releases.
 
 ## Troubleshooting
 
-The app writes to the unified log under the subsystem `dev.simplemusicplayer`: launch, opening and reading folders
-("Listed N files in N ms"), playback, loops and every error. To see the last hour:
+The app logs to the unified log under the subsystem `io.github.waymu.abloopplayer` (categories `app`, `folders`,
+`playback`, `ui`, `waveform` and `updates`). File names appear in the log; full paths don't.
 
 ```sh
-log show --last 1h --info --debug --style compact --predicate 'subsystem == "dev.simplemusicplayer"'
+log show --last 1h --info --debug --style compact --predicate 'subsystem == "io.github.waymu.abloopplayer"'
 ```
 
-- **Watch live** while you reproduce a problem: `log stream --level debug --predicate 'subsystem == "dev.simplemusicplayer"'`.
-- **One area:** add `&& category == "playback"`. The categories are `app`, `folders`, `playback`, `ui`, `waveform`
-  and `updates`.
-- **Only errors:** `--predicate 'subsystem == "dev.simplemusicplayer" && (messageType == error || messageType == fault)'`.
-- **Keep the details:** macOS saves notices and errors, but keeps info and debug messages in memory only. To save them
-  too while you reproduce a problem, run
-  `sudo log config --subsystem dev.simplemusicplayer --mode "level:debug,persist:debug"`, and afterwards
-  `sudo log config --reset --subsystem dev.simplemusicplayer`.
-- **Crashes:** reports are in `~/Library/Logs/DiagnosticReports/Simple Music Player-*.ips`. Release builds are
-  stripped; each GitHub release has a `.dSYM.zip` for symbolicating them (`atos`).
-
-File names appear in the log; full paths don't.
-
-## Architecture
-
-```
-App/                     SwiftUI app: one window (header, folder list, practice bar)
-  Sources/App            composition root (AppModel), commands, app delegate, launch arguments
-  Sources/Folder         the opened folder: bookmark, browsing, reading off the main actor
-  Sources/Views  Bar/    the window and the practice bar
-  Sources/Features       Loops (waveform, loop editing), Updates
-Packages/PlayerCore/     all non-UI logic, unit tested with Swift Testing
-  Folder/                FolderListing: subfolders and audio files in Finder's order
-  Playback/              AVAudioEngine engine (gapless, sample-accurate loops, speed), PlayerController
-  State/                 StateStore: one JSON file with the folder bookmark, the last place and every file's loops
-  Waveform/              analysis, peaks, cache, viewport
-docs/                    the v2 spec (design/v2-simple.md), the test map (v2-tests.md), releasing
-```
-
-Swift 6 with strict concurrency, Observation, App Sandbox with a security-scoped bookmark, SF Symbols. No
-third-party dependencies.
+- **Live:** `log stream --level debug --predicate 'subsystem == "io.github.waymu.abloopplayer"'`; add
+  `&& category == "playback"` for one area, or `&& (messageType == error || messageType == fault)` for errors only.
+- **Keep the details:** macOS keeps info and debug messages in memory only. To save them while you reproduce a
+  problem: `sudo log config --subsystem io.github.waymu.abloopplayer --mode "level:debug,persist:debug"`, then
+  `sudo log config --reset --subsystem io.github.waymu.abloopplayer`.
+- **Crashes:** reports are in `~/Library/Logs/DiagnosticReports/AB Loop Player-*.ips`. Release builds are
+  stripped; each release's `.dSYM.zip` symbolicates them (`atos`).
 
 ## License
 
-GPL-3.0, the same as the original Android app. Copyright (C) 2017-2026 Anrimian for the original
-design and behavior. See [LICENSE](LICENSE).
+GPL-3.0. See [LICENSE](LICENSE).
+
+Copyright © 2026 Waylon Huang

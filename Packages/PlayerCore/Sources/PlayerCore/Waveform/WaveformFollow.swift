@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where the waveform view goes while it follows the playhead (docs/design/loop-waveform-editor.md §4.6).
+/// Where the waveform view goes while it follows the playhead (docs/design/v2-simple.md §2.2).
 ///
 /// It pages instead of scrolling continuously: scrolling every frame would redraw the waveform every frame. The
 /// view calls ``startTime(playhead:activeLoop:viewport:)`` on display-link ticks while Follow is on and animates to

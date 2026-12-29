@@ -19,6 +19,9 @@ public protocol AudioOutput: AnyObject {
     func load(_ url: URL, at time: TimeInterval) throws
     /// The item that should follow the current one. Used for gapless transitions.
     func setNext(_ url: URL?)
+    /// Files likely to be loaded soon (the next and the previous one): opened off the main actor now, so that
+    /// ``load(_:at:)`` doesn't open them on it. Replaces the earlier ones.
+    func openAhead(_ urls: [URL])
     func play() throws
     func pause()
     /// Stops playback and unloads the current item.
@@ -45,21 +48,22 @@ public protocol AudioOutput: AnyObject {
     ///     ("lead-in"; it doesn't count as a repeat);
     ///   - at or after `end`: playback moves to `start`.
     /// - ``seek(to:)`` follows the same rules for the region playing then.
-    /// - ``AudioOutputDelegate/audioOutputDidStartLoop(at:)`` reports each next region as playback reaches it, and
-    ///   ``AudioOutputDelegate/audioOutputDidFinishLoops()`` the end of the last one's plays and pause. An item that
-    ///   ends with its last region then ends as usual (``AudioOutputDelegate/audioOutputDidFinishItem(startedNext:)``).
-    /// - While loops are set, gapless "next" scheduling waits for the rest of the item after the last region.
+    /// - The regions repeat as a cycle: after the last region's plays and pause comes the first region at play 1, and so
+    ///   on, until the loops change (decision 43). ``AudioOutputDelegate/audioOutputDidStartLoop(at:)`` reports each next
+    ///   region as playback reaches it. While loops are set, the item never plays to its end, so nothing follows it.
     /// - `nil` returns to normal playback from the current position. ``load(_:at:)`` and ``stop()`` clear it.
     /// - With `time`, playback also jumps there, in the same reschedule (a ``seek(to:)`` after it would be another): to
     ///   play 1 of the sequence's region (a lead-in when `time` is before it, its start when at or after its end), or
     ///   without loops to that point of the item.
     func setLoops(_ sequence: LoopSequence?, from time: TimeInterval?)
-    /// Progress through the region playing now, or `nil` when no loops are set (or past the last one). Not observable;
+    /// Progress through the region playing now, or `nil` when no loops are set. Not observable;
     /// poll it.
     var loopStatus: LoopStatus? { get }
 }
 
 public extension AudioOutput {
+    func openAhead(_ urls: [URL]) {}
+
     /// Sets the loops without moving playback (``setLoops(_:from:)``).
     func setLoops(_ sequence: LoopSequence?) {
         setLoops(sequence, from: nil)
@@ -124,12 +128,10 @@ public protocol AudioOutputDelegate: AnyObject {
     /// - Parameter startedNext: `true` when the item passed to ``AudioOutput/setNext(_:)``
     ///   already started gaplessly and is now the current item.
     func audioOutputDidFinishItem(startedNext: Bool)
-    /// Playback failed while rendering (e.g. file became unreadable).
+    /// Playback stopped and the output couldn't start again after its retries (the device went away or isn't ready).
     func audioOutputDidFail(_ error: any Error)
     /// The output device configuration changed (e.g. headphones unplugged).
     func audioOutputDeviceDidChange()
-    /// Playback went on from one loop to the next: the region at `index` of the sequence plays now.
+    /// Playback went on from one loop to the next: the region at `index` of the sequence plays now (after the last, 0).
     func audioOutputDidStartLoop(at index: Int)
-    /// The last loop's plays and pause are over: the rest of the item plays on.
-    func audioOutputDidFinishLoops()
 }

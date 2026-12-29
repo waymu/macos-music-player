@@ -7,33 +7,34 @@
 #
 #   scripts/gui-run.sh -t 1800 -- scripts/soak.sh 20
 #
-# The app opens a copy of Course (-SMPTestFolder) on scratch state seeded here: every file has loops X, Y and Z
-# (3 plays, 1 s between plays, 2 s between loops), and the last file's Z plays forever, so playback goes through the
-# folder (including its unreadable file) and then keeps looping. Volume 0 unless SOAK_VOLUME is set (0...1).
+# The app opens a copy of Course (-SMPTestFolder) on scratch state seeded here: the files before the last one have no
+# loops, so playback goes through the folder (including its unreadable file); the last one has loops X, Y and Z
+# (3 plays, 1 s between plays, 2 s between loops), which repeat as a set from then on (a file with loops never advances
+# by itself, §2.1). Volume 0 unless SOAK_VOLUME is set (0...1).
 #
-# Environment: APP (default build/DerivedData/Build/Products/Debug/Simple Music Player.app), FIXTURES
-# (/private/tmp/SimpleMusicPlayerFixtures), OUT (build/soak/<stamp>), WARMUP_MINUTES (2), MAX_CPU (2, percent, median
+# Environment: APP (default build/DerivedData/Build/Products/Debug/AB Loop Player.app), FIXTURES
+# (/private/tmp/ABLoopPlayerFixtures), OUT (build/soak/<stamp>), WARMUP_MINUTES (2), MAX_CPU (2, percent, median
 # while playing), MAX_MB (60), MAX_GROWTH_MB (5, after the warm-up).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MINUTES="${1:-20}"
-APP="${APP:-$ROOT/build/DerivedData/Build/Products/Debug/Simple Music Player.app}"
-COURSE="${FIXTURES:-/private/tmp/SimpleMusicPlayerFixtures}/Course"
+APP="${APP:-$ROOT/build/DerivedData/Build/Products/Debug/AB Loop Player.app}"
+COURSE="${FIXTURES:-/private/tmp/ABLoopPlayerFixtures}/Course"
 OUT="${OUT:-$ROOT/build/soak/$(date +%Y%m%d-%H%M%S)}"
 WARMUP_MINUTES="${WARMUP_MINUTES:-2}"
 MAX_CPU="${MAX_CPU:-2}"
 MAX_MB="${MAX_MB:-60}"
 MAX_GROWTH_MB="${MAX_GROWTH_MB:-5}"
-STATE="$HOME/Library/Containers/dev.simplemusicplayer.mac/Data/Library/Application Support/dev.simplemusicplayer.mac/Scratch/Soak.json"
+STATE="$HOME/Library/Containers/io.github.waymu.abloopplayer/Data/Library/Application Support/io.github.waymu.abloopplayer/Scratch/Soak.json"
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
-[[ -x "$APP/Contents/MacOS/Simple Music Player" ]] || die "no app at $APP (make build)"
+[[ -x "$APP/Contents/MacOS/AB Loop Player" ]] || die "no app at $APP (make build)"
 [[ -d "$COURSE" ]] || die "no Course fixture at $COURSE (scripts/make-fixtures.sh)"
 mkdir -p "$OUT"
 # The sandbox container is the system's to create: launch once on throwaway state if there's none yet.
-if [[ ! -d "$HOME/Library/Containers/dev.simplemusicplayer.mac" ]]; then
-  "$APP/Contents/MacOS/Simple Music Player" -SMPEphemeralDefaults YES >/dev/null 2>&1 & sleep 5; kill $! 2>/dev/null || true
+if [[ ! -d "$HOME/Library/Containers/io.github.waymu.abloopplayer" ]]; then
+  "$APP/Contents/MacOS/AB Loop Player" -SMPEphemeralDefaults YES >/dev/null 2>&1 & sleep 5; kill $! 2>/dev/null || true
 fi
 mkdir -p "$(dirname "$STATE")"
 
@@ -42,21 +43,18 @@ python3 -I - "$COURSE" "$STATE" "${SOAK_VOLUME:-0}" <<'PY'
 import json, os, sys, uuid
 course, state, volume = sys.argv[1], sys.argv[2], float(sys.argv[3])
 files = sorted(f for f in os.listdir(course) if f.lower().endswith((".mp3", ".m4a")))
-def loop(start, forever=False):
-    section = {"id": str(uuid.uuid4()), "start": start, "end": start + 4, "pauseBetweenRepeats": 1, "isEnabled": True}
-    if not forever: section["repeatCount"] = 3
-    return section
+def loop(start):
+    return {"id": str(uuid.uuid4()), "start": start, "end": start + 4, "repeatCount": 3, "pauseBetweenRepeats": 1, "isEnabled": True}
 loops = {}
-for index, name in enumerate(files):
-    last = index == len(files) - 1
-    loops[f"/soak-seed/{name}"] = {"fileName": name, "size": os.path.getsize(os.path.join(course, name)),
-        "loops": {"isEnabled": True, "pauseBetweenSections": 2, "sections": [loop(2), loop(9), loop(16, forever=last)]}}
+name = files[-1]
+loops[f"/soak-seed/{name}"] = {"fileName": name, "size": os.path.getsize(os.path.join(course, name)),
+    "loops": {"isEnabled": True, "pauseBetweenSections": 2, "sections": [loop(2), loop(9), loop(16)]}}
 json.dump({"volume": volume, "rate": 1, "loops": loops}, open(state, "w"))
 PY
 
 START="$(date '+%Y-%m-%d %H:%M:%S')"
 touch "$OUT/started"
-"$APP/Contents/MacOS/Simple Music Player" -SMPScratchState Soak -SMPTestFolder "$COURSE" -SMPPlayOnLaunch "1 Greetings.mp3" \
+"$APP/Contents/MacOS/AB Loop Player" -SMPScratchState Soak -SMPTestFolder "$COURSE" -SMPPlayOnLaunch "1 Greetings.mp3" \
   -SMPHangWatchdog 16 -ApplePersistenceIgnoreState YES >/dev/null 2>&1 &
 PID=$!
 trap 'kill "$PID" 2>/dev/null || true' EXIT
@@ -74,11 +72,11 @@ for (( elapsed = 30; elapsed <= MINUTES * 60; elapsed += 30 )); do
 done
 
 # The budgets.
-log show --start "$START" --style compact --predicate 'subsystem == "dev.simplemusicplayer"' > "$OUT/app.log" 2>/dev/null || true
+log show --start "$START" --style compact --predicate 'subsystem == "io.github.waymu.abloopplayer"' > "$OUT/app.log" 2>/dev/null || true
 stalls="$(grep -c 'Main thread hang' "$OUT/app.log" || true)"
 watching="$(grep -c 'Hang watchdog on' "$OUT/app.log" || true)"
 loaded="$(grep -c 'Loaded ' "$OUT/app.log" || true)"
-crashes="$(find "$HOME/Library/Logs/DiagnosticReports" -name 'Simple Music Player*' -newer "$OUT/started" 2>/dev/null | wc -l | tr -d ' ')"
+crashes="$(find "$HOME/Library/Logs/DiagnosticReports" -name 'AB Loop Player*' -newer "$OUT/started" 2>/dev/null | wc -l | tr -d ' ')"
 alive=$(kill -0 "$PID" 2>/dev/null && echo yes || echo no)
 python3 -I - "$OUT" "$WARMUP_MINUTES" "$MAX_CPU" "$MAX_MB" "$MAX_GROWTH_MB" "$stalls" "$crashes" "$alive" "$loaded" "$watching" <<'PY' | tee -a "$OUT/summary.txt"
 import csv, statistics, sys

@@ -1,8 +1,7 @@
 import AppKit
 import PlayerCore
 
-/// The waveform lane's overlays (docs/design/loop-waveform-editor.md §3.5, §4.1, §4.6): the draft with its inline Add
-/// Loop button, the ruler scrub's ghost playhead, the rubber band's offset and the Follow button.
+/// The waveform lane's overlays: the loop being dragged out, the rubber band's offset and the Follow button.
 extension WaveformLaneView {
     // MARK: A new loop being dragged out
 
@@ -30,9 +29,28 @@ extension WaveformLaneView {
         draftHandles.path = handles
     }
 
+    // MARK: The drag's time chip
+
+    /// The chip under the pointer while a loop is dragged: the edge's time, or the part and its length (§2.2). One layer,
+    /// moved and given an image of its text (``ChipText``): nothing else is laid out or drawn for it.
+    func drawDragChip() {
+        guard let text = controller.dragChipText, let x = controller.dragX else {
+            dragChip.isHidden = true
+            return
+        }
+        let width = CGFloat(WaveformPalette.width(of: text, font: WaveformPalette.chipFont)) + 8
+        let height = WaveformRegionLayer.chipHeight
+        let left = min(max(Self.timeInset + CGFloat(x) - width / 2, 2), max(2, bounds.width - width - 2))
+        dragChip.contentsScale = scale
+        dragChip.backgroundColor = palette.chipBackground
+        dragChip.frame = CGRect(x: left, y: bounds.height - height - 3, width: width, height: height)
+        dragChip.contents = ChipText.image(text, color: palette.label, size: dragChip.bounds.size, scale: scale)
+        dragChip.isHidden = false
+    }
+
     // MARK: Rubber band and Follow
 
-    /// Shifts the content by the rubber band's offset; the viewport itself stays clamped (§4.1).
+    /// Shifts the content by the rubber band's offset; the viewport itself stays clamped.
     func applyRubberBand() {
         let transform = CATransform3DMakeTranslation(-CGFloat(controller.rubberBandOffset), 0, 0)
         for sublayer in [tintContainer, regionContainer, envelope, draftLayer, draftHandles, placeholderLine, shimmerClip, pending, playhead] {

@@ -11,7 +11,7 @@
 #   core-strict  the same with a one-thread cooperative pool (LIBDISPATCH_COOPERATIVE_POOL_STRICT=1): catches code
 #              or tests that block a concurrency thread. Both run under a hang guard: no output for CORE_STALL_SECONDS
 #              (default 180) samples the test processes into RESULTS_DIR/<name>-hang.txt and fails the step.
-#   app        app unit tests (SimpleMusicPlayerTests, hosted: launches the app, so it needs a GUI session)
+#   app        app unit tests (ABLoopPlayerTests, hosted: launches the app, so it needs a GUI session)
 #   build      ad-hoc signed Release build + unsigned DMG through scripts/build-release.sh
 # UI steps (not part of `all`; they drive the GUI, so run them only on a machine nobody is using):
 #   audio      report the default output device; in CI (CI=true) install BlackHole 2ch if there is none
@@ -32,10 +32,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-PROJECT=SimpleMusicPlayer.xcodeproj
-SCHEME=SimpleMusicPlayer
-FIXTURES="${SMP_FIXTURES:-/private/tmp/SimpleMusicPlayerFixtures}"
-FIXTURE_AUDIO_COUNT=32 # the audio files scripts/make-fixtures.sh makes (without Big)
+PROJECT=ABLoopPlayer.xcodeproj
+SCHEME=ABLoopPlayer
+FIXTURES="${SMP_FIXTURES:-/private/tmp/ABLoopPlayerFixtures}"
+FIXTURE_AUDIO_COUNT=12 # the audio files scripts/make-fixtures.sh makes (without Big and Huge)
 RESULTS_DIR="${RESULTS_DIR:-$ROOT/build/ci-results}"
 DERIVED="${DERIVED:-$ROOT/build/ci/DerivedData}"
 JOBS="${JOBS:-8}"
@@ -101,10 +101,10 @@ EOF
 step_fixtures() {
   log "Fixture library"
   local count=0
-  # Hidden folders (e.g. .rowstates, the row-state tests' own files) don't count: the scanner skips them too, and
-  # counting them made every cache hit "regenerate", which needs ffmpeg the cached runs don't install.
+  # Hidden folders don't count: the scanner skips them too, and counting them made every cache hit "regenerate", which
+  # needs ffmpeg the cached runs don't install.
   [[ -d "$FIXTURES" ]] && count="$(find "$FIXTURES" -type f \( -name '*.mp3' -o -name '*.m4a' -o -name '*.flac' -o -name '*.wav' \) \
-    -not -path '*/Perf/*' -not -path '*/Big/*' -not -path '*/.*' | wc -l | tr -d ' ')"
+    -not -path '*/Big/*' -not -path '*/Huge/*' -not -path '*/.*' | wc -l | tr -d ' ')"
   if [[ "$count" == "$FIXTURE_AUDIO_COUNT" ]]; then
     echo "Using the existing fixtures at $FIXTURES ($count audio files)"
   else
@@ -249,7 +249,7 @@ step_app() {
   xcodebuild test -project "$PROJECT" -scheme "$SCHEME" -destination 'platform=macOS' \
     -derivedDataPath "$DERIVED" -jobs "$JOBS" -resultBundlePath "$bundle" \
    \
-    -only-testing:SimpleMusicPlayerTests CODE_SIGN_IDENTITY=- 2>&1 | tee "$RESULTS_DIR/app-tests.log" || status=$?
+    -only-testing:ABLoopPlayerTests CODE_SIGN_IDENTITY=- 2>&1 | tee "$RESULTS_DIR/app-tests.log" || status=$?
   summary_xcresult "$bundle" "App unit tests" "$status"
   return "$status"
 }
@@ -350,7 +350,7 @@ step_audio() {
     return 0
   fi
   if ! may_provision; then
-    echo "No default output device. Playback-dependent UI assertions will be skipped (SMP_NO_AUDIO_DEVICE=1)."
+    echo "No default output device: the UI suite's playback assertions need one, so they fail without it."
     summary "Audio: no output device (not provisioning outside CI)"
     return 0
   fi
@@ -405,8 +405,6 @@ ui_run() {
   local name="$1" status=0; shift
   local bundle="$RESULTS_DIR/$name.xcresult"
   rm -rf "$bundle"
-  # TEST_RUNNER_-prefixed variables reach the UI test process (prefix stripped).
-  if ! audio_devices check >/dev/null 2>&1; then export TEST_RUNNER_SMP_NO_AUDIO_DEVICE=1; fi
   xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -destination 'platform=macOS' \
     -derivedDataPath "$DERIVED" -resultBundlePath "$bundle" "$@" 2>&1 | tee "$RESULTS_DIR/$name.log" || status=$?
   summary_xcresult "$bundle" "$name" "$status"
@@ -416,7 +414,7 @@ ui_run() {
 step_ui() {
   log "UI tests"
   ui_build
-  ui_run ui-tests -only-testing:SimpleMusicPlayerUITests
+  ui_run ui-tests -only-testing:ABLoopPlayerUITests
 }
 
 steps=("$@")

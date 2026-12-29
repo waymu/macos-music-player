@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Generates the loop editor's waveform fixtures: music-like songs whose loudness changes, so the waveform has
-# structure to look at, in every format the waveform must draw (docs/design/loop-waveform-editor.md §8, §9.3, §9.4).
+# structure to look at, in every format the waveform must draw (docs/v2-tests.md, manual check 15).
 #
-#   scripts/make-waveform-fixtures.sh [output-dir]   (default: /private/tmp/SimpleMusicPlayerWaveformFixtures,
+#   scripts/make-waveform-fixtures.sh [output-dir]   (default: /private/tmp/ABLoopPlayerWaveformFixtures,
 #                                                     readable by Debug builds; open it with Open Folder… for the
 #                                                     manual checks in docs/v2-tests.md)
 #
@@ -12,11 +12,10 @@
 #   short.m4a                                                         0.8 s (under the 1 s minimum for loops)
 #   damaged.m4a                                                       five.m4a cut in half (decoding fails midway)
 #   not-audio.mp3                                                     text with an audio extension
-# The opt-in performance suite (SMP_PERF=1 swift test --filter WaveformPerformance) also times the files it finds
-# here. Needs ffmpeg (libmp3lame, aac, flac, libopus, vorbis). Takes about a minute.
+# Needs ffmpeg (libmp3lame, aac, flac, libopus, vorbis). Takes about a minute.
 set -euo pipefail
 
-OUT="${1:-/private/tmp/SimpleMusicPlayerWaveformFixtures}"
+OUT="${1:-/private/tmp/ABLoopPlayerWaveformFixtures}"
 command -v ffmpeg >/dev/null || { echo "ffmpeg is required (brew install ffmpeg)" >&2; exit 1; }
 
 rm -rf "$OUT"

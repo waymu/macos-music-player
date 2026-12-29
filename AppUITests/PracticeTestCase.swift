@@ -2,9 +2,9 @@ import XCTest
 
 /// Base for the v2 UI suite (docs/v2-tests.md). Each test opens a copy of the fixture course on a throwaway store.
 ///
-/// Fixture (scripts/make-fixtures.sh, "Course"), in list order: "Lesson 1" (a subfolder: "1 Dialogue" 30 s,
-/// "2 Review" 28 s), "1 Greetings" 27 s, "2 Numbers" 24 s, "10 Shopping" 25 s, "broken" (not audio), "さくら" 24 s.
-/// "notes.txt" isn't listed.
+/// Fixture (scripts/make-fixtures.sh, "Course"), in list order: "1 Greetings" 27 s, "2 Numbers" 24 s, "10 Shopping"
+/// 25 s, "broken" (not audio), then Lesson 1's "1 Dialogue" 30 s, "2 Review" 28 s and Lesson 1/Extra's "1 Bonus" 30 s,
+/// then "さくら" 24 s. "notes.txt" isn't listed.
 @MainActor
 class PracticeTestCase: XCTestCase {
     var app: XCUIApplication!
@@ -34,8 +34,17 @@ class PracticeTestCase: XCTestCase {
 
     func element(_ identifier: String) -> XCUIElement { app.element(identifier) }
 
-    /// A row of the folder list by name (its label is the name, or "name, 2 minutes 10 seconds, 3 loops").
-    func row(_ name: String) -> XCUIElement { element("folder.list").item(name) }
+    /// A sidebar folder by name: its row's text. Not `item(_:)`: the outline's groups carry names too.
+    func sidebarFolder(_ name: String) -> XCUIElement { element("sidebar.list").staticTexts[name] }
+
+    /// A row of the track list by name (its label is the name, or "name, playing").
+    func row(_ name: String) -> XCUIElement { element("tracks.list").item(name) }
+
+    /// The names of the track list's rows on screen, in order.
+    var trackNames: [String] {
+        element("tracks.list").descendants(matching: .any).matching(identifier: "tracks.row").allElementsBoundByIndex
+            .map { String($0.label.split(separator: ",", maxSplits: 1).first ?? "") }
+    }
 
     /// An element's value as text ("0.9 times", "2 s", "1" for a ticked checkbox).
     func value(_ identifier: String) -> String {
@@ -82,7 +91,7 @@ class PracticeTestCase: XCTestCase {
         return true
     }
 
-    // MARK: The folder list
+    // MARK: The track list
 
     /// Opens a subfolder or plays a file: select the row, then Return. A click and Return rather than a double-click:
     /// a row can still move right after it appears, and the second click of a double-click lands on its neighbour.
@@ -106,7 +115,8 @@ class PracticeTestCase: XCTestCase {
     /// Play/Pause is labelled with what a press does: "Pause" while playing.
     var isPlaying: Bool { element("bar.playPause").label == "Pause" }
 
-    var barTitle: String { element("bar.title").label }
+    /// The playing file's name; "" before the first (the bar is one line then).
+    var barTitle: String { text("bar.title") }
 
     func waitForTitle(_ title: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
         waitUntil("“\(title)” in the bar (is “\(barTitle)”)", timeout: timeout, file: file, line: line) { self.barTitle == title }

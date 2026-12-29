@@ -138,12 +138,16 @@ struct PlayerControllerTests {
         #expect(h.player.unplayable.isEmpty)
     }
 
-    @Test func renderingFailureMovesOn() {
+    /// An output that won't start again (slow AirPods) isn't the file's fault: playback pauses on it, unmarked, and Play
+    /// tries again.
+    @Test func anOutputThatWontStartPausesOnTheFileWithoutMarkingIt() {
         let h = PlayerHarness.make(trackCount: 2)
         h.player.play(h.tracks, startingAt: 0)
-        h.fake.delegate?.audioOutputDidFail(FakeAudioError.unplayable)
-        #expect(h.player.currentTrack == h.tracks[1] && h.player.isPlaying)
-        #expect(h.player.unplayable == [h.ids[0]])
+        h.fake.delegate?.audioOutputDidFail(AudioEngineError.outputUnavailable)
+        #expect(h.player.currentTrack == h.tracks[0] && !h.player.isPlaying && !h.fake.isPlaying)
+        #expect(h.player.unplayable.isEmpty && h.player.lastFailure?.isMissing == false)
+        h.player.resume()
+        #expect(h.player.currentTrack == h.tracks[0] && h.player.isPlaying && h.fake.isPlaying)
     }
 
     @Test func updatedFolderKeepsTheCurrentFile() {
@@ -155,6 +159,40 @@ struct PlayerControllerTests {
         #expect(h.fake.nextURL == h.url(2))
         h.player.updateFiles([h.tracks[0]])
         #expect(h.player.files.count == 3, "the current file is gone: the queue stays")
+        let reexported = Track(url: h.url(1), size: 999)
+        h.player.updateFiles([h.tracks[0], reexported])
+        #expect(h.player.files.count == 2 && h.player.currentTrack?.id == h.tracks[1].id, "a new size is the same file")
+    }
+
+    /// The queue's sidebar folder was renamed while the app was open: Next finds the files at their new paths, and the
+    /// place is saved under the new path, not the old one.
+    @Test func aMovedQueueFollowsItsFolder() {
+        let h = PlayerHarness.make(trackCount: 3)
+        h.player.play(h.tracks, startingAt: 0)
+        h.player.followMove(from: "/m", to: "/renamed")
+        #expect(h.player.files.map(\.id) == ["/renamed/1.mp3", "/renamed/2.mp3", "/renamed/3.mp3"])
+        #expect(h.player.files.map(\.size) == h.tracks.map(\.size))
+        #expect(h.fake.nextURL == URL(fileURLWithPath: "/renamed/2.mp3"))
+        h.player.seek(to: 30)
+        #expect(h.store.state.lastFile == "/renamed/1.mp3")
+        h.player.next()
+        #expect(h.player.currentTrack?.id == "/renamed/2.mp3")
+        h.player.followMove(from: "/elsewhere", to: "/x")
+        #expect(h.player.currentTrack?.id == "/renamed/2.mp3", "another folder's move changes nothing")
+    }
+
+    /// A file that couldn't be played is passed over without trying it again: Next goes straight to the one after it.
+    @Test func aKnownUnplayableFileIsSkippedWithoutALoad() {
+        let h = PlayerHarness.make(trackCount: 3)
+        h.fake.failingURLs = [h.url(1)]
+        h.player.play(h.tracks, startingAt: 0)
+        h.player.next()
+        #expect(h.player.currentTrack == h.tracks[2] && h.player.unplayable == [h.tracks[1].id])
+        h.player.play(h.tracks, startingAt: 0)
+        let loads = h.fake.loadCount
+        h.player.next()
+        #expect(h.player.currentTrack == h.tracks[2])
+        #expect(h.fake.loadCount == loads + 1, "only the file after it is loaded")
     }
 
     @Test func seekSkipAndThePositionIsSaved() {

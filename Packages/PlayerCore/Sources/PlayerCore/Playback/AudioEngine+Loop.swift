@@ -1,10 +1,19 @@
 import AVFoundation
 
 /// A-B repeat: each region's repeats and pauses are planned by ``LoopSchedule`` and scheduled on the player a few
-/// steps ahead of playback, from `.dataRendered` callbacks. The next region is scheduled right behind the last step of
-/// the one playing, and the rest of the item behind the last region, so the player never stops between them.
+/// steps ahead of playback, from `.dataRendered` callbacks. The next region in the cycle (after the last, the first) is
+/// scheduled right behind the last step of the one playing, so the player never stops between them and playback never
+/// leaves the loops (§2.1, decision 43).
 extension AudioEngine {
+    /// Real-time, the change is applied in the next pass after the frame (its reschedule waits for the render thread,
+    /// §8), in order with the other calls; until then the position reads as the jump's target and there's no loop status
+    /// (the new loop's first play). Offline (tests) it's applied at once.
     public func setLoops(_ sequence: LoopSequence?, from time: TimeInterval?) {
+        guard defersWork else { return applyLoops(sequence, from: time) }
+        enqueue(.loops(sequence, from: time))
+    }
+
+    func applyLoops(_ sequence: LoopSequence?, from time: TimeInterval?) {
         guard let item else { return }
         // A jump replaces whatever is scheduled, so it doesn't settle first: settling could report the next loop to the
         // controller after it set the state it's jumping to. Neither does going back to normal playback.
@@ -23,7 +32,7 @@ extension AudioEngine {
         }
         if let jump {
             loopIndex = sequence.index
-            followingLoops = Array(plans[(sequence.index + 1)...])
+            loopPlans = plans
             return startLoop(plans[sequence.index], at: LoopSchedule.entry(at: jump, in: plans[sequence.index], repeatNumber: 1))
         }
         let reported = loop == nil ? nil : loopIndex
@@ -36,16 +45,15 @@ extension AudioEngine {
             index = min(loopIndex, plans.count - 1)
         }
         let plan = plans[index]
-        let following = Array(plans[(index + 1)...])
         loopIndex = index
         guard let loop, loop.plan.start == plan.start, loop.plan.end == plan.end else {
-            followingLoops = following
+            loopPlans = plans
             return startLoop(plan, at: LoopSchedule.entry(at: currentFrame, in: plan, repeatNumber: 1))
         }
-        guard following == followingLoops else {
-            // What comes after this loop changed. If it's already on the player, reschedule from here.
-            followingLoops = following
-            if queuedLoop != nil || tail != nil {
+        guard plans == loopPlans else {
+            // The other loops changed. If the next one is already on the player, reschedule from here.
+            loopPlans = plans
+            if queuedLoop != nil {
                 return replanLoop(plan, at: timelinePosition)
             }
             return updateLoop(to: plan)
@@ -67,12 +75,12 @@ extension AudioEngine {
         case nil:
             deferredLoopPlan = nil
             self.loop?.adopt(plan, timing: loopTiming)
-            if queuedLoop != nil || tail != nil, self.loop?.nextCursor != nil {
+            if queuedLoop != nil, self.loop?.nextCursor != nil {
                 // It plays more often now, but what came after its old last play is on the player already.
                 return replanLoop(plan, at: time)
             }
             topUpLoop()
-        case let mismatch? where mismatch > index && loop.steps[mismatch].cursor.isPause && queuedLoop == nil && tail == nil:
+        case let mismatch? where mismatch > index && loop.steps[mismatch].cursor.isPause && queuedLoop == nil:
             deferredLoopPlan = (plan, loop.steps[mismatch - 1].token)
         default:
             replanLoop(plan, at: time)
@@ -95,7 +103,6 @@ extension AudioEngine {
         segment = nil
         hasFinished = false
         queuedLoop = nil
-        tail = nil
         loop = LoopSchedule(plan: plan, cursor: cursor)
         topUpLoop()
         restartTimeline()
@@ -105,13 +112,13 @@ extension AudioEngine {
     func clearLoops() {
         loop = nil
         queuedLoop = nil
-        tail = nil
-        followingLoops = []
+        loopPlans = []
         loopIndex = 0
     }
 
     /// Schedules loop steps until a little audio is queued ahead of what the player has rendered; once the playing
-    /// region's final step is scheduled, what follows it (the next region, or the rest of the item) goes right behind.
+    /// region's final step is scheduled, the next region in the cycle goes right behind it (after the last, the first; a
+    /// single region follows itself). A region that plays forever never gets there.
     func topUpLoop() {
         guard let item, loop != nil else { return }
         let timing = loopTiming
@@ -121,12 +128,9 @@ extension AudioEngine {
             guard let step = loop?.appendNextStep(token: lastToken, timing: timing) else { break }
             scheduleLoopStep(step, of: item)
         }
-        if queuedLoop == nil, tail == nil, let end = loop?.timelineEnd {
-            if let next = followingLoops.first {
-                queuedLoop = LoopSchedule(plan: next, cursor: .init(repeatNumber: 1, phase: .audio(from: next.start)), timelineStart: end)
-            } else if let last = loop?.plan, last.end < item.length {
-                tail = schedule(item, from: last.end, timelineStart: end)
-            }
+        if queuedLoop == nil, let end = loop?.timelineEnd, !loopPlans.isEmpty {
+            let next = loopPlans[(loopIndex + 1) % loopPlans.count]
+            queuedLoop = LoopSchedule(plan: next, cursor: .init(repeatNumber: 1, phase: .audio(from: next.start)), timelineStart: end)
         }
         for _ in 0..<16 where queuedLoop?.needsMoreSteps(steps: 2, frames: minimumFrames) == true {
             lastToken += 1
@@ -154,11 +158,6 @@ extension AudioEngine {
     }
 
     func loopStepDidRender(token: Int) {
-        if token == tail?.token {
-            // The rest of the item ended before its loop's last completion arrived.
-            advanceLoops()
-            return segmentDidFinish(token: token)
-        }
         if queuedLoop?.markRendered(token: token) == true {
             // Completions arrived out of order: playback is in the next region already.
             return advanceLoops()
@@ -173,70 +172,27 @@ extension AudioEngine {
         topUpLoop()
     }
 
-    /// The playing region has rendered everything: playback is in the next region, or in the rest of the item, or (a
-    /// region that ends with the item) at its end.
+    /// The playing region has rendered everything: playback is in the next region of the cycle.
     func advanceLoops() {
-        if let next = queuedLoop {
-            queuedLoop = nil
-            loop = next
-            loopIndex += 1
-            if !followingLoops.isEmpty { followingLoops.removeFirst() }
-            delegate?.audioOutputDidStartLoop(at: loopIndex)
-            topUpLoop()
-        } else if let rest = tail {
-            clearLoops()
-            segment = rest
-            delegate?.audioOutputDidFinishLoops()
-            schedulePreload()
-        } else if loop?.hasRenderedEverything == true {
-            scheduleLoopFinish()
-        }
+        guard let next = queuedLoop else { return }
+        queuedLoop = nil
+        loop = next
+        loopIndex = (loopIndex + 1) % max(1, loopPlans.count)
+        delegate?.audioOutputDidStartLoop(at: loopIndex)
+        topUpLoop()
     }
 
-    /// Before playback restarts from a position (seek, pause, speed or device change, new loops): a region or the rest
-    /// of the item that playback has already reached becomes the playing one.
+    /// Before playback restarts from a position (seek, pause, speed or device change, new loops): the next region, if
+    /// playback has already reached it, becomes the playing one.
     func settleLoops(at time: AVAudioFramePosition) {
-        while loop != nil {
-            if let next = queuedLoop, let first = next.steps.first, time >= first.timelineStart {
-                advanceLoops()
-            } else if let rest = tail, time >= rest.timelineStart {
-                advanceLoops()
-            } else {
-                return
-            }
+        while loop != nil, let next = queuedLoop, let first = next.steps.first, time >= first.timelineStart {
+            advanceLoops()
         }
-    }
-
-    /// The last region ended with the item: report it once it has been heard (after the output latency, the
-    /// time-pitch buffer if in use, and a margin for the I/O buffer), so stopping doesn't clip the end.
-    func scheduleLoopFinish() {
-        guard loopFinishTask == nil else { return }
-        guard !graph.isOffline else { return finishLoopsWithItem() }
-        let latency = graph.outputLatency + (graph.usesTimePitch ? 0.15 : 0.05)
-        loopFinishTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(latency)) } catch { return }
-            self?.finishLoopsWithItem()
-        }
-    }
-
-    /// The last region ended with the item: the loops are done and so is the item (Play starts it again, from its
-    /// start, without loops).
-    func finishLoopsWithItem() {
-        loopFinishTask = nil
-        guard loop != nil else { return }
-        haltPlayer()
-        clearLoops()
-        segment = nil
-        hasFinished = true
-        stopRendering()
-        pausedSampleTime = 0
-        delegate?.audioOutputDidFinishLoops()
-        delegate?.audioOutputDidFinishItem(startedNext: false)
     }
 
     var loopTiming: LoopSchedule.Timing {
         let sampleRate = graph.sampleRate
-        return .init(pauseFramesPerSecond: sampleRate * Double(rate),
+        return .init(pauseFramesPerSecond: sampleRate * Double(appliedRate),
                      pauseChunk: AVAudioFramePosition((sampleRate * AudioEngineGraph.silenceChunk).rounded()))
     }
 
