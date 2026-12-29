@@ -22,21 +22,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         default: break
         }
         #endif
-        showWindow()
+        makeWindow()
         Task {
-            await model.start(opening: pendingFolder)
+            await model.start(opening: pendingFolder) { [weak self] in self?.showWindow() }
             pendingFolder = nil
             started = true
         }
     }
 
     /// The one window (docs/design/v2-simple.md §1), in AppKit: a SwiftUI window would work out its whole content's size
-    /// limits again on every change (§8). It keeps the frame the window had (the same autosave name as before).
-    private func showWindow() {
+    /// limits again on every change (§8). It keeps the frame the window had (the same autosave name as before). It's
+    /// shown once the sidebar's saved reads are in (``showWindow()``).
+    private func makeWindow() {
         NSWindow.allowsAutomaticWindowTabbing = false // one window: no tab items in the menus
+        // Deferred: nothing is drawn for it until it's shown, so its first frame (with the saved reads) is drawn once.
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 692),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true
         )
         window.identifier = NSUserInterfaceItemIdentifier("main") // the key monitor and the window lookups go by it
         window.title = "" // the selected folder's name once there is one, never the app's (the HIG)
@@ -51,10 +53,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if window.frame.width < 900 || window.frame.height < 600 { // a saved frame from elsewhere never goes below it
             window.setContentSize(NSSize(width: max(window.frame.width, 900), height: max(window.frame.height, 600)))
         }
-        window.makeKeyAndOrderFront(nil)
         self.window = window
-        primeMenuSearch()
         model.browser.follow(model.player)
+    }
+
+    /// Shows the window, its first frame with the sidebar's tree and the list from the saved reads (decision 45).
+    private func showWindow() {
+        guard let window, !window.isVisible else { return }
+        window.makeKeyAndOrderFront(nil)
+        primeMenuSearch()
         // The saved state was damaged and set aside: said once, at launch (§3).
         if model.store.recoveredFromDamage {
             let alert = NSAlert()

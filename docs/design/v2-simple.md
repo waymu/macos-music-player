@@ -422,6 +422,9 @@ on mbp2, measured at the gate.
 | No main-thread stall > 16 ms, from the first idle after launch (the first layout counts toward launch) | Every action ≤ 16 ms, at p90 and max, with no exceptions: loop jumps, double-clicks on a loop's line, the Loops switch, file changes (Next, Previous, a double-click, the next file starting by itself) and selecting a folder. Gate step: the self-driving action probe on the Release build (the app posts its own key and mouse events; each run-loop busy period is timed; no XCTest, whose accessibility queries stall the app by themselves). The hang watchdog (`-SMPHangWatchdog 16`) logs stalls in the soak; it samples every 100 ms, so it can miss short ones |
 
 How the app keeps to them:
+- at launch the window shows once the sidebar folders' saved lists are in (at most 100 ms after the start; at once
+  without them), so its first frame has the tree and the list and their first layout is launch's; the last file is
+  restored meanwhile, as soon as it's ready;
 - folders are read off the main thread, cancellably, and the list fills in batches; each read is saved, and the next
   one re-reads only the folders whose date changed;
 - the audio graph is made off the main thread, and audio I/O runs in 128-frame cycles, so the player's stops and starts

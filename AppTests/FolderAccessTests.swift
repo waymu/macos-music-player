@@ -390,6 +390,40 @@ struct FolderAccessTests {
         #expect(after.tracks.count == 2)
     }
 
+    /// Decision 45: the window shows once the sidebar folders' saved reads are shown, so its first frame has the tree and
+    /// the list; with no saved read (or one that can't be read), at once.
+    @Test func aMissingSavedReadDoesntHoldTheWindow() async throws {
+        let folder = try makeFolder(["Lesson 1/01.mp3"])
+        let listings = FileManager.default.temporaryDirectory.appending(path: "Listings-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: listings, withIntermediateDirectories: true)
+        defer { for url in [folder, listings] { try? FileManager.default.removeItem(at: url) } }
+        let store = StateStore(fileURL: nil)
+        let bookmark = try folder.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+        store.update { $0.folders = [SidebarFolder(path: folder.libraryPath, bookmark: bookmark)] }
+        func launch() async -> (FolderBrowser, Duration) {
+            let browser = FolderBrowser(store: store, listings: listings)
+            browser.holdReads()
+            browser.restore()
+            let started = ContinuousClock.now
+            await browser.savedReadsShown(within: .seconds(10))
+            return (browser, ContinuousClock.now - started)
+        }
+
+        let (first, firstWait) = await launch()
+        #expect(firstWait < .seconds(1) && first.roots.first?.scan == nil, "no saved read: at once")
+        first.releaseReads()
+        await waitUntil { first.tracks.count == 1 }
+        let saved = try FileManager.default.contentsOfDirectory(at: listings, includingPropertiesForKeys: nil)
+        #expect(saved.count == 1, "the read was saved")
+
+        let (second, _) = await launch()
+        #expect(second.roots.first?.scan != nil && second.tracks.count == 1, "the saved read is shown when it returns")
+
+        for file in saved { try Data("not a listing".utf8).write(to: file) }
+        let (third, thirdWait) = await launch()
+        #expect(thirdWait < .seconds(1) && third.roots.first?.scan == nil, "a damaged saved read: at once, nothing shown")
+    }
+
     /// While a folder's first read is under way, "Reading…" shows above the list and the list starts 2 pt below it; then
     /// the list goes back up. The list's two tops are never required at once (no constraint conflict).
     @Test func theReadingLineMovesTheListDownAndBack() async throws {

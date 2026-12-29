@@ -92,6 +92,8 @@ final class FolderBrowser {
     /// While reads are held (launch, until the last file is restored): the sidebar folders waiting to be read.
     @ObservationIgnored private var heldReads: Set<Root.ID>?
     @ObservationIgnored private var readsStartedWaiters: [CheckedContinuation<Void, Never>] = []
+    /// Launch: the saved reads being shown (``savedReadsShown(within:)``).
+    @ObservationIgnored private var savedShows: [Task<Void, Never>] = []
 
     init(store: StateStore, listings: URL? = nil) {
         self.store = store
@@ -239,6 +241,26 @@ final class FolderBrowser {
         let waiters = readsStartedWaiters
         readsStartedWaiters = []
         for waiter in waiters { waiter.resume() }
+    }
+
+    /// Launch: returns once the sidebar folders' saved reads have been shown (their trees and the selected list), so the
+    /// window's first frame has them (decision 45); after `limit` at most (a slow disk), at once without any (no saved
+    /// read, or one that couldn't be read).
+    func savedReadsShown(within limit: Duration) async {
+        let shows = savedShows
+        savedShows = []
+        guard !shows.isEmpty else { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let once = ResumeOnce(continuation)
+            Task {
+                for show in shows { await show.value }
+                once.resume()
+            }
+            Task {
+                try? await Task.sleep(for: limit)
+                once.resume()
+            }
+        }
     }
 
     /// Returns once reads aren't held (at once, unless at launch).
@@ -416,7 +438,8 @@ final class FolderBrowser {
         if roots[index].scan == nil, cacheReads[id] == nil, let cache {
             let load = Task.detached(priority: .userInitiated) { FolderListing.cachedScan(of: url, in: cache) }
             cacheReads[id] = load
-            Task { await showSaved(load, for: id) }
+            let show = Task { await showSaved(load, for: id) }
+            if heldReads != nil { savedShows.append(show) }
         }
         if heldReads != nil {
             heldReads?.insert(id)
@@ -539,5 +562,20 @@ final class FolderBrowser {
             let files = (try? FileManager.default.contentsOfDirectory(at: listings, includingPropertiesForKeys: nil)) ?? []
             for file in files where !kept.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
         }
+    }
+}
+
+/// Resumes a continuation the first time it's asked to (a wait that ends with whichever comes first).
+@MainActor
+private final class ResumeOnce {
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    init(_ continuation: CheckedContinuation<Void, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume() {
+        continuation?.resume()
+        continuation = nil
     }
 }
