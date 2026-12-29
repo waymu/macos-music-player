@@ -26,6 +26,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func loadView() {
+        SymbolImage.warm(images: FolderCell.symbols)
         outline.style = .sourceList
         outline.headerView = nil
         outline.floatsGroupRows = false
@@ -290,6 +291,8 @@ private final class FolderCell: NSTableCellView {
     private static let folder = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
     private static let missing = NSImage(systemSymbolName: "questionmark.folder", accessibilityDescription: nil)
     private static let speaker = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: nil)
+    /// Made ahead, off the main thread, for the window's first frame (``SymbolImage/warm(images:)``).
+    static var symbols: [NSImage] { [folder, missing, speaker].compactMap { $0 } }
 
     private let icon = NSImageView()
     private let name = NSTextField(labelWithString: "")

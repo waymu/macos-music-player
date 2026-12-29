@@ -66,6 +66,8 @@ final class PracticeBarController: NSViewController {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func loadView() {
+        // Made ahead, off the main thread, for the window's first frame (Pause's too, for the first press).
+        SymbolImage.warm(images: (transport.buttons + [slower, faster]).compactMap(\.image) + [speaker.image, Transport.image("pause.fill", title: "", style: .title2)].compactMap { $0 })
         let bar = BarBackground()
         view = bar
         for part in [full, empty] {
