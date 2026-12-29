@@ -9,8 +9,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var model = AppModel()
     let sidebar = SidebarState()
     private var window: NSWindow?
-    /// The model has started: a folder opened now opens at once.
-    private var started = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installKeyMonitor()
@@ -26,7 +24,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             await model.start(opening: pendingFolder) { [weak self] in self?.showWindow() }
             pendingFolder = nil
-            started = true
         }
     }
 
@@ -87,7 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A folder dropped on the Dock icon opens like Open Folder… (files are ignored: the app plays folders).
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let folder = urls.first(where: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }) else { return }
-        if started { model.open(folder) } else { pendingFolder = folder }
+        // Once the start has begun, at once: a folder opened while it restores the last file isn't left pending.
+        if model.started { model.open(folder) } else { pendingFolder = folder }
     }
 
     /// The window's height at first (no saved frame yet): 692 pt, or what the screen leaves beside the menu bar and the
@@ -96,7 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         max(600, min(692, visible ?? 692))
     }
 
-    /// A folder opened before the model started.
+    /// A folder opened before the model's start began.
     var pendingFolder: URL?
 
     /// Keys handled before AppKit's menu search, in the main window: Space plays or pauses even when the track list

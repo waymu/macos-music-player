@@ -390,6 +390,22 @@ struct FolderAccessTests {
         #expect(after.tracks.count == 2)
     }
 
+    /// A folder dropped on the app while it's starting (restoring the last file) is added, not left pending.
+    @Test func aFolderOpenedWhileStartingIsAdded() async throws {
+        let folder = try makeFolder(["01.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var environment = LaunchEnvironment()
+        environment.usesEphemeralState = true
+        let app = AppModel(environment: environment)
+        let delegate = AppDelegate()
+        delegate.model = app
+        let starting = Task { await app.start() }
+        await waitUntil { app.started }
+        delegate.application(NSApp, open: [folder])
+        await starting.value
+        #expect(app.browser.roots.map(\.id) == [folder.libraryPath] && delegate.pendingFolder == nil)
+    }
+
     /// Decision 45: the window shows once the sidebar folders' saved reads are shown, so its first frame has the tree and
     /// the list; with no saved read (or one that can't be read), at once.
     @Test func aMissingSavedReadDoesntHoldTheWindow() async throws {
