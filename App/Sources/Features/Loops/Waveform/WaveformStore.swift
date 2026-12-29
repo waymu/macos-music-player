@@ -19,14 +19,24 @@ final class WaveformStore {
     }
 
     /// A file as the folder read found it (its path and size): a file read again with another size gets its waveform
-    /// loaded again. No `stat` on the main actor (§8); the analyzer checks the file's date against its disk cache.
+    /// loaded again. No `stat` on the main actor (§8); the analyzer checks the file's date against its disk cache. Keys
+    /// are the same file by its ``Track/id`` (NFC), not its URL: the last file restored from its saved path and the
+    /// same file in its folder's list (a name stored decomposed on disk) are one waveform.
     struct Key: Hashable {
         let url: URL
         let size: Int64?
+        private let id: Track.ID
 
         init(_ track: Track) {
             url = track.url
             size = track.size
+            id = track.id
+        }
+
+        static func == (lhs: Key, rhs: Key) -> Bool { lhs.id == rhs.id && lhs.size == rhs.size }
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(id)
+            hasher.combine(size)
         }
     }
 

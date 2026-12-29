@@ -59,6 +59,45 @@ struct PlayerControllerTests {
         #expect(h.player.currentTrack == h.tracks[3], "an unknown file changes nothing")
     }
 
+    /// Decision 45: the last file is restored on its own, before its folder is listed. The list joins it without
+    /// touching it; Next, Previous and the file's end wait for a list that holds it (or the final one), then happen.
+    @Test func aRestoredFileWaitsForItsListToMove() {
+        let h = PlayerHarness.make(trackCount: 4)
+        h.player.restore(h.tracks[1], at: 42)
+        #expect(h.player.currentTrack == h.tracks[1] && h.player.files == [h.tracks[1]])
+        #expect(!h.player.isPlaying && h.fake.currentTime == 42, "paused at its place")
+        #expect(h.player.hasNext, "Next isn't dimmed while the list is awaited")
+        h.player.next()
+        h.player.next()
+        #expect(h.player.currentTrack == h.tracks[1] && h.fake.loadCount == 1, "Next waits")
+        h.player.updateFiles([h.tracks[0], h.tracks[3]], isFinal: false)
+        #expect(h.player.isWaitingForList, "a cached list without the file (made since): the read one decides")
+        h.player.updateFiles(h.tracks)
+        #expect(!h.player.isWaitingForList && h.player.currentTrack == h.tracks[3], "both presses, once it came")
+        #expect(!h.player.isPlaying, "keeping the play/pause state")
+
+        // The list joins without a load: same file, same place, the next one ready.
+        let quiet = PlayerHarness.make(trackCount: 4)
+        quiet.player.restore(quiet.tracks[2], at: 42)
+        quiet.player.updateFiles(quiet.tracks, isFinal: false)
+        #expect(quiet.player.currentIndex == 2 && quiet.fake.loadCount == 1 && quiet.fake.currentTime == 42)
+        #expect(!quiet.player.isWaitingForList && quiet.fake.nextURL == quiet.url(3))
+
+        // Previous in its first seconds goes back once the list came; the end, playing, plays on into the next file.
+        let back = PlayerHarness.make(trackCount: 4)
+        back.player.restore(back.tracks[2], at: 1)
+        back.player.previous()
+        back.player.updateFiles(back.tracks)
+        #expect(back.player.currentTrack == back.tracks[1])
+        let end = PlayerHarness.make(trackCount: 4)
+        end.player.restore(end.tracks[2], at: 170)
+        end.player.togglePlayPause()
+        end.fake.finishItem()
+        #expect(end.player.currentTrack == end.tracks[2] && !end.player.isPlaying && end.fake.currentTime == 0, "stopped at its start meanwhile")
+        end.player.updateFiles(end.tracks, isFinal: false)
+        #expect(end.player.currentTrack == end.tracks[3] && end.player.isPlaying)
+    }
+
     @Test func nextKeepsThePlayStateAndDoesNothingOnTheLastFile() {
         let h = PlayerHarness.make(trackCount: 3)
         h.player.play(h.tracks, startingAt: 0)

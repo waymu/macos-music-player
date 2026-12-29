@@ -329,7 +329,11 @@ On a relaunch, the app comes back exactly where you left off:
 - **The sidebar:** your folders (security-scoped bookmarks) and which folders are open.
 - **The selected folder** and where the list was scrolled.
 - **The queue's folder, the track and the place in it.** The app reopens there, paused; it never starts playing by
-  itself. With Loops on, it reopens at the loop you were in (or the track's first loop), ready to practise.
+  itself. With Loops on, it reopens at the loop you were in (or the track's first loop), ready to practise. The track
+  comes back first, straight from what was saved, before any folder is read, however big the sidebar folders are:
+  its name, place, waveform and loops show, and Play works. The queue's list joins it when it comes (the cached list,
+  then the one read), leaving the track and its place as they are. Next and Previous pressed before then (and the
+  track's end) wait for the list, then happen. A track that's gone isn't restored, without a message.
 - **Each file's loops and loop settings, and its Loops switch,** and the values new loops start with. Saved in one
   small file in the app's container (State-2.1.json). If
   a course folder is moved, a file's loops follow it by file name and size.
@@ -399,6 +403,7 @@ on mbp2, measured at the gate.
 
 | Budget | How it's measured |
 |---|---|
+| Relaunch to the last track restored ≤ 0.5 s, whatever the size of the sidebar folders (its name, place, waveform and loops showing, Play working) | Probe row: relaunch with the tests session's Documents-like fixture (~100k folders, ~1M files, ~1k audio) in the sidebar, cold and warm; the app's log line "Restored the last file N ms after launch (loading it: N ms)" (from the app's models being made), with the window's first frame from the launch test |
 | Cold launch to a usable window < 0.5 s, also with several sidebar folders | Opt-in UI perf test `PracticePerfTests.testColdLaunch` (`SMP_PERF=1`, `XCTApplicationLaunchMetric`, median of 5, on its own scratch state with the course in the sidebar); gate step: the Release app's first window with several sidebar folders, median of 5 |
 | 1,000 files nested in about 100 folders listed < 100 ms (warm); 10,000 within 1 s, rows appearing as they're found | Opt-in core perf tests on the recursive scanner (made in a temporary folder). Gate step: drop `Big` and `Huge` (`FIXTURE_BIG=1` / `FIXTURE_HUGE=1 scripts/make-fixtures.sh`) on the running app and read its log line "Listed N files in N ms (N folders at the top)" |
 | Selecting a folder never stalls the main thread > 16 ms | The scan runs off the main thread, is cancelled when its folder is read again, and hands rows over in batches. Gate step: the action probe selects folders (below) |
