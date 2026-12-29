@@ -101,11 +101,19 @@ public final class AudioEngine: AudioOutput {
     /// that time on it; returns once it's ready. Safe to call again, also while one is being made.
     public func prepare() async {
         guard builtGraph == nil else { return }
-        let making = graphMaking ?? Task.detached(priority: .userInitiated) { AudioEngineGraph.makeParts() }
-        graphMaking = making
+        startPreparing()
+        guard let making = graphMaking else { return }
         let parts = await making.value
         graphMaking = nil
         if builtGraph == nil { adopt(AudioEngineGraph(parts), madeOnMainThread: false) }
+    }
+
+    /// Starts making the audio graph off the main thread now, without waiting for it: as the app starts, before its
+    /// window is made, so the audio units' loading (which holds the dynamic loader's lock, ~15–30 ms) is over by the time
+    /// the window shows (decision 45). ``prepare()`` then waits for the same one.
+    public func startPreparing() {
+        guard builtGraph == nil, graphMaking == nil else { return }
+        graphMaking = Task.detached(priority: .userInitiated) { AudioEngineGraph.makeParts() }
     }
 
     private func adopt(_ graph: AudioEngineGraph, madeOnMainThread: Bool) {
