@@ -7,8 +7,6 @@ public struct LoopSection: Identifiable, Hashable, Codable, Sendable {
     public static let pauseRange: ClosedRange<TimeInterval> = 0...60
 
     public var id: UUID
-    /// Optional user label; `nil` means unnamed (the UI shows "Loop N").
-    public var name: String?
     /// Start ("A") in seconds.
     public var start: TimeInterval
     /// End ("B") in seconds.
@@ -20,10 +18,9 @@ public struct LoopSection: Identifiable, Hashable, Codable, Sendable {
     /// A turned-off loop keeps its settings but playback skips it (v1.1.1). Saved loops without the field are on.
     public var isEnabled: Bool
 
-    public init(id: UUID = UUID(), name: String? = nil, start: TimeInterval, end: TimeInterval, repeatCount: Int? = 3,
+    public init(id: UUID = UUID(), start: TimeInterval, end: TimeInterval, repeatCount: Int? = 3,
                 pauseBetweenRepeats: TimeInterval = 0, isEnabled: Bool = true) {
         self.id = id
-        self.name = name
         self.start = start
         self.end = end
         self.repeatCount = repeatCount
@@ -32,13 +29,12 @@ public struct LoopSection: Identifiable, Hashable, Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, start, end, repeatCount, pauseBetweenRepeats, isEnabled
+        case id, start, end, repeatCount, pauseBetweenRepeats, isEnabled
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
-        name = try container.decodeIfPresent(String.self, forKey: .name)
         start = try container.decode(TimeInterval.self, forKey: .start)
         end = try container.decode(TimeInterval.self, forKey: .end)
         repeatCount = try container.decodeIfPresent(Int.self, forKey: .repeatCount)
@@ -64,8 +60,6 @@ public struct LoopSection: Identifiable, Hashable, Codable, Sendable {
         copy.end = b
         copy.repeatCount = repeatCount.map { min(max($0, Self.repeatCountRange.lowerBound), Self.repeatCountRange.upperBound) }
         copy.pauseBetweenRepeats = min(max(pauseBetweenRepeats, Self.pauseRange.lowerBound), Self.pauseRange.upperBound)
-        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
-        copy.name = trimmed?.isEmpty == false ? trimmed : nil
         return copy
     }
 }
@@ -147,7 +141,7 @@ public struct TrackLoops: Hashable, Codable, Sendable {
 
     /// Adds or replaces a section (matched by id), normalizing it for `duration`.
     ///
-    /// When an existing section keeps its start and end (e.g. only renamed), its range is left as is, so a
+    /// When an existing section keeps its start and end (e.g. only its plays changed), its range is left as is, so a
     /// loop beyond the end of a file that got shorter isn't silently moved.
     public mutating func upsert(_ section: LoopSection, duration: TimeInterval) {
         var normalized = section.normalized(duration: duration)

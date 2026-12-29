@@ -24,7 +24,6 @@ struct TrackLoopsTests {
         let counts = LoopSection(start: 0, end: 5, repeatCount: 500, pauseBetweenRepeats: -3).normalized(duration: 180)
         #expect(counts.repeatCount == 99)
         #expect(counts.pauseBetweenRepeats == 0)
-        #expect(LoopSection(name: "  ", start: 0, end: 5).normalized(duration: 180).name == nil)
     }
 
     @Test func playbackSectionLookup() {
@@ -85,8 +84,8 @@ struct TrackLoopsTests {
 @MainActor
 @Suite("A-B repeat playback")
 struct LoopPlaybackTests {
-    let verse = LoopSection(name: "Verse", start: 10, end: 20, repeatCount: 2, pauseBetweenRepeats: 1)
-    let chorus = LoopSection(name: "Chorus", start: 40, end: 50, repeatCount: 3)
+    let verse = LoopSection(start: 10, end: 20, repeatCount: 2, pauseBetweenRepeats: 1)
+    let chorus = LoopSection(start: 40, end: 50, repeatCount: 3)
 
     func twoSections(pause: TimeInterval = 3) -> TrackLoops {
         TrackLoops(sections: [verse, chorus], pauseBetweenSections: pause)
@@ -351,9 +350,9 @@ struct LoopPlaybackTests {
     /// loops; a loop that's off is skipped with no pause for it.
     @Test func threeLoopsThreePlaysOneSecondTwoSeconds() async throws {
         let h = PlayerHarness.make()
-        let x = LoopSection(name: "X", start: 10, end: 14, repeatCount: 3, pauseBetweenRepeats: 1)
-        let y = LoopSection(name: "Y", start: 20, end: 24, repeatCount: 3, pauseBetweenRepeats: 1)
-        let z = LoopSection(name: "Z", start: 30, end: 34, repeatCount: 3, pauseBetweenRepeats: 1)
+        let x = LoopSection(start: 10, end: 14, repeatCount: 3, pauseBetweenRepeats: 1)
+        let y = LoopSection(start: 20, end: 24, repeatCount: 3, pauseBetweenRepeats: 1)
+        let z = LoopSection(start: 30, end: 34, repeatCount: 3, pauseBetweenRepeats: 1)
         h.player.setLoops(TrackLoops(sections: [z, x, y], pauseBetweenSections: 2), for: h.ids[0])
         h.player.play(h.tracks)
         var regions: [LoopRegion?] = [h.fake.loopRegion]
@@ -382,7 +381,7 @@ struct LoopPlaybackTests {
 
     @Test func playbackSkipsALoopThatIsOff() async throws {
         let h = PlayerHarness.make()
-        var bridge = LoopSection(name: "Bridge", start: 25, end: 30, repeatCount: 2)
+        var bridge = LoopSection(start: 25, end: 30, repeatCount: 2)
         bridge.isEnabled = false
         h.player.setLoops(TrackLoops(sections: [verse, bridge, chorus], pauseBetweenSections: 3), for: h.ids[0])
         h.player.play(h.tracks)
@@ -397,7 +396,7 @@ struct LoopPlaybackTests {
 
     @Test func playingALoopThatIsOffTurnsItOn() async throws {
         let h = PlayerHarness.make()
-        var bridge = LoopSection(name: "Bridge", start: 25, end: 30)
+        var bridge = LoopSection(start: 25, end: 30)
         bridge.isEnabled = false
         h.player.setLoops(TrackLoops(sections: [verse, bridge]), for: h.ids[0])
         h.player.play(h.tracks)
