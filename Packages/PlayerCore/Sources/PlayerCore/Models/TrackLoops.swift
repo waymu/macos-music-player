@@ -46,8 +46,6 @@ public struct LoopSection: Identifiable, Hashable, Codable, Sendable {
         isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
     }
 
-    public var length: TimeInterval { end - start }
-
     public func contains(_ time: TimeInterval) -> Bool { time >= start && time < end }
 
     /// A copy with A/B ordered, clamped to `0...duration`, at least ``minimumLength`` long, and with

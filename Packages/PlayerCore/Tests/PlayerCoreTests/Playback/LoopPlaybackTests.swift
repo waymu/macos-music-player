@@ -18,7 +18,7 @@ struct TrackLoopsTests {
         let beyond = LoopSection(start: 175, end: 400).normalized(duration: 180)
         #expect(beyond.end == 180)
         let tiny = LoopSection(start: 10, end: 10.1).normalized(duration: 180)
-        #expect(tiny.length == LoopSection.minimumLength)
+        #expect(tiny.end - tiny.start == LoopSection.minimumLength)
         let atEnd = LoopSection(start: 180, end: 180).normalized(duration: 180)
         #expect(atEnd.start == 179.5 && atEnd.end == 180)
         let counts = LoopSection(start: 0, end: 5, repeatCount: 500, pauseBetweenRepeats: -3).normalized(duration: 180)

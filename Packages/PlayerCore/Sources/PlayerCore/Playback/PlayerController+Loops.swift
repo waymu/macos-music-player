@@ -233,7 +233,7 @@ extension PlayerController {
             return
         }
         let position = output.currentTime
-        if let index = loops.indexOfSection(containing: position) ?? loops.indexOfSection(startingAfter: position) {
+        if let index = loops.indexOfSection(forPlaybackFrom: position) {
             activateLoop(at: index, of: loops, from: position)
         } else {
             activateLoop(at: 0, of: loops, from: loops.sections[0].start)
