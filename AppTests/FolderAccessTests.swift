@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import PlayerCore
 import Testing
 @testable import ABLoopPlayer
@@ -365,5 +366,51 @@ struct FolderAccessTests {
         #expect(after.queueFolder == folder.appending(path: "Lesson 2").libraryPath)
         let queue = await after.tracks(inFolder: after.queueFolder ?? "")
         #expect(queue.map(\.id) == [folder.appending(path: "Lesson 2/01.mp3").libraryPath])
+    }
+
+    /// Decision 45: at launch the last file is back, paused at its place, before its sidebar folder has been read (a
+    /// folder like Documents takes seconds); the queue's list joins it once the read is done, the file and place kept.
+    @Test func theLastFileIsRestoredBeforeTheListingFinishes() async throws {
+        let folder = try makeFolder([])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["01 Intro.wav", "02 At the Station.wav", "03 Hotel.wav"] { try writeSilence(to: folder.appending(path: name)) }
+        let last = folder.appending(path: "02 At the Station.wav").libraryPath
+        var environment = LaunchEnvironment()
+        environment.usesEphemeralState = true
+        let app = AppModel(environment: environment)
+        let bookmark = try folder.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+        app.store.update {
+            $0.folders = [SidebarFolder(path: folder.libraryPath, bookmark: bookmark)]
+            $0.queueFolder = folder.libraryPath
+            $0.lastFile = last
+            $0.lastPosition = 0.5
+        }
+        let listing = DispatchSemaphore(value: 0)
+        defer { listing.signal() }
+        app.browser.read = { url, progress in
+            _ = listing.wait(timeout: .now() + 10)
+            return FolderListing.scan(url, progress: progress)
+        }
+        await app.start()
+        #expect(app.browser.tracks.isEmpty && app.browser.isReading, "the folder's still being read")
+        #expect(app.player.currentTrack?.id == last && app.player.isWaitingForList)
+        #expect(!app.player.isPlaying && abs(app.player.currentTime - 0.5) < 0.05, "paused at its place")
+        listing.signal()
+        await waitUntil { !app.player.isWaitingForList }
+        #expect(app.player.files.map(\.name) == ["01 Intro", "02 At the Station", "03 Hotel"])
+        #expect(app.player.currentIndex == 1 && abs(app.player.currentTime - 0.5) < 0.05, "the file and its place kept")
+    }
+
+    /// A short silent WAV, so the engine opens it.
+    private func writeSilence(to url: URL) throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
+        buffer.frameLength = buffer.frameCapacity
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+        ]
+        try AVAudioFile(forWriting: url, settings: settings).write(from: buffer)
     }
 }

@@ -39,10 +39,12 @@ public final class PlayerController {
     public internal(set) var currentLoops: TrackLoops?
     /// What the loop system is doing for the current file.
     public internal(set) var loopState: LoopPlaybackState = .inactive
+    /// The last file was restored on its own at launch, and its folder's list hasn't come yet (``restore(_:at:)``).
+    public private(set) var isWaitingForList = false
 
     public var currentTrack: Track? { currentIndex.map { files[$0] } }
-    /// Whether there's a file after the current one (Next is dimmed on the last file).
-    public var hasNext: Bool { currentIndex.map { $0 + 1 < files.count } ?? false }
+    /// Whether there's a file after the current one (Next is dimmed on the last file; not while the list is awaited).
+    public var hasNext: Bool { isWaitingForList || currentIndex.map { $0 + 1 < files.count } ?? false }
 
     /// Position in the current file, in seconds. Not observable.
     public var currentTime: TimeInterval { isLoaded ? output.currentTime : 0 }
@@ -70,6 +72,10 @@ public final class PlayerController {
     /// The index in ``files`` handed to the output for a gapless transition.
     @ObservationIgnored private var scheduledNextIndex: Int?
     @ObservationIgnored private var positionSaveTask: Task<Void, Never>?
+    /// While waiting for the list: Next (+1) and Previous (−1) presses to make when it comes.
+    @ObservationIgnored private var movesWhileWaiting = 0
+    /// While waiting for the list: the file played to its end (the move to the next file waits too).
+    @ObservationIgnored private var endedWhileWaiting = false
 
     public init(output: any AudioOutput, store: StateStore, outputRoute: @escaping @MainActor () -> OutputRoute = AudioDevices.currentRoute) {
         self.output = output
@@ -89,6 +95,7 @@ public final class PlayerController {
     public func play(_ files: [Track], startingAt index: Int = 0) {
         guard files.indices.contains(index) else { return }
         savePosition()
+        stopWaitingForList()
         self.files = files
         currentIndex = index
         prepareCurrent(autoplay: true, startAt: 0)
@@ -98,19 +105,32 @@ public final class PlayerController {
     /// starts playing by itself.
     public func load(_ files: [Track], current id: Track.ID, at position: TimeInterval) {
         guard let index = files.firstIndex(where: { $0.id == id }) else { return }
+        stopWaitingForList()
         self.files = files
         currentIndex = index
         prepareCurrent(autoplay: false, startAt: position, skipsUnplayable: false)
     }
 
-    /// The queue's folder was read again: new and removed files are taken in, the current one keeps playing. If the
-    /// current file is gone from the folder, the queue is left as it is.
-    public func updateFiles(_ files: [Track]) {
+    /// The last file at launch, before its folder is listed (decision 45): the queue is this file alone, paused at
+    /// `position`, until ``updateFiles(_:isFinal:)`` brings the folder's list. Next, Previous and the file's end wait
+    /// for that list, then happen. It never starts playing by itself.
+    public func restore(_ track: Track, at position: TimeInterval) {
+        load([track], current: track.id, at: position)
+        isWaitingForList = true
+    }
+
+    /// The queue's folder was read again (or, for a restored file, listed: the cached list, then the read one, which
+    /// is final): new and removed files are taken in, the current one keeps playing. If the current file is gone from
+    /// the folder, the queue is left as it is.
+    public func updateFiles(_ files: [Track], isFinal: Bool = true) {
         // By path: a current file re-exported meanwhile (another size) is still the same file.
-        guard let current = currentTrack, let index = files.firstIndex(where: { $0.id == current.id }), files != self.files else { return }
-        self.files = files
-        currentIndex = index
-        updateNextItem()
+        let index = currentTrack.flatMap { current in files.firstIndex { $0.id == current.id } }
+        if let index, files != self.files {
+            self.files = files
+            currentIndex = index
+            updateNextItem()
+        }
+        if isWaitingForList, index != nil || isFinal { makeMovesWhileWaiting() }
     }
 
     /// The queue's sidebar folder was moved or renamed while the app was open (its bookmark followed it): the same files,
@@ -134,6 +154,7 @@ public final class PlayerController {
     /// Plays the current file. One that isn't loaded (it failed before, or playback stopped after it) is loaded again.
     public func resume() {
         guard currentIndex != nil else { return }
+        endedWhileWaiting = false // played again: the list doesn't move it on
         guard isLoaded else { return prepareCurrent(autoplay: true, startAt: 0) }
         playOutput()
     }
@@ -149,6 +170,7 @@ public final class PlayerController {
 
     /// The next file, keeping the play/pause state. Nothing after the last file.
     public func next() {
+        if isWaitingForList { return waitToMove(by: 1) }
         guard let index = currentIndex, index + 1 < files.count else { return }
         currentIndex = nextIndex(after: index)
         prepareCurrent(autoplay: isPlaying, startAt: 0)
@@ -170,6 +192,7 @@ public final class PlayerController {
                 return seek(to: 0)
             }
         }
+        if isWaitingForList { return waitToMove(by: -1) }
         guard let previous = files[..<index].lastIndex(where: { !unplayable.contains($0.id) }) else { return seek(to: 0) }
         currentIndex = previous
         prepareCurrent(autoplay: isPlaying, startAt: 0)
@@ -180,6 +203,7 @@ public final class PlayerController {
     /// plays to its end.
     public func seek(to time: TimeInterval) {
         guard isLoaded else { return }
+        endedWhileWaiting = false
         let target = min(max(0, time), duration)
         if !seekLoops(to: target) { output.seek(to: target) }
         clock.seekRevision += 1
@@ -299,6 +323,46 @@ public final class PlayerController {
         stopPeriodicPositionSaving()
     }
 
+    // MARK: Waiting for the list (a restored file)
+
+    /// Next or Previous before the list came: made when it comes, as many as were pressed.
+    private func waitToMove(by step: Int) {
+        movesWhileWaiting += step
+        Log.playback.info("\(step > 0 ? "Next" : "Previous", privacy: .public) waits for the folder's list")
+    }
+
+    /// The list came (or the final one came without the file): the presses meanwhile happen now, in one move, keeping
+    /// the play/pause state; a file that ended meanwhile (and was left where it stopped) moves on to the next one.
+    private func makeMovesWhileWaiting() {
+        // Only the end, no press since: it plays on into the next file, as it would have.
+        let ended = endedWhileWaiting && movesWhileWaiting == 0
+        let moves = ended ? 1 : movesWhileWaiting
+        stopWaitingForList()
+        guard moves != 0, let index = currentIndex else { return }
+        var target = index
+        if moves > 0 {
+            for _ in 0..<moves where target + 1 < files.count { target = nextIndex(after: target) }
+        } else {
+            for _ in 0..<(-moves) {
+                guard let previous = files[..<target].lastIndex(where: { !unplayable.contains($0.id) }) else { break }
+                target = previous
+            }
+        }
+        guard target != index else {
+            // Nothing before it: Previous restarts the file. (Nothing after it: it stays, as on the last file.)
+            if moves < 0 { seek(to: 0) }
+            return
+        }
+        currentIndex = target
+        prepareCurrent(autoplay: isPlaying || ended, startAt: 0)
+    }
+
+    private func stopWaitingForList() {
+        if isWaitingForList { isWaitingForList = false }
+        movesWhileWaiting = 0
+        endedWhileWaiting = false
+    }
+
     /// Tells the output which file follows the current one, for a gapless transition: the next one, unless it can't
     /// be played or has loops on (those start through ``prepareCurrent(autoplay:startAt:skipsUnplayable:)``).
     func updateNextItem() {
@@ -322,6 +386,12 @@ public final class PlayerController {
     /// paused at its start, so Play starts it again.
     func finishCurrentItem() {
         loopState = .inactive
+        if isWaitingForList {
+            // It stops on it at its start, as on a last file, until the list says what's next: then that plays.
+            prepareCurrent(autoplay: false, startAt: 0, skipsUnplayable: false)
+            endedWhileWaiting = true
+            return
+        }
         guard let index = currentIndex, index + 1 < files.count else {
             Log.playback.notice("Reached the end of the folder")
             return prepareCurrent(autoplay: false, startAt: 0, skipsUnplayable: false)

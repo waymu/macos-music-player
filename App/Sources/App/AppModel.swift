@@ -25,6 +25,7 @@ final class AppModel {
     @ObservationIgnored private var nowPlaying: NowPlayingService?
     @ObservationIgnored private var started = false
     @ObservationIgnored private let launchSignpost: OSSignpostIntervalState
+    @ObservationIgnored private let launched = ContinuousClock.now
 
     init(environment: LaunchEnvironment = .current) {
         launchSignpost = Log.signposter.beginInterval("Launch", id: Log.signposter.makeSignpostID())
@@ -120,12 +121,37 @@ final class AppModel {
         Log.app.error("-SMPPlayOnLaunch: no file named \(name, privacy: .public) in the folder")
     }
 
-    /// The last file, paused at its place, with the queue's list (§6): inside a sidebar folder only.
+    /// The last file, paused at its place (§6): inside a sidebar folder only, and still there. It's loaded straight from
+    /// the saved state, before any folder is read (decision 45); the queue's list joins it when it comes: the cached
+    /// one, then the one read (or, without a cache, the queue's folder read on its own first: a course, not all of a
+    /// big sidebar folder). The file and its place stay as they are.
     private func restoreLastFile() async {
-        guard let id = store.state.lastFile else { return }
+        guard let id = store.state.lastFile, let root = browser.root(containing: id), root.url != nil else { return }
         let queue = store.state.queueFolder ?? URL(fileURLWithPath: id).deletingLastPathComponent().libraryPath
-        let files = await browser.tracks(inFolder: queue)
-        guard files.contains(where: { $0.id == id }) else { return }
-        player.load(files, current: id, at: store.state.lastPosition)
+        let url = URL(fileURLWithPath: id)
+        // Its size as a read finds it (the waveform's key), and the file opened, off the main actor (§8).
+        guard let track = await Task.detached(priority: .userInitiated, operation: { FolderListing.track(at: url) }).value else {
+            return Log.app.notice("The last file isn't there any more; nothing restored")
+        }
+        await engine.prepareToLoad(url)
+        let restoring = ContinuousClock.now
+        player.restore(track, at: store.state.lastPosition)
+        let ms = { (duration: Duration) in Int((duration / .milliseconds(1)).rounded()) }
+        Log.app.notice("Restored the last file \(ms(.now - self.launched)) ms after launch (loading it: \(ms(.now - restoring)) ms)")
+        let isQueue = { [browser] in (browser.queueFolder ?? queue) == queue }
+        Task {
+            if let cached = await browser.cachedTracks(inFolder: queue) {
+                if isQueue() { player.updateFiles(cached, isFinal: false) }
+            } else if queue != root.id {
+                let read = browser.read
+                let own = await Task.detached(priority: .userInitiated) { read(URL(fileURLWithPath: queue, isDirectory: true), nil).tracks }.value
+                if isQueue() { player.updateFiles(own, isFinal: false) }
+            }
+            let files = await browser.tracks(inFolder: queue)
+            // Not the queue's list any more (another one started, or its folder moved): nothing changes, and no press
+            // waits any more.
+            player.updateFiles(isQueue() ? files : [])
+        }
     }
 }
+

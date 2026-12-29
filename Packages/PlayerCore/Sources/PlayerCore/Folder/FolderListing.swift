@@ -110,6 +110,15 @@ public enum FolderListing {
         return ScannedFolder(url: folder, entries: entries)
     }
 
+    /// The audio file at `url` as a read of its folder finds it (its size), or `nil` if it isn't there: the last file
+    /// at launch, before any folder is read (decision 45). Blocking: call it off the main actor.
+    public static func track(at url: URL) -> Track? {
+        guard isAudio(url), let values = try? url.resourceValues(forKeys: keys),
+              values.isRegularFile == true || values.isSymbolicLink == true
+        else { return nil }
+        return Track(url: url, size: values.fileSize.map(Int64.init))
+    }
+
     public static func isAudio(_ url: URL) -> Bool {
         audioExtensions.contains(url.pathExtension.lowercased())
     }

@@ -80,6 +80,9 @@ final class FolderBrowser {
     @ObservationIgnored private var scans: [String: Task<Void, Never>] = [:]
     /// When each sidebar folder was last read: clicking around inside it doesn't read it again for a moment.
     @ObservationIgnored private var lastRead: [String: ContinuousClock.Instant] = [:]
+    /// Reads a folder whole (``FolderListing/scan(_:progressEvery:progress:)``); tests hold it.
+    @ObservationIgnored var read: Read = { FolderListing.scan($0, progress: $1) }
+    typealias Read = @Sendable (URL, (([Track]) -> Void)?) -> ScannedFolder
     /// Rows that came into view and need their length, and the task loading them.
 
     init(store: StateStore) {
@@ -216,6 +219,13 @@ final class FolderBrowser {
     func tracks(inFolder folder: String) async -> [Track] {
         while let id = root(containing: folder)?.id, let scan = scans[id] { await scan.value }
         return root(containing: folder)?.scan?.folder(at: folder)?.tracks ?? []
+    }
+
+    /// The tracks under `folder` from the listing cache, waiting only for the cache to be read (never for a read of
+    /// the folder), or `nil` without a usable cache: the queue at launch takes it before the read list (decision 45).
+    /// A stub (no cache) until the reviewer's listing cache lands.
+    func cachedTracks(inFolder folder: String) async -> [Track]? {
+        nil
     }
 
     /// The list's top row, for reopening it there.
@@ -367,9 +377,10 @@ final class FolderBrowser {
         scans[id]?.cancel()
         let started = ContinuousClock.now
         let previous = roots[index].scan
+        let readFolder = self.read
         let read = Task.detached(priority: .userInitiated) { [weak self] () -> (ScannedFolder, changed: Bool)? in
             guard (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil else { return nil }
-            let scan = FolderListing.scan(url) { found in
+            let scan = readFolder(url) { found in
                 guard previous == nil else { return }
                 Task { @MainActor in self?.found(found, in: id) }
             }
