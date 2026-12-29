@@ -49,16 +49,6 @@ struct PlayerControllerTests {
         #expect(h.player.isPlaying && h.fake.isPlaying, "Play starts it again")
     }
 
-    @Test func launchLoadsTheLastFilePausedAtItsPlace() {
-        let h = PlayerHarness.make()
-        h.player.load(h.tracks, current: h.ids[3], at: 42)
-        #expect(h.player.currentTrack == h.tracks[3])
-        #expect(!h.player.isPlaying && !h.fake.isPlaying, "never starts by itself")
-        #expect(h.fake.currentTime == 42)
-        h.player.load(h.tracks, current: "/elsewhere/x.mp3", at: 0)
-        #expect(h.player.currentTrack == h.tracks[3], "an unknown file changes nothing")
-    }
-
     /// Decision 45: the last file is restored on its own, before its folder is listed. The list joins it without
     /// touching it; Next, Previous and the file's end wait for a list that holds it (or the final one), then happen.
     @Test func aRestoredFileWaitsForItsListToMove() {

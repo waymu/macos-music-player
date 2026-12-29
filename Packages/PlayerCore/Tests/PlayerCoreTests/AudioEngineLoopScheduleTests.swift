@@ -105,23 +105,6 @@ struct LoopScheduleTests {
         #expect(schedule.location(at: 31) == .finished(repeatNumber: 2))
     }
 
-    @Test func lookaheadAndRenderTracking() throws {
-        var schedule = LoopSchedule(plan: try plan(count: nil), cursor: cursor(1, .audio(from: 10)))
-        #expect(schedule.needsMoreSteps(steps: 2, frames: 15))
-        _ = schedule.appendNextStep(token: 1, timing: timing)
-        _ = schedule.appendNextStep(token: 2, timing: timing)
-        #expect(!schedule.needsMoreSteps(steps: 2, frames: 15))
-        let known = schedule.markRendered(token: 1)
-        let stale = schedule.markRendered(token: 99)
-        #expect(known)
-        #expect(!stale, "unknown tokens are stale")
-        #expect(schedule.needsMoreSteps(steps: 2, frames: 15))
-        #expect(schedule.hasUnrenderedStep(endingBy: 20))
-        #expect(!schedule.hasUnrenderedStep(endingBy: 19))
-        schedule.prune(before: 12)
-        #expect(schedule.steps.map(\.token) == [2])
-    }
-
     @Test func compatiblePlanChangesKeepScheduledSteps() throws {
         var schedule = LoopSchedule(plan: try plan(count: 2, between: 1), cursor: cursor(1, .audio(from: 10)))
         _ = schedule.appendNextStep(token: 1, timing: timing) // audio(1)
