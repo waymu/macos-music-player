@@ -133,9 +133,9 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
     /// follows a file change.
     private func read() -> Shown {
         guard let track = file.track ?? player.currentTrack else { return Shown() }
-        let loops = player.currentTrack?.id == track.id ? model.loops : app.store.loops(for: track)
+        let loops = player.currentTrack?.id == track.id ? player.currentLoops : app.store.loops(for: track)
         return Shown(trackID: track.id, duration: file.track == nil ? player.duration : file.duration, sections: loops?.sections ?? [],
-                     selection: model.selection(in: track.id), active: model.activeLoopID)
+                     selection: model.selection(in: track.id), active: player.activeLoopSectionID)
     }
 
     private func apply(_ new: Shown) {
@@ -553,7 +553,7 @@ private final class LoopLine: NSTableCellView {
     override func accessibilityLabel() -> String? {
         guard let shows else { return nil }
         let section = shows.section
-        return String(localized: "Loop \(shows.index + 1), \(LoopText.time(section.start)) to \(LoopText.time(section.end))")
+        return String(localized: "Loop \(shows.index + 1), \(Formatting.duration(section.start)) to \(Formatting.duration(section.end))")
     }
 
     /// Sets `value` only when it differs: AppKit redraws a control on each set, even to the same value.

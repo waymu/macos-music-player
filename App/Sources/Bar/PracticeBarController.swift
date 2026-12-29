@@ -242,7 +242,7 @@ final class PracticeBarController: NSViewController {
 
     /// The loop rows the bar makes room for: the file's loops, or the saved ones of the file a relaunch is restoring.
     private static func loopCount(_ app: AppModel) -> Int {
-        app.loops.loops?.sections.count ?? (app.expectedFile == nil ? 0 : app.expectedLoopCount)
+        app.player.currentLoops?.sections.count ?? (app.expectedFile == nil ? 0 : app.expectedLoopCount)
     }
 
     /// ["Japanese Course", "Lesson 1"]: from the file's sidebar folder down to its own folder.
@@ -350,7 +350,7 @@ final class PracticeBarController: NSViewController {
         let track = player.currentTrack
         let duration = player.duration
         return WaveformInput(track: track, duration: duration, content: .init(
-            trackID: track?.id, loops: model.loops, activeLoopID: model.activeLoopID,
+            trackID: track?.id, loops: player.currentLoops, activeLoopID: player.activeLoopSectionID,
             selection: track.flatMap { model.selection(in: $0.id) }, isInteractive: duration >= 1
         ))
     }

@@ -52,7 +52,7 @@ final class AppModel {
         browser = FolderBrowser(store: store, listings: environment.listingsDirectory())
         updates = UpdateChecker(environment: environment, defaults: defaults)
         waveforms = WaveformStore(cacheDirectory: WaveformStore.cacheDirectory(for: environment))
-        loops = LoopsModel(player: player)
+        loops = LoopsModel()
         waveform = LoopWaveformController(player: player, loops: loops, store: waveforms)
         let state = store.state
         if let id = state.lastFile, state.folders.contains(where: { id.isPath(within: $0.path) }) {

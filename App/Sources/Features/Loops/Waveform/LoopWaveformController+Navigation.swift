@@ -129,7 +129,7 @@ extension LoopWaveformController {
 
     /// Keyboard and menu zoom tell VoiceOver the new range: "Showing 0:30 to 0:45" (§5).
     private func announceRange(of target: WaveformViewport) {
-        let text = String(localized: "Showing \(LoopText.time(target.startTime)) to \(LoopText.time(target.endTime))",
+        let text = String(localized: "Showing \(Formatting.duration(target.startTime)) to \(Formatting.duration(target.endTime))",
                           comment: "VoiceOver announcement after a zoom")
         AccessibilityNotification.Announcement(text).post()
     }

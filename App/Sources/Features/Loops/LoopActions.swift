@@ -88,7 +88,6 @@ struct LoopActions {
         in trackID: Track.ID,
         duration: TimeInterval,
         action: LoopUndoAction,
-        coalescingKey: String? = nil,
         _ change: (inout LoopSection) -> Void
     ) {
         guard var loops = player.loops(for: trackID), let index = loops.index(of: id) else { return }
@@ -98,7 +97,7 @@ struct LoopActions {
         loops.upsert(section, duration: duration)
         guard loops != before else { return }
         player.setLoops(loops, for: trackID)
-        register(before, trackID, action, coalescingKey: coalescingKey)
+        register(before, trackID, action)
     }
 
     /// Turns one loop on or off; playback skips loops that are off (§2.1). Announced: "Loop 2 off".

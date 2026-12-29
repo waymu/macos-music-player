@@ -11,7 +11,6 @@ struct UpdateView: View {
     }
 
     let state: State
-    let currentVersion: String
     let checker: UpdateChecker
 
     var body: some View {
@@ -39,7 +38,7 @@ struct UpdateView: View {
             buttonRow { Button("Cancel") { checker.cancelManualCheck() }.accessibilityIdentifier("update.cancel") }
         case .result(.updateAvailable(let release)):
             headline("A new version of AB Loop Player is available.")
-            message(Text("AB Loop Player \(release.version.description) is available — you have \(currentVersion)."))
+            message(Text("AB Loop Player \(release.version.description) is available — you have \(checker.currentVersion)."))
             if !release.notes.isEmpty {
                 ScrollView {
                     Text(UpdateNotes.attributed(release.notes))
@@ -64,7 +63,7 @@ struct UpdateView: View {
             .padding(.top, 4)
         case .result(.upToDate):
             headline("You’re up to date.")
-            message(Text("AB Loop Player \(currentVersion) is the latest version."))
+            message(Text("AB Loop Player \(checker.currentVersion) is the latest version."))
             okRow
         case .result(.failed(let error)):
             headline("Couldn’t check for updates.")
@@ -128,7 +127,7 @@ final class UpdateWindowController {
 
     init(checker: UpdateChecker) {
         self.checker = checker
-        host = NSHostingView(rootView: UpdateView(state: .checking, currentVersion: checker.currentVersion, checker: checker))
+        host = NSHostingView(rootView: UpdateView(state: .checking, checker: checker))
         window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
         window.title = String(localized: "Software Update")
         window.identifier = NSUserInterfaceItemIdentifier("softwareUpdate")
@@ -139,7 +138,7 @@ final class UpdateWindowController {
     }
 
     func show(_ state: UpdateView.State) {
-        host.rootView = UpdateView(state: state, currentVersion: checker.currentVersion, checker: checker)
+        host.rootView = UpdateView(state: state, checker: checker)
         window.setContentSize(host.fittingSize)
         window.makeKeyAndOrderFront(nil)
     }
