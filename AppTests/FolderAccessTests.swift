@@ -408,7 +408,7 @@ struct FolderAccessTests {
             $0.lastFile = last
             $0.lastPosition = 0.5
         }
-        let listing = DispatchSemaphore(value: 0)
+        let listing = DispatchSemaphore(value: 0) // blocking-ok: a held read, like a big folder's; the test releases it
         defer { listing.signal() }
         app.browser.read = { url, progress in
             _ = listing.wait(timeout: .now() + 10)
