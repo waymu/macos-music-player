@@ -390,6 +390,30 @@ struct FolderAccessTests {
         #expect(after.tracks.count == 2)
     }
 
+    /// While a folder's first read is under way, "Reading…" shows above the list and the list starts 2 pt below it; then
+    /// the list goes back up. The list's two tops are never required at once (no constraint conflict).
+    @Test func theReadingLineMovesTheListDownAndBack() async throws {
+        let folder = try makeFolder(["01.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var environment = LaunchEnvironment()
+        environment.usesEphemeralState = true
+        let app = AppModel(environment: environment)
+        let list = TrackListController(app: app)
+        list.view.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+        let reading = try #require(list.view.subviews.compactMap { $0 as? NSTextField }.first)
+        let scroll = try #require(list.view.subviews.compactMap { $0 as? NSScrollView }.first)
+        app.browser.holdReads()
+        app.browser.add(folder)
+        await waitUntil { !reading.isHidden }
+        list.view.layoutSubtreeIfNeeded()
+        let readingBottom = reading.alignmentRect(forFrame: reading.frame).minY
+        #expect(!reading.isHidden && abs(scroll.frame.maxY - (readingBottom - 2)) < 0.5, "the list 2 pt below the reading line")
+        app.browser.releaseReads()
+        await waitUntil { reading.isHidden }
+        list.view.layoutSubtreeIfNeeded()
+        #expect(abs(scroll.frame.maxY - list.view.bounds.maxY) < 0.5, "and back up")
+    }
+
     /// Decision 45: at launch the last file is back, paused at its place, before its sidebar folder has been read (a
     /// folder like Documents takes seconds); the queue's list joins it once the read is done, the file and place kept.
     @Test func theLastFileIsRestoredBeforeTheListingFinishes() async throws {

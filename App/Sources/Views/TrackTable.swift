@@ -61,15 +61,18 @@ final class TrackListController: NSViewController {
             view.addSubview(subview)
         }
         let below = view.safeAreaLayoutGuide.topAnchor
+        // The list's top: right below the title bar, or below "Reading…" while it shows (one of the two is active).
+        let listTop = scrollView.topAnchor.constraint(equalTo: below, constant: 0)
+        self.listTop = listTop
+        readingRoom = scrollView.topAnchor.constraint(equalTo: reading.bottomAnchor, constant: 2)
         NSLayoutConstraint.activate([
             reading.topAnchor.constraint(equalTo: below, constant: 2),
             reading.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            scrollView.topAnchor.constraint(equalTo: below, constant: 0),
+            listTop,
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        readingRoom = scrollView.topAnchor.constraint(equalTo: reading.bottomAnchor, constant: 2)
         self.view = view
 
         let app = app
@@ -92,11 +95,16 @@ final class TrackListController: NSViewController {
         }
     }
 
+    private var listTop: NSLayoutConstraint?
     private var readingRoom: NSLayoutConstraint?
 
     private func showReading(_ count: Int?) {
         reading.isHidden = count == nil
-        readingRoom?.isActive = count != nil
+        if let listTop, let readingRoom, readingRoom.isActive != (count != nil) {
+            // Off first, so the two tops are never both required.
+            NSLayoutConstraint.deactivate([count == nil ? readingRoom : listTop])
+            NSLayoutConstraint.activate([count == nil ? listTop : readingRoom])
+        }
         // Singular and plural spelled out: automatic grammar agreement (`inflect: true`) loads the language tagger on
         // first use, ~20 ms on the main thread at launch.
         if let count {
