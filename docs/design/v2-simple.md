@@ -331,9 +331,11 @@ On a relaunch, the app comes back exactly where you left off:
 - **The queue's folder, the track and the place in it.** The app reopens there, paused; it never starts playing by
   itself. With Loops on, it reopens at the loop you were in (or the track's first loop), ready to practise. The track
   comes back first, straight from what was saved, before any folder is read, however big the sidebar folders are:
-  its name, place, waveform and loops show, and Play works. The queue's list joins it when it comes (the cached list,
-  then the one read), leaving the track and its place as they are. Next and Previous pressed before then (and the
-  track's end) wait for the list, then happen. A track that's gone isn't restored, without a message.
+  its name, place, waveform and loops show, and Play works. The bar has its shape for it from the first frame (the
+  name, and room for its saved loops), from what was saved alone; Play pressed before the track is loaded plays it once
+  it is. The queue's list joins it when it comes (the cached list, then the one read), leaving the track and its place
+  as they are. Next pressed before then (and the track's end) waits for the list, then happens. A track that's gone
+  isn't restored, without a message: the bar goes back to empty (DEFAULT TAKEN: it may show the name for a moment).
 - **Each file's loops and loop settings, and its Loops switch,** and the values new loops start with. Saved in one
   small file in the app's container (State-2.1.json). If
   a course folder is moved, a file's loops follow it by file name and size.

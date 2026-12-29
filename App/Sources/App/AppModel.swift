@@ -26,6 +26,12 @@ final class AppModel {
     @ObservationIgnored private var started = false
     @ObservationIgnored private let launchSignpost: OSSignpostIntervalState
     @ObservationIgnored private let launched = ContinuousClock.now
+    /// The last file a relaunch is restoring, until it's restored (or found gone): from the saved state alone (its path
+    /// inside a sidebar folder; no disk access), so the bar and the menus have their shape for it from the first frame
+    /// and the restore only fills them in (decision 45).
+    private(set) var expectedFile: Track?
+    /// The expected file's saved loops: the bar's loop rows from the first frame.
+    let expectedLoopCount: Int
 
     init(environment: LaunchEnvironment = .current) {
         launchSignpost = Log.signposter.beginInterval("Launch", id: Log.signposter.makeSignpostID())
@@ -45,6 +51,14 @@ final class AppModel {
         waveforms = WaveformStore(cacheDirectory: WaveformStore.cacheDirectory(for: environment))
         loops = LoopsModel(player: player)
         waveform = LoopWaveformController(player: player, loops: loops, store: waveforms)
+        let state = store.state
+        if let id = state.lastFile, state.folders.contains(where: { id.isPath(within: $0.path) }) {
+            expectedFile = Track(url: URL(fileURLWithPath: id))
+            expectedLoopCount = state.loops[id]?.loops.sections.count ?? 0
+            player.expectRestore()
+        } else {
+            expectedLoopCount = 0
+        }
     }
 
     /// Reopens the folder and the last file (paused), or opens `folder` (dropped on the Dock icon at launch), and starts
@@ -130,6 +144,11 @@ final class AppModel {
     /// one, then the one read (or, without a cache, the queue's folder read on its own first: a course, not all of a
     /// big sidebar folder). The file and its place stay as they are.
     private func restoreLastFile() async {
+        defer {
+            // Restored, or gone: the bar and the menus follow the player from now on (empty if nothing came back).
+            if player.currentTrack == nil { player.cancelRestore() }
+            expectedFile = nil
+        }
         guard let id = store.state.lastFile, let root = browser.root(containing: id), root.url != nil else { return }
         let queue = store.state.queueFolder ?? URL(fileURLWithPath: id).deletingLastPathComponent().libraryPath
         let url = URL(fileURLWithPath: id)
@@ -138,6 +157,7 @@ final class AppModel {
             return Log.app.notice("The last file isn't there any more; nothing restored")
         }
         await engine.prepareToLoad(url)
+        guard player.currentTrack == nil else { return } // a file chosen meanwhile wins
         let restoring = ContinuousClock.now
         player.restore(track, at: store.state.lastPosition)
         let ms = { (duration: Duration) in Int((duration / .milliseconds(1)).rounded()) }
