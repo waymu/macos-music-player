@@ -295,7 +295,8 @@ final class PracticeBarController: NSViewController {
         remaining.spokenValue = Formatting.duration(left)
         position.spokenValue = PlaybackPosition.spokenPosition(time, of: duration)
         let now = ProcessInfo.processInfo.systemUptime
-        if !tick || NSApp.isActive || now - sliderShownAt >= 0.95 {
+        // Between one and two ticks (0.5 s apart), so a late tick, as macOS coalesces a background app's timers, skips only one.
+        if !tick || NSApp.isActive || now - sliderShownAt >= 0.75 {
             position.show(PlaybackPosition.sliderValue(time, of: duration, width: position.frame.width), in: 0...max(duration, 1))
             sliderShownAt = now
         }
