@@ -24,6 +24,8 @@ final class AppModel {
     @ObservationIgnored let textInput = TextInputMonitor()
     @ObservationIgnored private var nowPlaying: NowPlayingService?
     @ObservationIgnored private var started = false
+    /// Launch's two parts done so far: the window shown, and the start (the last file restored).
+    @ObservationIgnored private var launchSteps = 0
     @ObservationIgnored private let launchSignpost: OSSignpostIntervalState
     @ObservationIgnored private let launched = ContinuousClock.now
     /// The last file a relaunch is restoring, until it's restored (or found gone): from the saved state alone (its path
@@ -62,8 +64,10 @@ final class AppModel {
     }
 
     /// Reopens the folder and the last file (paused), or opens `folder` (dropped on the Dock icon at launch), and starts
-    /// the background work. Safe to call more than once.
-    func start(opening folder: URL? = nil) async {
+    /// the background work. `showWindow` is called once the sidebar folders' saved reads are shown, so the window's first
+    /// frame has the tree and the list (its first layout is launch's, §8): within 100 ms, at once without saved reads; the
+    /// last file is restored as soon as it's ready either way. Safe to call more than once.
+    func start(opening folder: URL? = nil, showWindow: @escaping @MainActor () -> Void = {}) async {
         guard !started else { return }
         started = true
         textInput.start()
@@ -71,6 +75,11 @@ final class AppModel {
         browser.holdReads()
         browser.restore()
         if let folder = folder ?? environment.testFolder { browser.add(folder) }
+        Task { [browser] in
+            await browser.savedReadsShown(within: .milliseconds(100))
+            showWindow()
+            launchStepDone()
+        }
         // The audio graph (about 100 ms), off the main thread; before anything can be loaded.
         await engine.prepare()
         await restoreLastFile()
@@ -81,9 +90,16 @@ final class AppModel {
         nowPlaying = NowPlayingService(player: player)
         Log.signposter.endInterval("Launch", launchSignpost)
         Log.app.notice("Ready: \(self.browser.roots.count) sidebar folders, last file \(self.player.currentTrack == nil ? "none" : "loaded", privacy: .public)")
-        // Stalls count from the first idle after this; the first layout is launch's, which has a budget of its own (§8).
-        HangWatchdog.start(thresholdMilliseconds: environment.hangWatchdogMilliseconds)
+        launchStepDone()
         updates.scheduleAutomaticCheck()
+    }
+
+    /// Stalls count from the first idle after launch: once the window is shown and the start is done. The first layout
+    /// is launch's, which has a budget of its own (§8).
+    private func launchStepDone() {
+        launchSteps += 1
+        guard launchSteps == 2 else { return }
+        HangWatchdog.start(thresholdMilliseconds: environment.hangWatchdogMilliseconds)
     }
 
     /// Plays `track` from the list shown, then the tracks after it: that list is the queue (§1.3). Its file is opened
