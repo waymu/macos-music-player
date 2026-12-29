@@ -103,16 +103,6 @@ public final class PlayerController {
         prepareCurrent(autoplay: true, startAt: 0)
     }
 
-    /// Makes `files` the queue with the file `id` current, paused at `position`: the last file, at launch. It never
-    /// starts playing by itself.
-    public func load(_ files: [Track], current id: Track.ID, at position: TimeInterval) {
-        guard let index = files.firstIndex(where: { $0.id == id }) else { return }
-        stopWaitingForList()
-        self.files = files
-        currentIndex = index
-        prepareCurrent(autoplay: false, startAt: position, skipsUnplayable: false)
-    }
-
     /// The last file at launch, before its folder is listed (decision 45): the queue is this file alone, paused at
     /// `position`, until ``updateFiles(_:isFinal:)`` brings the folder's list. Next, Previous and the file's end wait
     /// for that list, then happen. It never starts playing by itself.

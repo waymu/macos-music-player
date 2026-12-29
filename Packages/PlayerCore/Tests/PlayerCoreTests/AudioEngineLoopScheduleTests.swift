@@ -117,5 +117,7 @@ struct LoopScheduleTests {
 
         schedule.adopt(try plan(count: 5, between: 1), timing: timing)
         #expect(schedule.nextCursor == cursor(2, .audio(from: 10)))
+        let known = schedule.markRendered(token: 99)
+        #expect(!known, "an unknown token is a stale step's completion, from before a reschedule")
     }
 }

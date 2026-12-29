@@ -117,8 +117,9 @@ struct PlayerControllerTests {
         gone.player.next()
         gone.player.cancelRestore()
         #expect(!gone.player.hasNext && !gone.player.isWaitingForList && gone.player.currentTrack == nil)
-        gone.player.load(gone.tracks, current: gone.ids[1], at: 0)
-        #expect(!gone.player.isPlaying && gone.player.currentTrack == gone.tracks[1], "nothing left over from before")
+        gone.player.restore(gone.tracks[1], at: 0)
+        gone.player.updateFiles(gone.tracks)
+        #expect(!gone.player.isPlaying && gone.player.currentTrack == gone.tracks[1], "nothing left over from before: no Play, no Next")
     }
 
     @Test func nextKeepsThePlayStateAndDoesNothingOnTheLastFile() {
