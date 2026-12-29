@@ -90,6 +90,22 @@ public struct TrackLoops: Hashable, Codable, Sendable {
         self.pauseBetweenSections = pauseBetweenSections
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case isEnabled, sections, pauseBetweenSections
+    }
+
+    /// Saved loops as the app wrote them, sorted; a loop that isn't a range (A not before B, or not a number) is left out
+    /// rather than trusted, so a damaged saved file can't make an inverted range (a trap) when it's shown or played.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
+        sections = try container.decode([LoopSection].self, forKey: .sections)
+            .filter { $0.start.isFinite && $0.end.isFinite && $0.start >= 0 && $0.end > $0.start }
+            .sorted(by: Self.order)
+        let pause = try container.decode(TimeInterval.self, forKey: .pauseBetweenSections)
+        pauseBetweenSections = pause.isFinite ? pause : 0
+    }
+
     /// `true` when loops are on and at least one loop is on: turning every loop off is the same as turning loops off.
     public var isActive: Bool { isEnabled && sections.contains(where: \.isEnabled) }
 

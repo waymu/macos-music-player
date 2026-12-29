@@ -324,6 +324,25 @@ struct FolderAccessTests {
         #expect(after.roots.first?.scan?.folder(at: moved.libraryPath) != nil, "part of the outer one's tree")
     }
 
+    /// A sidebar folder moved into another one while the app is open: read again (the app became active), it joins that
+    /// one. It was the last in the sidebar, so the read's end used to index past the sidebar's folders (a trap).
+    @Test func aSidebarFolderMovedIntoAnotherWhileOpenJoinsIt() async throws {
+        let outer = try makeFolder(["Lesson 1/01.mp3"])
+        let inner = try makeFolder(["01.mp3"])
+        let moved = outer.appending(path: "Extra-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: outer); try? FileManager.default.removeItem(at: inner) }
+        let browser = FolderBrowser(store: StateStore(fileURL: nil))
+        browser.add(outer)
+        browser.add(inner)
+        await waitUntil { browser.roots.count == 2 && browser.roots.allSatisfy { $0.scan != nil } }
+        try FileManager.default.moveItem(at: inner, to: moved)
+        browser.refresh()
+        await waitUntil { browser.roots.count == 1 }
+        #expect(browser.roots.map(\.id) == [outer.libraryPath])
+        await waitUntil { browser.roots.first?.scan?.folder(at: moved.libraryPath) != nil }
+        #expect(browser.roots.first?.scan?.folder(at: moved.libraryPath) != nil, "part of the outer one's tree")
+    }
+
     /// The selected subfolder was deleted (or renamed) since: the relaunch selects its sidebar folder instead of an
     /// empty list.
     @Test func aSelectedSubfolderThatsGoneSelectsItsSidebarFolder() async throws {
