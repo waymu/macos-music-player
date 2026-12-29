@@ -161,13 +161,17 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         }
     }
 
-    /// A loop made, deleted or brought back on the file shown: only its row goes in or out, so the other lines keep
-    /// their views and only renumber. Anything else (another file's loops) changes the rows at the end.
+    /// A loop made, deleted or brought back on the file shown changes only the row count, at the end: the lines in view
+    /// keep their views and show the loops now at their places (``apply(_:)``), the same picture. Inserting or removing
+    /// the loop's own row moved row views into and out of the window, each of their controls, and laid out a new row's
+    /// key view loop: most of a delete's turn (sampled). Only while the keyboard focus is in a line, or VoiceOver is on,
+    /// does the row itself go in or out, so that the focus and VoiceOver's cursor stay on their loop.
     private func changeRows(from old: Shown, to new: Shown) {
         let before = old.sections.map(\.id), after = new.sections.map(\.id)
-        if new.trackID == old.trackID, let row = Self.onlyDifference(before, after) {
+        let followsLoops = isFocusInList || NSWorkspace.shared.isVoiceOverEnabled
+        if followsLoops, new.trackID == old.trackID, let row = Self.onlyDifference(before, after) {
             table.insertRows(at: [row], withAnimation: [])
-        } else if new.trackID == old.trackID, let row = Self.onlyDifference(after, before) {
+        } else if followsLoops, new.trackID == old.trackID, let row = Self.onlyDifference(after, before) {
             table.removeRows(at: [row], withAnimation: [])
         } else {
             table.noteNumberOfRowsChanged()
@@ -180,6 +184,9 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         let row = shorter.indices.first { shorter[$0] != longer[$0] } ?? shorter.count
         return Array(longer[..<row] + longer[(row + 1)...]) == shorter ? row : nil
     }
+
+    /// The keyboard focus is on one of the lines' controls, or in one's field (its editor is inside it while typing).
+    private var isFocusInList: Bool { (view.window?.firstResponder as? NSView)?.isDescendant(of: table) == true }
 
     /// Whether a value is being typed in a line.
     private var isTyping: Bool { (view.window?.firstResponder as? NSText)?.isDescendant(of: table) == true }
