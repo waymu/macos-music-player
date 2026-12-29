@@ -7,14 +7,15 @@ import PlayerCore
 /// Runs `body` on the main actor and returns its result, Sendable or not. Accessibility asks on the main thread, but
 /// `NSAccessibilityElement`'s methods are nonisolated, and `MainActor.assumeIsolated` only returns Sendable values.
 nonisolated func onMain<T>(_ body: @MainActor () -> T) -> T {
-    nonisolated(unsafe) var result: T?
+    nonisolated(unsafe) var result: T? // written by the synchronous closure below on this thread, then read: no race
     MainActor.assumeIsolated { result = body() }
     return result! // set by the closure above, which always runs
 }
 
 /// The playhead: adjustable; increment and decrement move it 5 s (v2-simple.md §5).
 nonisolated final class WaveformPlayheadElement: NSAccessibilityElement {
-    /// Weak: the lane (and its tree) can go while AppKit still holds an element.
+    /// Weak: the lane (and its tree) can go while AppKit still holds an element. Unsafe by hand: set once in `init`, then
+    /// only read, on the main thread, where accessibility asks (each use goes through `onMain`).
     nonisolated(unsafe) private weak var tree: WaveformAccessibility?
 
     init(tree: WaveformAccessibility, parent: NSView) {
@@ -37,7 +38,8 @@ nonisolated final class WaveformPlayheadElement: NSAccessibilityElement {
 /// A loop on the waveform: "Loop 2, 0:31 to 0:35, plays 3 times, on", with the value "playing" while it plays; pressing
 /// it selects it (v2-simple.md §5).
 nonisolated final class WaveformLoopElement: NSAccessibilityElement {
-    /// Weak: the lane (and its tree) can go while AppKit still holds an element.
+    /// Weak: the lane (and its tree) can go while AppKit still holds an element. Unsafe by hand: set once in `init`, then
+    /// only read, on the main thread, where accessibility asks (each use goes through `onMain`).
     nonisolated(unsafe) private weak var tree: WaveformAccessibility?
     private let loopID: LoopSection.ID
 
