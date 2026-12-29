@@ -256,7 +256,7 @@ final class WaveformLaneView: NSView {
                               over: duration)
 
         // A marked start's band grows with the playhead, moved the same way (render server between re-syncs).
-        if let start = controller.markedStart {
+        if case .marking(let start) = controller.player.loopState { // Set Start pressed, Set End not yet
             func band(to end: TimeInterval) -> CGPath {
                 let a = Self.timeInset + CGFloat(viewport.x(for: min(start, end)))
                 let b = Self.timeInset + CGFloat(viewport.x(for: max(start, end)))

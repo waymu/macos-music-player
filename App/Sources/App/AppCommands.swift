@@ -67,7 +67,7 @@ struct AppCommands: Commands {
             Button("Zoom In") { model.waveform.zoomStep(in: true, playhead: player.currentTime) }
                 .disabled(!hasFile || !model.waveform.canZoomIn)
             Button("Zoom Out") { model.waveform.zoomStep(in: false, playhead: player.currentTime) }
-                .disabled(!hasFile || !model.waveform.canZoomOut)
+                .disabled(!hasFile || model.waveform.isFitted)
             Button("Zoom to Fit") { model.waveform.zoomToFit() }
                 .disabled(!hasFile || model.waveform.isFitted)
         }
