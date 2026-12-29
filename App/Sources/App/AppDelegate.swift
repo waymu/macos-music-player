@@ -11,7 +11,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        model.prepareAudio() // first: its loading is over before the window shows
         installKeyMonitor()
         #if DEBUG
         // Screenshot runs: `-SMPAppearance light|dark` regardless of the Mac's own setting.
