@@ -46,8 +46,8 @@ The sketch shows the user's example: loops X, Y and Z (numbered 1, 2, 3), each p
 and 2 s between loops. Playback is in Y's pause after its first play.
 
 ### 1.1 Header (the title bar)
-- One sidebar toggle, the system's, next to the window's buttons, in the same place whether the sidebar shows or not
-  (decisions 37 and 40); View › Show/Hide Sidebar (⌃⌘S) and dragging the sidebar closed do the same, and it's
+- One sidebar toggle, the system's, next to the window's buttons, in the same place whether the sidebar shows or not;
+  View › Show/Hide Sidebar (⌃⌘S) and dragging the sidebar closed do the same, and it's
   remembered. The standard toolbar holds only that toggle and the sidebar's separator, so nothing can overflow into a
   "»" while the sidebar opens. No Back button, no path, no Open Folder… button.
 - The window title is the selected folder's name.
@@ -174,7 +174,7 @@ and 2 s between loops. Playback is in Y's pause after its first play.
 - **From one loop to the next**, the file's **pause between loops** (0–60 s) applies.
 - **Order:** loops play in the order they start in the file.
 - **Loops that are off** are skipped, with no pause for them.
-- **With the Loops switch on and at least one loop on, playback never leaves the loops** (decision 43):
+- **With the Loops switch on and at least one loop on, playback never leaves the loops**:
   - it stays in the loop you're in; before or between loops it goes to the next one, and after the last one to
     the first. A seek into a loop starts it at play 1; a seek to before a loop plays on into it; a seek after the
     last loop goes to the first;
@@ -329,7 +329,7 @@ another loop (not every countdown tick).
 On a relaunch, the app comes back exactly where you left off:
 - **The sidebar:** your folders (security-scoped bookmarks) and which folders are open.
 - **The selected folder** and where the list was scrolled.
-- **Each sidebar folder's list,** saved in the app's Caches after every read (decision 45). At launch it shows at
+- **Each sidebar folder's list,** saved in the app's Caches after every read. At launch it shows at
   once, then the folder is read again in the background, and only the folders whose modification date changed are
   read again (adding, removing or renaming an item changes its folder's date), so files added, removed or renamed
   while the app was closed show up then. The files' sizes are read again too. A missing or damaged saved list just
@@ -341,7 +341,7 @@ On a relaunch, the app comes back exactly where you left off:
   name, and room for its saved loops), from what was saved alone; Play pressed before the track is loaded plays it once
   it is. The queue's list joins it when it comes (the cached list, then the one read), leaving the track and its place
   as they are. Next pressed before then (and the track's end) waits for the list, then happens. A track that's gone
-  isn't restored, without a message: the bar goes back to empty (DEFAULT TAKEN: it may show the name for a moment).
+  isn't restored, without a message: the bar goes back to empty (its name may show for a moment first).
 - **Each file's loops and loop settings, and its Loops switch,** and the values new loops start with. Saved in one
   small file in the app's container (State-2.1.json). If
   a course folder is moved, a file's loops follow it by file name and size.

@@ -5,12 +5,14 @@ import PlayerCore
 enum LoopListMetrics {
     static let rowHeight: CGFloat = 30
     static let titlesHeight: CGFloat = 16
+    /// Room under the last line, so it (and the playing line's band) doesn't touch the window's bottom edge and corners.
+    static let bottomInset: CGFloat = 10
     /// Lines shown before the list scrolls (by default, without the divider).
     static let fittedRows = 4
 
     /// The list height that shows `count` loops (the hint line when there are none), up to ``fittedRows``.
     static func fittedHeight(count: Int) -> CGFloat {
-        count == 0 ? rowHeight : titlesHeight + CGFloat(min(count, fittedRows)) * rowHeight
+        count == 0 ? rowHeight : titlesHeight + CGFloat(min(count, fittedRows)) * rowHeight + bottomInset
     }
 }
 
@@ -103,6 +105,8 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: LoopListMetrics.bottomInset, right: 0) // a longer list ends there too
 
         hint.textColor = .secondaryLabelColor
         hint.setAccessibilityIdentifier("loops.hint")
