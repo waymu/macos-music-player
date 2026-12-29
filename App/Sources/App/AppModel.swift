@@ -49,7 +49,7 @@ final class AppModel {
             """)
         self.environment = environment
         defaults = environment.makeDefaults()
-        store = StateStore(fileURL: environment.stateFileURL(), earlierFileURL: environment.earlierStateFileURL())
+        store = StateStore(fileURL: environment.stateFileURL())
         player = PlayerController(output: engine, store: store)
         browser = FolderBrowser(store: store, listings: environment.listingsDirectory())
         updates = UpdateChecker(environment: environment, defaults: defaults)

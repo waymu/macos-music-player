@@ -107,47 +107,6 @@ struct StateStoreTests {
         #expect(!StateStore(fileURL: url).recoveredFromDamage, "the next launch reads the new file")
     }
 
-    /// 2.0 → 2.1 loses nothing (§6): the open folder becomes the first sidebar folder, the browsed subfolder the
-    /// selection (open down to it), the last file's folder the queue; the file, its place, loops, speed and volume carry
-    /// over. Open Recent isn't carried over.
-    @Test func version2StateCarriesOver() throws {
-        let bookmark = Data("bookmark".utf8).base64EncodedString()
-        let json = """
-            {"folderBookmark": "\(bookmark)", "folderPath": "/Users/me/Course", "browsedFolder": "/Users/me/Course/Lesson 1/Extra",
-             "recentFolders": [{"path": "/Users/me/Podcast", "bookmark": "\(bookmark)"}],
-             "lastFile": "/Users/me/Course/Lesson 2/01 Numbers.mp3", "lastPosition": 12.5, "rate": 0.8, "volume": 0.6,
-             "loopDefaults": {"repeatCount": 5, "pauseBetweenRepeats": 2, "pauseBetweenSections": 3},
-             "loops": {"/Users/me/Course/Lesson 2/01 Numbers.mp3": {"fileName": "01 Numbers.mp3", "size": 4,
-               "loops": {"isEnabled": true, "pauseBetweenSections": 2, "sections": [{"id": "6A1D1E52-6B2F-4F42-9D8C-1C1E3F8E2B11", "start": 1, "end": 3, "repeatCount": 3, "pauseBetweenRepeats": 1}]}}}}
-            """
-        let state = try JSONDecoder().decode(SavedState.self, from: Data(json.utf8))
-        #expect(state.folders == [SidebarFolder(path: "/Users/me/Course", bookmark: Data("bookmark".utf8))])
-        #expect(state.selectedFolder == "/Users/me/Course/Lesson 1/Extra")
-        #expect(state.openFolders == ["/Users/me/Course", "/Users/me/Course/Lesson 1"])
-        #expect(state.queueFolder == "/Users/me/Course/Lesson 2")
-        #expect(state.lastFile == "/Users/me/Course/Lesson 2/01 Numbers.mp3" && state.lastPosition == 12.5)
-        #expect(state.rate == 0.8 && state.volume == 0.6 && state.loopDefaults.repeatCount == 5)
-        #expect(state.loops.first?.value.loops.sections.count == 1)
-        let again = try JSONDecoder().decode(SavedState.self, from: JSONEncoder().encode(state))
-        #expect(again == state, "saved as 2.1, read back the same")
-    }
-
-    /// 2.1 keeps its own file: 2.0's is read once (nothing there yet) and never written, so 2.0 still finds its state.
-    @Test func version2sFileIsReadButNeverWritten() throws {
-        let earlier = temporaryFile()
-        let own = temporaryFile()
-        defer { try? FileManager.default.removeItem(at: earlier); try? FileManager.default.removeItem(at: own) }
-        let original = Data(#"{"rate": 0.7, "lastFile": "/Course/1.mp3"}"#.utf8)
-        try FileManager.default.createDirectory(at: earlier.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try original.write(to: earlier)
-        let store = StateStore(fileURL: own, earlierFileURL: earlier)
-        #expect(store.state.rate == 0.7 && store.state.lastFile == "/Course/1.mp3")
-        store.update { $0.volume = 0.5 }
-        store.flush()
-        #expect(try Data(contentsOf: earlier) == original, "2.0's file is untouched")
-        #expect(StateStore(fileURL: own, earlierFileURL: earlier).state.volume == 0.5, "2.1 reads its own file from then on")
-    }
-
     /// A sidebar folder moved or renamed in Finder (its bookmark finds it): the sidebar, what's open, the selection, the
     /// queue, the last file and the loops inside it follow; other folders, even with the same start, don't (§3, §6).
     @Test func aMovedFolderTakesWhatsRememberedInsideItAlong() {
@@ -168,64 +127,18 @@ struct StateStoreTests {
         #expect(Set(state.loops.keys) == ["/Me/Japanese/Lesson 1/1.mp3", "/Me/Course 2/1.mp3"])
     }
 
-    /// 2.0 states that don't fit: a browsed folder or last file outside the folder (the folder was changed under it), a
-    /// state without a folder, and the disk itself ("/", its own parent) as the folder. What fits carries over; nothing
-    /// points outside the sidebar.
-    @Test func version2EdgeCases() throws {
-        let bookmark = Data("b".utf8).base64EncodedString()
-        let outside = try JSONDecoder().decode(SavedState.self, from: Data("""
-            {"folderBookmark": "\(bookmark)", "folderPath": "/Me/Course", "browsedFolder": "/Me/Other/Lesson",
-             "lastFile": "/Me/Other/1.mp3", "lastPosition": 3, "rate": 0.9}
-            """.utf8))
-        #expect(outside.folders.map(\.path) == ["/Me/Course"] && outside.selectedFolder == "/Me/Course")
-        #expect(outside.openFolders == ["/Me/Course"] && outside.queueFolder == nil, "no queue outside the sidebar")
-        #expect(outside.lastFile == "/Me/Other/1.mp3" && outside.rate == 0.9, "kept: it just won't reopen")
-        let noFolder = try JSONDecoder().decode(SavedState.self, from: Data(#"{"folderPath": "/Me/Course", "rate": 0.8, "volume": 0.5}"#.utf8))
-        #expect(noFolder.folders.isEmpty && noFolder.selectedFolder == nil && noFolder.rate == 0.8 && noFolder.volume == 0.5)
-        let disk = try JSONDecoder().decode(SavedState.self, from: Data("""
-            {"folderBookmark": "\(bookmark)", "folderPath": "/", "browsedFolder": "/Users/me"}
-            """.utf8))
-        #expect(disk.folders.map(\.path) == ["/"] && disk.selectedFolder == "/Users/me" && disk.openFolders == ["/", "/Users"])
-    }
-
-    /// A damaged 2.1 file is set aside as State-2.1-unreadable.json and the app starts fresh (not from 2.0's file); a
-    /// damaged 2.0 file is simply not carried over. 2.0's files are never touched, its own set-aside file included.
-    @Test func damagedFilesNeverTouchVersion2sFiles() throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "smp-state-\(UUID().uuidString)", directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let (own, earlier, earlierAside) = (folder.appending(path: "State-2.1.json"), folder.appending(path: "State.json"),
-                                            folder.appending(path: "State-unreadable.json"))
-        try Data(#"{"rate": 0.7}"#.utf8).write(to: earlier)
-        try Data("2.0's own damaged file".utf8).write(to: earlierAside)
-        try Data("not json".utf8).write(to: own)
-        let store = StateStore(fileURL: own, earlierFileURL: earlier)
-        #expect(store.recoveredFromDamage && store.state == SavedState(), "fresh, not 2.0's state again")
-        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "State-2.1-unreadable.json").path))
-        #expect(try Data(contentsOf: earlier) == Data(#"{"rate": 0.7}"#.utf8))
-        #expect(try Data(contentsOf: earlierAside) == Data("2.0's own damaged file".utf8))
-
-        try FileManager.default.removeItem(at: folder.appending(path: "State-2.1-unreadable.json"))
-        try Data("not json either".utf8).write(to: earlier)
-        let fromDamaged2 = StateStore(fileURL: folder.appending(path: "none.json"), earlierFileURL: earlier)
-        #expect(fromDamaged2.state == SavedState() && !fromDamaged2.recoveredFromDamage)
-        #expect(try Data(contentsOf: earlier) == Data("not json either".utf8), "left as it was")
-    }
-
     /// A 2.1 file that's there but can't be read (here: no read permission) is damaged, not "nothing saved yet": it's set
-    /// aside with the one-time message, and neither 2.0's state nor the next save replaces its loops (§3, §6).
+    /// aside with the one-time message, and the next save doesn't replace its loops (§3, §6).
     @Test func aFileThatCantBeReadIsSetAsideNotReplaced() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "smp-state-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let (own, earlier, aside) = (folder.appending(path: "State-2.1.json"), folder.appending(path: "State.json"),
-                                     folder.appending(path: "State-2.1-unreadable.json"))
+        let (own, aside) = (folder.appending(path: "State-2.1.json"), folder.appending(path: "State-2.1-unreadable.json"))
         let saved = Data(#"{"rate": 0.6}"#.utf8)
         try saved.write(to: own)
-        try Data(#"{"rate": 0.7}"#.utf8).write(to: earlier)
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: own.path)
-        let store = StateStore(fileURL: own, earlierFileURL: earlier)
-        #expect(store.recoveredFromDamage && store.state == SavedState(), "fresh, not 2.0's state")
+        let store = StateStore(fileURL: own)
+        #expect(store.recoveredFromDamage && store.state == SavedState(), "fresh")
         store.update { $0.rate = 0.9 }
         store.flush()
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: aside.path)
