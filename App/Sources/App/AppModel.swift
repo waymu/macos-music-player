@@ -54,11 +54,15 @@ final class AppModel {
         started = true
         textInput.start()
         browser.folderMoved = { [player] old, new in player.followMove(from: old, to: new) }
+        browser.holdReads()
         browser.restore()
         if let folder = folder ?? environment.testFolder { browser.add(folder) }
-        // The audio graph (about 100 ms), off the main thread while the folder is read; before anything can be loaded.
+        // The audio graph (about 100 ms), off the main thread; before anything can be loaded.
         await engine.prepare()
         await restoreLastFile()
+        // The sidebar folders are read once the last file shows: a big one's read (seconds of disk and CPU) doesn't
+        // slow the restore (decision 45).
+        AfterFrame.run { [browser] in browser.releaseReads() }
         if let name = environment.playOnLaunch { await play(named: name) }
         nowPlaying = NowPlayingService(player: player)
         Log.signposter.endInterval("Launch", launchSignpost)
@@ -143,6 +147,7 @@ final class AppModel {
             if let cached = await browser.cachedTracks(inFolder: queue) {
                 if isQueue() { player.updateFiles(cached, isFinal: false) }
             } else if queue != root.id {
+                await browser.readsStarted()
                 let read = browser.read
                 let own = await Task.detached(priority: .userInitiated) { read(URL(fileURLWithPath: queue, isDirectory: true), nil).tracks }.value
                 if isQueue() { player.updateFiles(own, isFinal: false) }

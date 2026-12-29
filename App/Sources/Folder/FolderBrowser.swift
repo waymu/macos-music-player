@@ -83,6 +83,9 @@ final class FolderBrowser {
     /// Reads a folder whole (``FolderListing/scan(_:progressEvery:progress:)``); tests hold it.
     @ObservationIgnored var read: Read = { FolderListing.scan($0, progress: $1) }
     typealias Read = @Sendable (URL, (([Track]) -> Void)?) -> ScannedFolder
+    /// While reads are held (launch, until the last file is restored): the sidebar folders waiting to be read.
+    @ObservationIgnored private var heldReads: Set<Root.ID>?
+    @ObservationIgnored private var readsStartedWaiters: [CheckedContinuation<Void, Never>] = []
     /// Rows that came into view and need their length, and the task loading them.
 
     init(store: StateStore) {
@@ -214,9 +217,34 @@ final class FolderBrowser {
         scrollTarget = track.id
     }
 
+    /// Launch: the sidebar folders are read only after ``releaseReads()``, so their reads (seconds of disk and CPU for
+    /// a folder like Documents) don't slow restoring the last file (decision 45). Call before ``restore()``.
+    func holdReads() {
+        if heldReads == nil { heldReads = [] }
+    }
+
+    /// The reads held since ``holdReads()`` start.
+    func releaseReads() {
+        guard let held = heldReads else { return }
+        heldReads = nil
+        for id in held {
+            if let index = roots.firstIndex(where: { $0.id == id }) { scan(index) }
+        }
+        let waiters = readsStartedWaiters
+        readsStartedWaiters = []
+        for waiter in waiters { waiter.resume() }
+    }
+
+    /// Returns once reads aren't held (at once, unless at launch).
+    func readsStarted() async {
+        guard heldReads != nil else { return }
+        await withCheckedContinuation { readsStartedWaiters.append($0) }
+    }
+
     /// The tracks under `folder` once its sidebar folder has been read (the queue at launch), or `[]`. A read that's
-    /// replaced meanwhile (the app became active) is waited out, and so is the one that replaced it.
+    /// held or replaced meanwhile (the app became active) is waited out, and so is the one that replaced it.
     func tracks(inFolder folder: String) async -> [Track] {
+        await readsStarted()
         while let id = root(containing: folder)?.id, let scan = scans[id] { await scan.value }
         return root(containing: folder)?.scan?.folder(at: folder)?.tracks ?? []
     }
@@ -374,6 +402,10 @@ final class FolderBrowser {
     private func scan(_ index: Int) {
         guard let url = roots[index].url else { return }
         let id = roots[index].id
+        if heldReads != nil {
+            heldReads?.insert(id)
+            return
+        }
         scans[id]?.cancel()
         let started = ContinuousClock.now
         let previous = roots[index].scan
