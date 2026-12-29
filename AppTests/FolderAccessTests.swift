@@ -368,6 +368,28 @@ struct FolderAccessTests {
         #expect(queue.map(\.id) == [folder.appending(path: "Lesson 2/01.mp3").libraryPath])
     }
 
+    /// Decision 45: at launch the sidebar folders are read only once the last file is restored; a queue's list asked
+    /// for meanwhile waits for that read instead of coming back empty.
+    @Test func readsHeldAtLaunchStartWhenReleased() async throws {
+        let folder = try makeFolder(["Lesson 1/01.mp3", "Lesson 1/02.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = StateStore(fileURL: nil)
+        let before = FolderBrowser(store: store)
+        before.add(folder)
+        await waitUntil { before.tracks.count == 2 }
+
+        let after = FolderBrowser(store: store)
+        after.holdReads()
+        after.restore()
+        let queue = Task { await after.tracks(inFolder: folder.appending(path: "Lesson 1").libraryPath) }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(after.isReading && after.tracks.isEmpty && after.roots.first?.scan == nil, "not read while held")
+        after.releaseReads()
+        #expect(await queue.value.count == 2)
+        await waitUntil { after.tracks.count == 2 }
+        #expect(after.tracks.count == 2)
+    }
+
     /// Decision 45: at launch the last file is back, paused at its place, before its sidebar folder has been read (a
     /// folder like Documents takes seconds); the queue's list joins it once the read is done, the file and place kept.
     @Test func theLastFileIsRestoredBeforeTheListingFinishes() async throws {
@@ -386,7 +408,7 @@ struct FolderAccessTests {
             $0.lastFile = last
             $0.lastPosition = 0.5
         }
-        let listing = DispatchSemaphore(value: 0)
+        let listing = DispatchSemaphore(value: 0) // blocking-ok: a held read, like a big folder's; the test releases it
         defer { listing.signal() }
         app.browser.read = { url, cache, progress in
             _ = listing.wait(timeout: .now() + 10)

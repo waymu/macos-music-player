@@ -89,6 +89,9 @@ final class FolderBrowser {
     typealias Read = @Sendable (URL, URL?, (([Track]) -> Void)?) -> ScannedFolder
     /// Where the sidebar folders' reads are saved, one file each; none: not saved.
     @ObservationIgnored private let listings: URL?
+    /// While reads are held (launch, until the last file is restored): the sidebar folders waiting to be read.
+    @ObservationIgnored private var heldReads: Set<Root.ID>?
+    @ObservationIgnored private var readsStartedWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(store: StateStore, listings: URL? = nil) {
         self.store = store
@@ -220,9 +223,34 @@ final class FolderBrowser {
         scrollTarget = track.id
     }
 
+    /// Launch: the sidebar folders are read only after ``releaseReads()``, so their reads (seconds of disk and CPU for
+    /// a folder like Documents) don't slow restoring the last file (decision 45). Call before ``restore()``.
+    func holdReads() {
+        if heldReads == nil { heldReads = [] }
+    }
+
+    /// The reads held since ``holdReads()`` start.
+    func releaseReads() {
+        guard let held = heldReads else { return }
+        heldReads = nil
+        for id in held {
+            if let index = roots.firstIndex(where: { $0.id == id }) { scan(index) }
+        }
+        let waiters = readsStartedWaiters
+        readsStartedWaiters = []
+        for waiter in waiters { waiter.resume() }
+    }
+
+    /// Returns once reads aren't held (at once, unless at launch).
+    func readsStarted() async {
+        guard heldReads != nil else { return }
+        await withCheckedContinuation { readsStartedWaiters.append($0) }
+    }
+
     /// The tracks under `folder` once its sidebar folder has been read (the queue at launch), or `[]`. A read that's
-    /// replaced meanwhile (the app became active) is waited out, and so is the one that replaced it.
+    /// held or replaced meanwhile (the app became active) is waited out, and so is the one that replaced it.
     func tracks(inFolder folder: String) async -> [Track] {
+        await readsStarted()
         while let id = root(containing: folder)?.id, let scan = scans[id] { await scan.value }
         return root(containing: folder)?.scan?.folder(at: folder)?.tracks ?? []
     }
@@ -379,25 +407,27 @@ final class FolderBrowser {
     }
 
     /// Reads a sidebar folder whole, off the main actor; one read at a time per folder. With nothing shown for it yet
-    /// (at launch, or found again), its saved read shows first; the read then runs in the background, re-reading only
-    /// the folders that changed, unless there's nothing to show meanwhile.
+    /// (at launch, or found again), its saved read shows first, also while reads are held; the read then runs in the
+    /// background, re-reading only the folders that changed, unless there's nothing to show meanwhile.
     private func scan(_ index: Int) {
         guard let url = roots[index].url else { return }
         let id = roots[index].id
-        scans[id]?.cancel()
-        let started = ContinuousClock.now
         let cache = listingFile(for: id)
         if roots[index].scan == nil, cacheReads[id] == nil, let cache {
-            cacheReads[id] = Task.detached(priority: .userInitiated) { FolderListing.cachedScan(of: url, in: cache) }
+            let load = Task.detached(priority: .userInitiated) { FolderListing.cachedScan(of: url, in: cache) }
+            cacheReads[id] = load
+            Task { await showSaved(load, for: id) }
         }
+        if heldReads != nil {
+            heldReads?.insert(id)
+            return
+        }
+        scans[id]?.cancel()
+        let started = ContinuousClock.now
         let cacheRead = cacheReads[id]
         let readFolder = self.read
         scans[id] = Task {
-            if let cached = await cacheRead?.value, let index = roots.firstIndex(where: { $0.id == id }), roots[index].scan == nil {
-                roots[index].scan = cached
-                if selection?.isPath(within: id) == true { updateList() }
-                Log.folders.notice("Showed a saved read of \(cached.trackCount) files \(Int(((ContinuousClock.now - started) / .milliseconds(1)).rounded())) ms after asking")
-            }
+            if let cacheRead { await showSaved(cacheRead, for: id) }
             let previous = roots.first { $0.id == id }?.scan
             let read = Task.detached(priority: previous == nil ? .userInitiated : .utility) { [weak self] () -> (ScannedFolder, changed: Bool)? in
                 guard (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil else { return nil }
@@ -429,6 +459,15 @@ final class FolderBrowser {
             }
             if selection?.isPath(within: roots[index].id) == true { updateList() } // its id is the new one if it moved
         }
+    }
+
+    /// A sidebar folder's saved read, once loaded, if nothing's shown for it yet.
+    private func showSaved(_ load: Task<ScannedFolder?, Never>, for id: Root.ID) async {
+        let started = ContinuousClock.now
+        guard let saved = await load.value, let index = roots.firstIndex(where: { $0.id == id }), roots[index].scan == nil else { return }
+        roots[index].scan = saved
+        if selection?.isPath(within: id) == true { updateList() }
+        Log.folders.notice("Showed the saved read of a sidebar folder: \(saved.trackCount) files, \(Int(((ContinuousClock.now - started) / .milliseconds(1)).rounded())) ms")
     }
 
     /// The first read of a sidebar folder found more files: the selected list fills in.
