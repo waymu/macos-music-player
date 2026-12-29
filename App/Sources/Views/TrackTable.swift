@@ -97,7 +97,11 @@ final class TrackListController: NSViewController {
     private func showReading(_ count: Int?) {
         reading.isHidden = count == nil
         readingRoom?.isActive = count != nil
-        if let count { reading.stringValue = String(AttributedString(localized: "Reading… ^[\(count) file](inflect: true)").characters) }
+        // Singular and plural spelled out: automatic grammar agreement (`inflect: true`) loads the language tagger on
+        // first use, ~20 ms on the main thread at launch.
+        if let count {
+            reading.stringValue = count == 1 ? String(localized: "Reading… 1 file") : String(localized: "Reading… \(count.formatted()) files")
+        }
     }
 }
 
@@ -274,27 +278,25 @@ private final class TrackCell: NSTableCellView {
     private static let note = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)
     private static let speaker = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: nil)
 
+    /// The parts' heights and the note's width, measured once: the rows are laid out by hand, so a list that fills in
+    /// solves no constraints (each new row is laid out as it's added, for the key view loop).
+    private static let metrics: (icon: CGFloat, name: CGFloat, note: NSSize) = {
+        let note = NSTextField(labelWithString: String(localized: "Can’t play this file"))
+        note.font = .preferredFont(forTextStyle: .caption1)
+        let icon = [TrackCell.note, TrackCell.speaker].map { NSImageView(image: $0 ?? NSImage()).intrinsicContentSize.height }.max() ?? 16
+        return (icon, NSTextField(labelWithString: "Ag").intrinsicContentSize.height, note.intrinsicContentSize)
+    }()
+
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
         name.lineBreakMode = .byTruncatingMiddle
-        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         note.font = .preferredFont(forTextStyle: .caption1)
         note.textColor = .secondaryLabelColor
-        let stack = NSStackView(views: [icon, name, note])
-        stack.spacing = 8
-        stack.setCustomSpacing(12, after: name)
-        stack.setHuggingPriority(.defaultLow, for: .horizontal)
-        name.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: 20),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-        for view in [icon, name, note] { view.setAccessibilityElement(false) }
+        for view in [icon, name, note] {
+            addSubview(view)
+            view.setAccessibilityElement(false)
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.cell)
         setAccessibilityIdentifier(Self.identifier.rawValue)
@@ -307,7 +309,10 @@ private final class TrackCell: NSTableCellView {
         icon.image = isPlaying ? Self.speaker : Self.note
         name.stringValue = track.name
         toolTip = track.name
-        note.isHidden = !cantPlay
+        if note.isHidden == cantPlay {
+            note.isHidden = !cantPlay
+            needsLayout = true
+        }
         alphaValue = cantPlay ? 0.5 : 1
         updateColours()
         // "02 At the Station, playing" (§5); Return or a double-click plays it.
@@ -319,6 +324,21 @@ private final class TrackCell: NSTableCellView {
 
     override var backgroundStyle: NSView.BackgroundStyle {
         didSet { updateColours() }
+    }
+
+    /// The icon 20 pt wide at 4, the name 8 after it, "Can't play this file" 12 after the name at the end, 4 from the
+    /// edge; all centred.
+    override func layout() {
+        super.layout()
+        let (middle, metrics) = (bounds.midY, Self.metrics)
+        icon.place(x: 4, width: 20, height: metrics.icon, middle: middle)
+        var end = bounds.width - 4
+        if !note.isHidden {
+            let width = ceil(metrics.note.width)
+            note.place(x: end - width, width: width, height: metrics.note.height, middle: middle)
+            end -= width + 12
+        }
+        name.place(x: Self.nameInset, width: max(0, end - Self.nameInset), height: metrics.name, middle: middle)
     }
 
     private func updateColours() {
