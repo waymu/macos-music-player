@@ -63,11 +63,13 @@ final class LoopsController: NSViewController {
             view.addSubview(subview)
         }
         addChild(list)
+        let trailing = row.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16)
+        trailing.priority = .init(999) // gives way, quietly, while the bar has no width yet (at launch)
         NSLayoutConstraint.activate([
             row.topAnchor.constraint(equalTo: view.topAnchor),
             row.heightAnchor.constraint(equalToConstant: PracticeBar.loopsRowHeight),
             row.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            row.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            trailing,
             status.widthAnchor.constraint(greaterThanOrEqualToConstant: 230), // reserved, so the status never shifts the controls
             list.view.topAnchor.constraint(equalTo: row.bottomAnchor),
             list.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),

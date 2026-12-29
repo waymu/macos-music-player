@@ -125,6 +125,7 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
             hint.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
         self.view = view
+        while spares.count < LoopListMetrics.fittedRows { spares.append(makeSpare()) }
         follow({ [weak self] in self?.read() ?? Shown() }, apply: { [weak self] in self?.apply($0) })
     }
 
@@ -201,9 +202,11 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         return line
     }
 
-    /// Lines made ahead, one a frame once the window is idle, as many as the list shows: a new loop's line, or a restored
-    /// file's lines, are ready, and making one is most of a first loop made, deleted or brought back (sampled; §8). The
-    /// table reuses the lines it takes out.
+    /// Lines made ahead, as many as the list shows: a new loop's line, or a restored file's lines, are ready, and making
+    /// one is most of a first loop made, deleted or brought back (sampled; §8). They're made with the list, in launch,
+    /// before the window shows: made later, one could wait on dyld's lock while the engine and the restored file load
+    /// their audio units (a 35 ms turn after the first idle, sampled). Lines the table takes are made again one a frame.
+    /// The table reuses the lines it takes out.
     private var spares: [LoopLine] = []
     /// A spare line is waiting for its frame: every line the table asks for calls `makeSpares()`, and blocks queued
     /// together run in the same pass, so they'd make both lines in one busy period.
@@ -216,12 +219,18 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
             guard let self else { return }
             isMakingSpare = false
             guard spares.count < LoopListMetrics.fittedRows else { return }
-            let line = LoopLine()
-            line.frame = NSRect(x: 0, y: 0, width: table.bounds.width, height: LoopListMetrics.rowHeight)
-            line.layoutSubtreeIfNeeded() // measured here, in its own frame, not in the one that shows it
-            spares.append(line)
+            spares.append(makeSpare())
             makeSpares()
         }
+    }
+
+    /// A line laid out in its own frame, so it's measured here and not in the frame that shows it; before the list has
+    /// a width, at the window's least width (the line is laid out again, by hand, when it shows).
+    private func makeSpare() -> LoopLine {
+        let line = LoopLine()
+        line.frame = NSRect(x: 0, y: 0, width: table.bounds.width > 0 ? table.bounds.width : 900, height: LoopListMetrics.rowHeight)
+        line.layoutSubtreeIfNeeded()
+        return line
     }
 
     /// The bitmaps of the lines' symbols, made off the main thread (``SymbolImage``), for the window's appearance.
