@@ -28,86 +28,110 @@ enum FolderListingCacheFile {
     }
 
     /// The items, kept as they're stored (one buffer, not a string per folder: a read goes through tens of thousands of
-    /// folders), with where each one starts.
+    /// folders), with where each one starts. A new read's are its own; the saved ones are read in place in the file,
+    /// which stays mapped, not copied.
     struct Items {
-        private(set) var bytes: [UInt8] = []
-        private var starts: [Int] = []
+        private(set) var bytes: Data
+        /// Where the items start in `bytes`.
+        private let base: Int
+        private var starts: [UInt32] = []
 
         var count: Int { starts.count }
+        /// The items' size in bytes.
+        var byteCount: Int { bytes.count - base }
 
         func name(_ index: Int) -> String {
-            let start = starts[index]
-            return bytes.withUnsafeBytes { String(decoding: UnsafeRawBufferPointer(rebasing: $0[start + 2 ..< start + 2 + nameCount(at: start)]), as: UTF8.self) }
+            let start = base + Int(starts[index])
+            return bytes.withUnsafeBytes { String(decoding: UnsafeRawBufferPointer(rebasing: $0[start + 2 ..< start + 2 + nameCount(at: start - base)]), as: UTF8.self) }
         }
 
-        func isFolder(_ index: Int) -> Bool { bytes[fields(index)] == 1 }
+        func isFolder(_ index: Int) -> Bool { read(UInt8.self, at: fields(index)) == 1 }
         /// The items from this one to the end of what it holds: 1 for a file or an empty folder.
         func size(_ index: Int) -> Int { Int(read(UInt32.self, at: fields(index) + 1)) }
         func date(_ index: Int) -> Int64 { read(Int64.self, at: fields(index) + 5) }
 
         /// Adds an item holding nothing yet; returns its place.
         mutating func append(_ name: String, isFolder: Bool, date: Int64) -> Int {
-            starts.append(bytes.count)
-            FolderListingCacheFile.append(name, to: &bytes)
+            starts.append(UInt32(bytes.count))
+            let utf8 = name.utf8
+            withUnsafeBytes(of: UInt16(utf8.count).littleEndian) { bytes.append(contentsOf: $0) }
+            bytes.append(contentsOf: utf8)
             bytes.append(isFolder ? 1 : 0)
-            FolderListingCacheFile.append(UInt32(1), to: &bytes)
-            FolderListingCacheFile.append(date, to: &bytes)
+            withUnsafeBytes(of: UInt32(1).littleEndian) { bytes.append(contentsOf: $0) }
+            withUnsafeBytes(of: date.littleEndian) { bytes.append(contentsOf: $0) }
             return starts.count - 1
         }
 
         mutating func setSize(_ size: Int, at index: Int) { write(UInt32(size), at: fields(index) + 1) }
         mutating func setDate(_ date: Int64, at index: Int) { write(date, at: fields(index) + 5) }
 
-        /// The items in `bytes`, if they're whole and each holds a run of those after it, the first holding them all.
-        init?(_ bytes: [UInt8]) {
-            self.bytes = bytes
+        /// A new read's, with room for `byteCount` bytes and `count` items (the last read's size: no regrowing).
+        init(byteCount: Int = 0, count: Int = 0) {
+            bytes = Data(capacity: byteCount)
+            base = 0
+            starts.reserveCapacity(count)
+        }
+
+        /// The items in `data` from `base` on, if they're whole and each holds a run of those after it, the first holding
+        /// them all.
+        init?(_ data: Data, from base: Int) {
+            bytes = data
+            self.base = base
+            let end = data.count - base
             var offset = 0
-            while offset < bytes.count {
-                guard bytes.count - offset >= 2, bytes.count - offset >= 2 + nameCount(at: offset) + 13 else { return nil }
-                starts.append(offset)
-                offset += 2 + nameCount(at: offset) + 13
+            while offset < end {
+                guard end - offset >= 15, end - offset >= 15 + nameCount(at: offset) else { return nil }
+                starts.append(UInt32(offset))
+                offset += 15 + nameCount(at: offset)
             }
             guard count > 0, isFolder(0), size(0) == count, starts.indices.allSatisfy({ size($0) >= 1 && $0 + size($0) <= count })
             else { return nil }
         }
 
-        init() {}
+        /// The byte count of the name of the item at `start` (from `base`).
+        private func nameCount(at start: Int) -> Int { Int(read(UInt16.self, at: start)) }
+        private func fields(_ index: Int) -> Int { Int(starts[index]) + 2 + nameCount(at: Int(starts[index])) }
 
-        private func nameCount(at start: Int) -> Int { Int(UInt16(bytes[start]) | UInt16(bytes[start + 1]) << 8) }
-        private func fields(_ index: Int) -> Int { starts[index] + 2 + nameCount(at: starts[index]) }
-
+        /// The value at `offset` from `base`.
         private func read<T: FixedWidthInteger>(_: T.Type, at offset: Int) -> T {
-            bytes.withUnsafeBytes { T(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: T.self)) }
+            bytes.withUnsafeBytes { T(littleEndian: $0.loadUnaligned(fromByteOffset: base + offset, as: T.self)) }
         }
 
         private mutating func write(_ value: some FixedWidthInteger, at offset: Int) {
-            withUnsafeBytes(of: value.littleEndian) { bytes.replaceSubrange(offset ..< offset + $0.count, with: $0) }
+            let at = base + offset
+            withUnsafeBytes(of: value.littleEndian) { bytes.replaceSubrange(at ..< at + $0.count, with: $0) }
         }
     }
 
     static func encode(files: [File], items: Items) -> Data {
-        var list: [UInt8] = []
-        for file in files {
-            append(file.path, to: &list)
-            append(file.size, to: &list)
-        }
-        var data = Data(magic)
-        var header: [UInt8] = []
+        let list = listBytes(files)
+        var header = magic
         append(version, to: &header)
         append(UInt32(list.count), to: &header)
         append(hash(list), to: &header)
         append(hash(items.bytes), to: &header)
+        var data = Data(capacity: header.count + list.count + items.byteCount)
         data.append(contentsOf: header)
         data.append(contentsOf: list)
-        data.append(contentsOf: items.bytes)
+        data.append(items.bytes)
         return data
+    }
+
+    /// Whether `data` is an intact file holding exactly these files and items: a read that found nothing changed isn't
+    /// written again (nor encoded).
+    static func holds(files: [File], items: Items, in data: Data) -> Bool {
+        let list = listBytes(files)
+        return data.withUnsafeBytes { bytes in
+            guard let (saved, tree) = sections(of: bytes) else { return false }
+            return items.bytes.withUnsafeBytes { UnsafeRawBufferPointer(rebasing: bytes[saved]).elementsEqual(list) && UnsafeRawBufferPointer(rebasing: bytes[tree]).elementsEqual($0) }
+        }
     }
 
     /// The saved list, or nil if `data` isn't an intact file of this format version.
     static func files(in data: Data) -> [File]? {
         data.withUnsafeBytes { bytes in
             guard let (list, _) = sections(of: bytes) else { return nil }
-            var reader = Reader(bytes: list)
+            var reader = Reader(bytes: UnsafeRawBufferPointer(rebasing: bytes[list]))
             var files: [File] = []
             while !reader.isAtEnd {
                 guard let path = reader.string(), let size = reader.integer(Int64.self) else { return nil }
@@ -117,23 +141,32 @@ enum FolderListingCacheFile {
         }
     }
 
-    /// The saved items, or nil if `data` isn't an intact file of this format version.
+    /// The saved items, read in place in `data`, or nil if it isn't an intact file of this format version.
     static func items(in data: Data) -> Items? {
-        data.withUnsafeBytes { bytes in sections(of: bytes).flatMap { Items(Array($0.1)) } }
+        data.withUnsafeBytes { sections(of: $0) }.flatMap { Items(data, from: $0.1.lowerBound) }
     }
 
-    /// The list and the items, if the header is this format's and both hashes match.
-    private static func sections(of bytes: UnsafeRawBufferPointer) -> (UnsafeRawBufferPointer, UnsafeRawBufferPointer)? {
+    /// Where the list and the items are, if the header is this format's and both hashes match.
+    private static func sections(of bytes: UnsafeRawBufferPointer) -> (Range<Int>, Range<Int>)? {
         guard bytes.count >= headerSize, bytes.prefix(4).elementsEqual(magic) else { return nil }
         var header = Reader(bytes: UnsafeRawBufferPointer(rebasing: bytes[4 ..< headerSize]))
         guard header.integer(UInt32.self) == version, let listSize = header.integer(UInt32.self).map(Int.init),
               let listHash = header.integer(UInt64.self), let treeHash = header.integer(UInt64.self),
               listSize <= bytes.count - headerSize
         else { return nil }
-        let list = UnsafeRawBufferPointer(rebasing: bytes[headerSize ..< headerSize + listSize])
-        let tree = UnsafeRawBufferPointer(rebasing: bytes[(headerSize + listSize)...])
-        guard hash(list) == listHash, hash(tree) == treeHash else { return nil }
+        let list = headerSize ..< headerSize + listSize, tree = headerSize + listSize ..< bytes.count
+        guard hash(UnsafeRawBufferPointer(rebasing: bytes[list])) == listHash, hash(UnsafeRawBufferPointer(rebasing: bytes[tree])) == treeHash
+        else { return nil }
         return (list, tree)
+    }
+
+    private static func listBytes(_ files: [File]) -> [UInt8] {
+        var list: [UInt8] = []
+        for file in files {
+            append(file.path, to: &list)
+            append(file.size, to: &list)
+        }
+        return list
     }
 
     private static func append(_ value: some FixedWidthInteger, to bytes: inout [UInt8]) {

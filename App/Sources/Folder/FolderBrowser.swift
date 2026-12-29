@@ -83,10 +83,10 @@ final class FolderBrowser {
     @ObservationIgnored private var lastRead: [String: ContinuousClock.Instant] = [:]
     /// Each sidebar folder's saved read being loaded at launch, until its read is done (`cachedTracks(inFolder:)`).
     @ObservationIgnored private var cacheReads: [String: Task<ScannedFolder?, Never>] = [:]
-    /// Reads a folder whole, comparing with and saving to a cache file if there's one
-    /// (``FolderListing/scan(_:cache:progressEvery:progress:)``); tests hold it.
-    @ObservationIgnored var read: Read = { FolderListing.scan($0, cache: $1, progress: $2) }
-    typealias Read = @Sendable (URL, URL?, (([Track]) -> Void)?) -> ScannedFolder
+    /// Reads a folder whole, comparing with and saving to a cache file if there's one, and giving back the last read
+    /// if nothing changed (``FolderListing/scan(_:cache:previous:progressEvery:progress:)``); tests hold it.
+    @ObservationIgnored var read: Read = { FolderListing.scan($0, cache: $1, previous: $2, progress: $3) }
+    typealias Read = @Sendable (URL, URL?, ScannedFolder?, (([Track]) -> Void)?) -> ScannedFolder
     /// Where the sidebar folders' reads are saved, one file each; none: not saved.
     @ObservationIgnored private let listings: URL?
     /// While reads are held (launch, until the last file is restored): the sidebar folders waiting to be read.
@@ -454,7 +454,7 @@ final class FolderBrowser {
             let previous = roots.first { $0.id == id }?.scan
             let read = Task.detached(priority: previous == nil ? .userInitiated : .utility) { [weak self] () -> (ScannedFolder, changed: Bool)? in
                 guard (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil else { return nil }
-                let scan = readFolder(url, cache) { found in
+                let scan = readFolder(url, cache, previous) { found in
                     guard previous == nil else { return }
                     Task { @MainActor in self?.found(found, in: id) }
                 }

@@ -87,19 +87,24 @@ public enum FolderListing {
     /// whenever an item in it is added, removed or renamed. The others are read (every one without a usable cache), the
     /// audio files' sizes are always read again, and this read is saved there (§6).
     ///
+    /// `previous`, the last read's result, is returned as it is when this read finds the same files (paths and sizes) in
+    /// the same order: an unchanged folder makes no new tree (a Documents-sized one's is ~2 MB of URLs and paths).
+    ///
     /// Blocking: call it off the main actor. A cancelled task stops early with what it has, and saves nothing.
     /// `progress` gets the files found so far, in list order, every `progressEvery` files.
-    public static func scan(_ folder: URL, cache: URL? = nil, progressEvery: Int = 500, progress: (([Track]) -> Void)? = nil) -> ScannedFolder {
+    public static func scan(_ folder: URL, cache: URL? = nil, previous: ScannedFolder? = nil, progressEvery: Int = 500,
+                            progress: (([Track]) -> Void)? = nil) -> ScannedFolder {
         let saved = cache.flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) }
         var walk = Walk(folder, after: saved.flatMap(FolderListingCacheFile.items(in:)), progressEvery: progressEvery, progress: progress)
         if walk.run(), let cache {
-            let data = FolderListingCacheFile.encode(files: walk.found.map { .init(path: $0.path, size: $0.track.size ?? 0) }, items: walk.items)
-            if data != saved {
+            let files = walk.found.map { FolderListingCacheFile.File(path: $0.path, size: $0.size) }
+            if !(saved.map { FolderListingCacheFile.holds(files: files, items: walk.items, in: $0) } ?? false) {
                 try? FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? data.write(to: cache, options: .atomic)
+                try? FolderListingCacheFile.encode(files: files, items: walk.items).write(to: cache, options: .atomic)
             }
         }
-        return tree(of: walk.found, in: folder)
+        if let previous, holds(previous, walk.found) { return previous }
+        return tree(of: walk.found, tracks: walk.tracks, in: folder)
     }
 
     /// The list ``scan(_:cache:progressEvery:progress:)`` last saved in `cache` for `folder`, if it's there and intact:
@@ -107,7 +112,7 @@ public enum FolderListing {
     public static func cachedScan(of folder: URL, in cache: URL) -> ScannedFolder? {
         guard let data = try? Data(contentsOf: cache, options: .mappedIfSafe), let files = FolderListingCacheFile.files(in: data)
         else { return nil }
-        return tree(of: files.map { ($0.path, Track(url: fileURL($0.path, in: folder), size: $0.size)) }, in: folder)
+        return tree(of: files.map { ($0.path, $0.size) }, in: folder)
     }
 
     /// The audio file at `url` as a read of its folder finds it (its size), or `nil` if it isn't there: the last file
@@ -127,14 +132,23 @@ public enum FolderListing {
         lhs.localizedStandardCompare(rhs) == .orderedAscending
     }
 
+    /// Whether `tree` holds exactly `files` (paths below its folder, and sizes), in order.
+    private static func holds(_ tree: ScannedFolder, _ files: [(path: String, size: Int64)]) -> Bool {
+        guard tree.trackCount == files.count else { return false }
+        let prefix = tree.path == "/" ? "/" : tree.path + "/"
+        return zip(tree.tracks, files).allSatisfy { $0.size == $1.size && $0.id == prefix + $1.path } // == : NFC or NFD alike
+    }
+
     /// The tree of `files` (in list order, with their paths below `folder`): each subfolder sits where its first file is.
-    static func tree(of files: [(path: String, track: Track)], in folder: URL) -> ScannedFolder {
+    /// `tracks`, if there are as many, are the files' tracks, already made.
+    static func tree(of files: [(path: String, size: Int64)], tracks: [Track] = [], in folder: URL) -> ScannedFolder {
         var open: [(path: String, entries: [ScannedFolder.Entry])] = [("", [])]
         func closeLast() {
             let (path, entries) = open.removeLast()
             open[open.count - 1].entries.append(.folder(ScannedFolder(url: folder.appending(path: path, directoryHint: .isDirectory), entries: entries)))
         }
-        for (path, track) in files {
+        for (index, (path, size)) in files.enumerated() {
+            let track = tracks.count == files.count ? tracks[index] : Track(url: fileURL(path, in: folder), size: size)
             let parent = path.lastIndex(of: "/").map { String(path[..<$0]) } ?? ""
             while let last = open.last?.path, !last.isEmpty, parent != last, !parent.hasPrefix(last + "/") { closeLast() }
             var below = open[open.count - 1].path
@@ -178,8 +192,10 @@ public enum FolderListing {
     private struct Walk {
         typealias Items = FolderListingCacheFile.Items
 
-        /// The audio files found, with their paths below the folder.
-        private(set) var found: [(path: String, track: Track)] = []
+        /// The audio files found: their paths below the folder, and sizes.
+        private(set) var found: [(path: String, size: Int64)] = []
+        /// Their tracks, made as they're found only for `progress` (a first read, whose tree is made anyway).
+        private(set) var tracks: [Track] = []
         /// Every folder and audio file gone through, for the next read.
         private(set) var items = Items()
         private let folder: URL
@@ -194,6 +210,7 @@ public enum FolderListing {
         init(_ folder: URL, after previous: Items?, progressEvery: Int, progress: (([Track]) -> Void)?) {
             self.folder = folder
             self.previous = previous ?? Items()
+            items = Items(byteCount: self.previous.byteCount + 4096, count: self.previous.count + 64)
             self.progressEvery = progressEvery
             self.progress = progress
         }
@@ -247,8 +264,11 @@ public enum FolderListing {
                     guard FolderListing.isAudio(name: child.name) else { continue }
                     _ = items.append(child.name, isFolder: false, date: 0)
                     guard !isHidden else { continue }
-                    found.append((childRelative, Track(url: FolderListing.fileURL(childRelative, in: folder), size: Int64(info.st_size))))
-                    if found.count.isMultiple(of: progressEvery) { progress?(found.map(\.track)) }
+                    found.append((childRelative, Int64(info.st_size)))
+                    if let progress {
+                        tracks.append(Track(url: FolderListing.fileURL(childRelative, in: folder), size: Int64(info.st_size)))
+                        if found.count.isMultiple(of: progressEvery) { progress(tracks) }
+                    }
                 default:
                     continue
                 }
