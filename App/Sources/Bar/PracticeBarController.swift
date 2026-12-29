@@ -282,7 +282,10 @@ final class PracticeBarController: NSViewController {
     }
 
     /// The times and the slider, which moves only by whole points (§8).
-    private func refreshTimes() {
+    /// - Parameter tick: from the clock while playing. While the app isn't the active one, the slider then moves once a
+    ///   second (as the times change): on macOS 26 each new value costs ~0.7 ms (NSSlider measures its knob through
+    ///   SwiftUI), and in a window behind another app it also makes AppKit recompute the window's full-screen sizes.
+    private func refreshTimes(tick: Bool = false) {
         guard !full.isHidden else { return }
         let duration = player.duration
         let time = min(dragged ?? player.currentTime, duration)
@@ -291,9 +294,16 @@ final class PracticeBarController: NSViewController {
         resized = remaining.show("−" + Formatting.duration(left)) || resized
         remaining.spokenValue = Formatting.duration(left)
         position.spokenValue = PlaybackPosition.spokenPosition(time, of: duration)
-        position.show(PlaybackPosition.sliderValue(time, of: duration, width: position.frame.width), in: 0...max(duration, 1))
+        let now = ProcessInfo.processInfo.systemUptime
+        if !tick || NSApp.isActive || now - sliderShownAt >= 0.95 {
+            position.show(PlaybackPosition.sliderValue(time, of: duration, width: position.frame.width), in: 0...max(duration, 1))
+            sliderShownAt = now
+        }
         if resized { full.needsLayout = true }
     }
+
+    /// When the clock last moved the slider (`refreshTimes(tick:)`).
+    private var sliderShownAt: TimeInterval = 0
 
     /// Ticks twice a second while playing, not dragged and in view; none otherwise.
     private func updateClock() {
@@ -304,7 +314,7 @@ final class PracticeBarController: NSViewController {
             clock = nil
             return
         }
-        clock = .barTick { [weak self] in self?.refreshTimes() }
+        clock = .barTick { [weak self] in self?.refreshTimes(tick: true) }
     }
 
     // MARK: Speed
