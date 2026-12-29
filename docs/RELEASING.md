@@ -93,7 +93,7 @@ Xcode (27.4).
 6. **Check the published release:** `gh api repos/waymu/macos-music-player/releases/latest` names the tag; download
    the DMG and `.sha256` again (`gh release download v2.1.0 --pattern 'AB-Loop-Player-2.1.0.dmg*'`), then
    `shasum -a 256 -c` and `cmp` them against the local files.
-7. **Check the Terminal install** (README › Install; decision 38): run the release text's `curl` commands in an empty
+7. **Check the Terminal install** (README › Install): run the release text's `curl` commands in an empty
    folder, then `xattr -l AB-Loop-Player-2.1.0.dmg` and, after copying the app out of the DMG,
    `xattr -l "AB Loop Player.app"`: neither lists `com.apple.quarantine`.
 
