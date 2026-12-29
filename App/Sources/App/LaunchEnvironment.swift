@@ -113,10 +113,11 @@ struct LaunchEnvironment {
     }
 
     #if DEBUG
-    /// A fresh copy of `folder` in the app's temporary folder (writable in the sandbox), or `nil` if that fails.
+    /// A fresh copy of `folder` in the app's temporary folder (writable in the sandbox), or `nil` if that fails. Its
+    /// parent ends in `.noindex`, so Spotlight leaves the copies alone (a copy of the Documents-like fixture is ~1M files).
     private static func copyTestFolder(_ folder: URL) -> URL? {
         let copy = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-            .appending(path: "TestFolder-\(UUID().uuidString)", directoryHint: .isDirectory)
+            .appending(path: "TestFolder-\(UUID().uuidString).noindex", directoryHint: .isDirectory)
             .appending(path: folder.lastPathComponent, directoryHint: .isDirectory)
         do {
             try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
