@@ -63,8 +63,12 @@ final class LoopsController: NSViewController {
             view.addSubview(subview)
         }
         addChild(list)
+        // These two give way, quietly, while the bar has no size yet (its first layout at launch is 0 × 0): the row and
+        // the list's titles have fixed sizes.
         let trailing = row.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16)
-        trailing.priority = .init(999) // gives way, quietly, while the bar has no width yet (at launch)
+        trailing.priority = .init(999)
+        let bottom = list.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        bottom.priority = .init(999)
         NSLayoutConstraint.activate([
             row.topAnchor.constraint(equalTo: view.topAnchor),
             row.heightAnchor.constraint(equalToConstant: PracticeBar.loopsRowHeight),
@@ -74,7 +78,7 @@ final class LoopsController: NSViewController {
             list.view.topAnchor.constraint(equalTo: row.bottomAnchor),
             list.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             list.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            list.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            bottom,
         ])
         self.view = view
         follow({ [app] in app.player.currentTrack }) { [file, app] _ in file.follow(app.player) }
