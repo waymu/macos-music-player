@@ -117,7 +117,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.sidebar.toggle() // View › Show/Hide Sidebar (⌃⌘S)
                 return nil
             }
-            if Self.isPlainArrow(event) { // to the focused list, slider or waveform at once: no menu item uses a plain arrow
+            // To the focused list, slider or waveform at once: no menu item uses a plain arrow, nor a plain Return or Enter on
+            // the track list (it plays the row; AppKit's menu search first would cost ~4 ms of the action, §8). Return
+            // anywhere else (a field, a stepper, a default button) goes the usual way.
+            if Self.isPlainArrow(event) || Self.playsRowAtOnce(event, firstResponder: window.firstResponder) {
                 window.sendEvent(event)
                 return nil
             }
@@ -154,6 +157,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               [NSUpArrowFunctionKey, NSDownArrowFunctionKey, NSLeftArrowFunctionKey, NSRightArrowFunctionKey].contains(Int(key))
         else { return false }
         return event.modifierFlags.intersection([.command, .option, .control]).isEmpty
+    }
+
+    /// Return or Enter without ⌘, ⌥, ⌃ or ⇧ on the track list (it plays the selected row): sent to the window without the
+    /// menu search. (Sheets, alerts and panels are left alone before this is asked.)
+    static func playsRowAtOnce(_ event: NSEvent, firstResponder: NSResponder?) -> Bool {
+        [36, 76].contains(event.keyCode) && event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+            && firstResponder is TrackTable.Table
     }
 
     /// ⌘Z is Undo (true), ⇧⌘Z Redo (false).
