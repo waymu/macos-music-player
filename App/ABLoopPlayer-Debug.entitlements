@@ -17,5 +17,10 @@
 		<string>/private/tmp/ABLoopPlayerFixtures/</string>
 		<string>/private/tmp/ABLoopPlayerWaveformFixtures/</string>
 	</array>
+	<!-- Debug only: the Documents-like fixture for the relaunch timings (decision 45), made by smp-team/arch-probe/tools/make-docs-fixture.py. -->
+	<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
+	<array>
+		<string>/Developer/smp-fixtures.noindex/</string>
+	</array>
 </dict>
 </plist>
