@@ -108,13 +108,27 @@ public final class AudioEngine: AudioOutput {
         if builtGraph == nil { adopt(AudioEngineGraph(parts), madeOnMainThread: false) }
     }
 
-    /// Starts making the audio graph off the main thread now, without waiting for it: as the app starts, before its
-    /// window is made, so the audio units' loading (which holds the dynamic loader's lock, ~15–30 ms) is over by the time
-    /// the window shows (decision 45). ``prepare()`` then waits for the same one.
+    /// Starts making the audio graph off the main thread now, without waiting for it (or takes the one ``prewarm()``
+    /// started). ``prepare()`` then waits for the same one.
     public func startPreparing() {
         guard builtGraph == nil, graphMaking == nil else { return }
-        graphMaking = Task.detached(priority: .userInitiated) { AudioEngineGraph.makeParts() }
+        if let early = Self.early {
+            Self.early = nil
+            graphMaking = early
+        } else {
+            graphMaking = Task.detached(priority: .userInitiated) { AudioEngineGraph.makeParts() }
+        }
     }
+
+    /// Starts making an audio graph at process start, before AppKit's launch, for the first engine to take: the audio
+    /// units' loading (which holds the dynamic loader's lock, ~15–30 ms) overlaps AppKit's own launch instead of the
+    /// window being made or shown (decision 45).
+    public static func prewarm() {
+        guard early == nil else { return }
+        early = Task.detached(priority: .userInitiated) { AudioEngineGraph.makeParts() }
+    }
+
+    private static var early: Task<AudioEngineGraph.Parts, Never>?
 
     private func adopt(_ graph: AudioEngineGraph, madeOnMainThread: Bool) {
         builtGraph = graph
