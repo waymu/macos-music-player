@@ -410,9 +410,9 @@ struct FolderAccessTests {
         }
         let listing = DispatchSemaphore(value: 0) // blocking-ok: a held read, like a big folder's; the test releases it
         defer { listing.signal() }
-        app.browser.read = { url, progress in
+        app.browser.read = { url, cache, progress in
             _ = listing.wait(timeout: .now() + 10)
-            return FolderListing.scan(url, progress: progress)
+            return FolderListing.scan(url, cache: cache, progress: progress)
         }
         await app.start()
         #expect(app.browser.tracks.isEmpty && app.browser.isReading, "the folder's still being read")

@@ -42,16 +42,96 @@ struct FolderListingTests {
         #expect(scan.folder(at: folder.url.appending(path: "Lesson 1/Extra/Deeper").libraryPath)?.trackCount == 1)
     }
 
+    /// Hidden items (dot names and Finder-hidden ones), packages and bundles, node_modules and other files are left out.
     @Test func hiddenItemsPackagesAndOtherFilesAreLeftOut() throws {
         let folder = try TemporaryFolder()
         defer { folder.remove() }
         try makeTree([
             "Visible.mp3", ".secret.mp3", ".hidden/inside.mp3", "Player.app/Contents/sound.mp3",
-            "Music.musiclibrary/track.mp3", "cover.jpg",
+            "Music.musiclibrary/track.mp3", "Photos.photoslibrary/originals/a.m4a", "Tool.xcodeproj/sound.wav",
+            "Song.logicx/Audio Files/take.wav", "Kit.framework/Resources/click.aiff", "site/node_modules/pkg/ding.mp3",
+            "Finder Hidden/inside.mp3", "Unit 1.5/finder-hidden.mp3", "Unit 1.5/shown.mp3", "cover.jpg",
         ], in: folder.url)
+        for path in ["Finder Hidden", "Unit 1.5/finder-hidden.mp3"] { try hide(folder.url.appending(path: path)) }
         let scan = FolderListing.scan(folder.url)
-        #expect(scan.tracks.map(\.fileName) == ["Visible.mp3"])
-        #expect(scan.folders.isEmpty)
+        #expect(scan.tracks.map(\.fileName) == ["shown.mp3", "Visible.mp3"])
+        #expect(scan.folders.map(\.name) == ["Unit 1.5"])
+    }
+
+    /// The saved read (§6): the list comes back as it was, and the next read re-reads only the folders whose date
+    /// changed, so what was added, removed or renamed while the app was closed shows up, and so do new sizes. A damaged,
+    /// missing or other version's cache only means a full read.
+    @Test func theCacheKeepsTheListAndTheNextReadFindsWhatChanged() throws {
+        let folder = try TemporaryFolder(), caches = try TemporaryFolder()
+        defer { folder.remove(); caches.remove() }
+        let cache = caches.url.appending(path: "listing")
+        try makeTree([
+            "Lesson 1/01 Greetings.mp3", "Lesson 1/02 Station.mp3", "Lesson 2/01 Numbers.mp3", "Deep/A/B/01 Deep.mp3",
+            "Unchanged/01 Same.mp3", "Was Hidden/01 Found.mp3", "notes.txt",
+        ], in: folder.url)
+        try hide(folder.url.appending(path: "Was Hidden"))
+        try backdate(folder.url) // folders changed just before a read are read again anyway (see `Walk.recent`)
+        #expect(FolderListing.cachedScan(of: folder.url, in: cache) == nil, "no cache yet")
+        let first = FolderListing.scan(folder.url, cache: cache)
+        #expect(first.trackCount == 5)
+        #expect(FolderListing.cachedScan(of: folder.url, in: cache) == first, "the list as it was: paths, sizes and order")
+
+        // While the app is closed: one added, one removed, a file and a folder renamed, one rewritten in place (its folder
+        // keeps its date), one shown in Finder; and one slipped into a folder whose date is put back, to show that a
+        // folder with its saved date isn't read again.
+        try makeTree(["Lesson 2/02 Shopping.mp3"], in: folder.url)
+        try FileManager.default.removeItem(at: folder.url.appending(path: "Lesson 1/02 Station.mp3"))
+        try FileManager.default.moveItem(at: folder.url.appending(path: "Lesson 2/01 Numbers.mp3"), to: folder.url.appending(path: "Lesson 2/01 Counting.mp3"))
+        try FileManager.default.moveItem(at: folder.url.appending(path: "Deep/A"), to: folder.url.appending(path: "Deep/Z"))
+        try Data(count: 400).write(to: folder.url.appending(path: "Unchanged/01 Same.mp3"))
+        var shown = URLResourceValues()
+        shown.isHidden = false
+        var wasHidden = folder.url.appending(path: "Was Hidden")
+        try wasHidden.setResourceValues(shown)
+        let unchanged = folder.url.appending(path: "Unchanged").path
+        let date = try #require(FileManager.default.attributesOfItem(atPath: unchanged)[.modificationDate] as? Date)
+        try makeTree(["Unchanged/02 Unseen.mp3"], in: folder.url)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: unchanged)
+
+        let second = FolderListing.scan(folder.url, cache: cache)
+        let paths = { (scan: ScannedFolder) in scan.tracks.map { String($0.id.dropFirst(folder.url.libraryPath.count + 1)) } }
+        #expect(paths(second) == [
+            "Deep/Z/B/01 Deep.mp3", "Lesson 1/01 Greetings.mp3", "Lesson 2/01 Counting.mp3", "Lesson 2/02 Shopping.mp3",
+            "Unchanged/01 Same.mp3", "Was Hidden/01 Found.mp3",
+        ])
+        #expect(second.tracks.first { $0.name == "01 Same" }?.size == 400, "sizes are read again")
+        #expect(FolderListing.cachedScan(of: folder.url, in: cache) == second, "saved again")
+        #expect(second == FolderListing.scan(folder.url, cache: cache), "an unchanged folder reads the same")
+
+        // Damaged: one byte of the items changed. The list can't be shown, and the next read is a full one (it finds
+        // the file the dated folder hid) and saves an intact cache.
+        var data = try Data(contentsOf: cache)
+        data[data.count - 3] ^= 0xFF
+        try data.write(to: cache)
+        #expect(FolderListing.cachedScan(of: folder.url, in: cache) == nil)
+        #expect(paths(FolderListing.scan(folder.url, cache: cache)).contains("Unchanged/02 Unseen.mp3"))
+        #expect(FolderListing.cachedScan(of: folder.url, in: cache) != nil)
+        for damaged in [Data(), Data("ABLF".utf8), Data(count: 64), try Data(contentsOf: cache).prefix(40)] {
+            try damaged.write(to: cache)
+            #expect(FolderListing.cachedScan(of: folder.url, in: cache) == nil)
+            #expect(FolderListing.scan(folder.url, cache: cache).trackCount == 7)
+        }
+    }
+
+    private func hide(_ url: URL) throws {
+        var values = URLResourceValues()
+        values.isHidden = true
+        var url = url
+        try url.setResourceValues(values)
+    }
+
+    /// Dates every folder in `folder` a minute back.
+    private func backdate(_ folder: URL) throws {
+        let earlier = Date.now.addingTimeInterval(-60)
+        let folders = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey])?.compactMap { $0 as? URL } ?? []
+        for url in folders + [folder] where (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            try FileManager.default.setAttributes([.modificationDate: earlier], ofItemAtPath: url.path)
+        }
     }
 
     /// A symbolic link back up the tree isn't followed, so there's no cycle; a subfolder the app can't read is skipped.

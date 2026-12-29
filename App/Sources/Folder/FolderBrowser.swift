@@ -6,7 +6,8 @@ import PlayerCore
 ///
 /// Each sidebar folder is read whole, off the main actor: when it's added, at launch, when a folder in it is selected
 /// and when the app becomes active (no live watching). That one scan gives its tree and the list of every folder in it.
-/// A list read for the first time fills in as files are found.
+/// Each read is saved (decision 45): at launch the saved one shows at once, and the read that follows re-reads only the
+/// folders that changed. A list read for the first time fills in as files are found.
 @MainActor
 @Observable
 final class FolderBrowser {
@@ -80,16 +81,21 @@ final class FolderBrowser {
     @ObservationIgnored private var scans: [String: Task<Void, Never>] = [:]
     /// When each sidebar folder was last read: clicking around inside it doesn't read it again for a moment.
     @ObservationIgnored private var lastRead: [String: ContinuousClock.Instant] = [:]
-    /// Reads a folder whole (``FolderListing/scan(_:progressEvery:progress:)``); tests hold it.
-    @ObservationIgnored var read: Read = { FolderListing.scan($0, progress: $1) }
-    typealias Read = @Sendable (URL, (([Track]) -> Void)?) -> ScannedFolder
+    /// Each sidebar folder's saved read being loaded at launch, until its read is done (`cachedTracks(inFolder:)`).
+    @ObservationIgnored private var cacheReads: [String: Task<ScannedFolder?, Never>] = [:]
+    /// Reads a folder whole, comparing with and saving to a cache file if there's one
+    /// (``FolderListing/scan(_:cache:progressEvery:progress:)``); tests hold it.
+    @ObservationIgnored var read: Read = { FolderListing.scan($0, cache: $1, progress: $2) }
+    typealias Read = @Sendable (URL, URL?, (([Track]) -> Void)?) -> ScannedFolder
+    /// Where the sidebar folders' reads are saved, one file each; none: not saved.
+    @ObservationIgnored private let listings: URL?
     /// While reads are held (launch, until the last file is restored): the sidebar folders waiting to be read.
     @ObservationIgnored private var heldReads: Set<Root.ID>?
     @ObservationIgnored private var readsStartedWaiters: [CheckedContinuation<Void, Never>] = []
-    /// Rows that came into view and need their length, and the task loading them.
 
-    init(store: StateStore) {
+    init(store: StateStore, listings: URL? = nil) {
         self.store = store
+        self.listings = listings
     }
 
     // MARK: The sidebar
@@ -249,11 +255,13 @@ final class FolderBrowser {
         return root(containing: folder)?.scan?.folder(at: folder)?.tracks ?? []
     }
 
-    /// The tracks under `folder` from the listing cache, waiting only for the cache to be read (never for a read of
-    /// the folder), or `nil` without a usable cache: the queue at launch takes it before the read list (decision 45).
-    /// A stub (no cache) until the reviewer's listing cache lands.
+    /// The tracks under `folder` from its sidebar folder's saved read, waiting only for that to be loaded (never for a
+    /// read of the folder), or `nil` without a usable one: the queue at launch takes it before the read list (decision
+    /// 45). Once the folder has been read, that read's.
     func cachedTracks(inFolder folder: String) async -> [Track]? {
-        nil
+        guard let id = root(containing: folder)?.id else { return nil }
+        let scan = if let load = cacheReads[id] { await load.value } else { root(containing: folder)?.scan }
+        return scan?.folder(at: folder)?.tracks
     }
 
     /// The list's top row, for reopening it there.
@@ -398,31 +406,42 @@ final class FolderBrowser {
         folderMoved?(old, new)
     }
 
-    /// Reads a sidebar folder whole, off the main actor; one read at a time per folder.
+    /// Reads a sidebar folder whole, off the main actor; one read at a time per folder. With nothing shown for it yet
+    /// (at launch, or found again), its saved read shows first, also while reads are held; the read then runs in the
+    /// background, re-reading only the folders that changed, unless there's nothing to show meanwhile.
     private func scan(_ index: Int) {
         guard let url = roots[index].url else { return }
         let id = roots[index].id
+        let cache = listingFile(for: id)
+        if roots[index].scan == nil, cacheReads[id] == nil, let cache {
+            let load = Task.detached(priority: .userInitiated) { FolderListing.cachedScan(of: url, in: cache) }
+            cacheReads[id] = load
+            Task { await showSaved(load, for: id) }
+        }
         if heldReads != nil {
             heldReads?.insert(id)
             return
         }
         scans[id]?.cancel()
         let started = ContinuousClock.now
-        let previous = roots[index].scan
+        let cacheRead = cacheReads[id]
         let readFolder = self.read
-        let read = Task.detached(priority: .userInitiated) { [weak self] () -> (ScannedFolder, changed: Bool)? in
-            guard (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil else { return nil }
-            let scan = readFolder(url) { found in
-                guard previous == nil else { return }
-                Task { @MainActor in self?.found(found, in: id) }
-            }
-            // Compared here, off the main actor: an unchanged folder changes nothing the sidebar or the list shows.
-            return (scan, scan != previous)
-        }
         scans[id] = Task {
+            if let cacheRead { await showSaved(cacheRead, for: id) }
+            let previous = roots.first { $0.id == id }?.scan
+            let read = Task.detached(priority: previous == nil ? .userInitiated : .utility) { [weak self] () -> (ScannedFolder, changed: Bool)? in
+                guard (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil else { return nil }
+                let scan = readFolder(url, cache) { found in
+                    guard previous == nil else { return }
+                    Task { @MainActor in self?.found(found, in: id) }
+                }
+                // Compared here, off the main actor: an unchanged folder changes nothing the sidebar or the list shows.
+                return (scan, scan != previous)
+            }
             let result = await withTaskCancellationHandler { await read.value } onCancel: { read.cancel() }
             guard !Task.isCancelled, let index = roots.firstIndex(where: { $0.id == id }) else { return }
             scans[id] = nil
+            cacheReads[id] = nil
             lastRead[id] = .now
             if let (result, changed) = result {
                 if changed { roots[index].scan = result }
@@ -440,6 +459,15 @@ final class FolderBrowser {
             }
             if selection?.isPath(within: roots[index].id) == true { updateList() } // its id is the new one if it moved
         }
+    }
+
+    /// A sidebar folder's saved read, once loaded, if nothing's shown for it yet.
+    private func showSaved(_ load: Task<ScannedFolder?, Never>, for id: Root.ID) async {
+        let started = ContinuousClock.now
+        guard let saved = await load.value, let index = roots.firstIndex(where: { $0.id == id }), roots[index].scan == nil else { return }
+        roots[index].scan = saved
+        if selection?.isPath(within: id) == true { updateList() }
+        Log.folders.notice("Showed the saved read of a sidebar folder: \(saved.trackCount) files, \(Int(((ContinuousClock.now - started) / .milliseconds(1)).rounded())) ms")
     }
 
     /// The first read of a sidebar folder found more files: the selected list fills in.
@@ -493,5 +521,23 @@ final class FolderBrowser {
     private func saveRoots() {
         let folders = roots.map(\.saved)
         store.update { $0.folders = folders }
+        removeOtherListings()
+    }
+
+    /// The file a sidebar folder's read is saved in, named by a hash of its path.
+    private func listingFile(for id: Root.ID) -> URL? {
+        let hash = id.utf8.reduce(UInt64(0xcbf2_9ce4_8422_2325)) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+        return listings?.appending(path: String(hash, radix: 16) + ".listing", directoryHint: .notDirectory)
+    }
+
+    /// Deletes saved reads of folders no longer in the sidebar (removed, moved, or now inside another one), off the main
+    /// actor.
+    private func removeOtherListings() {
+        guard let listings else { return }
+        let kept = Set(roots.compactMap { listingFile(for: $0.id)?.lastPathComponent })
+        Task.detached(priority: .utility) {
+            let files = (try? FileManager.default.contentsOfDirectory(at: listings, includingPropertiesForKeys: nil)) ?? []
+            for file in files where !kept.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
+        }
     }
 }

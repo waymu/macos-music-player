@@ -256,7 +256,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         }
 
         convenience init(folder: ScannedFolder) {
-            self.init(path: folder.url.libraryPath, name: folder.name, problem: nil, children: folder.folders.map(Item.init(folder:)))
+            self.init(path: folder.path, name: folder.name, problem: nil, children: folder.folders.map(Item.init(folder:)))
         }
     }
 }

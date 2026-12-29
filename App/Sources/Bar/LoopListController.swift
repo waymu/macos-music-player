@@ -204,11 +204,17 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
     /// Lines made ahead (two), one a frame once the window is idle, so a new loop's line is ready: making one is most
     /// of a first loop made, deleted or brought back (sampled; §8). The table reuses the lines it takes out.
     private var spares: [LoopLine] = []
+    /// A spare line is waiting for its frame: every line the table asks for calls `makeSpares()`, and blocks queued
+    /// together run in the same pass, so they'd make both lines in one busy period.
+    private var isMakingSpare = false
 
     private func makeSpares() {
-        guard spares.count < 2 else { return }
+        guard spares.count < 2, !isMakingSpare else { return }
+        isMakingSpare = true
         AfterFrame.run { [weak self] in
-            guard let self, spares.count < 2 else { return }
+            guard let self else { return }
+            isMakingSpare = false
+            guard spares.count < 2 else { return }
             spares.append(LoopLine())
             makeSpares()
         }
@@ -399,7 +405,8 @@ private final class LoopLine: NSTableCellView {
 
     /// A checkbox drawn as the loop bar's 14 pt squares, ticked in the accent colour; `gap` before its title.
     private static func checkbox(_ title: String, gap: CGFloat = 0) -> NSButton {
-        let box = NSButton(checkboxWithTitle: title, target: nil, action: nil)
+        let box = Checkbox()
+        box.setButtonType(.switch)
         box.image = SymbolImage.image(Self.box(ticked: false, gap: gap))
         box.alternateImage = SymbolImage.image(Self.box(ticked: true, gap: gap))
         if title.isEmpty { box.imagePosition = .imageOnly } // centred in its column
@@ -408,6 +415,19 @@ private final class LoopLine: NSTableCellView {
         box.attributedTitle = NSAttributedString(string: title, attributes: attributes)
         box.attributedAlternateTitle = box.attributedTitle
         return box
+    }
+
+    /// A checkbox measured once per title: measuring one builds its cell's view graph (5–7 ms a line, sampled, which
+    /// `NSButton(checkboxWithTitle:…)` spends on `sizeToFit`), and a line's boxes are always the same size.
+    private final class Checkbox: NSButton {
+        private static var sizes: [String: NSSize] = [:]
+
+        override var intrinsicContentSize: NSSize {
+            if let size = Self.sizes[title] { return size }
+            let size = super.intrinsicContentSize
+            Self.sizes[title] = size
+            return size
+        }
     }
 
     /// The 14 pt square of a box, ticked in the accent colour, with `gap` of room before its title.
