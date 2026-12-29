@@ -118,7 +118,13 @@ final class LoopsController: NSViewController {
 
     private var actions: LoopActions { LoopActions(player: player, loops: model, undoManager: view.window?.undoManager) }
 
-    @objc private func toggled() { actions.setEnabled(toggle.state == .on) }
+    /// The switch shows the model's state right after the click (it changes the model at once, or not at all): a click
+    /// that changed nothing (no file loaded yet, at launch) doesn't leave it flipped.
+    @objc private func toggled() {
+        actions.setEnabled(toggle.state == .on)
+        let isOn = read().loops?.isEnabled == true
+        if (toggle.state == .on) != isOn { toggle.state = isOn ? .on : .off }
+    }
 
     private func setPauseBetweenLoops(_ seconds: TimeInterval) {
         if let trackID = shown.trackID { actions.setPauseBetweenLoops(seconds, in: trackID) }

@@ -239,6 +239,9 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         SymbolImage.warm(LoopLine.symbols, for: view.effectiveAppearance, scale: window.backingScaleFactor)
     }
 
+    /// A loop as the model has it now: a line shows it again after a click that changed nothing.
+    fileprivate func section(_ id: LoopSection.ID) -> LoopSection? { read().sections.first { $0.id == id } }
+
     fileprivate var actions: LoopActions { LoopActions(player: player, loops: model, undoManager: view.window?.undoManager) }
     fileprivate var defaultPlays: Int { player.loopDefaults.repeatCount ?? 3 }
 
@@ -558,13 +561,25 @@ private final class LoopLine: NSTableCellView {
     }
 
     @objc private func enabledClicked() {
-        guard let list, let shows, let trackID = shows.trackID else { return }
-        list.actions.setLoop(shows.section.id, enabled: enabled.state == .on, in: trackID, duration: shows.duration)
+        if let list, let shows, let trackID = shows.trackID {
+            list.actions.setLoop(shows.section.id, enabled: enabled.state == .on, in: trackID, duration: shows.duration)
+        }
+        showModelValue()
     }
 
     @objc private func foreverClicked() {
         let plays = forever.state == .on ? nil : list?.defaultPlays ?? 3
         update(.changePlays) { $0.repeatCount = plays }
+        showModelValue()
+    }
+
+    /// The boxes as the model has them, right after a click (it changes the model at once, or not at all): one that
+    /// changed nothing (no file loaded yet, at launch) doesn't stay ticked or cleared.
+    private func showModelValue() {
+        guard let shows else { return }
+        let section = list?.section(shows.section.id) ?? shows.section
+        Self.set(enabled, \.state, section.isEnabled ? .on : .off)
+        Self.set(forever, \.state, section.repeatCount == nil ? .on : .off)
     }
 
     @objc private func deleteClicked() {
