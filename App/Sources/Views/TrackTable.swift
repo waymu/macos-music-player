@@ -144,10 +144,13 @@ struct TrackTable {
             let old = shown
             shown = new
             table.setAccessibilityLabel(new.label)
+            // The table learns the new rows before anything moves it: a scroll or a selection lays out the rows it shows,
+            // and asks for their views by index, so those must be the new list's (an old list scrolled far down and a
+            // short new one trapped in viewFor in 2.1.1 preview 7).
             if new.folder != old?.folder {
+                showRows()
                 table.deselectAll(nil)
                 table.scroll(.zero)
-                showRows()
             } else if new.tracks != old?.tracks {
                 // The list filling in, or read again: the selected file stays selected.
                 let selected = old.flatMap { old in old.tracks.indices.contains(table.selectedRow) ? old.tracks[table.selectedRow].id : nil }
@@ -159,7 +162,7 @@ struct TrackTable {
                 var changed = Set([new.playingID, old?.playingID].compactMap { $0 })
                 changed.formUnion(new.unplayable.symmetricDifference(old?.unplayable ?? []))
                 table.enumerateAvailableRowViews { rowView, row in
-                    if changed.contains(new.tracks[row].id) { self.show(row, in: rowView) }
+                    if new.tracks.indices.contains(row), changed.contains(new.tracks[row].id) { self.show(row, in: rowView) }
                 }
             }
             if let target = new.scrollTarget, target != old?.scrollTarget || new.tracks != old?.tracks || new.isReading != old?.isReading {
@@ -185,13 +188,16 @@ struct TrackTable {
         /// Once the table has its rows' frames (the next turn of the run loop, when it's new).
         private func scroll(to target: Track.ID) {
             guard let shown else { return }
-            guard let row = shown.tracks.firstIndex(where: { $0.id == target }) else {
+            guard shown.tracks.contains(where: { $0.id == target }) else {
                 if !shown.isReading { Task { shown.reachedTarget() } }
                 return
             }
-            Task { [weak table] in
-                guard let table else { return }
-                table.scroll(NSPoint(x: 0, y: table.rect(ofRow: row).minY))
+            Task { [weak self, weak table] in
+                guard let self, let table else { return }
+                // The list may have changed meanwhile: the row is looked up again in what the table has now.
+                if let row = tracks.firstIndex(where: { $0.id == target }) {
+                    table.scroll(NSPoint(x: 0, y: table.rect(ofRow: row).minY))
+                }
                 shown.reachedTarget()
             }
         }
@@ -214,11 +220,11 @@ struct TrackTable {
             guard let shown, shown.tracks.indices.contains(row) else { return }
             let barGrows = shown.playingID == nil
             let track = shown.tracks[row]
-            Task { [weak table] in
+            Task { [weak self, weak table] in
                 await shown.play(track)
                 // The practice bar grows from one line for the first file (§3): the row stays in sight, once the list
-                // has its new height.
-                if barGrows { table?.scrollRowToVisible(row) }
+                // has its new height (looked up again: the list may have changed meanwhile).
+                if barGrows, let row = self?.tracks.firstIndex(where: { $0.id == track.id }) { table?.scrollRowToVisible(row) }
             }
         }
 
@@ -231,7 +237,9 @@ struct TrackTable {
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-            guard let shown else { return nil }
+            // Never a trap on a row the list doesn't have: an empty row instead (the table is told of every change
+            // before it can ask, so this shouldn't happen).
+            guard let shown, shown.tracks.indices.contains(row) else { return nil }
             let cell = tableView.makeView(withIdentifier: TrackCell.identifier, owner: nil) as? TrackCell ?? TrackCell()
             let track = shown.tracks[row]
             cell.show(track, isPlaying: track.id == shown.playingID, cantPlay: shown.unplayable.contains(track.id))
