@@ -35,7 +35,7 @@ final class LoopsController: NSViewController {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func loadView() {
-        // Standing alone, not grouped with anything (an rc.1 lesson).
+        // Standing alone, not grouped with anything.
         let toggleTitle = NSTextField(labelWithString: String(localized: "Loops"))
         toggle.target = self
         toggle.action = #selector(toggled)
@@ -152,14 +152,7 @@ final class LoopsController: NSViewController {
         statusTimer?.invalidate()
         statusTimer = nil
         guard isPlaying else { return }
-        // On multiples of the interval since the reference date, like the bar's times, so they tick together.
-        let interval: TimeInterval = 0.5
-        let first = Date(timeIntervalSinceReferenceDate: (Date.timeIntervalSinceReferenceDate / interval).rounded(.up) * interval)
-        let timer = Timer(fire: first, interval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self.map { $0.showStatus($0.statusText()) } }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        statusTimer = timer
+        statusTimer = .barTick { [weak self] in self.map { $0.showStatus($0.statusText()) } }
     }
 
     /// VoiceOver hears the loop's number when playback moves to another loop (§5).

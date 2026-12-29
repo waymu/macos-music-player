@@ -80,7 +80,7 @@ final class PracticeBarController: NSViewController {
         full.isHidden = true // until there's a file (showFile)
         // A relaunch's last file shapes the bar from the first frame (its name, its saved loops' rows), before it's
         // loaded (decision 45): the restore then changes no layout. Gone after all, the bar goes back to empty.
-        follow({ [app] in app.player.currentTrack != nil || app.expectedFile != nil }) { [weak self] in self?.showFile($0) }
+        follow({ [app] in app.hasFile }) { [weak self] in self?.showFile($0) }
         // The bar's height, which the window's layout gives it: it changes with the number of loops (a frame after
         // the action, with the list: DEFAULT TAKEN), the divider and the window's height only.
         shownCount.value = Self.loopCount(app)
@@ -88,7 +88,7 @@ final class PracticeBarController: NSViewController {
             AfterFrame.run { if shownCount.value != count { shownCount.value = count } }
         }
         follow({ [app, room, layout, shownCount] in
-            guard app.player.currentTrack != nil || app.expectedFile != nil else { return PracticeBar.emptyHeight }
+            guard app.hasFile else { return PracticeBar.emptyHeight }
             return PracticeBar.fixedHeight + layout.listHeight(count: shownCount.value, windowHeight: room.windowHeight)
         }) { [room] height in
             if room.barHeight != height { room.barHeight = height }
@@ -128,7 +128,9 @@ final class PracticeBarController: NSViewController {
     // MARK: The bar
 
     private func buildFull() {
-        titleLine.onClick = { [app] in app.revealPlayingTrack() }
+        titleLine.onClick = { [app] in // the playing track, selected and scrolled to in its list (§1.3)
+            if let track = app.player.currentTrack { app.browser.reveal(track) }
+        }
         transport.target(self)
         position.onChange = { [weak self] value, isFinished in self?.positionMoved(to: value, isFinished: isFinished) }
         position.onStep = { [weak self] in self?.stepPosition($0) }
@@ -310,14 +312,7 @@ final class PracticeBarController: NSViewController {
             clock = nil
             return
         }
-        // On multiples of the interval since the reference date, like the SwiftUI timelines, so they tick together.
-        let interval: TimeInterval = 0.5
-        let first = Date(timeIntervalSinceReferenceDate: (Date.timeIntervalSinceReferenceDate / interval).rounded(.up) * interval)
-        let timer = Timer(fire: first, interval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshTimes() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        clock = timer
+        clock = .barTick { [weak self] in self?.refreshTimes() }
     }
 
     // MARK: Speed
@@ -382,10 +377,10 @@ private final class ShownLoopCount {
 /// Previous, Play/Pause and Next.
 @MainActor
 private final class Transport {
-    // The sizes of preview 3's buttons (SwiftUI's borderless buttons, as wide as their symbols).
+    // Borderless buttons, as wide as their symbols.
     static let small = NSSize(width: 20, height: 28)
     static let large = NSSize(width: 36, height: 36)
-    /// Speed − and +: drawn as before, clicked in a wider area.
+    /// Speed − and +: clicked in an area wider than the symbol.
     static let step = NSSize(width: 13, height: 28)
 
     let previous = Transport.button(String(localized: "Previous File"), symbol: "backward.fill", identifier: "bar.previous")
@@ -446,8 +441,7 @@ private final class Transport {
     }
 }
 
-/// The bar's own view: it draws nothing, so the window's background shows, as under SwiftUI's bar material before
-/// (preview 3's look, light and dark).
+/// The bar's own view: it draws nothing, so the window's background shows (light and dark).
 private final class BarBackground: NSView {
     override var isFlipped: Bool { true }
 }

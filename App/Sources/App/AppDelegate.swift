@@ -85,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let folder = urls.first(where: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }) else { return }
         // Once the start has begun, at once: a folder opened while it restores the last file isn't left pending.
-        if model.started { model.open(folder) } else { pendingFolder = folder }
+        if model.started { model.browser.add(folder) } else { pendingFolder = folder }
     }
 
     /// The window's height at first (no saved frame yet): 692 pt, or what the screen leaves beside the menu bar and the
@@ -132,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard event.keyCode == 49, // Space
                   event.modifierFlags.intersection(.deviceIndependentFlagsMask).isDisjoint(with: [.command, .option, .control, .shift]),
                   !(window.firstResponder is NSText), !(window.firstResponder is NSButton),
-                  model.player.currentTrack != nil || model.expectedFile != nil // before the restore lands: it plays once it does
+                  model.hasFile // also before the restore lands: it plays once it does
             else { return event }
             model.player.togglePlayPause()
             return nil

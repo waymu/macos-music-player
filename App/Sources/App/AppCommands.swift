@@ -10,9 +10,6 @@ struct AppCommands: Commands {
     let model: AppModel
 
     private var player: PlayerController { model.player }
-    /// A file, or the one a relaunch is restoring (decision 45: until it's loaded, Play plays it once it is, Next waits
-    /// for it, and the rest does nothing).
-    private var hasFile: Bool { player.currentTrack != nil || model.expectedFile != nil }
     /// While a text field is being edited, Space and the arrow shortcuts reach it.
     private var isTyping: Bool { model.textInput.isEditingText }
     /// A folder you added, selected in the sidebar while it has focus (so ⌫ there doesn't reach Delete Loop).
@@ -36,7 +33,7 @@ struct AppCommands: Commands {
         CommandMenu("Controls") {
             Button("Play/Pause") { player.togglePlayPause() }
                 .keyboardShortcut(.space, modifiers: [])
-                .disabled(isTyping || !hasFile)
+                .disabled(isTyping || !model.hasFile)
             item(.nextFile)
             item(.previousFile)
             Divider()
@@ -52,7 +49,7 @@ struct AppCommands: Commands {
                 Divider()
                 item(.deleteLoop)
             }
-            .disabled(isTyping || !hasFile)
+            .disabled(isTyping || !model.hasFile)
             Menu("Speed") {
                 item(.slower)
                 item(.faster)
@@ -65,11 +62,11 @@ struct AppCommands: Commands {
             Divider()
             // The waveform's zoom: no shortcuts (⌘−, ⌘= and ⌘0 are speed), pinch and ⌘-scroll do it (v2-simple.md §4).
             Button("Zoom In") { model.waveform.zoomStep(in: true, playhead: player.currentTime) }
-                .disabled(!hasFile || !model.waveform.canZoomIn)
+                .disabled(!model.hasFile || !model.waveform.canZoomIn)
             Button("Zoom Out") { model.waveform.zoomStep(in: false, playhead: player.currentTime) }
-                .disabled(!hasFile || model.waveform.isFitted)
+                .disabled(!model.hasFile || model.waveform.isFitted)
             Button("Zoom to Fit") { model.waveform.zoomToFit() }
-                .disabled(!hasFile || model.waveform.isFitted)
+                .disabled(!model.hasFile || model.waveform.isFitted)
         }
     }
 
@@ -136,7 +133,7 @@ enum ControlShortcut: CaseIterable {
 
     /// While its menu item is disabled, the key press goes on as usual (to a text field being edited, say).
     @MainActor func isEnabled(_ model: AppModel) -> Bool {
-        let hasFile = model.player.currentTrack != nil || model.expectedFile != nil
+        let hasFile = model.hasFile
         let isTyping = model.textInput.isEditingText
         return switch self {
         case .nextFile: !isTyping && model.player.hasNext
@@ -227,7 +224,7 @@ enum SpeedText {
 /// Add Folder… and Locate…: the system panel, folders only.
 enum FolderPanel {
     @MainActor static func choose(for model: AppModel) {
-        if let url = chooseFolder(prompt: String(localized: "Add")) { model.open(url) }
+        if let url = chooseFolder(prompt: String(localized: "Add")) { model.browser.add(url) }
     }
 
     @MainActor static func chooseFolder(prompt: String) -> URL? {

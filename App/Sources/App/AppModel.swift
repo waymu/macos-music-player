@@ -15,8 +15,7 @@ final class AppModel {
     let player: PlayerController
     let browser: FolderBrowser
     let updates: UpdateChecker
-    @ObservationIgnored let waveforms: WaveformStore
-    /// The current file's loops, the selected one and loop undo.
+    /// The selected loop, loop undo and the "too short" hint.
     let loops: LoopsModel
     /// The practice bar's waveform (one window, one bar): its zoom and selected loop, for the menus too.
     @ObservationIgnored let waveform: LoopWaveformController
@@ -33,6 +32,9 @@ final class AppModel {
     /// inside a sidebar folder; no disk access), so the bar and the menus have their shape for it from the first frame
     /// and the restore only fills them in (decision 45).
     private(set) var expectedFile: Track?
+    /// A file, or the one a relaunch is restoring (decision 45: until it's loaded, Play plays it once it is, Next waits
+    /// for it, and the rest does nothing).
+    var hasFile: Bool { player.currentTrack != nil || expectedFile != nil }
     /// The expected file's saved loops: the bar's loop rows from the first frame.
     let expectedLoopCount: Int
 
@@ -51,9 +53,9 @@ final class AppModel {
         player = PlayerController(output: engine, store: store)
         browser = FolderBrowser(store: store, listings: environment.listingsDirectory())
         updates = UpdateChecker(environment: environment, defaults: defaults)
-        waveforms = WaveformStore(cacheDirectory: WaveformStore.cacheDirectory(for: environment))
         loops = LoopsModel()
-        waveform = LoopWaveformController(player: player, loops: loops, store: waveforms)
+        waveform = LoopWaveformController(player: player, loops: loops,
+                                          store: WaveformStore(cacheDirectory: WaveformStore.cacheDirectory(for: environment)))
         let state = store.state
         if let id = state.lastFile, state.folders.contains(where: { id.isPath(within: $0.path) }) {
             expectedFile = Track(url: URL(fileURLWithPath: id))
@@ -120,16 +122,6 @@ final class AppModel {
             guard browser.queueFolder == queue, all.count > player.files.count, all.starts(with: player.files) else { return }
             player.updateFiles(all)
         }
-    }
-
-    /// Clicking the title in the practice bar: the playing track, selected and scrolled to in its list (§1.3).
-    func revealPlayingTrack() {
-        if let track = player.currentTrack { browser.reveal(track) }
-    }
-
-    /// Adds a folder the user chose (Add Folder…, a drop, the Dock icon) to the sidebar.
-    func open(_ folder: URL) {
-        browser.add(folder)
     }
 
     /// The app became active: the selected folder is read again, and the queue takes in its changes.

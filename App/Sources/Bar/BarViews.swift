@@ -5,6 +5,28 @@ extension NSView {
     func place(x: CGFloat, width: CGFloat, height: CGFloat, middle: CGFloat) {
         frame = frame(forAlignmentRect: NSRect(x: x, y: (middle - height / 2).rounded(), width: width, height: height))
     }
+
+    /// Adds `subview`, pinned to fill the view.
+    func fill(with subview: NSView) {
+        subview.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(subview)
+        NSLayoutConstraint.activate([
+            subview.leadingAnchor.constraint(equalTo: leadingAnchor), subview.trailingAnchor.constraint(equalTo: trailingAnchor),
+            subview.topAnchor.constraint(equalTo: topAnchor), subview.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+}
+
+extension Timer {
+    /// A timer that runs `action` twice a second on the main run loop, on multiples of the interval since the reference
+    /// date: the bar's times and the loop status line tick together.
+    static func barTick(_ action: @escaping @MainActor @Sendable () -> Void) -> Timer {
+        let interval: TimeInterval = 0.5
+        let first = Date(timeIntervalSinceReferenceDate: (Date.timeIntervalSinceReferenceDate / interval).rounded(.up) * interval)
+        let timer = Timer(fire: first, interval: interval, repeats: true) { _ in MainActor.assumeIsolated { action() } }
+        RunLoop.main.add(timer, forMode: .common)
+        return timer
+    }
 }
 
 /// A view that lays out its subviews itself, top-down, when its size changes (`onLayout`): the bar's rows have fixed

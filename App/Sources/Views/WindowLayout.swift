@@ -30,11 +30,6 @@ final class WindowLayoutController: NSViewController {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    static func withModels(_ view: some View, app: AppModel) -> AnyView {
-        AnyView(view.environment(app).environment(app.player).environment(app.browser).environment(app.loops)
-            .defaultAppStorage(app.defaults))
-    }
-
     override func loadView() {
         addChild(columns)
         addChild(bar)
@@ -211,7 +206,7 @@ private final class DropZone: NSView {
         let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
         guard folders.isEmpty else {
-            folders.forEach(app.open)
+            for folder in folders { app.browser.add(folder) }
             return true
         }
         state.showsHint = true
@@ -236,15 +231,6 @@ private final class DropZone: NSView {
             overlay?.removeFromSuperview()
             overlay = nil
         }
-    }
-
-    private func fill(with view: NSView) {
-        view.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(view)
-        NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: leadingAnchor), view.trailingAnchor.constraint(equalTo: trailingAnchor),
-            view.topAnchor.constraint(equalTo: topAnchor), view.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
     }
 }
 

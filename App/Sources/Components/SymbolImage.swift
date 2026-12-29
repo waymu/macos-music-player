@@ -39,7 +39,7 @@ nonisolated enum SymbolImage {
         let size = NSSize(width: (base?.size.width ?? 0) + symbol.gap, height: base?.size.height ?? 0)
         let image = NSImage(size: size, flipped: false) { rect in
             guard let context = NSGraphicsContext.current?.cgContext,
-                  let bitmap = bitmap(symbol, appearance: NSAppearance.currentDrawing(), scale: context.userSpaceToDeviceSpaceTransform.a)
+                  let bitmap = bitmap(symbol, appearanceName: name(of: .currentDrawing()), scale: context.userSpaceToDeviceSpaceTransform.a)
             else { return false }
             context.draw(bitmap, in: CGRect(x: rect.minX, y: rect.minY, width: rect.width - symbol.gap, height: rect.height))
             return true
@@ -73,10 +73,6 @@ nonisolated enum SymbolImage {
                 }
             }
         }
-    }
-
-    private static func bitmap(_ symbol: Symbol, appearance: NSAppearance, scale: CGFloat) -> CGImage? {
-        bitmap(symbol, appearanceName: name(of: appearance), scale: scale)
     }
 
     /// The bitmap, made here (on whichever thread asks first) if it isn't made yet.

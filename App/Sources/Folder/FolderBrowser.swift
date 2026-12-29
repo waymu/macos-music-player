@@ -138,11 +138,7 @@ final class FolderBrowser {
         // Sidebar folders inside the new one become part of its tree: it takes the first one's place.
         let inside = roots.indices.filter { roots[$0].id.isPath(within: path) }
         let place = inside.first ?? roots.count
-        for index in inside.reversed() {
-            scans.removeValue(forKey: roots[index].id)?.cancel()
-            roots[index].url?.stopAccessingSecurityScopedResource()
-            roots.remove(at: index)
-        }
+        for index in inside.reversed() { drop(index) }
         roots.insert(Root(saved: SidebarFolder(path: path, bookmark: bookmark)), at: place)
         saveRoots()
         open(place)
@@ -159,9 +155,7 @@ final class FolderBrowser {
     /// Remove from Sidebar: the folder and what's open in it are forgotten. Its files are never touched.
     func remove(_ id: Root.ID) {
         guard let index = roots.firstIndex(where: { $0.id == id }) else { return }
-        scans.removeValue(forKey: id)?.cancel()
-        roots[index].url?.stopAccessingSecurityScopedResource()
-        roots.remove(at: index)
+        drop(index)
         saveRoots()
         openFolders = openFolders.filter { !$0.isPath(within: id) }
         if selection?.isPath(within: id) == true {
@@ -440,7 +434,7 @@ final class FolderBrowser {
         store.update { $0.moveFolder(from: old, to: new) }
         roots[index].saved = SidebarFolder(path: new, bookmark: roots[index].saved.bookmark)
         roots[index].scan = nil // its paths are the old ones; the read that follows brings the tree back
-        if let scan = scans.removeValue(forKey: old) { scan.cancel() }
+        scans.removeValue(forKey: old)?.cancel()
         openFolders = Set(openFolders.map(moved))
         selection = selection.map(moved)
         queueFolder = queueFolder.map(moved)
