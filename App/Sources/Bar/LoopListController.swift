@@ -125,8 +125,7 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
             hint.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
         self.view = view
-        spares.append(makeSpare())
-        makeSpares()
+        while spares.count < LoopListMetrics.fittedRows { spares.append(makeSpare()) }
         follow({ [weak self] in self?.read() ?? Shown() }, apply: { [weak self] in self?.apply($0) })
     }
 
@@ -204,8 +203,9 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     /// Lines made ahead, as many as the list shows: a new loop's line, or a restored file's lines, are ready, and making
-    /// one is most of a first loop made, deleted or brought back (sampled; §8). The first is made with the list, in
-    /// launch, before the window shows (it pays AppKit's first checkbox and field); the others one a frame from then on.
+    /// one is most of a first loop made, deleted or brought back (sampled; §8). They're made with the list, in launch,
+    /// before the window shows: made later, one could wait on dyld's lock while the engine and the restored file load
+    /// their audio units (a 35 ms turn after the first idle, sampled). Lines the table takes are made again one a frame.
     /// The table reuses the lines it takes out.
     private var spares: [LoopLine] = []
     /// A spare line is waiting for its frame: every line the table asks for calls `makeSpares()`, and blocks queued
