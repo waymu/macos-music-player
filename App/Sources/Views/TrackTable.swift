@@ -148,9 +148,12 @@ struct TrackTable {
             // and asks for their views by index, so those must be the new list's (an old list scrolled far down and a
             // short new one trapped in viewFor in 2.1.1 preview 7).
             if new.folder != old?.folder {
-                showRows()
+                // The count first, then the move to the top, then the rows' contents once, where they end up (showing
+                // them before the scroll would fill the rows at the old place, only for the scroll to replace them).
+                table.noteNumberOfRowsChanged()
                 table.deselectAll(nil)
                 table.scroll(.zero)
+                table.enumerateAvailableRowViews { rowView, row in self.show(row, in: rowView) }
             } else if new.tracks != old?.tracks {
                 // The list filling in, or read again: the selected file stays selected.
                 let selected = old.flatMap { old in old.tracks.indices.contains(table.selectedRow) ? old.tracks[table.selectedRow].id : nil }
