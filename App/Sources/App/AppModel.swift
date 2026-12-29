@@ -185,7 +185,7 @@ final class AppModel {
             } else if queue != root.id {
                 await browser.readsStarted()
                 let read = browser.read
-                let own = await Task.detached(priority: .userInitiated) { read(URL(fileURLWithPath: queue, isDirectory: true), nil, nil).tracks }.value
+                let own = await Task.detached(priority: .userInitiated) { read(URL(fileURLWithPath: queue, isDirectory: true), nil, nil, nil).tracks }.value
                 if isQueue() { player.updateFiles(own, isFinal: false) }
             }
             let files = await browser.tracks(inFolder: queue)
