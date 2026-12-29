@@ -2,8 +2,7 @@ import AppKit
 import PlayerCore
 
 /// Builds the waveform's filled envelope path for the visible part of a file: one min/max per device-pixel column,
-/// maxima left to right, then minima right to left, from the pyramid level the viewport picks. Pure geometry, so it's
-/// unit tested.
+/// maxima left to right, then minima right to left, from the pyramid level the viewport picks.
 enum WaveformEnvelopePath {
     /// The envelope of `peaks` as `viewport` shows it, in a lane whose time area starts at `originX` (x = 0 of the
     /// viewport) and spans `height` points centred on `midY`.

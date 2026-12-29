@@ -5,7 +5,7 @@ import PlayerCore
 /// The state behind the practice bar's waveform (docs/design/v2-simple.md §1.4, §2.2): the viewport, the file's peaks
 /// from the shared ``WaveformStore``, what the loops look like, and the smoothed playhead.
 ///
-/// The SwiftUI wrapper hands it plain values on each update (no environment reads in the view). It observes the few
+/// The practice bar hands it plain values when they change (``update(track:duration:content:)``). It observes the few
 /// player properties that change rarely (playing, seeks, loop state, rate) and tells its view what to redraw through
 /// ``onChange``; the playhead position itself is never observed, only read on display-link ticks.
 @MainActor
@@ -30,7 +30,7 @@ final class LoopWaveformController {
         static let follow = Changes(rawValue: 1 << 6)
     }
 
-    /// What the loops part of the surface shows (plain values from SwiftUI).
+    /// What the loops part of the surface shows (plain values from the bar).
     struct Content: Equatable {
         var trackID: Track.ID?
         var loops: TrackLoops?
@@ -58,8 +58,8 @@ final class LoopWaveformController {
     @ObservationIgnored private(set) var content = Content()
     /// The view's redraw hook.
     @ObservationIgnored var onChange: ((Changes) -> Void)?
-    /// The undo manager of the SwiftUI environment around the surface: the one the bar's own edits and the Edit menu
-    /// use (an AppKit view's `window.undoManager` can be another one).
+    /// The undo manager of the bar's window (set by the bar): the one the bar's own edits and the Edit menu use, also
+    /// while another window is key.
     @ObservationIgnored weak var undoManager: UndoManager?
     @ObservationIgnored private var key: WaveformStore.Key?
     @ObservationIgnored private var subscription: WaveformStore.Subscription?
@@ -106,7 +106,7 @@ final class LoopWaveformController {
 
     // MARK: Inputs
 
-    /// The current song and its loops; called by the SwiftUI wrapper on each update.
+    /// The current song and its loops; called by the bar when they change.
     func update(track: Track?, duration: TimeInterval, content newContent: Content) {
         // One redraw for all of it: a new file changes its peaks, its length and its loops at once (§8).
         let notify = onChange

@@ -197,7 +197,7 @@ extension LoopWaveformController {
         onChange?(.follow)
     }
 
-    /// The Follow button / Loops › Follow Playhead: page to the playhead and follow it again.
+    /// The Follow button: page to the playhead and follow it again.
     func follow(playhead: TimeInterval, at now: TimeInterval) {
         if !isFollowing {
             isFollowing = true

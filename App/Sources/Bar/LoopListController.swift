@@ -437,7 +437,7 @@ private final class LoopLine: NSTableCellView {
         box.image = SymbolImage.image(Self.box(ticked: false, gap: gap))
         box.alternateImage = SymbolImage.image(Self.box(ticked: true, gap: gap))
         if title.isEmpty { box.imagePosition = .imageOnly } // centred in its column
-        // With images of its own, a checkbox draws its title dimmed: in the label colour, as before.
+        // With images of its own, a checkbox draws its title dimmed: set it in the label colour.
         let attributes: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.labelColor, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]
         box.attributedTitle = NSAttributedString(string: title, attributes: attributes)
         box.attributedAlternateTitle = box.attributedTitle

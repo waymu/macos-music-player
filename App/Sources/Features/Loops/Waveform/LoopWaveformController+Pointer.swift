@@ -135,7 +135,7 @@ extension LoopWaveformController {
 
     // MARK: Helpers
 
-    /// Loop actions with the surface's undo manager (the SwiftUI one), else `fallback` (the window's).
+    /// Loop actions with the bar window's undo manager, else `fallback`.
     func actions(_ fallback: UndoManager?) -> LoopActions {
         LoopActions(player: player, loops: loops, undoManager: undoManager ?? fallback)
     }

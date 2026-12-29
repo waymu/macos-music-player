@@ -2,8 +2,8 @@ import Foundation
 import PlayerCore
 
 /// The rules of a press on the waveform (docs/design/v2-simple.md §2.2), as a value the lane view feeds with pointer
-/// times: what the press started on, what a drag previews, and what a click or a release does. Pure, so the rules
-/// are unit tested; the view only translates events and the controller applies the outcome.
+/// times: what the press started on, what a drag previews, and what a click or a release does. The view only
+/// translates events and the controller applies the outcome.
 ///
 /// Nothing is written while a drag moves: the preview is drawn, and the one write (one undo step) happens on release.
 struct WaveformGesture: Equatable {

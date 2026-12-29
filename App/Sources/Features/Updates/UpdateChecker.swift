@@ -52,7 +52,7 @@ final class UpdateChecker {
         }
     }
 
-    /// Check for Updates… and Settings › Check Now: always answers, in the update window.
+    /// Check for Updates…: always answers, in the update window.
     func checkNow() {
         Task { await check(isManual: true) }
     }
