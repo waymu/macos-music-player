@@ -22,8 +22,10 @@ final class FolderBrowser {
 
         fileprivate(set) var saved: SidebarFolder
         fileprivate(set) var url: URL?
-        fileprivate(set) var scan: ScannedFolder?
+        fileprivate(set) var scan: ScannedFolder? { didSet { revision &+= 1 } }
         fileprivate(set) var problem: Problem?
+        /// Counts the reads it took: the selected list is made again only for a new one.
+        fileprivate(set) var revision = 0
 
         var id: String { saved.path }
         var name: String { saved.name }
@@ -94,6 +96,8 @@ final class FolderBrowser {
     @ObservationIgnored private var readsStartedWaiters: [CheckedContinuation<Void, Never>] = []
     /// Launch: the saved reads being shown (``savedReadsShown(within:)``).
     @ObservationIgnored private var savedShows: [Task<Void, Never>] = []
+    /// Whose list `tracks` holds (``updateList()``).
+    @ObservationIgnored private var listSource: ListSource?
 
     init(store: StateStore, listings: URL? = nil) {
         self.store = store
@@ -163,6 +167,7 @@ final class FolderBrowser {
         if selection?.isPath(within: id) == true {
             selection = nil
             tracks = []
+            listSource = nil
             if let first = roots.first { show(URL(fileURLWithPath: first.id, isDirectory: true)) }
         }
         Log.folders.notice("Removed a folder from the sidebar (\(self.roots.count) left)")
@@ -231,12 +236,20 @@ final class FolderBrowser {
         if heldReads == nil { heldReads = [] }
     }
 
-    /// The reads held since ``holdReads()`` start.
+    /// The reads held since ``holdReads()`` start, one at a time: the selected folder's first, then the queue's, then the
+    /// others in the sidebar's order (each shows its saved read first), so their working sets don't overlap (decision
+    /// 48). A read the user starts meanwhile (a folder selected, added or located) doesn't wait.
     func releaseReads() {
         guard let held = heldReads else { return }
         heldReads = nil
-        for id in held {
-            if let index = roots.firstIndex(where: { $0.id == id }) { scan(index) }
+        let order = roots.map(\.id).filter(held.contains).enumerated()
+            .sorted { (isWanted($0.element) ? 0 : 1, $0.offset) < (isWanted($1.element) ? 0 : 1, $1.offset) }.map(\.element)
+        Task {
+            for id in order {
+                guard scans[id] == nil, let index = roots.firstIndex(where: { $0.id == id }) else { continue }
+                scan(index)
+                await scans[id]?.value
+            }
         }
         let waiters = readsStartedWaiters
         readsStartedWaiters = []
@@ -274,7 +287,7 @@ final class FolderBrowser {
     func tracks(inFolder folder: String) async -> [Track] {
         await readsStarted()
         while let id = root(containing: folder)?.id, let scan = scans[id] { await scan.value }
-        return root(containing: folder)?.scan?.folder(at: folder)?.tracks ?? []
+        return list(of: folder, in: root(containing: folder)?.scan) ?? []
     }
 
     /// The tracks under `folder` from its sidebar folder's saved read, waiting only for that to be loaded (never for a
@@ -283,7 +296,14 @@ final class FolderBrowser {
     func cachedTracks(inFolder folder: String) async -> [Track]? {
         guard let id = root(containing: folder)?.id else { return nil }
         let scan = if let load = cacheReads[id] { await load.value } else { root(containing: folder)?.scan }
-        return scan?.folder(at: folder)?.tracks
+        return list(of: folder, in: scan)
+    }
+
+    /// `folder`'s list from `scan`: the shown list itself when it's that one (the queue and the list share their tracks).
+    private func list(of folder: String, in scan: ScannedFolder?) -> [Track]? {
+        guard let found = scan?.folder(at: folder) else { return nil }
+        if let shown = listSource, shown.folder == folder, root(containing: folder)?.scan == scan { return tracks }
+        return found.tracks
     }
 
     /// The list's top row, for reopening it there.
@@ -296,7 +316,7 @@ final class FolderBrowser {
     /// ["Japanese Course", "Lesson 1"]: the folders from the track's sidebar folder down to its own; `[]` outside them.
     func folderNames(of track: Track) -> [String] {
         guard let root = root(containing: track.id) else { return [] }
-        return [root.name] + components(of: track.folderURL.libraryPath, below: root.id)
+        return [root.name] + components(of: track.folderPath, below: root.id)
     }
 
     /// Follows the playing file for `playingFolderPath`, from the window's appearance on.
@@ -435,7 +455,7 @@ final class FolderBrowser {
         guard let url = roots[index].url else { return }
         let id = roots[index].id
         let cache = listingFile(for: id)
-        if roots[index].scan == nil, cacheReads[id] == nil, let cache {
+        if roots[index].scan == nil, cacheReads[id] == nil, heldReads == nil || isWanted(id), let cache {
             let load = Task.detached(priority: .userInitiated) { FolderListing.cachedScan(of: url, in: cache) }
             cacheReads[id] = load
             let show = Task { await showSaved(load, for: id) }
@@ -500,16 +520,19 @@ final class FolderBrowser {
         guard let selection, selection.isPath(within: id), root(containing: selection)?.scan == nil else { return }
         let prefix = selection.hasSuffix("/") ? selection : selection + "/"
         tracks = found.filter { $0.id.hasPrefix(prefix) }
+        listSource = nil
     }
 
     private func updateList() {
         guard let selection, let root = root(containing: selection) else { return }
         guard let scan = root.scan else {
             isReading = root.problem == nil
+            listSource = nil
             return
         }
         isReading = false
         guard let folder = scan.folder(at: selection) else {
+            listSource = nil
             guard selection != root.id else { return tracks = [] }
             // Not in the last read: the read under way decides (the folder may be new).
             if scans[root.id] != nil {
@@ -521,9 +544,27 @@ final class FolderBrowser {
             Log.folders.notice("The selected folder isn't there any more; its sidebar folder is selected")
             return show(URL(fileURLWithPath: root.id, isDirectory: true))
         }
-        // The folder's list is made once (`tracks` walks its tree: 10,000 files for a Huge folder), compared, kept.
+        // Made again only for another folder or a new read (10,000 files: ~4 ms), in this turn, with the title.
+        let source = ListSource(folder: selection, root: root.id, revision: root.revision)
+        guard source != listSource else { return }
+        listSource = source
         let list = folder.tracks
         if list != tracks { tracks = list }
+    }
+
+    /// Whose list `tracks` is: a folder, from one read of its sidebar folder.
+    private struct ListSource: Equatable {
+        let folder: String
+        let root: Root.ID
+        let revision: Int
+    }
+
+    /// A sidebar folder that holds the selected folder or the queue's (the saved state's at launch): its saved read is
+    /// shown before the window, and it's read first.
+    private func isWanted(_ id: Root.ID) -> Bool {
+        let state = store.state
+        let selected = state.selectedFolder ?? roots.first?.id
+        return [selected, state.queueFolder].contains { $0?.isPath(within: id) == true }
     }
 
     /// Opens the folders above `path` (inside its sidebar folder), so it shows in the tree.
