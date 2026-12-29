@@ -102,6 +102,8 @@ struct FolderListingTests {
         #expect(second.tracks.first { $0.name == "01 Same" }?.size == 400, "sizes are read again")
         #expect(FolderListing.cachedScan(of: folder.url, in: cache) == second, "saved again")
         #expect(second == FolderListing.scan(folder.url, cache: cache), "an unchanged folder reads the same")
+        #expect(FolderListing.scan(folder.url, cache: cache, previous: first) == second, "the last read only stands for an unchanged folder")
+        #expect(FolderListing.scan(folder.url, cache: cache, previous: second) == second)
 
         // Damaged: one byte of the items changed. The list can't be shown, and the next read is a full one (it finds
         // the file the dated folder hid) and saves an intact cache.
