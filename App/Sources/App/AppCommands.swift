@@ -10,7 +10,9 @@ struct AppCommands: Commands {
     let model: AppModel
 
     private var player: PlayerController { model.player }
-    private var hasFile: Bool { player.currentTrack != nil }
+    /// A file, or the one a relaunch is restoring (decision 45: until it's loaded, Play plays it once it is, Next waits
+    /// for it, and the rest does nothing).
+    private var hasFile: Bool { player.currentTrack != nil || model.expectedFile != nil }
     /// While a text field is being edited, Space and the arrow shortcuts reach it.
     private var isTyping: Bool { model.textInput.isEditingText }
     /// A folder you added, selected in the sidebar while it has focus (so ⌫ there doesn't reach Delete Loop).
@@ -134,7 +136,7 @@ enum ControlShortcut: CaseIterable {
 
     /// While its menu item is disabled, the key press goes on as usual (to a text field being edited, say).
     @MainActor func isEnabled(_ model: AppModel) -> Bool {
-        let hasFile = model.player.currentTrack != nil
+        let hasFile = model.player.currentTrack != nil || model.expectedFile != nil
         let isTyping = model.textInput.isEditingText
         return switch self {
         case .nextFile: !isTyping && model.player.hasNext

@@ -98,6 +98,39 @@ struct PlayerControllerTests {
         #expect(end.player.currentTrack == end.tracks[3] && end.player.isPlaying)
     }
 
+    /// Decision 45: the bar shows a relaunch's last file before it's loaded. Play pressed then plays it once it's
+    /// restored (at its place), Next waits for it and its list, the rest does nothing; a file found gone cancels all.
+    @Test func playBeforeTheRestoreLandsPlaysOnceItDoes() {
+        let h = PlayerHarness.make(trackCount: 3)
+        h.player.expectRestore()
+        #expect(h.player.hasNext, "Next isn't dimmed meanwhile")
+        h.player.togglePlayPause()
+        h.player.seek(to: 30)
+        h.player.previous()
+        #expect(!h.player.isPlaying && h.fake.loadCount == 0 && h.player.currentTrack == nil, "nothing to play yet")
+        h.player.restore(h.tracks[0], at: 12)
+        #expect(h.player.isPlaying && h.fake.isPlaying && h.fake.currentTime == 12, "Play: it plays from its place once loaded")
+
+        let twice = PlayerHarness.make(trackCount: 3)
+        twice.player.expectRestore()
+        twice.player.togglePlayPause()
+        twice.player.togglePlayPause()
+        twice.player.next()
+        twice.player.restore(twice.tracks[0], at: 12)
+        #expect(!twice.player.isPlaying && twice.fake.currentTime == 12, "Play, then Pause: paused at its place")
+        twice.player.updateFiles(twice.tracks)
+        #expect(twice.player.currentTrack == twice.tracks[1], "the Next pressed meanwhile, once the list came")
+
+        let gone = PlayerHarness.make()
+        gone.player.expectRestore()
+        gone.player.togglePlayPause()
+        gone.player.next()
+        gone.player.cancelRestore()
+        #expect(!gone.player.hasNext && !gone.player.isWaitingForList && gone.player.currentTrack == nil)
+        gone.player.load(gone.tracks, current: gone.ids[1], at: 0)
+        #expect(!gone.player.isPlaying && gone.player.currentTrack == gone.tracks[1], "nothing left over from before")
+    }
+
     @Test func nextKeepsThePlayStateAndDoesNothingOnTheLastFile() {
         let h = PlayerHarness.make(trackCount: 3)
         h.player.play(h.tracks, startingAt: 0)
