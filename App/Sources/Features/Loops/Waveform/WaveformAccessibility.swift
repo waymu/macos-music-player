@@ -33,10 +33,6 @@ final class WaveformAccessibility {
         return elements
     }
 
-    func valueChanged() {
-        NSAccessibility.post(element: lane, notification: .valueChanged)
-    }
-
     private var duration: TimeInterval { controller.viewport.duration }
 
     private func indexed(_ id: LoopSection.ID) -> (index: Int, section: LoopSection)? {
@@ -57,12 +53,12 @@ final class WaveformAccessibility {
     // MARK: Playhead
 
     /// "0:42 of 2:10".
-    var playheadValue: String { String(localized: "\(LoopText.time(controller.player.currentTime)) of \(LoopText.time(duration))") }
+    var playheadValue: String { String(localized: "\(Formatting.duration(controller.player.currentTime)) of \(Formatting.duration(duration))") }
     var playheadFrame: NSRect { frame(from: controller.player.currentTime, to: controller.player.currentTime) }
 
     func seekPlayhead(by delta: TimeInterval) {
         controller.player.seek(to: min(max(0, controller.player.currentTime + delta), duration))
-        valueChanged()
+        NSAccessibility.post(element: lane, notification: .valueChanged)
     }
 
     // MARK: Loops
@@ -74,7 +70,7 @@ final class WaveformAccessibility {
         let plays = section.repeatCount.map { $0 == 1 ? String(localized: "plays 1 time") : String(localized: "plays \($0) times") }
             ?? String(localized: "forever")
         let state = section.isEnabled ? String(localized: "on") : String(localized: "off")
-        return String(localized: "Loop \(index + 1), \(LoopText.time(section.start)) to \(LoopText.time(section.end)), \(plays), \(state)")
+        return String(localized: "Loop \(index + 1), \(Formatting.duration(section.start)) to \(Formatting.duration(section.end)), \(plays), \(state)")
     }
 
     /// "playing" for the loop playing now (its band's colour, outline and ▶), else nothing.

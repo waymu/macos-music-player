@@ -13,7 +13,7 @@ extension WaveformLaneView {
     /// "0:42 of 2:10, 3 loops" (v2-simple.md §5); computed when asked, never posted per frame.
     override func accessibilityValue() -> Any? {
         let count = controller.content.loops?.sections.count ?? 0
-        let time = String(localized: "\(LoopText.time(controller.player.currentTime)) of \(LoopText.time(controller.viewport.duration))")
+        let time = accessibilityTree.playheadValue
         // Not `inflect: true`: its first use loads the language tagger (~20 ms).
         let value = switch count {
         case 0: time

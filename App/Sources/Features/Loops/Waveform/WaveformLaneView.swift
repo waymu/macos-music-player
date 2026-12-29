@@ -195,12 +195,13 @@ final class WaveformLaneView: NSView {
 
         var isComplete = false
         var isLoading = false
+        var message: String?
         switch controller.waveform {
         case .complete: isComplete = true
         case .loading: isLoading = true
-        case .failed: break
+        case .failed(let error): message = error.localizedDescription
         }
-        if case .failed(let error) = controller.waveform { showMessage(error.localizedDescription) } else { showMessage(nil) }
+        showMessage(message)
 
         // The undecoded part: a centre line, plus the shimmer while loading.
         let undecoded = CGRect(x: decodedEndX, y: 0, width: max(0, timeArea.maxX - decodedEndX), height: height)
