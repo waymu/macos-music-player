@@ -31,8 +31,10 @@ final class StepperField: NSView, NSTextFieldDelegate {
     private let ring = FocusRingView()
     /// Whether the field holds something typed that isn't committed yet.
     private var hasDraft = false
+    private let fieldWidth: CGFloat
 
     init(identifier: String = "", fieldWidth: CGFloat) {
+        self.fieldWidth = fieldWidth
         super.init(frame: .zero)
         for (button, symbol) in [(less, Self.minus), (more, Self.plus)] {
             button.image = SymbolImage.image(symbol) // drawn from a bitmap made once (SymbolImage)
@@ -51,26 +53,43 @@ final class StepperField: NSView, NSTextFieldDelegate {
         field.delegate = self
         field.focusRingType = .none
         field.focused = { [weak self] in self?.showRing($0) }
-        let stack = NSStackView(views: [less, field, more])
-        stack.spacing = 3
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        addSubview(ring)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            heightAnchor.constraint(greaterThanOrEqualTo: stack.heightAnchor),
-            field.widthAnchor.constraint(equalToConstant: fieldWidth),
-            less.widthAnchor.constraint(equalToConstant: 22), less.heightAnchor.constraint(equalToConstant: 22),
-            more.widthAnchor.constraint(equalToConstant: 22), more.heightAnchor.constraint(equalToConstant: 22),
-        ])
+        for view in [less, field, more, ring] { addSubview(view) }
         elementIdentifier = identifier
         identify() // observers don't run in init
         updateAccessibility()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    // Laid out by hand, `[−] value [+]` from the leading edge, centred: a loop's line made as it shows has no
+    // constraints to solve (§8).
+    private static let buttonSide: CGFloat = 22
+    private static let gap: CGFloat = 3
+    private static var measuredFieldHeight: CGFloat?
+
+    /// The field's height, measured once: its font and bezel never change.
+    private var fieldHeight: CGFloat {
+        if let height = Self.measuredFieldHeight { return height }
+        let height = field.intrinsicContentSize.height
+        Self.measuredFieldHeight = height
+        return height
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: 2 * (Self.buttonSide + Self.gap) + fieldWidth, height: max(Self.buttonSide, fieldHeight))
+    }
+
+    override func layout() {
+        super.layout()
+        let (side, gap, middle) = (Self.buttonSide, Self.gap, bounds.midY)
+        let places: [(NSView, CGFloat, CGFloat, CGFloat)] = [
+            (less, 0, side, side), (field, side + gap, fieldWidth, fieldHeight), (more, side + gap + fieldWidth + gap, side, side),
+        ]
+        for (view, x, width, height) in places {
+            let rect = NSRect(x: x, y: middle - height / 2, width: width, height: height)
+            view.frame = backingAlignedRect(view.frame(forAlignmentRect: rect), options: .alignAllEdgesNearest) // as Auto Layout
+        }
+    }
 
     static let minus = SymbolImage.Symbol(name: "minus", pointSize: 10, weight: .semibold, color: .labelColor)
     static let plus = SymbolImage.Symbol(name: "plus", pointSize: 10, weight: .semibold, color: .labelColor)

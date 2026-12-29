@@ -201,21 +201,25 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         return line
     }
 
-    /// Lines made ahead (two), one a frame once the window is idle, so a new loop's line is ready: making one is most
-    /// of a first loop made, deleted or brought back (sampled; §8). The table reuses the lines it takes out.
+    /// Lines made ahead, one a frame once the window is idle, as many as the list shows: a new loop's line, or a restored
+    /// file's lines, are ready, and making one is most of a first loop made, deleted or brought back (sampled; §8). The
+    /// table reuses the lines it takes out.
     private var spares: [LoopLine] = []
     /// A spare line is waiting for its frame: every line the table asks for calls `makeSpares()`, and blocks queued
     /// together run in the same pass, so they'd make both lines in one busy period.
     private var isMakingSpare = false
 
     private func makeSpares() {
-        guard spares.count < 2, !isMakingSpare else { return }
+        guard spares.count < LoopListMetrics.fittedRows, !isMakingSpare else { return }
         isMakingSpare = true
         AfterFrame.run { [weak self] in
             guard let self else { return }
             isMakingSpare = false
-            guard spares.count < 2 else { return }
-            spares.append(LoopLine())
+            guard spares.count < LoopListMetrics.fittedRows else { return }
+            let line = LoopLine()
+            line.frame = NSRect(x: 0, y: 0, width: table.bounds.width, height: LoopListMetrics.rowHeight)
+            line.layoutSubtreeIfNeeded() // measured here, in its own frame, not in the one that shows it
+            spares.append(line)
             makeSpares()
         }
     }
@@ -361,9 +365,9 @@ private final class LoopLine: NSTableCellView {
     private let plays = StepperField(fieldWidth: 44)
     private let forever = LoopLine.checkbox(String(localized: "Forever"), gap: 3)
     private let pause = StepperField(fieldWidth: 52)
-    private let delete = NSButton()
+    private let delete = LineButton(sizeKey: "delete")
     /// What a loop that's off dims.
-    private let dimmed = NSStackView()
+    private let dimmed = NSView()
 
     init() {
         super.init(frame: .zero)
@@ -378,34 +382,38 @@ private final class LoopLine: NSTableCellView {
         delete.target = self
         delete.action = #selector(deleteClicked)
         part.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        for (view, width) in [(number, Column.number), (part, Column.part), (plays, Column.stepper), (forever, Column.forever),
-                              (pause, Column.stepper)] as [(NSView, CGFloat)] {
-            view.widthAnchor.constraint(equalToConstant: width).isActive = true
-            dimmed.addArrangedSubview(view)
-        }
-        dimmed.spacing = Column.spacing
-        enabled.widthAnchor.constraint(equalToConstant: Column.on).isActive = true
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let row = NSStackView(views: [enabled, dimmed, spacer, delete])
-        row.spacing = Column.spacing
-        row.distribution = .fill // the spacer takes the room, so Delete is at the trailing end
-        row.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(row)
-        NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            row.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
+        for view in [number, part, plays, forever, pause] { dimmed.addSubview(view) }
+        for view in [enabled, dimmed, delete] { addSubview(view) }
         setAccessibilityElement(true)
         setAccessibilityRole(.cell)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    /// Laid out by hand in the list's columns, each control centred, Delete at the trailing end: the lines a restored
+    /// file's loops bring have no constraints to solve as they're inserted (§8).
+    override func layout() {
+        super.layout()
+        let inset: CGFloat = 16
+        func place(_ view: NSView, at x: CGFloat, width: CGFloat? = nil) {
+            let size = view.intrinsicContentSize
+            let rect = NSRect(x: x, y: bounds.midY - size.height / 2, width: width ?? size.width, height: size.height)
+            view.frame = backingAlignedRect(view.frame(forAlignmentRect: rect), options: .alignAllEdgesNearest) // as Auto Layout
+        }
+        place(enabled, at: inset, width: Column.on)
+        var x: CGFloat = 0
+        for (view, width) in [(number, Column.number), (part, Column.part), (plays, Column.stepper), (forever, Column.forever),
+                              (pause, Column.stepper)] as [(NSView, CGFloat)] {
+            place(view, at: x, width: width)
+            x += width + Column.spacing
+        }
+        dimmed.frame = NSRect(x: inset + Column.on + Column.spacing, y: 0, width: x - Column.spacing, height: bounds.height)
+        place(delete, at: bounds.width - inset - delete.intrinsicContentSize.width)
+    }
+
     /// A checkbox drawn as the loop bar's 14 pt squares, ticked in the accent colour; `gap` before its title.
     private static func checkbox(_ title: String, gap: CGFloat = 0) -> NSButton {
-        let box = Checkbox()
+        let box = LineButton(sizeKey: "box \(title)")
         box.setButtonType(.switch)
         box.image = SymbolImage.image(Self.box(ticked: false, gap: gap))
         box.alternateImage = SymbolImage.image(Self.box(ticked: true, gap: gap))
@@ -417,15 +425,23 @@ private final class LoopLine: NSTableCellView {
         return box
     }
 
-    /// A checkbox measured once per title: measuring one builds its cell's view graph (5–7 ms a line, sampled, which
-    /// `NSButton(checkboxWithTitle:…)` spends on `sizeToFit`), and a line's boxes are always the same size.
-    private final class Checkbox: NSButton {
+    /// A line's button, measured once for all lines: measuring one builds its cell's view graph (5–7 ms a line for the
+    /// checkboxes, sampled, which `NSButton(checkboxWithTitle:…)` spends on `sizeToFit`), and its size never changes.
+    private final class LineButton: NSButton {
         private static var sizes: [String: NSSize] = [:]
+        private let sizeKey: String
+
+        init(sizeKey: String) {
+            self.sizeKey = sizeKey
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { fatalError("not used") }
 
         override var intrinsicContentSize: NSSize {
-            if let size = Self.sizes[title] { return size }
+            if let size = Self.sizes[sizeKey] { return size }
             let size = super.intrinsicContentSize
-            Self.sizes[title] = size
+            Self.sizes[sizeKey] = size
             return size
         }
     }
