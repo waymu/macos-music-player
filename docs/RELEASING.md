@@ -25,9 +25,7 @@ two ways to make one:
   must have built and tested it: mbp2's Xcode 27.4 accepts code that 26.x rejects.
 - **First launch over the previous release**, in a clean VM: install the previous release, use it (a folder,
   loops, a speed), then install the new one over it. It opens where you were, with nothing lost, and
-  `codesign -d -r- "/Applications/AB Loop Player.app"` shows the same certificate leaf for both. (2.1.0
-  is a new app identity: beside 2.0 or 1.x it starts empty and leaves the old app's files alone, the gate's
-  side-by-side check.)
+  `codesign -d -r- "/Applications/AB Loop Player.app"` shows the same certificate leaf for both.
 
 ## Path 1: CI
 
@@ -58,8 +56,8 @@ DMG, `.sha256` and dSYM as a workflow artifact for 14 days.
 
 ## Path 2: build and publish on mbp2
 
-Used for 2.0.0 (the user's decision 29) when the release run couldn't get a runner. The result is the same as CI's,
-except that it's built with mbp2's Xcode (27.4).
+For when the release run can't get a runner. The result is the same as CI's, except that it's built with mbp2's
+Xcode (27.4).
 
 1. **Tag and push** as in path 1. That starts a release run: note its run number (it's the build number), then cancel
    it before it publishes:
@@ -89,6 +87,9 @@ except that it's built with mbp2's Xcode (27.4).
      AB-Loop-Player-2.1.0.dSYM.zip --repo waymu/macos-music-player --verify-tag --latest \
      --title "AB Loop Player 2.1.0" --notes-file /tmp/smp-v2.1.0-notes.md --generate-notes
    ```
+   If an upload fails with HTTP 408 (it did for 2.1.0 and 2.1.1), make the release a draft without assets
+   (`gh release create … --draft`), upload each asset with `gh release upload … --clobber` until all three are there
+   at their local sizes, then publish it: `gh release edit v2.1.0 --draft=false --latest`.
 6. **Check the published release:** `gh api repos/waymu/macos-music-player/releases/latest` names the tag; download
    the DMG and `.sha256` again (`gh release download v2.1.0 --pattern 'AB-Loop-Player-2.1.0.dmg*'`), then
    `shasum -a 256 -c` and `cmp` them against the local files.
