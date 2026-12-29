@@ -76,6 +76,8 @@ public final class PlayerController {
     @ObservationIgnored private var movesWhileWaiting = 0
     /// While waiting for the list: the file played to its end (the move to the next file waits too).
     @ObservationIgnored private var endedWhileWaiting = false
+    /// Play was pressed before the expected file was restored (``expectRestore()``): it plays once it's loaded.
+    @ObservationIgnored private var playsWhenRestored = false
 
     public init(output: any AudioOutput, store: StateStore, outputRoute: @escaping @MainActor () -> OutputRoute = AudioDevices.currentRoute) {
         self.output = output
@@ -115,8 +117,25 @@ public final class PlayerController {
     /// `position`, until ``updateFiles(_:isFinal:)`` brings the folder's list. Next, Previous and the file's end wait
     /// for that list, then happen. It never starts playing by itself.
     public func restore(_ track: Track, at position: TimeInterval) {
-        load([track], current: track.id, at: position)
+        let plays = playsWhenRestored
+        playsWhenRestored = false
+        files = [track]
+        currentIndex = 0
+        if !isWaitingForList { isWaitingForList = true }
+        prepareCurrent(autoplay: plays, startAt: position, skipsUnplayable: false)
+    }
+
+    /// A relaunch is about to restore the last file (decision 45; the bar shows it already): until it's loaded, Play
+    /// plays it once it is, Next waits for it and its list, and the rest does nothing.
+    public func expectRestore() {
+        guard currentIndex == nil else { return }
         isWaitingForList = true
+    }
+
+    /// The expected file won't be restored (it's gone): nothing waits for it any more.
+    public func cancelRestore() {
+        guard currentIndex == nil else { return }
+        stopWaitingForList()
     }
 
     /// The queue's folder was read again (or, for a restored file, listed: the cached list, then the read one, which
@@ -153,7 +172,10 @@ public final class PlayerController {
 
     /// Plays the current file. One that isn't loaded (it failed before, or playback stopped after it) is loaded again.
     public func resume() {
-        guard currentIndex != nil else { return }
+        guard currentIndex != nil else {
+            if isWaitingForList { playsWhenRestored.toggle() } // before the restore lands
+            return
+        }
         endedWhileWaiting = false // played again: the list doesn't move it on
         guard isLoaded else { return prepareCurrent(autoplay: true, startAt: 0) }
         playOutput()
@@ -361,6 +383,7 @@ public final class PlayerController {
         if isWaitingForList { isWaitingForList = false }
         movesWhileWaiting = 0
         endedWhileWaiting = false
+        playsWhenRestored = false
     }
 
     /// Tells the output which file follows the current one, for a gapless transition: the next one, unless it can't

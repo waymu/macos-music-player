@@ -123,7 +123,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             guard event.keyCode == 49, // Space
                   event.modifierFlags.intersection(.deviceIndependentFlagsMask).isDisjoint(with: [.command, .option, .control, .shift]),
-                  !(window.firstResponder is NSText), !(window.firstResponder is NSButton), model.player.currentTrack != nil
+                  !(window.firstResponder is NSText), !(window.firstResponder is NSButton),
+                  model.player.currentTrack != nil || model.expectedFile != nil // before the restore lands: it plays once it does
             else { return event }
             model.player.togglePlayPause()
             return nil
