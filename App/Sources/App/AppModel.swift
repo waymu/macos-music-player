@@ -81,7 +81,8 @@ final class AppModel {
             showWindow()
             launchStepDone()
         }
-        // The audio graph (about 100 ms), off the main thread; before anything can be loaded.
+        // The audio graph (about 100 ms), off the main thread, started with the app (``prepareAudio()``); before anything
+        // can be loaded.
         await engine.prepare()
         await restoreLastFile()
         // The sidebar folders are read once the last file shows: a big one's read (seconds of disk and CPU) doesn't
@@ -93,6 +94,12 @@ final class AppModel {
         Log.app.notice("Ready: \(self.browser.roots.count) sidebar folders, last file \(self.player.currentTrack == nil ? "none" : "loaded", privacy: .public)")
         launchStepDone()
         updates.scheduleAutomaticCheck()
+    }
+
+    /// Starts making the audio graph off the main thread: call first thing at launch, before the window is made, so the
+    /// audio units are loaded (the dynamic loader's lock held meanwhile) before the window shows (decision 45).
+    func prepareAudio() {
+        engine.startPreparing()
     }
 
     /// Stalls count from the first idle after launch: once the window is shown and the start is done. The first layout
