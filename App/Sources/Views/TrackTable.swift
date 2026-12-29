@@ -326,7 +326,13 @@ private final class TrackCell: NSTableCellView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    /// What the row shows now: a row shown again as it is changes nothing (after a folder change's scroll the table
+    /// has just made most of its rows for the new list, and they're all filled in again).
+    private var showing: (id: Track.ID, isPlaying: Bool, cantPlay: Bool)?
+
     func show(_ track: Track, isPlaying: Bool, cantPlay: Bool) {
+        if let showing, showing.id == track.id, showing.isPlaying == isPlaying, showing.cantPlay == cantPlay { return }
+        showing = (track.id, isPlaying, cantPlay)
         self.isPlaying = isPlaying
         icon.image = isPlaying ? Self.speaker : Self.note
         name.stringValue = track.name

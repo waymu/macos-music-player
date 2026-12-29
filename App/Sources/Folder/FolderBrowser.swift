@@ -521,7 +521,9 @@ final class FolderBrowser {
             Log.folders.notice("The selected folder isn't there any more; its sidebar folder is selected")
             return show(URL(fileURLWithPath: root.id, isDirectory: true))
         }
-        if folder.tracks != tracks { tracks = folder.tracks }
+        // The folder's list is made once (`tracks` walks its tree: 10,000 files for a Huge folder), compared, kept.
+        let list = folder.tracks
+        if list != tracks { tracks = list }
     }
 
     /// Opens the folders above `path` (inside its sidebar folder), so it shows in the tree.
