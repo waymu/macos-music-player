@@ -274,9 +274,11 @@ public final class PlayerController {
         savePosition()
     }
 
-    func savePosition() {
+    /// - Parameter onlyIfMoved: skip it when the saved place is this file and within a second of it (the periodic save).
+    func savePosition(onlyIfMoved: Bool = false) {
         guard let track = currentTrack else { return }
         let position = isLoaded ? output.currentTime : 0
+        if onlyIfMoved, store.state.lastFile == track.id, abs(store.state.lastPosition - position) < 1 { return }
         store.update {
             $0.lastFile = track.id
             $0.lastPosition = position
@@ -436,13 +438,18 @@ public final class PlayerController {
         if lastFailure?.isMissing != true { unplayable.insert(track.id) }
     }
 
+    /// While playing, the place is also saved once a minute if it moved, so a crash or a power cut comes back close to it.
+    /// Pause, seeks, file changes and quitting save it at once; this is only the fallback (it was every 10 s: 6 writes a
+    /// minute while playing).
+    static let periodicSaveInterval: Duration = .seconds(60)
+
     private func startPeriodicPositionSaving() {
         positionSaveTask?.cancel()
         positionSaveTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(10))
+                try? await Task.sleep(for: Self.periodicSaveInterval)
                 guard let self, !Task.isCancelled else { return }
-                self.savePosition()
+                self.savePosition(onlyIfMoved: true)
             }
         }
     }
