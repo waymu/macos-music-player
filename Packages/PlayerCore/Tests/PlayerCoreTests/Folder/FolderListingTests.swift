@@ -28,7 +28,7 @@ struct FolderListingTests {
             "Lesson 1/notes.txt", "Empty/", "Empty/readme.txt", "あいさつ/\(decomposed)", "あいさつ/かいもの.flac",
         ], in: folder.url)
         let scan = FolderListing.scan(folder.url)
-        #expect(scan.tracks.map { "\($0.folderURL.lastPathComponent)/\($0.name)" } == [
+        #expect(scan.tracks.map { "\($0.folderName)/\($0.name)" } == [
             "\(folder.url.lastPathComponent)/00 Introduction",
             "Lesson 1/01 Greetings", "Lesson 1/02 Station", "Extra/01 Bonus", "Deeper/01 Deep",
             "Lesson 2/01 Numbers", "Lesson 10/01 Review",
@@ -40,6 +40,34 @@ struct FolderListingTests {
         #expect(lesson1.tracks.map(\.name) == ["01 Greetings", "02 Station", "01 Bonus", "01 Deep"], "a subfolder's own slice")
         #expect(lesson1.folders.map(\.name) == ["Extra"])
         #expect(scan.folder(at: folder.url.appending(path: "Lesson 1/Extra/Deeper").libraryPath)?.trackCount == 1)
+    }
+
+    /// Decision 48: the tree keeps a name and size per file, and a folder's Tracks are made only when its list is asked
+    /// for (the shown list, the queue). A Track made from a path is the one made from a URL: id, URL, names, folder.
+    @Test func listsAreMadeOnDemandAndTracksFromPathsMatchTracksFromURLs() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let decomposed = "ざっし.mp3".decomposedStringWithCanonicalMapping
+        try makeTree(["01 Intro.mp3", "Lesson 1/02 Station.m4a", "かいもの/\(decomposed)", "a.b c/x.flac"], in: folder.url)
+        let scan = FolderListing.scan(folder.url)
+        for entry in scan.entries {
+            if case let .file(name, size, libraryName) = entry { #expect(name == "01 Intro.mp3" && size == 4 && libraryName == nil) }
+        }
+        let fromURLs = try FileManager.default.subpathsOfDirectory(atPath: folder.url.path).filter { FolderListing.isAudio(URL(fileURLWithPath: $0)) }
+            .map { Track(url: folder.url.appending(path: $0), size: 4) }
+        #expect(Set(scan.tracks) == Set(fromURLs), "the same tracks as made from URLs")
+        for track in scan.tracks {
+            let old = Track(url: track.url, size: track.size)
+            #expect(track == old && track.id == track.url.libraryPath)
+            #expect(track.name == track.url.deletingPathExtension().lastPathComponent && track.fileName == track.url.lastPathComponent)
+            #expect(track.folderPath == track.url.deletingLastPathComponent().libraryPath)
+            #expect(track.folderName == track.url.deletingLastPathComponent().lastPathComponent)
+        }
+        let nfd = try #require(scan.tracks.first { $0.fileName == decomposed })
+        #expect(nfd.id.utf8.elementsEqual(nfd.id.precomposedStringWithCanonicalMapping.utf8), "the id is NFC")
+        #expect(nfd.path.utf8.elementsEqual(folder.url.appending(path: "かいもの/\(decomposed)").standardizedFileURL.path.utf8), "the disk spelling kept")
+        #expect(FileManager.default.fileExists(atPath: nfd.url.path))
+        #expect(Track(path: "/").id == "/" && Track(path: "/a.mp3").folderPath == "/" && Track(path: "/f/a.mp3").folderName == "f")
     }
 
     /// Hidden items (dot names and Finder-hidden ones), packages and bundles, node_modules and other files are left out.

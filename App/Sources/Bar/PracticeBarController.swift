@@ -248,7 +248,7 @@ final class PracticeBarController: NSViewController {
     /// ["Japanese Course", "Lesson 1"]: from the file's sidebar folder down to its own folder.
     private static func folderNames(of track: Track, in browser: FolderBrowser) -> [String] {
         let names = browser.folderNames(of: track)
-        return names.isEmpty ? [track.folderURL.lastPathComponent] : names
+        return names.isEmpty ? [track.folderName] : names
     }
 
     // MARK: Playback: the slider and its times
