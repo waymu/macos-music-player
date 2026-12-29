@@ -63,16 +63,22 @@ final class LoopsController: NSViewController {
             view.addSubview(subview)
         }
         addChild(list)
+        // These two give way, quietly, while the bar has no size yet (its first layout at launch is 0 × 0): the row and
+        // the list's titles have fixed sizes.
+        let trailing = row.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16)
+        trailing.priority = .init(999)
+        let bottom = list.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        bottom.priority = .init(999)
         NSLayoutConstraint.activate([
             row.topAnchor.constraint(equalTo: view.topAnchor),
             row.heightAnchor.constraint(equalToConstant: PracticeBar.loopsRowHeight),
             row.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            row.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            trailing,
             status.widthAnchor.constraint(greaterThanOrEqualToConstant: 230), // reserved, so the status never shifts the controls
             list.view.topAnchor.constraint(equalTo: row.bottomAnchor),
             list.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             list.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            list.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            bottom,
         ])
         self.view = view
         follow({ [app] in app.player.currentTrack }) { [file, app] _ in file.follow(app.player) }
@@ -116,7 +122,13 @@ final class LoopsController: NSViewController {
 
     private var actions: LoopActions { LoopActions(player: player, loops: model, undoManager: view.window?.undoManager) }
 
-    @objc private func toggled() { actions.setEnabled(toggle.state == .on) }
+    /// The switch shows the model's state right after the click (it changes the model at once, or not at all): a click
+    /// that changed nothing (no file loaded yet, at launch) doesn't leave it flipped.
+    @objc private func toggled() {
+        actions.setEnabled(toggle.state == .on)
+        let isOn = read().loops?.isEnabled == true
+        if (toggle.state == .on) != isOn { toggle.state = isOn ? .on : .off }
+    }
 
     private func setPauseBetweenLoops(_ seconds: TimeInterval) {
         if let trackID = shown.trackID { actions.setPauseBetweenLoops(seconds, in: trackID) }

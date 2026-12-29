@@ -66,6 +66,8 @@ final class PracticeBarController: NSViewController {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func loadView() {
+        // Made ahead, off the main thread, for the window's first frame (Pause's too, for the first press).
+        SymbolImage.warm(images: (transport.buttons + [slower, faster]).compactMap(\.image) + [speaker.image, Transport.image("pause.fill", title: "", style: .title2)].compactMap { $0 })
         let bar = BarBackground()
         view = bar
         for part in [full, empty] {
@@ -76,20 +78,22 @@ final class PracticeBarController: NSViewController {
         buildFull()
         buildEmpty()
         full.isHidden = true // until there's a file (showFile)
-        follow({ [app] in app.player.currentTrack != nil }) { [weak self] in self?.showFile($0) }
+        // A relaunch's last file shapes the bar from the first frame (its name, its saved loops' rows), before it's
+        // loaded (decision 45): the restore then changes no layout. Gone after all, the bar goes back to empty.
+        follow({ [app] in app.player.currentTrack != nil || app.expectedFile != nil }) { [weak self] in self?.showFile($0) }
         // The bar's height, which the window's layout gives it: it changes with the number of loops (a frame after
         // the action, with the list: DEFAULT TAKEN), the divider and the window's height only.
-        shownCount.value = app.loops.loops?.sections.count ?? 0
-        follow({ [app] in app.loops.loops?.sections.count ?? 0 }) { [shownCount] count in
+        shownCount.value = Self.loopCount(app)
+        follow({ [app] in Self.loopCount(app) }) { [shownCount] count in
             AfterFrame.run { if shownCount.value != count { shownCount.value = count } }
         }
         follow({ [app, room, layout, shownCount] in
-            guard app.player.currentTrack != nil else { return PracticeBar.emptyHeight }
+            guard app.player.currentTrack != nil || app.expectedFile != nil else { return PracticeBar.emptyHeight }
             return PracticeBar.fixedHeight + layout.listHeight(count: shownCount.value, windowHeight: room.windowHeight)
         }) { [room] height in
             if room.barHeight != height { room.barHeight = height }
         }
-        follow({ [app] in app.player.currentTrack.map { ($0.name, Self.folderNames(of: $0, in: app.browser)) } }) { [titleLine] shown in
+        follow({ [app] in (app.player.currentTrack ?? app.expectedFile).map { ($0.name, Self.folderNames(of: $0, in: app.browser)) } }) { [titleLine] shown in
             if let shown { titleLine.show(name: shown.0, folders: shown.1) }
         }
         follow({ [app] in app.player.isPlaying }) { [transport] in transport.showPlaying($0) }
@@ -234,6 +238,11 @@ final class PracticeBarController: NSViewController {
             view.window?.makeFirstResponder(slider)
         }
         #endif
+    }
+
+    /// The loop rows the bar makes room for: the file's loops, or the saved ones of the file a relaunch is restoring.
+    private static func loopCount(_ app: AppModel) -> Int {
+        app.loops.loops?.sections.count ?? (app.expectedFile == nil ? 0 : app.expectedLoopCount)
     }
 
     /// ["Japanese Course", "Lesson 1"]: from the file's sidebar folder down to its own folder.

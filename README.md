@@ -8,13 +8,13 @@ lessons, play them in order, and mark the phrases to repeat.
 Requires macOS 26 or later.
 
 **In Terminal** (the quickest way): a DMG that `curl` downloads isn't marked as coming from the internet, so the app
-opens without the "Not Opened" warning below. This downloads 2.1.0, checks it and opens it:
+opens without the "Not Opened" warning below. This downloads 2.1.1, checks it and opens it:
 
 ```sh
 cd ~/Downloads
-curl -LO https://github.com/waymu/macos-music-player/releases/download/v2.1.0/AB-Loop-Player-2.1.0.dmg
-curl -LO https://github.com/waymu/macos-music-player/releases/download/v2.1.0/AB-Loop-Player-2.1.0.dmg.sha256
-shasum -a 256 -c AB-Loop-Player-2.1.0.dmg.sha256 && open AB-Loop-Player-2.1.0.dmg
+curl -LO https://github.com/waymu/macos-music-player/releases/download/v2.1.1/AB-Loop-Player-2.1.1.dmg
+curl -LO https://github.com/waymu/macos-music-player/releases/download/v2.1.1/AB-Loop-Player-2.1.1.dmg.sha256
+shasum -a 256 -c AB-Loop-Player-2.1.1.dmg.sha256 && open AB-Loop-Player-2.1.1.dmg
 ```
 
 Then drag **AB Loop Player** to **Applications**.

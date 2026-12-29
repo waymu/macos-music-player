@@ -83,6 +83,9 @@ final class AudioEngineTests {
     func preparedGraphIsMadeOnceWithTheSmallIOBuffer() async throws {
         let engine = AudioEngine()
         engine.volume = 0
+        AudioEngine.prewarm() // at process start (decision 45); the engine takes that one, and prepare() waits for it
+        engine.startPreparing()
+        engine.startPreparing()
         await engine.prepare()
         let graph = engine.graph
         await engine.prepare()

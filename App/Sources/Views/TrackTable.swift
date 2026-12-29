@@ -22,6 +22,7 @@ final class TrackListController: NSViewController {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func loadView() {
+        SymbolImage.warm(images: TrackCell.symbols)
         let table = TrackTable.Table()
         table.style = .inset
         table.headerView = nil
@@ -61,15 +62,18 @@ final class TrackListController: NSViewController {
             view.addSubview(subview)
         }
         let below = view.safeAreaLayoutGuide.topAnchor
+        // The list's top: right below the title bar, or below "Reading…" while it shows (one of the two is active).
+        let listTop = scrollView.topAnchor.constraint(equalTo: below, constant: 0)
+        self.listTop = listTop
+        readingRoom = scrollView.topAnchor.constraint(equalTo: reading.bottomAnchor, constant: 2)
         NSLayoutConstraint.activate([
             reading.topAnchor.constraint(equalTo: below, constant: 2),
             reading.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            scrollView.topAnchor.constraint(equalTo: below, constant: 0),
+            listTop,
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        readingRoom = scrollView.topAnchor.constraint(equalTo: reading.bottomAnchor, constant: 2)
         self.view = view
 
         let app = app
@@ -92,12 +96,21 @@ final class TrackListController: NSViewController {
         }
     }
 
+    private var listTop: NSLayoutConstraint?
     private var readingRoom: NSLayoutConstraint?
 
     private func showReading(_ count: Int?) {
         reading.isHidden = count == nil
-        readingRoom?.isActive = count != nil
-        if let count { reading.stringValue = String(AttributedString(localized: "Reading… ^[\(count) file](inflect: true)").characters) }
+        if let listTop, let readingRoom, readingRoom.isActive != (count != nil) {
+            // Off first, so the two tops are never both required.
+            NSLayoutConstraint.deactivate([count == nil ? readingRoom : listTop])
+            NSLayoutConstraint.activate([count == nil ? listTop : readingRoom])
+        }
+        // Singular and plural spelled out: automatic grammar agreement (`inflect: true`) loads the language tagger on
+        // first use, ~20 ms on the main thread at launch.
+        if let count {
+            reading.stringValue = count == 1 ? String(localized: "Reading… 1 file") : String(localized: "Reading… \(count.formatted()) files")
+        }
     }
 }
 
@@ -132,10 +145,16 @@ struct TrackTable {
             let old = shown
             shown = new
             table.setAccessibilityLabel(new.label)
+            // The table learns the new rows before anything moves it: a scroll or a selection lays out the rows it shows,
+            // and asks for their views by index, so those must be the new list's (an old list scrolled far down and a
+            // short new one trapped in viewFor in 2.1.1 preview 7).
             if new.folder != old?.folder {
+                // The count first, then the move to the top, then the rows' contents once, where they end up (showing
+                // them before the scroll would fill the rows at the old place, only for the scroll to replace them).
+                table.noteNumberOfRowsChanged()
                 table.deselectAll(nil)
                 table.scroll(.zero)
-                showRows()
+                table.enumerateAvailableRowViews { rowView, row in self.show(row, in: rowView) }
             } else if new.tracks != old?.tracks {
                 // The list filling in, or read again: the selected file stays selected.
                 let selected = old.flatMap { old in old.tracks.indices.contains(table.selectedRow) ? old.tracks[table.selectedRow].id : nil }
@@ -147,7 +166,7 @@ struct TrackTable {
                 var changed = Set([new.playingID, old?.playingID].compactMap { $0 })
                 changed.formUnion(new.unplayable.symmetricDifference(old?.unplayable ?? []))
                 table.enumerateAvailableRowViews { rowView, row in
-                    if changed.contains(new.tracks[row].id) { self.show(row, in: rowView) }
+                    if new.tracks.indices.contains(row), changed.contains(new.tracks[row].id) { self.show(row, in: rowView) }
                 }
             }
             if let target = new.scrollTarget, target != old?.scrollTarget || new.tracks != old?.tracks || new.isReading != old?.isReading {
@@ -173,13 +192,16 @@ struct TrackTable {
         /// Once the table has its rows' frames (the next turn of the run loop, when it's new).
         private func scroll(to target: Track.ID) {
             guard let shown else { return }
-            guard let row = shown.tracks.firstIndex(where: { $0.id == target }) else {
+            guard shown.tracks.contains(where: { $0.id == target }) else {
                 if !shown.isReading { Task { shown.reachedTarget() } }
                 return
             }
-            Task { [weak table] in
-                guard let table else { return }
-                table.scroll(NSPoint(x: 0, y: table.rect(ofRow: row).minY))
+            Task { [weak self, weak table] in
+                guard let self, let table else { return }
+                // The list may have changed meanwhile: the row is looked up again in what the table has now.
+                if let row = tracks.firstIndex(where: { $0.id == target }) {
+                    table.scroll(NSPoint(x: 0, y: table.rect(ofRow: row).minY))
+                }
                 shown.reachedTarget()
             }
         }
@@ -202,11 +224,11 @@ struct TrackTable {
             guard let shown, shown.tracks.indices.contains(row) else { return }
             let barGrows = shown.playingID == nil
             let track = shown.tracks[row]
-            Task { [weak table] in
+            Task { [weak self, weak table] in
                 await shown.play(track)
                 // The practice bar grows from one line for the first file (§3): the row stays in sight, once the list
-                // has its new height.
-                if barGrows { table?.scrollRowToVisible(row) }
+                // has its new height (looked up again: the list may have changed meanwhile).
+                if barGrows, let row = self?.tracks.firstIndex(where: { $0.id == track.id }) { table?.scrollRowToVisible(row) }
             }
         }
 
@@ -219,7 +241,9 @@ struct TrackTable {
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-            guard let shown else { return nil }
+            // Never a trap on a row the list doesn't have: an empty row instead (the table is told of every change
+            // before it can ask, so this shouldn't happen).
+            guard let shown, shown.tracks.indices.contains(row) else { return nil }
             let cell = tableView.makeView(withIdentifier: TrackCell.identifier, owner: nil) as? TrackCell ?? TrackCell()
             let track = shown.tracks[row]
             cell.show(track, isPlaying: track.id == shown.playingID, cantPlay: shown.unplayable.contains(track.id))
@@ -273,28 +297,28 @@ private final class TrackCell: NSTableCellView {
     private var isPlaying = false
     private static let note = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)
     private static let speaker = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: nil)
+    /// Made ahead, off the main thread, for the window's first frame (``SymbolImage/warm(images:)``).
+    static var symbols: [NSImage] { [note, speaker].compactMap { $0 } }
+
+    /// The parts' heights and the note's width, measured once: the rows are laid out by hand, so a list that fills in
+    /// solves no constraints (each new row is laid out as it's added, for the key view loop).
+    private static let metrics: (icon: CGFloat, name: CGFloat, note: NSSize) = {
+        let note = NSTextField(labelWithString: String(localized: "Can’t play this file"))
+        note.font = .preferredFont(forTextStyle: .caption1)
+        let icon = [TrackCell.note, TrackCell.speaker].map { NSImageView(image: $0 ?? NSImage()).intrinsicContentSize.height }.max() ?? 16
+        return (icon, NSTextField(labelWithString: "Ag").intrinsicContentSize.height, note.intrinsicContentSize)
+    }()
 
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
         name.lineBreakMode = .byTruncatingMiddle
-        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         note.font = .preferredFont(forTextStyle: .caption1)
         note.textColor = .secondaryLabelColor
-        let stack = NSStackView(views: [icon, name, note])
-        stack.spacing = 8
-        stack.setCustomSpacing(12, after: name)
-        stack.setHuggingPriority(.defaultLow, for: .horizontal)
-        name.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: 20),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-        for view in [icon, name, note] { view.setAccessibilityElement(false) }
+        for view in [icon, name, note] {
+            addSubview(view)
+            view.setAccessibilityElement(false)
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.cell)
         setAccessibilityIdentifier(Self.identifier.rawValue)
@@ -302,12 +326,21 @@ private final class TrackCell: NSTableCellView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    /// What the row shows now: a row shown again as it is changes nothing (after a folder change's scroll the table
+    /// has just made most of its rows for the new list, and they're all filled in again).
+    private var showing: (id: Track.ID, isPlaying: Bool, cantPlay: Bool)?
+
     func show(_ track: Track, isPlaying: Bool, cantPlay: Bool) {
+        if let showing, showing.id == track.id, showing.isPlaying == isPlaying, showing.cantPlay == cantPlay { return }
+        showing = (track.id, isPlaying, cantPlay)
         self.isPlaying = isPlaying
         icon.image = isPlaying ? Self.speaker : Self.note
         name.stringValue = track.name
         toolTip = track.name
-        note.isHidden = !cantPlay
+        if note.isHidden == cantPlay {
+            note.isHidden = !cantPlay
+            needsLayout = true
+        }
         alphaValue = cantPlay ? 0.5 : 1
         updateColours()
         // "02 At the Station, playing" (§5); Return or a double-click plays it.
@@ -319,6 +352,21 @@ private final class TrackCell: NSTableCellView {
 
     override var backgroundStyle: NSView.BackgroundStyle {
         didSet { updateColours() }
+    }
+
+    /// The icon 20 pt wide at 4, the name 8 after it, "Can't play this file" 12 after the name at the end, 4 from the
+    /// edge; all centred.
+    override func layout() {
+        super.layout()
+        let (middle, metrics) = (bounds.midY, Self.metrics)
+        icon.place(x: 4, width: 20, height: metrics.icon, middle: middle)
+        var end = bounds.width - 4
+        if !note.isHidden {
+            let width = ceil(metrics.note.width)
+            note.place(x: end - width, width: width, height: metrics.note.height, middle: middle)
+            end -= width + 12
+        }
+        name.place(x: Self.nameInset, width: max(0, end - Self.nameInset), height: metrics.name, middle: middle)
     }
 
     private func updateColours() {

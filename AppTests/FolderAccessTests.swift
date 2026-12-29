@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import PlayerCore
 import Testing
 @testable import ABLoopPlayer
@@ -323,6 +324,25 @@ struct FolderAccessTests {
         #expect(after.roots.first?.scan?.folder(at: moved.libraryPath) != nil, "part of the outer one's tree")
     }
 
+    /// A sidebar folder moved into another one while the app is open: read again (the app became active), it joins that
+    /// one. It was the last in the sidebar, so the read's end used to index past the sidebar's folders (a trap).
+    @Test func aSidebarFolderMovedIntoAnotherWhileOpenJoinsIt() async throws {
+        let outer = try makeFolder(["Lesson 1/01.mp3"])
+        let inner = try makeFolder(["01.mp3"])
+        let moved = outer.appending(path: "Extra-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: outer); try? FileManager.default.removeItem(at: inner) }
+        let browser = FolderBrowser(store: StateStore(fileURL: nil))
+        browser.add(outer)
+        browser.add(inner)
+        await waitUntil { browser.roots.count == 2 && browser.roots.allSatisfy { $0.scan != nil } }
+        try FileManager.default.moveItem(at: inner, to: moved)
+        browser.refresh()
+        await waitUntil { browser.roots.count == 1 }
+        #expect(browser.roots.map(\.id) == [outer.libraryPath])
+        await waitUntil { browser.roots.first?.scan?.folder(at: moved.libraryPath) != nil }
+        #expect(browser.roots.first?.scan?.folder(at: moved.libraryPath) != nil, "part of the outer one's tree")
+    }
+
     /// The selected subfolder was deleted (or renamed) since: the relaunch selects its sidebar folder instead of an
     /// empty list.
     @Test func aSelectedSubfolderThatsGoneSelectsItsSidebarFolder() async throws {
@@ -365,5 +385,147 @@ struct FolderAccessTests {
         #expect(after.queueFolder == folder.appending(path: "Lesson 2").libraryPath)
         let queue = await after.tracks(inFolder: after.queueFolder ?? "")
         #expect(queue.map(\.id) == [folder.appending(path: "Lesson 2/01.mp3").libraryPath])
+    }
+
+    /// Decision 45: at launch the sidebar folders are read only once the last file is restored; a queue's list asked
+    /// for meanwhile waits for that read instead of coming back empty.
+    @Test func readsHeldAtLaunchStartWhenReleased() async throws {
+        let folder = try makeFolder(["Lesson 1/01.mp3", "Lesson 1/02.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = StateStore(fileURL: nil)
+        let before = FolderBrowser(store: store)
+        before.add(folder)
+        await waitUntil { before.tracks.count == 2 }
+
+        let after = FolderBrowser(store: store)
+        after.holdReads()
+        after.restore()
+        let queue = Task { await after.tracks(inFolder: folder.appending(path: "Lesson 1").libraryPath) }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(after.isReading && after.tracks.isEmpty && after.roots.first?.scan == nil, "not read while held")
+        after.releaseReads()
+        #expect(await queue.value.count == 2)
+        await waitUntil { after.tracks.count == 2 }
+        #expect(after.tracks.count == 2)
+    }
+
+    /// A folder dropped on the app while it's starting (restoring the last file) is added, not left pending.
+    @Test func aFolderOpenedWhileStartingIsAdded() async throws {
+        let folder = try makeFolder(["01.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var environment = LaunchEnvironment()
+        environment.usesEphemeralState = true
+        let app = AppModel(environment: environment)
+        let delegate = AppDelegate()
+        delegate.model = app
+        let starting = Task { await app.start() }
+        await waitUntil { app.started }
+        delegate.application(NSApp, open: [folder])
+        await starting.value
+        #expect(app.browser.roots.map(\.id) == [folder.libraryPath] && delegate.pendingFolder == nil)
+    }
+
+    /// Decision 45: the window shows once the sidebar folders' saved reads are shown, so its first frame has the tree and
+    /// the list; with no saved read (or one that can't be read), at once.
+    @Test func aMissingSavedReadDoesntHoldTheWindow() async throws {
+        let folder = try makeFolder(["Lesson 1/01.mp3"])
+        let listings = FileManager.default.temporaryDirectory.appending(path: "Listings-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: listings, withIntermediateDirectories: true)
+        defer { for url in [folder, listings] { try? FileManager.default.removeItem(at: url) } }
+        let store = StateStore(fileURL: nil)
+        let bookmark = try folder.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+        store.update { $0.folders = [SidebarFolder(path: folder.libraryPath, bookmark: bookmark)] }
+        func launch() async -> (FolderBrowser, Duration) {
+            let browser = FolderBrowser(store: store, listings: listings)
+            browser.holdReads()
+            browser.restore()
+            let started = ContinuousClock.now
+            await browser.savedReadsShown(within: .seconds(10))
+            return (browser, ContinuousClock.now - started)
+        }
+
+        let (first, firstWait) = await launch()
+        #expect(firstWait < .seconds(1) && first.roots.first?.scan == nil, "no saved read: at once")
+        first.releaseReads()
+        await waitUntil { first.tracks.count == 1 }
+        let saved = try FileManager.default.contentsOfDirectory(at: listings, includingPropertiesForKeys: nil)
+        #expect(saved.count == 1, "the read was saved")
+
+        let (second, _) = await launch()
+        #expect(second.roots.first?.scan != nil && second.tracks.count == 1, "the saved read is shown when it returns")
+
+        for file in saved { try Data("not a listing".utf8).write(to: file) }
+        let (third, thirdWait) = await launch()
+        #expect(thirdWait < .seconds(1) && third.roots.first?.scan == nil, "a damaged saved read: at once, nothing shown")
+    }
+
+    /// While a folder's first read is under way, "Reading…" shows above the list and the list starts 2 pt below it; then
+    /// the list goes back up. The list's two tops are never required at once (no constraint conflict).
+    @Test func theReadingLineMovesTheListDownAndBack() async throws {
+        let folder = try makeFolder(["01.mp3"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var environment = LaunchEnvironment()
+        environment.usesEphemeralState = true
+        let app = AppModel(environment: environment)
+        let list = TrackListController(app: app)
+        list.view.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+        let reading = try #require(list.view.subviews.compactMap { $0 as? NSTextField }.first)
+        let scroll = try #require(list.view.subviews.compactMap { $0 as? NSScrollView }.first)
+        app.browser.holdReads()
+        app.browser.add(folder)
+        await waitUntil { !reading.isHidden }
+        list.view.layoutSubtreeIfNeeded()
+        let readingBottom = reading.alignmentRect(forFrame: reading.frame).minY
+        #expect(!reading.isHidden && abs(scroll.frame.maxY - (readingBottom - 2)) < 0.5, "the list 2 pt below the reading line")
+        app.browser.releaseReads()
+        await waitUntil { reading.isHidden }
+        list.view.layoutSubtreeIfNeeded()
+        #expect(abs(scroll.frame.maxY - list.view.bounds.maxY) < 0.5, "and back up")
+    }
+
+    /// Decision 45: at launch the last file is back, paused at its place, before its sidebar folder has been read (a
+    /// folder like Documents takes seconds); the queue's list joins it once the read is done, the file and place kept.
+    @Test func theLastFileIsRestoredBeforeTheListingFinishes() async throws {
+        let folder = try makeFolder([])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["01 Intro.wav", "02 At the Station.wav", "03 Hotel.wav"] { try writeSilence(to: folder.appending(path: name)) }
+        let last = folder.appending(path: "02 At the Station.wav").libraryPath
+        var environment = LaunchEnvironment()
+        environment.usesEphemeralState = true
+        let app = AppModel(environment: environment)
+        let bookmark = try folder.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+        app.store.update {
+            $0.folders = [SidebarFolder(path: folder.libraryPath, bookmark: bookmark)]
+            $0.queueFolder = folder.libraryPath
+            $0.lastFile = last
+            $0.lastPosition = 0.5
+        }
+        let listing = DispatchSemaphore(value: 0) // blocking-ok: a held read, like a big folder's; the test releases it
+        defer { listing.signal() }
+        app.browser.read = { url, cache, previous, progress in
+            _ = listing.wait(timeout: .now() + 10)
+            return FolderListing.scan(url, cache: cache, previous: previous, progress: progress)
+        }
+        await app.start()
+        #expect(app.browser.tracks.isEmpty && app.browser.isReading, "the folder's still being read")
+        #expect(app.player.currentTrack?.id == last && app.player.isWaitingForList)
+        #expect(!app.player.isPlaying && abs(app.player.currentTime - 0.5) < 0.05, "paused at its place")
+        listing.signal()
+        await waitUntil { !app.player.isWaitingForList }
+        #expect(app.player.files.map(\.name) == ["01 Intro", "02 At the Station", "03 Hotel"])
+        #expect(app.player.currentIndex == 1 && abs(app.player.currentTime - 0.5) < 0.05, "the file and its place kept")
+    }
+
+    /// A short silent WAV, so the engine opens it.
+    private func writeSilence(to url: URL) throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
+        buffer.frameLength = buffer.frameCapacity
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+        ]
+        try AVAudioFile(forWriting: url, settings: settings).write(from: buffer)
     }
 }

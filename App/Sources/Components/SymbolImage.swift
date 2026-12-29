@@ -54,6 +54,25 @@ nonisolated enum SymbolImage {
         }
     }
 
+    /// Rasterizes AppKit's own symbol `images` off the main thread, at the main screen's scale in the app's appearance, so
+    /// their first draw (in the window's first frame) finds them made: their CoreUI glyphs and the images' own cached
+    /// representations. Their views draw them as before, so they look exactly the same. Call it before the window shows.
+    @MainActor
+    static func warm(images: [NSImage]) {
+        struct Images: @unchecked Sendable { let images: [NSImage] } // drawn, never changed: NSImage is safe to draw on any thread
+        let batch = Images(images: images)
+        let name = Self.name(of: NSApp.effectiveAppearance), scale = NSScreen.main?.backingScaleFactor ?? 2
+        renderer.async {
+            let hints: [NSImageRep.HintKey: Any] = [.ctm: NSAffineTransform(transform: AffineTransform(scale: scale))]
+            (NSAppearance(named: name) ?? NSAppearance(named: .aqua))?.performAsCurrentDrawingAppearance {
+                for image in batch.images {
+                    var rect = NSRect(origin: .zero, size: image.size)
+                    _ = image.cgImage(forProposedRect: &rect, context: nil, hints: hints)
+                }
+            }
+        }
+    }
+
     private static func bitmap(_ symbol: Symbol, appearance: NSAppearance, scale: CGFloat) -> CGImage? {
         bitmap(symbol, appearanceName: name(of: appearance), scale: scale)
     }

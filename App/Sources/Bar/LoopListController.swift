@@ -125,6 +125,7 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
             hint.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
         self.view = view
+        while spares.count < LoopListMetrics.fittedRows { spares.append(makeSpare()) }
         follow({ [weak self] in self?.read() ?? Shown() }, apply: { [weak self] in self?.apply($0) })
     }
 
@@ -160,13 +161,17 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         }
     }
 
-    /// A loop made, deleted or brought back on the file shown: only its row goes in or out, so the other lines keep
-    /// their views and only renumber. Anything else (another file's loops) changes the rows at the end.
+    /// A loop made, deleted or brought back on the file shown changes only the row count, at the end: the lines in view
+    /// keep their views and show the loops now at their places (``apply(_:)``), the same picture. Inserting or removing
+    /// the loop's own row moved row views into and out of the window, each of their controls, and laid out a new row's
+    /// key view loop: most of a delete's turn (sampled). Only while the keyboard focus is in a line, or VoiceOver is on,
+    /// does the row itself go in or out, so that the focus and VoiceOver's cursor stay on their loop.
     private func changeRows(from old: Shown, to new: Shown) {
         let before = old.sections.map(\.id), after = new.sections.map(\.id)
-        if new.trackID == old.trackID, let row = Self.onlyDifference(before, after) {
+        let followsLoops = isFocusInList || NSWorkspace.shared.isVoiceOverEnabled
+        if followsLoops, new.trackID == old.trackID, let row = Self.onlyDifference(before, after) {
             table.insertRows(at: [row], withAnimation: [])
-        } else if new.trackID == old.trackID, let row = Self.onlyDifference(after, before) {
+        } else if followsLoops, new.trackID == old.trackID, let row = Self.onlyDifference(after, before) {
             table.removeRows(at: [row], withAnimation: [])
         } else {
             table.noteNumberOfRowsChanged()
@@ -179,6 +184,9 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         let row = shorter.indices.first { shorter[$0] != longer[$0] } ?? shorter.count
         return Array(longer[..<row] + longer[(row + 1)...]) == shorter ? row : nil
     }
+
+    /// The keyboard focus is on one of the lines' controls, or in one's field (its editor is inside it while typing).
+    private var isFocusInList: Bool { (view.window?.firstResponder as? NSView)?.isDescendant(of: table) == true }
 
     /// Whether a value is being typed in a line.
     private var isTyping: Bool { (view.window?.firstResponder as? NSText)?.isDescendant(of: table) == true }
@@ -201,17 +209,35 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         return line
     }
 
-    /// Lines made ahead (two), one a frame once the window is idle, so a new loop's line is ready: making one is most
-    /// of a first loop made, deleted or brought back (sampled; §8). The table reuses the lines it takes out.
+    /// Lines made ahead, as many as the list shows: a new loop's line, or a restored file's lines, are ready, and making
+    /// one is most of a first loop made, deleted or brought back (sampled; §8). They're made with the list, in launch,
+    /// before the window shows: made later, one could wait on dyld's lock while the engine and the restored file load
+    /// their audio units (a 35 ms turn after the first idle, sampled). Lines the table takes are made again one a frame.
+    /// The table reuses the lines it takes out.
     private var spares: [LoopLine] = []
+    /// A spare line is waiting for its frame: every line the table asks for calls `makeSpares()`, and blocks queued
+    /// together run in the same pass, so they'd make both lines in one busy period.
+    private var isMakingSpare = false
 
     private func makeSpares() {
-        guard spares.count < 2 else { return }
+        guard spares.count < LoopListMetrics.fittedRows, !isMakingSpare else { return }
+        isMakingSpare = true
         AfterFrame.run { [weak self] in
-            guard let self, spares.count < 2 else { return }
-            spares.append(LoopLine())
+            guard let self else { return }
+            isMakingSpare = false
+            guard spares.count < LoopListMetrics.fittedRows else { return }
+            spares.append(makeSpare())
             makeSpares()
         }
+    }
+
+    /// A line laid out in its own frame, so it's measured here and not in the frame that shows it; before the list has
+    /// a width, at the window's least width (the line is laid out again, by hand, when it shows).
+    private func makeSpare() -> LoopLine {
+        let line = LoopLine()
+        line.frame = NSRect(x: 0, y: 0, width: table.bounds.width > 0 ? table.bounds.width : 900, height: LoopListMetrics.rowHeight)
+        line.layoutSubtreeIfNeeded()
+        return line
     }
 
     /// The bitmaps of the lines' symbols, made off the main thread (``SymbolImage``), for the window's appearance.
@@ -219,6 +245,9 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         guard let window = view.window else { return }
         SymbolImage.warm(LoopLine.symbols, for: view.effectiveAppearance, scale: window.backingScaleFactor)
     }
+
+    /// A loop as the model has it now: a line shows it again after a click that changed nothing.
+    fileprivate func section(_ id: LoopSection.ID) -> LoopSection? { read().sections.first { $0.id == id } }
 
     fileprivate var actions: LoopActions { LoopActions(player: player, loops: model, undoManager: view.window?.undoManager) }
     fileprivate var defaultPlays: Int { player.loopDefaults.repeatCount ?? 3 }
@@ -355,9 +384,9 @@ private final class LoopLine: NSTableCellView {
     private let plays = StepperField(fieldWidth: 44)
     private let forever = LoopLine.checkbox(String(localized: "Forever"), gap: 3)
     private let pause = StepperField(fieldWidth: 52)
-    private let delete = NSButton()
+    private let delete = LineButton(sizeKey: "delete")
     /// What a loop that's off dims.
-    private let dimmed = NSStackView()
+    private let dimmed = NSView()
 
     init() {
         super.init(frame: .zero)
@@ -372,34 +401,39 @@ private final class LoopLine: NSTableCellView {
         delete.target = self
         delete.action = #selector(deleteClicked)
         part.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        for (view, width) in [(number, Column.number), (part, Column.part), (plays, Column.stepper), (forever, Column.forever),
-                              (pause, Column.stepper)] as [(NSView, CGFloat)] {
-            view.widthAnchor.constraint(equalToConstant: width).isActive = true
-            dimmed.addArrangedSubview(view)
-        }
-        dimmed.spacing = Column.spacing
-        enabled.widthAnchor.constraint(equalToConstant: Column.on).isActive = true
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let row = NSStackView(views: [enabled, dimmed, spacer, delete])
-        row.spacing = Column.spacing
-        row.distribution = .fill // the spacer takes the room, so Delete is at the trailing end
-        row.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(row)
-        NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            row.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
+        for view in [number, part, plays, forever, pause] { dimmed.addSubview(view) }
+        for view in [enabled, dimmed, delete] { addSubview(view) }
         setAccessibilityElement(true)
         setAccessibilityRole(.cell)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    /// Laid out by hand in the list's columns, each control centred, Delete at the trailing end: the lines a restored
+    /// file's loops bring have no constraints to solve as they're inserted (§8).
+    override func layout() {
+        super.layout()
+        let inset: CGFloat = 16
+        func place(_ view: NSView, at x: CGFloat, width: CGFloat? = nil) {
+            let size = view.intrinsicContentSize
+            let rect = NSRect(x: x, y: bounds.midY - size.height / 2, width: width ?? size.width, height: size.height)
+            view.frame = backingAlignedRect(view.frame(forAlignmentRect: rect), options: .alignAllEdgesNearest) // as Auto Layout
+        }
+        place(enabled, at: inset, width: Column.on)
+        var x: CGFloat = 0
+        for (view, width) in [(number, Column.number), (part, Column.part), (plays, Column.stepper), (forever, Column.forever),
+                              (pause, Column.stepper)] as [(NSView, CGFloat)] {
+            place(view, at: x, width: width)
+            x += width + Column.spacing
+        }
+        dimmed.frame = NSRect(x: inset + Column.on + Column.spacing, y: 0, width: x - Column.spacing, height: bounds.height)
+        place(delete, at: bounds.width - inset - delete.intrinsicContentSize.width)
+    }
+
     /// A checkbox drawn as the loop bar's 14 pt squares, ticked in the accent colour; `gap` before its title.
     private static func checkbox(_ title: String, gap: CGFloat = 0) -> NSButton {
-        let box = NSButton(checkboxWithTitle: title, target: nil, action: nil)
+        let box = LineButton(sizeKey: "box \(title)")
+        box.setButtonType(.switch)
         box.image = SymbolImage.image(Self.box(ticked: false, gap: gap))
         box.alternateImage = SymbolImage.image(Self.box(ticked: true, gap: gap))
         if title.isEmpty { box.imagePosition = .imageOnly } // centred in its column
@@ -408,6 +442,27 @@ private final class LoopLine: NSTableCellView {
         box.attributedTitle = NSAttributedString(string: title, attributes: attributes)
         box.attributedAlternateTitle = box.attributedTitle
         return box
+    }
+
+    /// A line's button, measured once for all lines: measuring one builds its cell's view graph (5–7 ms a line for the
+    /// checkboxes, sampled, which `NSButton(checkboxWithTitle:…)` spends on `sizeToFit`), and its size never changes.
+    private final class LineButton: NSButton {
+        private static var sizes: [String: NSSize] = [:]
+        private let sizeKey: String
+
+        init(sizeKey: String) {
+            self.sizeKey = sizeKey
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { fatalError("not used") }
+
+        override var intrinsicContentSize: NSSize {
+            if let size = Self.sizes[sizeKey] { return size }
+            let size = super.intrinsicContentSize
+            Self.sizes[sizeKey] = size
+            return size
+        }
     }
 
     /// The 14 pt square of a box, ticked in the accent colour, with `gap` of room before its title.
@@ -513,13 +568,25 @@ private final class LoopLine: NSTableCellView {
     }
 
     @objc private func enabledClicked() {
-        guard let list, let shows, let trackID = shows.trackID else { return }
-        list.actions.setLoop(shows.section.id, enabled: enabled.state == .on, in: trackID, duration: shows.duration)
+        if let list, let shows, let trackID = shows.trackID {
+            list.actions.setLoop(shows.section.id, enabled: enabled.state == .on, in: trackID, duration: shows.duration)
+        }
+        showModelValue()
     }
 
     @objc private func foreverClicked() {
         let plays = forever.state == .on ? nil : list?.defaultPlays ?? 3
         update(.changePlays) { $0.repeatCount = plays }
+        showModelValue()
+    }
+
+    /// The boxes as the model has them, right after a click (it changes the model at once, or not at all): one that
+    /// changed nothing (no file loaded yet, at launch) doesn't stay ticked or cleared.
+    private func showModelValue() {
+        guard let shows else { return }
+        let section = list?.section(shows.section.id) ?? shows.section
+        Self.set(enabled, \.state, section.isEnabled ? .on : .off)
+        Self.set(forever, \.state, section.repeatCount == nil ? .on : .off)
     }
 
     @objc private func deleteClicked() {

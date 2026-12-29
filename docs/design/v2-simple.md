@@ -65,7 +65,8 @@ and 2 s between loops. Playback is in Y's pause after its first play.
   Finder; ⌥-click on a triangle opens or closes everything under it. Subfolders are in Finder's order
   (`localizedStandardCompare`).
 - **What shows:** under your folders, only subfolders with playable audio somewhere below them, so there's no empty
-  clutter. Hidden folders and packages (.app, .bundle, libraries) are left out; symlinked folders aren't followed.
+  clutter. Hidden folders (dot names and Finder-hidden ones), packages and bundles (.app, .photoslibrary, .logicx,
+  .xcodeproj, .framework…) and node_modules folders are left out; symlinked folders aren't followed.
   A folder you added stays even if it has no audio (the list says so).
 - **Selecting:** one click on any folder, yours or a subfolder, shows its tracks on the right, as in Finder.
 - **Marks:** a speaker icon on the folder the playing file is in, or, if that folder is inside a closed one, on the
@@ -328,8 +329,19 @@ another loop (not every countdown tick).
 On a relaunch, the app comes back exactly where you left off:
 - **The sidebar:** your folders (security-scoped bookmarks) and which folders are open.
 - **The selected folder** and where the list was scrolled.
+- **Each sidebar folder's list,** saved in the app's Caches after every read (decision 45). At launch it shows at
+  once, then the folder is read again in the background, and only the folders whose modification date changed are
+  read again (adding, removing or renaming an item changes its folder's date), so files added, removed or renamed
+  while the app was closed show up then. The files' sizes are read again too. A missing or damaged saved list just
+  means a full read, without a message. Nothing watches folders while the app runs.
 - **The queue's folder, the track and the place in it.** The app reopens there, paused; it never starts playing by
-  itself. With Loops on, it reopens at the loop you were in (or the track's first loop), ready to practise.
+  itself. With Loops on, it reopens at the loop you were in (or the track's first loop), ready to practise. The track
+  comes back first, straight from what was saved, before any folder is read, however big the sidebar folders are:
+  its name, place, waveform and loops show, and Play works. The bar has its shape for it from the first frame (the
+  name, and room for its saved loops), from what was saved alone; Play pressed before the track is loaded plays it once
+  it is. The queue's list joins it when it comes (the cached list, then the one read), leaving the track and its place
+  as they are. Next pressed before then (and the track's end) waits for the list, then happens. A track that's gone
+  isn't restored, without a message: the bar goes back to empty (DEFAULT TAKEN: it may show the name for a moment).
 - **Each file's loops and loop settings, and its Loops switch,** and the values new loops start with. Saved in one
   small file in the app's container (State-2.1.json). If
   a course folder is moved, a file's loops follow it by file name and size.
@@ -399,16 +411,22 @@ on mbp2, measured at the gate.
 
 | Budget | How it's measured |
 |---|---|
+| Relaunch to the last track restored ≤ 0.5 s, whatever the size of the sidebar folders (its name, place, waveform and loops showing, Play working) | Probe row: relaunch with the tests session's Documents-like fixture (~100k folders, ~1M files, ~1k audio) in the sidebar, cold and warm; the app's log line "Restored the last file N ms after launch (loading it: N ms)" (from the app's models being made), with the window's first frame from the launch test |
 | Cold launch to a usable window < 0.5 s, also with several sidebar folders | Opt-in UI perf test `PracticePerfTests.testColdLaunch` (`SMP_PERF=1`, `XCTApplicationLaunchMetric`, median of 5, on its own scratch state with the course in the sidebar); gate step: the Release app's first window with several sidebar folders, median of 5 |
 | 1,000 files nested in about 100 folders listed < 100 ms (warm); 10,000 within 1 s, rows appearing as they're found | Opt-in core perf tests on the recursive scanner (made in a temporary folder). Gate step: drop `Big` and `Huge` (`FIXTURE_BIG=1` / `FIXTURE_HUGE=1 scripts/make-fixtures.sh`) on the running app and read its log line "Listed N files in N ms (N folders at the top)" |
 | Selecting a folder never stalls the main thread > 16 ms | The scan runs off the main thread, is cancelled when its folder is read again, and hands rows over in batches. Gate step: the action probe selects folders (below) |
 | Idle CPU 0% (paused: no timers, polling or animation) | Gate step: a file paused for 60 s, `top -l 60 -s 1 -pid <pid>`. Mean ≤ 0.1% |
 | Playing ≤ 2% CPU, playhead and playback slider included | Same, while playing with loops on (the playhead's display link runs only while playing; the slider updates no more often than it moves a point) |
-| Memory < 60 MB | Gate step: `footprint <pid>` after a minute of playing with loops |
+| The cached list visible ≤ 0.5 s at a relaunch, whatever the size of the sidebar folder; what changed while the app was closed (a file added, deleted or renamed, a folder moved) shows once the folder's read again | Probe row: relaunch with the Documents-like fixture, the app's log line "Showed the saved read of a sidebar folder: N files, N ms", then "Listed N files in N ms"; the read after a relaunch re-reads only changed folders (~0.1 s of CPU for the fixture's ~40,000 folders). Core test `FolderListingTests.theCacheKeepsTheListAndTheNextReadFindsWhatChanged` |
+| Memory < 60 MB, also with a huge sidebar folder | Gate step: `footprint <pid>` after a minute of playing with loops; the relaunch probe row with the Documents-like fixture |
 | No main-thread stall > 16 ms, from the first idle after launch (the first layout counts toward launch) | Every action ≤ 16 ms, at p90 and max, with no exceptions: loop jumps, double-clicks on a loop's line, the Loops switch, file changes (Next, Previous, a double-click, the next file starting by itself) and selecting a folder. Gate step: the self-driving action probe on the Release build (the app posts its own key and mouse events; each run-loop busy period is timed; no XCTest, whose accessibility queries stall the app by themselves). The hang watchdog (`-SMPHangWatchdog 16`) logs stalls in the soak; it samples every 100 ms, so it can miss short ones |
 
 How the app keeps to them:
-- folders are read off the main thread, cancellably, and the list fills in batches;
+- at launch the window shows once the sidebar folders' saved lists are in (at most 100 ms after the start; at once
+  without them), so its first frame has the tree and the list and their first layout is launch's; the last file is
+  restored meanwhile, as soon as it's ready;
+- folders are read off the main thread, cancellably, and the list fills in batches; each read is saved, and the next
+  one re-reads only the folders whose date changed;
 - the audio graph is made off the main thread, and audio I/O runs in 128-frame cycles, so the player's stops and starts
   (a loop jump, a seek, the next file) wait only briefly on the main thread;
 - nothing runs while paused;

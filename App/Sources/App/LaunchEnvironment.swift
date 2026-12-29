@@ -72,6 +72,17 @@ struct LaunchEnvironment {
         return url
     }
 
+    /// Where the sidebar folders' reads are saved (§6): `Caches/<bundle id>/Listings` for the user's state; for a scratch
+    /// state a folder of its own, so its relaunches find them and resetting it clears them; none for throwaway state.
+    func listingsDirectory() -> URL? {
+        if usesEphemeralState { return nil }
+        let caches = URL.cachesDirectory.appending(path: Bundle.main.bundleIdentifier ?? Log.subsystem, directoryHint: .isDirectory)
+        guard let scratchStateName else { return caches.appending(path: "Listings", directoryHint: .isDirectory) }
+        let url = caches.appending(path: "Scratch Listings", directoryHint: .isDirectory).appending(path: scratchStateName, directoryHint: .isDirectory)
+        if resetsScratchState { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
     /// 2.0's state file, carried over when 2.1 has none yet (§6): only for the user's own state.
     func earlierStateFileURL() -> URL? {
         usesEphemeralState || scratchStateName != nil ? nil : try? StateStore.defaultFileURL(named: "State.json")
@@ -102,10 +113,11 @@ struct LaunchEnvironment {
     }
 
     #if DEBUG
-    /// A fresh copy of `folder` in the app's temporary folder (writable in the sandbox), or `nil` if that fails.
+    /// A fresh copy of `folder` in the app's temporary folder (writable in the sandbox), or `nil` if that fails. Its
+    /// parent ends in `.noindex`, so Spotlight leaves the copies alone (a copy of the Documents-like fixture is ~1M files).
     private static func copyTestFolder(_ folder: URL) -> URL? {
         let copy = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-            .appending(path: "TestFolder-\(UUID().uuidString)", directoryHint: .isDirectory)
+            .appending(path: "TestFolder-\(UUID().uuidString).noindex", directoryHint: .isDirectory)
             .appending(path: folder.lastPathComponent, directoryHint: .isDirectory)
         do {
             try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)

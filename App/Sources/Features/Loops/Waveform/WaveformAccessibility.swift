@@ -70,7 +70,8 @@ final class WaveformAccessibility {
     /// "Loop 2, 0:31 to 0:35, plays 3 times, on".
     func label(ofLoop id: LoopSection.ID) -> String? {
         guard let (index, section) = indexed(id) else { return nil }
-        let plays = section.repeatCount.map { String(AttributedString(localized: "plays ^[\($0) time](inflect: true)").characters) }
+        // Not `inflect: true`: its first use loads the language tagger (~20 ms).
+        let plays = section.repeatCount.map { $0 == 1 ? String(localized: "plays 1 time") : String(localized: "plays \($0) times") }
             ?? String(localized: "forever")
         let state = section.isEnabled ? String(localized: "on") : String(localized: "off")
         return String(localized: "Loop \(index + 1), \(LoopText.time(section.start)) to \(LoopText.time(section.end)), \(plays), \(state)")
