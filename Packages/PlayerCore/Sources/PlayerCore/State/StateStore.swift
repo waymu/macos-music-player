@@ -75,7 +75,6 @@ public final class StateStore {
             $0.loops[old] = nil
             $0.loops[track.id] = saved
         }
-        pathsByFileName = nil
         return saved.loops
     }
 

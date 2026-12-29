@@ -53,7 +53,7 @@ struct FolderListingTests {
         for entry in scan.entries {
             if case let .file(name, size, libraryName) = entry { #expect(name == "01 Intro.mp3" && size == 4 && libraryName == nil) }
         }
-        let fromURLs = try FileManager.default.subpathsOfDirectory(atPath: folder.url.path).filter { FolderListing.isAudio(URL(fileURLWithPath: $0)) }
+        let fromURLs = try FileManager.default.subpathsOfDirectory(atPath: folder.url.path).filter { FolderListing.isAudio(name: URL(fileURLWithPath: $0).lastPathComponent) }
             .map { Track(url: folder.url.appending(path: $0), size: 4) }
         #expect(Set(scan.tracks) == Set(fromURLs), "the same tracks as made from URLs")
         for track in scan.tracks {

@@ -20,9 +20,7 @@ public struct Track: Identifiable, Hashable, Sendable {
 
     /// A file at `path` on disk (absolute and standardized, as a folder read finds it), with no URL made.
     public init(path: String, size: Int64? = nil) {
-        // An ASCII path is its own NFC form: most course files skip the normalization.
-        let id = path.utf8.allSatisfy { $0 < 0x80 } ? path : path.precomposedStringWithCanonicalMapping
-        self.id = id.utf8.count > 1 && id.hasSuffix("/") ? String(id.dropLast()) : id
+        id = path.libraryPath
         self.size = size
         diskPath = path.utf8.elementsEqual(self.id.utf8) ? nil : path
     }

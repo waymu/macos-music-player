@@ -25,7 +25,7 @@ public struct ScannedFolder: Equatable, Sendable {
 
     /// The folder at `path` on disk (absolute and standardized), holding `entries`.
     public init(path: String, entries: [Entry] = []) {
-        self.path = Track(path: path).id
+        self.path = path.libraryPath
         diskPath = path.utf8.elementsEqual(self.path.utf8) ? nil : path
         self.entries = entries
         trackCount = entries.reduce(0) { count, entry in
@@ -131,12 +131,8 @@ public enum FolderListing {
     /// at launch, before any folder is read (decision 45). Blocking: call it off the main actor.
     public static func track(at url: URL) -> Track? {
         var info = stat()
-        guard isAudio(url), lstat(url.path, &info) == 0, [S_IFREG, S_IFLNK].contains(info.st_mode & S_IFMT) else { return nil }
+        guard isAudio(name: url.lastPathComponent), lstat(url.path, &info) == 0, [S_IFREG, S_IFLNK].contains(info.st_mode & S_IFMT) else { return nil }
         return Track(url: url, size: Int64(info.st_size))
-    }
-
-    public static func isAudio(_ url: URL) -> Bool {
-        audioExtensions.contains(url.pathExtension.lowercased())
     }
 
     /// A file name's NFC spelling, when it isn't already (ASCII never needs it).
@@ -192,7 +188,8 @@ public enum FolderListing {
         return !isPackage
     }
 
-    fileprivate static func isAudio(name: String) -> Bool {
+    /// Whether a file named `name` is one to list: its extension (after the last dot, not a leading one) is audio's.
+    static func isAudio(name: String) -> Bool {
         guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return false }
         return audioExtensions.contains(name[name.index(after: dot)...].lowercased())
     }
