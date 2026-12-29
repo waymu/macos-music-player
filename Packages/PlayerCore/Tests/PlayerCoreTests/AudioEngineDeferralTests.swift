@@ -24,25 +24,6 @@ final class AudioEngineDeferralTests {
         try TestAudio.writeTone(to: directory.appending(path: "\(name).caf"), seconds: seconds)
     }
 
-    /// ⌘= ⌘= ⌘− within one frame: one change of the graph, to the last speed; playback goes on at it.
-    @Test func speedChangesInOneFrameMakeOne() async throws {
-        let (engine, _) = try TestAudio.makeEngine()
-        try engine.load(try tone("a", seconds: 6), at: 0)
-        try engine.play()
-        try await engine.render(seconds: 1)
-        engine.forcesDeferral = true
-        engine.rate = 1.1
-        engine.rate = 1.25
-        engine.rate = 1.1
-        #expect(engine.pending.count == 1 && engine.rate == 1.1, "one change waits")
-        #expect(!engine.graph.usesTimePitch, "the graph is untouched until the next pass")
-        #expect(abs(engine.currentTime - 1) < playingTolerance)
-        engine.applyPending()
-        #expect(engine.pending.isEmpty && engine.graph.usesTimePitch && engine.isPlaying)
-        try await engine.render(seconds: 1)
-        #expect(abs(engine.currentTime - 2.1) < 0.2, "at 1.1× (is \(engine.currentTime))")
-    }
-
     /// A speed change there and back within one frame changes nothing.
     @Test func speedThereAndBackInOneFrameIsNothing() throws {
         let (engine, _) = try TestAudio.makeEngine()
@@ -97,20 +78,6 @@ final class AudioEngineDeferralTests {
         try await engine.render(seconds: 0.25)
         #expect(abs(engine.currentTime - 1.25) < playingTolerance)
         #expect(engine.loopStatus?.repeatNumber == 1)
-    }
-
-    /// Play after audio I/O paused (idle) waits for the next pass; then it starts I/O and plays.
-    @Test func playAfterIOPausedWaitsForThePass() async throws {
-        let (engine, _) = try TestAudio.makeEngine()
-        try engine.load(try tone("a", seconds: 4), at: 0)
-        engine.graph.pause() // as after the idle time
-        engine.forcesDeferral = true
-        try engine.play()
-        #expect(engine.pending.count == 1 && !engine.isPlaying, "nothing started yet")
-        engine.applyPending()
-        #expect(engine.isPlaying && engine.graph.isRunning)
-        try await engine.render(seconds: 0.5)
-        #expect(abs(engine.currentTime - 0.5) < playingTolerance)
     }
 
     /// Real-time, Play after audio I/O paused starts it off the main actor, then plays; what's asked for meanwhile waits

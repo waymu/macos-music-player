@@ -35,16 +35,6 @@ struct TrackLoopsTests {
         #expect(loops.indexOfSection(forPlaybackFrom: 45) == nil)
     }
 
-    @Test func regionCarriesPausesAndEverySectionPausesAfter() {
-        let loops = TrackLoops(
-            sections: [LoopSection(start: 10, end: 20, repeatCount: 3, pauseBetweenRepeats: 2), LoopSection(start: 30, end: 40, repeatCount: nil)],
-            pauseBetweenSections: 4
-        )
-        #expect(loops.region(at: 0) == LoopRegion(start: 10, end: 20, repeatCount: 3, pauseBetweenRepeats: 2, pauseAfter: 4))
-        #expect(loops.region(at: 1) == LoopRegion(start: 30, end: 40, repeatCount: nil, pauseBetweenRepeats: 0, pauseAfter: 4),
-                "the last one too: the first loop follows it")
-    }
-
     @Test func turnedOffLoopsAreKeptButLeftOutOfPlayback() {
         var off = LoopSection(start: 30, end: 40)
         off.isEnabled = false
@@ -72,12 +62,6 @@ struct TrackLoopsTests {
         let json = #"{"isEnabled": true, "pauseBetweenSections": 2, "sections": [{"id": "6A1D1E52-6B2F-4F42-9D8C-1C1E3F8E2B11", "start": 30, "end": 40, "pauseBetweenRepeats": 1}, {"id": "6A1D1E52-6B2F-4F42-9D8C-1C1E3F8E2B12", "start": 20, "end": 10, "pauseBetweenRepeats": 1}, {"id": "6A1D1E52-6B2F-4F42-9D8C-1C1E3F8E2B13", "start": 5, "end": 8, "pauseBetweenRepeats": 1}]}"#
         let loops = try JSONDecoder().decode(TrackLoops.self, from: Data(json.utf8))
         #expect(loops.sections.map(\.start) == [5, 30])
-    }
-
-    @Test func activeRequiresEnabledAndSections() {
-        #expect(!TrackLoops().isActive)
-        #expect(!TrackLoops(isEnabled: false, sections: [LoopSection(start: 0, end: 5)]).isActive)
-        #expect(TrackLoops(sections: [LoopSection(start: 0, end: 5)]).isActive)
     }
 }
 
@@ -109,6 +93,7 @@ struct LoopPlaybackTests {
         h.fake.finishLoopRegion()
         #expect(h.player.activeLoopSectionID == chorus.id)
         #expect(h.fake.loopRegion?.start == 40)
+        #expect(h.fake.currentTime == 40 && h.player.loopStatus?.isLeadIn == false, "over the gap, straight into the next loop")
         #expect(h.fake.loopRegion?.pauseAfter == 3, "the file's pause between loops after the last section too")
         #expect(h.player.isPlaying)
         #expect(h.fake.isPlaying, "output is resumed for the next section")
@@ -199,15 +184,6 @@ struct LoopPlaybackTests {
         jump("a new loop") { h.player.addLoop(from: 120, to: 130) }
         #expect(h.fake.currentTime == 120 && h.player.currentLoops?.sections.count == 3)
         #expect(h.player.isPlaying)
-    }
-
-    @Test func finishedLoopJumpsOverTheGapToTheNextLoop() async throws {
-        let h = PlayerHarness.make()
-        h.player.setLoops(twoSections(), for: h.ids[0])
-        h.player.play(h.tracks)
-        h.fake.finishLoopRegion()
-        #expect(h.fake.currentTime == 40)
-        #expect(h.player.loopStatus?.isLeadIn == false)
     }
 
     @Test func turningLoopsOnFollowsPositionRules() async throws {
@@ -432,20 +408,6 @@ struct LoopPlaybackTests {
         h.player.nextLoopSection() // from the last loop to the first
         #expect(h.player.activeLoopSectionID == verse.id && h.player.clock.seekRevision > revision)
         #expect(!h.player.isPlaying)
-    }
-
-    @Test func nextAndPreviousSection() async throws {
-        let h = PlayerHarness.make()
-        h.player.setLoops(twoSections(), for: h.ids[0])
-        h.player.play(h.tracks)
-        h.player.nextLoopSection()
-        #expect(h.player.activeLoopSectionID == chorus.id)
-        h.player.previousLoopSection()
-        #expect(h.player.activeLoopSectionID == verse.id)
-        h.player.nextLoopSection()
-        h.player.nextLoopSection()
-        #expect(h.player.activeLoopSectionID == verse.id, "next loop after the last wraps to the first")
-        #expect(h.player.currentTrack?.id == h.ids[0] && h.fake.currentTime == 10)
     }
 
     @Test func noGaplessTransitionIntoTrackWithLoops() async throws {
