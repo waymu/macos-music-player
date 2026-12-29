@@ -22,6 +22,7 @@ final class TrackListController: NSViewController {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func loadView() {
+        SymbolImage.warm(images: TrackCell.symbols)
         let table = TrackTable.Table()
         table.style = .inset
         table.headerView = nil
@@ -293,6 +294,8 @@ private final class TrackCell: NSTableCellView {
     private var isPlaying = false
     private static let note = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)
     private static let speaker = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: nil)
+    /// Made ahead, off the main thread, for the window's first frame (``SymbolImage/warm(images:)``).
+    static var symbols: [NSImage] { [note, speaker].compactMap { $0 } }
 
     /// The parts' heights and the note's width, measured once: the rows are laid out by hand, so a list that fills in
     /// solves no constraints (each new row is laid out as it's added, for the key view loop).
