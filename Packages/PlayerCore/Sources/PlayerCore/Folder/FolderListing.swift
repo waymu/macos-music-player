@@ -176,14 +176,14 @@ public enum FolderListing {
     /// One read of a folder tree, depth-first in list order, taking a folder's items from the last read when its date
     /// is the one saved then.
     private struct Walk {
-        typealias Item = FolderListingCacheFile.Item
+        typealias Items = FolderListingCacheFile.Items
 
         /// The audio files found, with their paths below the folder.
         private(set) var found: [(path: String, track: Track)] = []
         /// Every folder and audio file gone through, for the next read.
-        private(set) var items: [Item] = []
+        private(set) var items = Items()
         private let folder: URL
-        private let previous: [Item]
+        private let previous: Items
         private let progressEvery: Int
         private let progress: (([Track]) -> Void)?
         /// Dates from here on aren't kept: a change later in the same tick of a coarse clock (FAT keeps 2 s) wouldn't
@@ -191,9 +191,9 @@ public enum FolderListing {
         private let recent = (Int64(Date.now.timeIntervalSince1970) - 2) * 1_000_000_000
         private var isCancelled = false
 
-        init(_ folder: URL, after previous: [Item]?, progressEvery: Int, progress: (([Track]) -> Void)?) {
+        init(_ folder: URL, after previous: Items?, progressEvery: Int, progress: (([Track]) -> Void)?) {
             self.folder = folder
-            self.previous = previous ?? []
+            self.previous = previous ?? Items()
             self.progressEvery = progressEvery
             self.progress = progress
         }
@@ -203,7 +203,7 @@ public enum FolderListing {
             var info = stat()
             let path = folder.path
             guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return false }
-            return visit(path, below: "", name: "", date: Self.date(info), was: previous.isEmpty ? nil : 0) && !isCancelled
+            return visit(path, below: "", name: "", date: Self.date(info), was: previous.count == 0 ? nil : 0) && !isCancelled
         }
 
         /// Reads the folder at `path` (`relative` below the one read) and what's in it; `old` is its place in the last
@@ -214,17 +214,16 @@ public enum FolderListing {
                 isCancelled = true
                 return false
             }
-            let index = items.count
-            items.append(Item(name: name, isFolder: true, count: 1, date: date >= recent ? FolderListingCacheFile.unknownDate : date))
-            defer { items[index].count = UInt32(items.count - index) }
+            let index = items.append(name, isFolder: true, date: date >= recent ? FolderListingCacheFile.unknownDate : date)
+            defer { items.setSize(items.count - index, at: index) }
             let children: [(name: String, old: Int?)]
-            if let old, previous[old].date == date {
-                children = childIndices(of: old).map { (previous[$0].name, $0) }
+            if let old, previous.date(old) == date {
+                children = childIndices(of: old).map { (previous.name($0), $0) }
             } else if let names = Self.list(path) {
-                let known = old.map { Dictionary(childIndices(of: $0).map { (previous[$0].name, $0) }) { first, _ in first } } ?? [:]
+                let known = old.map { Dictionary(childIndices(of: $0).map { (previous.name($0), $0) }) { first, _ in first } } ?? [:]
                 children = names.map { ($0, known[$0]) }
             } else {
-                items[index].date = FolderListingCacheFile.unknownDate // read again next time: it may be readable then
+                items.setDate(FolderListingCacheFile.unknownDate, at: index) // read again next time: it may be readable then
                 return false
             }
             for child in children {
@@ -239,14 +238,14 @@ public enum FolderListing {
                 case S_IFDIR:
                     guard FolderListing.isFolderToRead(child.name) else { continue }
                     if isHidden {
-                        items.append(Item(name: child.name, isFolder: true, count: 1, date: FolderListingCacheFile.unknownDate))
+                        _ = items.append(child.name, isFolder: true, date: FolderListingCacheFile.unknownDate)
                     } else {
-                        let was = child.old.flatMap { previous[$0].isFolder ? $0 : nil }
+                        let was = child.old.flatMap { previous.isFolder($0) ? $0 : nil }
                         visit(childPath, below: childRelative, name: child.name, date: Self.date(info), was: was)
                     }
                 case S_IFREG, S_IFLNK:
                     guard FolderListing.isAudio(name: child.name) else { continue }
-                    items.append(Item(name: child.name, isFolder: false, count: 1, date: 0))
+                    _ = items.append(child.name, isFolder: false, date: 0)
                     guard !isHidden else { continue }
                     found.append((childRelative, Track(url: FolderListing.fileURL(childRelative, in: folder), size: Int64(info.st_size))))
                     if found.count.isMultiple(of: progressEvery) { progress?(found.map(\.track)) }
@@ -262,9 +261,9 @@ public enum FolderListing {
         private func childIndices(of index: Int) -> [Int] {
             var children: [Int] = []
             var child = index + 1
-            while child < index + Int(previous[index].count) {
+            while child < index + previous.size(index) {
                 children.append(child)
-                child += Int(previous[child].count)
+                child += previous.size(child)
             }
             return children
         }

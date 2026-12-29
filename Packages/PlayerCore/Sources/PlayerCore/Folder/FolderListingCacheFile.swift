@@ -12,7 +12,7 @@ import Foundation
 /// | 12 | 8 | FNV-1a hash of the list (UInt64) |
 /// | 20 | 8 | FNV-1a hash of the items (UInt64) |
 /// | 28 | *n* | the list, in list order: per audio file, its path below the folder (string) and size (Int64) |
-/// | 28 + *n* | rest | the items, depth-first in list order: per folder or audio file, its name (string), 1 for a folder or 0 (UInt8), the number of items from it to the end of what it holds (UInt32), and a folder's modification date in nanoseconds since 1970 (Int64; ``unknownDate``: read it again) |
+/// | 28 + *n* | rest | the items, depth-first in list order: per folder or audio file, its name (string), 1 for a folder or 0 (UInt8), its size: the number of items from it to the end of what it holds (UInt32), and a folder's modification date in nanoseconds since 1970 (Int64; ``unknownDate``: read it again) |
 ///
 /// The Documents-like fixture (~40,000 folders read, 900 audio files) takes about 1.3 MB.
 enum FolderListingCacheFile {
@@ -27,34 +27,80 @@ enum FolderListingCacheFile {
         var size: Int64
     }
 
-    struct Item: Equatable {
-        var name: String
-        var isFolder: Bool
-        /// Items from this one to the end of what it holds: 1 for a file or an empty folder.
-        var count: UInt32
-        var date: Int64
+    /// The items, kept as they're stored (one buffer, not a string per folder: a read goes through tens of thousands of
+    /// folders), with where each one starts.
+    struct Items {
+        private(set) var bytes: [UInt8] = []
+        private var starts: [Int] = []
+
+        var count: Int { starts.count }
+
+        func name(_ index: Int) -> String {
+            let start = starts[index]
+            return bytes.withUnsafeBytes { String(decoding: UnsafeRawBufferPointer(rebasing: $0[start + 2 ..< start + 2 + nameCount(at: start)]), as: UTF8.self) }
+        }
+
+        func isFolder(_ index: Int) -> Bool { bytes[fields(index)] == 1 }
+        /// The items from this one to the end of what it holds: 1 for a file or an empty folder.
+        func size(_ index: Int) -> Int { Int(read(UInt32.self, at: fields(index) + 1)) }
+        func date(_ index: Int) -> Int64 { read(Int64.self, at: fields(index) + 5) }
+
+        /// Adds an item holding nothing yet; returns its place.
+        mutating func append(_ name: String, isFolder: Bool, date: Int64) -> Int {
+            starts.append(bytes.count)
+            FolderListingCacheFile.append(name, to: &bytes)
+            bytes.append(isFolder ? 1 : 0)
+            FolderListingCacheFile.append(UInt32(1), to: &bytes)
+            FolderListingCacheFile.append(date, to: &bytes)
+            return starts.count - 1
+        }
+
+        mutating func setSize(_ size: Int, at index: Int) { write(UInt32(size), at: fields(index) + 1) }
+        mutating func setDate(_ date: Int64, at index: Int) { write(date, at: fields(index) + 5) }
+
+        /// The items in `bytes`, if they're whole and each holds a run of those after it, the first holding them all.
+        init?(_ bytes: [UInt8]) {
+            self.bytes = bytes
+            var offset = 0
+            while offset < bytes.count {
+                guard bytes.count - offset >= 2, bytes.count - offset >= 2 + nameCount(at: offset) + 13 else { return nil }
+                starts.append(offset)
+                offset += 2 + nameCount(at: offset) + 13
+            }
+            guard count > 0, isFolder(0), size(0) == count, starts.indices.allSatisfy({ size($0) >= 1 && $0 + size($0) <= count })
+            else { return nil }
+        }
+
+        init() {}
+
+        private func nameCount(at start: Int) -> Int { Int(UInt16(bytes[start]) | UInt16(bytes[start + 1]) << 8) }
+        private func fields(_ index: Int) -> Int { starts[index] + 2 + nameCount(at: starts[index]) }
+
+        private func read<T: FixedWidthInteger>(_: T.Type, at offset: Int) -> T {
+            bytes.withUnsafeBytes { T(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: T.self)) }
+        }
+
+        private mutating func write(_ value: some FixedWidthInteger, at offset: Int) {
+            withUnsafeBytes(of: value.littleEndian) { bytes.replaceSubrange(offset ..< offset + $0.count, with: $0) }
+        }
     }
 
-    static func encode(files: [File], items: [Item]) -> Data {
+    static func encode(files: [File], items: Items) -> Data {
         var list: [UInt8] = []
         for file in files {
             append(file.path, to: &list)
             append(file.size, to: &list)
         }
-        var tree: [UInt8] = []
-        tree.reserveCapacity(items.count * 32)
-        for item in items {
-            append(item.name, to: &tree)
-            tree.append(item.isFolder ? 1 : 0)
-            append(item.count, to: &tree)
-            append(item.date, to: &tree)
-        }
-        var header = magic
+        var data = Data(magic)
+        var header: [UInt8] = []
         append(version, to: &header)
         append(UInt32(list.count), to: &header)
         append(hash(list), to: &header)
-        append(hash(tree), to: &header)
-        return Data(header + list + tree)
+        append(hash(items.bytes), to: &header)
+        data.append(contentsOf: header)
+        data.append(contentsOf: list)
+        data.append(contentsOf: items.bytes)
+        return data
     }
 
     /// The saved list, or nil if `data` isn't an intact file of this format version.
@@ -72,23 +118,8 @@ enum FolderListingCacheFile {
     }
 
     /// The saved items, or nil if `data` isn't an intact file of this format version.
-    static func items(in data: Data) -> [Item]? {
-        data.withUnsafeBytes { bytes in
-            guard let (_, tree) = sections(of: bytes) else { return nil }
-            var reader = Reader(bytes: tree)
-            var items: [Item] = []
-            while !reader.isAtEnd {
-                guard let name = reader.string(), let isFolder = reader.integer(UInt8.self), let count = reader.integer(UInt32.self),
-                      let date = reader.integer(Int64.self)
-                else { return nil }
-                items.append(Item(name: name, isFolder: isFolder == 1, count: count, date: date))
-            }
-            // What the walk relies on: the first item is the folder holding all the others, and each holds a whole run.
-            guard items.first.map({ $0.isFolder && Int($0.count) == items.count }) == true,
-                  items.indices.allSatisfy({ items[$0].count >= 1 && $0 + Int(items[$0].count) <= items.count })
-            else { return nil }
-            return items
-        }
+    static func items(in data: Data) -> Items? {
+        data.withUnsafeBytes { bytes in sections(of: bytes).flatMap { Items(Array($0.1)) } }
     }
 
     /// The list and the items, if the header is this format's and both hashes match.
