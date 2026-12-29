@@ -23,7 +23,8 @@ final class AppModel {
     /// Whether a text field is being edited, so Space and the arrow shortcuts reach it.
     @ObservationIgnored let textInput = TextInputMonitor()
     @ObservationIgnored private var nowPlaying: NowPlayingService?
-    @ObservationIgnored private var started = false
+    /// The start has begun (its first, synchronous part reopens the sidebar): a folder opened now is added at once.
+    @ObservationIgnored private(set) var started = false
     /// Launch's two parts done so far: the window shown, and the start (the last file restored).
     @ObservationIgnored private var launchSteps = 0
     @ObservationIgnored private let launchSignpost: OSSignpostIntervalState
