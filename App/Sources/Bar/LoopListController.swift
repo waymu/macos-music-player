@@ -204,11 +204,17 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
     /// Lines made ahead (two), one a frame once the window is idle, so a new loop's line is ready: making one is most
     /// of a first loop made, deleted or brought back (sampled; §8). The table reuses the lines it takes out.
     private var spares: [LoopLine] = []
+    /// A spare line is waiting for its frame: every line the table asks for calls `makeSpares()`, and blocks queued
+    /// together run in the same pass, so they'd make both lines in one busy period.
+    private var isMakingSpare = false
 
     private func makeSpares() {
-        guard spares.count < 2 else { return }
+        guard spares.count < 2, !isMakingSpare else { return }
+        isMakingSpare = true
         AfterFrame.run { [weak self] in
-            guard let self, spares.count < 2 else { return }
+            guard let self else { return }
+            isMakingSpare = false
+            guard spares.count < 2 else { return }
             spares.append(LoopLine())
             makeSpares()
         }

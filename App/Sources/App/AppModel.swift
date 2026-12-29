@@ -40,7 +40,7 @@ final class AppModel {
         defaults = environment.makeDefaults()
         store = StateStore(fileURL: environment.stateFileURL(), earlierFileURL: environment.earlierStateFileURL())
         player = PlayerController(output: engine, store: store)
-        browser = FolderBrowser(store: store)
+        browser = FolderBrowser(store: store, listings: environment.listingsDirectory())
         updates = UpdateChecker(environment: environment, defaults: defaults)
         waveforms = WaveformStore(cacheDirectory: WaveformStore.cacheDirectory(for: environment))
         loops = LoopsModel(player: player)
@@ -144,7 +144,7 @@ final class AppModel {
                 if isQueue() { player.updateFiles(cached, isFinal: false) }
             } else if queue != root.id {
                 let read = browser.read
-                let own = await Task.detached(priority: .userInitiated) { read(URL(fileURLWithPath: queue, isDirectory: true), nil).tracks }.value
+                let own = await Task.detached(priority: .userInitiated) { read(URL(fileURLWithPath: queue, isDirectory: true), nil, nil).tracks }.value
                 if isQueue() { player.updateFiles(own, isFinal: false) }
             }
             let files = await browser.tracks(inFolder: queue)
