@@ -68,7 +68,7 @@ enum LoopText {
 
     /// Whole seconds of a countdown, rounded up ("in 1 sec" for 0.2 s); `nil` when nothing is left.
     static func countdownSeconds(_ remaining: TimeInterval?) -> Int? {
-        guard let remaining, remaining > 0.001 else { return nil }
+        guard let remaining, remaining.isFinite, remaining > 0.001 else { return nil }
         return Int(remaining.rounded(.up))
     }
 

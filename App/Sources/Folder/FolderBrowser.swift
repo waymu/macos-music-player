@@ -480,7 +480,9 @@ final class FolderBrowser {
                 roots[index].problem = .noAccess
                 Log.folders.error("Couldn't read a sidebar folder (no access)")
             }
-            if selection?.isPath(within: roots[index].id) == true { updateList() } // its id is the new one if it moved
+            // Its id is the new one if it moved. Found moved into another sidebar folder, it's gone (`open` dropped it, and
+            // the read `open` started of the one holding it updates the list): `index` may be past the end.
+            if roots.indices.contains(index), selection?.isPath(within: roots[index].id) == true { updateList() }
         }
     }
 
