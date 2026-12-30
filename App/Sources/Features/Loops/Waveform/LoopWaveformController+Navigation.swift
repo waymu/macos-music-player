@@ -38,10 +38,8 @@ extension LoopWaveformController {
 
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    /// Whether something moves on its own, so the display link must run.
-    var wantsDisplayLink: Bool {
-        isPlaying || animation != nil || springBack != nil || autoscrollDepth != 0
-    }
+    /// Whether the viewport moves on its own (an animation, a spring-back, autoscroll), so the display link must run.
+    var isAnimating: Bool { animation != nil || springBack != nil || autoscrollDepth != 0 }
 
     /// The rubber band's drawn offset, in points (positive: the content shifts left, past the end).
     var rubberBandOffset: Double {
@@ -123,20 +121,15 @@ extension LoopWaveformController {
 
     /// Zoom to Fit (animated).
     func zoomToFit() {
-        animateZoom(toShow: nil, at: CACurrentMediaTime())
-    }
-
-    /// ⌘0 / ⇧⌘0: fit, or the selected loop with a 10% margin; animated.
-    func animateZoom(toShow range: ClosedRange<TimeInterval>?, at now: TimeInterval) {
         var target = viewport
-        if let range { target.zoom(toShow: range, margin: 0.1) } else { target.zoomToFit() }
-        animate(to: target, duration: Self.zoomStepDuration, at: now)
+        target.zoomToFit()
+        animate(to: target, duration: Self.zoomStepDuration, at: CACurrentMediaTime())
         announceRange(of: target)
     }
 
     /// Keyboard and menu zoom tell VoiceOver the new range: "Showing 0:30 to 0:45" (§5).
     private func announceRange(of target: WaveformViewport) {
-        let text = String(localized: "Showing \(LoopText.time(target.startTime)) to \(LoopText.time(target.endTime))",
+        let text = String(localized: "Showing \(Formatting.duration(target.startTime)) to \(Formatting.duration(target.endTime))",
                           comment: "VoiceOver announcement after a zoom")
         AccessibilityNotification.Announcement(text).post()
     }
@@ -152,20 +145,16 @@ extension LoopWaveformController {
     }
 
     /// Animates to `target` (instantly with Reduce Motion).
-    /// - Returns: `true` when it was applied at once (and already redrawn).
-    @discardableResult
-    func animate(to target: WaveformViewport, duration: TimeInterval, at now: TimeInterval) -> Bool {
+    func animate(to target: WaveformViewport, duration: TimeInterval, at now: TimeInterval) {
         overscroll = 0
         springBack = nil
         if reduceMotion || duration <= 0 {
             animation = nil
             viewport = target
             viewportChanged()
-            return true
         } else {
             animation = ViewportAnimation(from: viewport, to: target, start: now, duration: duration)
             onChange?(.motion)
-            return false
         }
     }
 
@@ -208,7 +197,7 @@ extension LoopWaveformController {
         onChange?(.follow)
     }
 
-    /// The Follow button / Loops › Follow Playhead: page to the playhead and follow it again.
+    /// The Follow button: page to the playhead and follow it again.
     func follow(playhead: TimeInterval, at now: TimeInterval) {
         if !isFollowing {
             isFollowing = true
@@ -241,7 +230,7 @@ extension LoopWaveformController {
         !isFollowing && !viewport.isZoomedToFit && (isPlaying || !(viewport.startTime...viewport.endTime).contains(playhead))
     }
 
-    private var activeLoop: LoopSection? {
+    var activeLoop: LoopSection? {
         guard let id = content.activeLoopID else { return nil }
         return content.loops?.sections.first { $0.id == id }
     }

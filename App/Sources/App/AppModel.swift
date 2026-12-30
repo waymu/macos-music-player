@@ -15,8 +15,7 @@ final class AppModel {
     let player: PlayerController
     let browser: FolderBrowser
     let updates: UpdateChecker
-    @ObservationIgnored let waveforms: WaveformStore
-    /// The current file's loops, the selected one and loop undo.
+    /// The selected loop, loop undo and the "too short" hint.
     let loops: LoopsModel
     /// The practice bar's waveform (one window, one bar): its zoom and selected loop, for the menus too.
     @ObservationIgnored let waveform: LoopWaveformController
@@ -33,6 +32,9 @@ final class AppModel {
     /// inside a sidebar folder; no disk access), so the bar and the menus have their shape for it from the first frame
     /// and the restore only fills them in (decision 45).
     private(set) var expectedFile: Track?
+    /// A file, or the one a relaunch is restoring (decision 45: until it's loaded, Play plays it once it is, Next waits
+    /// for it, and the rest does nothing).
+    var hasFile: Bool { player.currentTrack != nil || expectedFile != nil }
     /// The expected file's saved loops: the bar's loop rows from the first frame.
     let expectedLoopCount: Int
 
@@ -47,13 +49,13 @@ final class AppModel {
             """)
         self.environment = environment
         defaults = environment.makeDefaults()
-        store = StateStore(fileURL: environment.stateFileURL(), earlierFileURL: environment.earlierStateFileURL())
+        store = StateStore(fileURL: environment.stateFileURL())
         player = PlayerController(output: engine, store: store)
         browser = FolderBrowser(store: store, listings: environment.listingsDirectory())
         updates = UpdateChecker(environment: environment, defaults: defaults)
-        waveforms = WaveformStore(cacheDirectory: WaveformStore.cacheDirectory(for: environment))
-        loops = LoopsModel(player: player)
-        waveform = LoopWaveformController(player: player, loops: loops, store: waveforms)
+        loops = LoopsModel()
+        waveform = LoopWaveformController(player: player, loops: loops,
+                                          store: WaveformStore(cacheDirectory: WaveformStore.cacheDirectory(for: environment)))
         let state = store.state
         if let id = state.lastFile, state.folders.contains(where: { id.isPath(within: $0.path) }) {
             expectedFile = Track(url: URL(fileURLWithPath: id))
@@ -81,8 +83,8 @@ final class AppModel {
             showWindow()
             launchStepDone()
         }
-        // The audio graph (about 100 ms), off the main thread, started with the app (``prepareAudio()``); before anything
-        // can be loaded.
+        // The audio graph (about 100 ms), off the main thread, started at process start (``AudioEngine/prewarm()``);
+        // before anything can be loaded.
         await engine.prepare()
         await restoreLastFile()
         // The sidebar folders are read once the last file shows: a big one's read (seconds of disk and CPU) doesn't
@@ -94,12 +96,6 @@ final class AppModel {
         Log.app.notice("Ready: \(self.browser.roots.count) sidebar folders, last file \(self.player.currentTrack == nil ? "none" : "loaded", privacy: .public)")
         launchStepDone()
         updates.scheduleAutomaticCheck()
-    }
-
-    /// Starts making the audio graph off the main thread: call first thing at launch, before the window is made, so the
-    /// audio units are loaded (the dynamic loader's lock held meanwhile) before the window shows (decision 45).
-    func prepareAudio() {
-        engine.startPreparing()
     }
 
     /// Stalls count from the first idle after launch: once the window is shown and the start is done. The first layout
@@ -126,16 +122,6 @@ final class AppModel {
             guard browser.queueFolder == queue, all.count > player.files.count, all.starts(with: player.files) else { return }
             player.updateFiles(all)
         }
-    }
-
-    /// Clicking the title in the practice bar: the playing track, selected and scrolled to in its list (§1.3).
-    func revealPlayingTrack() {
-        if let track = player.currentTrack { browser.reveal(track) }
-    }
-
-    /// Adds a folder the user chose (Add Folder…, a drop, the Dock icon) to the sidebar.
-    func open(_ folder: URL) {
-        browser.add(folder)
     }
 
     /// The app became active: the selected folder is read again, and the queue takes in its changes.

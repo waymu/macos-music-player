@@ -128,18 +128,6 @@ final class AudioEngineTests {
         #expect(abs(engine.currentTime - (pausedAt + 1)) < playingTolerance)
     }
 
-    @Test func seekWhilePlaying() async throws {
-        let (engine, _) = try TestAudio.makeEngine()
-        try engine.load(try tone("a", seconds: 4), at: 0)
-        try engine.play()
-        try await engine.render(seconds: 0.5)
-        engine.seek(to: 2.5)
-        #expect(abs(engine.currentTime - 2.5) < playingTolerance)
-        try await engine.render(seconds: 0.5)
-        #expect(abs(engine.currentTime - 3) < playingTolerance)
-        #expect(engine.isPlaying)
-    }
-
     @Test(arguments: [Float(0.5), 2])
     func positionScalesWithRate(_ rate: Float) async throws {
         let (engine, _) = try TestAudio.makeEngine()

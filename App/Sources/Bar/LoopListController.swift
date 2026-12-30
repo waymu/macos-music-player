@@ -5,12 +5,14 @@ import PlayerCore
 enum LoopListMetrics {
     static let rowHeight: CGFloat = 30
     static let titlesHeight: CGFloat = 16
+    /// Room under the last line, so it (and the playing line's band) doesn't touch the window's bottom edge and corners.
+    static let bottomInset: CGFloat = 10
     /// Lines shown before the list scrolls (by default, without the divider).
     static let fittedRows = 4
 
     /// The list height that shows `count` loops (the hint line when there are none), up to ``fittedRows``.
     static func fittedHeight(count: Int) -> CGFloat {
-        count == 0 ? rowHeight : titlesHeight + CGFloat(min(count, fittedRows)) * rowHeight
+        count == 0 ? rowHeight : titlesHeight + CGFloat(min(count, fittedRows)) * rowHeight + bottomInset
     }
 }
 
@@ -103,6 +105,8 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: LoopListMetrics.bottomInset, right: 0) // a longer list ends there too
 
         hint.textColor = .secondaryLabelColor
         hint.setAccessibilityIdentifier("loops.hint")
@@ -133,9 +137,9 @@ final class LoopListController: NSViewController, NSTableViewDataSource, NSTable
     /// follows a file change.
     private func read() -> Shown {
         guard let track = file.track ?? player.currentTrack else { return Shown() }
-        let loops = player.currentTrack?.id == track.id ? model.loops : app.store.loops(for: track)
+        let loops = player.currentTrack?.id == track.id ? player.currentLoops : app.store.loops(for: track)
         return Shown(trackID: track.id, duration: file.track == nil ? player.duration : file.duration, sections: loops?.sections ?? [],
-                     selection: model.selection(in: track.id), active: model.activeLoopID)
+                     selection: model.selection(in: track.id), active: player.activeLoopSectionID)
     }
 
     private func apply(_ new: Shown) {
@@ -437,7 +441,7 @@ private final class LoopLine: NSTableCellView {
         box.image = SymbolImage.image(Self.box(ticked: false, gap: gap))
         box.alternateImage = SymbolImage.image(Self.box(ticked: true, gap: gap))
         if title.isEmpty { box.imagePosition = .imageOnly } // centred in its column
-        // With images of its own, a checkbox draws its title dimmed: in the label colour, as before.
+        // With images of its own, a checkbox draws its title dimmed: set it in the label colour.
         let attributes: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.labelColor, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]
         box.attributedTitle = NSAttributedString(string: title, attributes: attributes)
         box.attributedAlternateTitle = box.attributedTitle
@@ -553,7 +557,7 @@ private final class LoopLine: NSTableCellView {
     override func accessibilityLabel() -> String? {
         guard let shows else { return nil }
         let section = shows.section
-        return String(localized: "Loop \(shows.index + 1), \(LoopText.time(section.start)) to \(LoopText.time(section.end))")
+        return String(localized: "Loop \(shows.index + 1), \(Formatting.duration(section.start)) to \(Formatting.duration(section.end))")
     }
 
     /// Sets `value` only when it differs: AppKit redraws a control on each set, even to the same value.

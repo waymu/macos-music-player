@@ -10,9 +10,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     private let app: AppModel
     private var browser: FolderBrowser { app.browser }
     private let outline = NSOutlineView()
-    private let header = Item(path: "", name: String(localized: "Folders"), problem: nil, children: [])
-    /// Items by path, for finding a folder's row.
-    private var items: [String: Item] = [:]
+    private let header = Item(path: "", name: String(localized: "Folders"), problem: nil)
     /// Applying the model's state to the outline (expanding, selecting): the outline's callbacks don't echo it back.
     private var applying = false
     /// The outline has its first rows: later changes go in folder by folder.
@@ -84,24 +82,18 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     private var playingShown: String?
 
     /// The sidebar folders again after a change. A folder whose read, name and problem are the same keeps its rows and
-    /// what's open in it; only the folders that changed are taken out and put in. Building every folder's tree and
-    /// opening every open folder again on each change was most of a remove or an add (traced).
+    /// what's open in it; only the folders that changed are taken out and put in, as one row each. The rows below are
+    /// made as they're opened, so a folder read after launch costs its open rows, not its whole tree (Huge: ~1,000).
     private func reload() {
         let old = header.children
         let kept = Dictionary(old.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         header.children = browser.roots.map { root in
             let source = Item.Source(scan: root.scan, name: root.name, problem: root.problem)
             if let item = kept[root.id], item.source == source { return item }
-            let item = root.scan.map(Item.init(folder:)) ?? Item(path: root.id, name: root.name, problem: root.problem, children: [])
+            let item = root.scan.map(Item.init(folder:)) ?? Item(path: root.id, name: root.name, problem: root.problem)
             item.source = source
             return item
         }
-        items = [:]
-        func index(_ item: Item) {
-            items[item.path] = item
-            item.children.forEach(index)
-        }
-        header.children.forEach(index)
         applying = true
         if loaded {
             outline.beginUpdates()
@@ -128,7 +120,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         applying = true
         defer { applying = false }
         func walk(_ item: Item) {
-            guard !item.children.isEmpty else { return }
+            guard item.hasChildren else { return }
             if open.contains(item.path) {
                 if !outline.isItemExpanded(item) { outline.expandItem(item) }
                 item.children.forEach(walk)
@@ -140,7 +132,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     }
 
     private func select(_ path: String?) {
-        let row = path.flatMap { items[$0] }.map { outline.row(forItem: $0) } ?? -1
+        let row = path.flatMap(item(at:)).map { outline.row(forItem: $0) } ?? -1
         guard row != outline.selectedRow else { return }
         applying = true
         defer { applying = false }
@@ -156,8 +148,17 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         let shown = playingShown
         playingShown = browser.playingFolderPath
         for path in Set([shown, playingShown].compactMap { $0 }) {
-            if let item = items[path] { outline.reloadItem(item) }
+            if let item = item(at: path) { outline.reloadItem(item) }
         }
+    }
+
+    /// The row of the folder at `path`, its parents' rows made on the way down if they weren't yet.
+    private func item(at path: String) -> Item? {
+        var item = header.children.first { path.isPath(within: $0.path) }
+        while let parent = item, parent.path != path {
+            item = parent.children.first { path.isPath(within: $0.path) }
+        }
+        return item
     }
 
     // MARK: The outline's data
@@ -171,7 +172,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     }
 
     func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        item as? Item === header || !((item as? Item)?.children.isEmpty ?? true)
+        item as? Item === header || (item as? Item)?.hasChildren == true
     }
 
     func outlineView(_ outlineView: NSOutlineView, isGroupItem item: Any) -> Bool { item as? Item === header }
@@ -234,14 +235,32 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     @objc private func addFolder() { FolderPanel.choose(for: app) }
 
-    /// A row: a folder, with the ones below it that have audio, or a folder you added that isn't read (yet).
+    /// A row: a folder, with the ones below it that have audio, or a folder you added that isn't read (yet). Its child
+    /// rows are made when they're first asked for: when it's opened, or a folder inside it is looked up.
     final class Item: NSObject {
         let path: String
         let name: String
         let problem: FolderBrowser.Root.Problem?
-        var children: [Item]
         /// A sidebar folder's row: what it was made from (an unchanged read compares quickly: its arrays are shared).
         var source: Source?
+        private let folder: ScannedFolder?
+        private var made: [Item]?
+
+        var children: [Item] {
+            get {
+                if let made { return made }
+                let children = folder?.folders.map(Item.init(folder:)) ?? []
+                made = children
+                return children
+            }
+            set { made = newValue }
+        }
+
+        /// Whether it has child rows, without making them.
+        var hasChildren: Bool {
+            if let made { return !made.isEmpty }
+            return folder?.entries.contains { if case .folder = $0 { true } else { false } } ?? false
+        }
 
         struct Source: Equatable {
             let scan: ScannedFolder?
@@ -249,15 +268,15 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             let problem: FolderBrowser.Root.Problem?
         }
 
-        init(path: String, name: String, problem: FolderBrowser.Root.Problem?, children: [Item]) {
+        init(path: String, name: String, problem: FolderBrowser.Root.Problem?, folder: ScannedFolder? = nil) {
             self.path = path
             self.name = name
             self.problem = problem
-            self.children = children
+            self.folder = folder
         }
 
         convenience init(folder: ScannedFolder) {
-            self.init(path: folder.path, name: folder.name, problem: nil, children: folder.folders.map(Item.init(folder:)))
+            self.init(path: folder.path, name: folder.name, problem: nil, folder: folder)
         }
     }
 }

@@ -2,23 +2,12 @@ import AppKit
 import Observation
 import PlayerCore
 
-/// The loops model (docs/design/v2-simple.md §2): the current file's loops and the loop playing now (kept by the
-/// player, which plays them), the selected loop, undo for loop edits and the "too short" hint. The bar gets it from
+/// The loops model (docs/design/v2-simple.md §2): the selected loop, undo for loop edits and the "too short" hint (the
+/// current file's loops and the loop playing now are the player's, which plays them). The bar gets it from
 /// the environment; the waveform and the menus from the app's model.
 @MainActor
 @Observable
 final class LoopsModel {
-    @ObservationIgnored let player: PlayerController
-
-    init(player: PlayerController) {
-        self.player = player
-    }
-
-    /// The current file's loops, if it has any.
-    var loops: TrackLoops? { player.currentLoops }
-    /// The loop playing now (also during its lead-in and pauses), while the file's loops are on.
-    var activeLoopID: LoopSection.ID? { player.activeLoopSectionID }
-
     /// A loop of a file: the selection.
     struct CreatedLoop: Equatable {
         let trackID: Track.ID

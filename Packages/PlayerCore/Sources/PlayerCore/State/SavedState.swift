@@ -2,9 +2,7 @@ import Foundation
 
 /// Everything the app remembers between launches (docs/design/v2-simple.md §6), saved by ``StateStore``.
 ///
-/// Decoding is lenient: a missing field takes its default, so files written by an older version still load. 2.0's
-/// single open folder becomes the first sidebar folder, the subfolder it showed the selection, and the last file's
-/// folder the queue's.
+/// Decoding is lenient: a missing field takes its default, so files written by an older version still load.
 public struct SavedState: Codable, Equatable, Sendable {
     /// The sidebar's folders, in the order they were added, each with a security-scoped bookmark.
     public var folders: [SidebarFolder] = []
@@ -48,7 +46,6 @@ public struct SavedState: Codable, Equatable, Sendable {
         loops = try container.decodeIfPresent([Track.ID: SavedLoops].self, forKey: .loops) ?? [:]
         sidebarWidth = try container.decodeIfPresent(Double.self, forKey: .sidebarWidth)
         sidebarHidden = try container.decodeIfPresent(Bool.self, forKey: .sidebarHidden) ?? false
-        if folders.isEmpty { try migrate(from: decoder.container(keyedBy: Version2Keys.self)) }
     }
 
     /// A sidebar folder was moved or renamed (its bookmark found it at `new`): everything remembered inside it follows,
@@ -62,33 +59,6 @@ public struct SavedState: Codable, Equatable, Sendable {
         listTop = listTop.map(moved)
         lastFile = lastFile.map(moved)
         loops = Dictionary(loops.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
-    }
-
-    /// 2.0 kept one open folder (and an Open Recent list, which isn't carried over).
-    private enum Version2Keys: String, CodingKey {
-        case folderBookmark, folderPath, browsedFolder
-    }
-
-    private mutating func migrate(from old: KeyedDecodingContainer<Version2Keys>) throws {
-        guard let bookmark = try old.decodeIfPresent(Data.self, forKey: .folderBookmark),
-              let path = try old.decodeIfPresent(String.self, forKey: .folderPath)
-        else { return }
-        folders = [SidebarFolder(path: path, bookmark: bookmark)]
-        let browsed = try old.decodeIfPresent(String.self, forKey: .browsedFolder).flatMap { $0.isPath(within: path) ? $0 : nil }
-        selectedFolder = browsed ?? path
-        // The folder is open, and so are the ones down to the selection, so it shows in the tree.
-        var open: [String] = []
-        var folder = URL(fileURLWithPath: selectedFolder ?? path).deletingLastPathComponent().libraryPath
-        while folder.isPath(within: path) {
-            open.insert(folder, at: 0)
-            let parent = URL(fileURLWithPath: folder).deletingLastPathComponent().libraryPath
-            guard parent != folder else { break } // "/" is its own parent
-            folder = parent
-        }
-        openFolders = open.first == path ? open : [path] + open
-        if let lastFile, lastFile.isPath(within: path) {
-            queueFolder = URL(fileURLWithPath: lastFile).deletingLastPathComponent().libraryPath
-        }
     }
 }
 

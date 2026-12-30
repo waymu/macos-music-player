@@ -18,12 +18,6 @@ enum PracticeBar {
     /// Where the divider's height is remembered (0: fit the loops).
     static let listHeightKey = "practiceBar.listHeight"
 
-    /// The loop list's height: the one being dragged or set with the divider (`custom`, 0 for none), else the one that
-    /// fits `count` loops; never more than the window leaves after the track list's three rows.
-    static func loopListHeight(count: Int, custom: Double, dragged: CGFloat?, windowHeight: CGFloat) -> CGFloat {
-        clamped(dragged ?? (custom > 0 ? CGFloat(custom) : LoopListMetrics.fittedHeight(count: count)), windowHeight: windowHeight)
-    }
-
     static func clamped(_ height: CGFloat, windowHeight: CGFloat) -> CGFloat {
         let room = windowHeight - fixedHeight - trackListMinimum
         return min(max(height, LoopListMetrics.rowHeight), max(LoopListMetrics.rowHeight, room))
@@ -87,9 +81,11 @@ final class BarLayout {
         customHeight = defaults.double(forKey: PracticeBar.listHeightKey)
     }
 
-    /// The loop list's height for `count` loops in a window `windowHeight` high.
+    /// The loop list's height for `count` loops in a window `windowHeight` high: the one being dragged or set with the
+    /// divider, else the one that fits the loops; never more than the window leaves after the track list's three rows.
     func listHeight(count: Int, windowHeight: CGFloat) -> CGFloat {
-        PracticeBar.loopListHeight(count: count, custom: customHeight, dragged: draggedHeight, windowHeight: windowHeight)
+        let height = draggedHeight ?? (customHeight > 0 ? CGFloat(customHeight) : LoopListMetrics.fittedHeight(count: count))
+        return PracticeBar.clamped(height, windowHeight: windowHeight)
     }
 }
 

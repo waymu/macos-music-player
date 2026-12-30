@@ -44,14 +44,12 @@ final class WaveformStore {
     final class Subscription {
         private weak var store: WaveformStore?
         private let key: Key
-        private let id = UUID()
+        fileprivate let id = UUID()
 
         fileprivate init(store: WaveformStore, key: Key) {
             self.store = store
             self.key = key
         }
-
-        fileprivate var token: UUID { id }
 
         func cancel() {
             store?.unsubscribe(id, from: key)
@@ -62,9 +60,6 @@ final class WaveformStore {
             cancel()
         }
     }
-
-    /// Makes the update stream for a file (``WaveformAnalyzer/updates(for:)``; tests pass fakes).
-    typealias Updates = @Sendable (URL) -> AsyncThrowingStream<WaveformUpdate, any Error>
 
     /// Complete waveforms kept without subscribers: the previous song's, to switch back quickly.
     static let keptWaveforms = 2
@@ -78,20 +73,15 @@ final class WaveformStore {
         let load = UUID()
     }
 
-    private let updates: Updates
+    private let analyzer: WaveformAnalyzer
     private var entries: [Key: Entry] = [:]
     private var useCounter = 0
     private var memoryPressure: (any DispatchSourceMemoryPressure)?
 
-    init(updates: @escaping Updates) {
-        self.updates = updates
-        watchMemoryPressure()
-    }
-
     /// A store with its own analyzer, caching in `cacheDirectory` (see ``cacheDirectory(for:)``).
-    convenience init(cacheDirectory: URL) {
-        let analyzer = WaveformAnalyzer(cache: WaveformCache(directory: cacheDirectory))
-        self.init(updates: { analyzer.updates(for: $0) })
+    init(cacheDirectory: URL) {
+        analyzer = WaveformAnalyzer(cache: WaveformCache(directory: cacheDirectory))
+        watchMemoryPressure()
     }
 
     /// `Caches/<bundle id>/Waveforms`; for test, demo and scratch runs a folder of this process's own in the temporary
@@ -123,11 +113,6 @@ final class WaveformStore {
         }
     }
 
-    /// The waveform of `key` as far as it's known, without loading it.
-    func state(for key: Key) -> State? {
-        entries[key]?.state
-    }
-
     /// Calls `onChange` with the waveform of `key` now and on every change until the subscription ends; starts loading
     /// it if needed.
     func subscribe(_ key: Key, onChange: @escaping (State) -> Void) -> Subscription {
@@ -137,7 +122,7 @@ final class WaveformStore {
             entries[key] = Entry(state: .loading(nil, fractionCompleted: 0), lastUsed: useCounter)
             start(key)
         }
-        entries[key]?.subscribers[subscription.token] = onChange
+        entries[key]?.subscribers[subscription.id] = onChange
         entries[key]?.lastUsed = useCounter
         onChange(entries[key]?.state ?? .loading(nil, fractionCompleted: 0))
         trim()
@@ -148,7 +133,7 @@ final class WaveformStore {
 
     private func start(_ key: Key) {
         guard let load = entries[key]?.load else { return }
-        let stream = updates(key.url)
+        let stream = analyzer.updates(for: key.url)
         Log.waveform.debug("Waveform requested: \(key.url.lastPathComponent, privacy: .public)")
         entries[key]?.task = Task { [weak self] in
             do {

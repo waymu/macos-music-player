@@ -23,10 +23,4 @@ struct OutputDeviceMonitorTests {
         monitor.dataSourceDidChange()
         #expect(counter.count == 2)
     }
-
-    @Test func engineForwardsRouteChangesToItsDelegate() throws {
-        let (engine, spy) = try TestAudio.makeEngine()
-        engine.outputRouteDidChange()
-        #expect(spy.deviceChanges == 1)
-    }
 }

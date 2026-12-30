@@ -6,6 +6,7 @@ import os
 /// line paid for each of its buttons (8–16 ms a line, sampled; the 16 ms rule, §8). ``warm(_:for:scale:)`` makes the
 /// bitmaps off the main thread after launch, so neither the first line nor the idle main thread pays for them.
 nonisolated enum SymbolImage {
+    /// Sendable by hand: its only non-Sendable part is an NSColor, which is immutable.
     struct Symbol: Hashable, @unchecked Sendable {
         let name: String
         let pointSize: CGFloat
@@ -22,6 +23,7 @@ nonisolated enum SymbolImage {
         let scale: CGFloat
     }
 
+    /// Sendable by hand: its images are only reached under `cache`'s lock, and an image isn't changed once it's in.
     private struct Cache: @unchecked Sendable {
         var bitmaps: [Key: CGImage] = [:]
         var images: [Symbol: NSImage] = [:]
@@ -37,7 +39,7 @@ nonisolated enum SymbolImage {
         let size = NSSize(width: (base?.size.width ?? 0) + symbol.gap, height: base?.size.height ?? 0)
         let image = NSImage(size: size, flipped: false) { rect in
             guard let context = NSGraphicsContext.current?.cgContext,
-                  let bitmap = bitmap(symbol, appearance: NSAppearance.currentDrawing(), scale: context.userSpaceToDeviceSpaceTransform.a)
+                  let bitmap = bitmap(symbol, appearanceName: name(of: .currentDrawing()), scale: context.userSpaceToDeviceSpaceTransform.a)
             else { return false }
             context.draw(bitmap, in: CGRect(x: rect.minX, y: rect.minY, width: rect.width - symbol.gap, height: rect.height))
             return true
@@ -71,10 +73,6 @@ nonisolated enum SymbolImage {
                 }
             }
         }
-    }
-
-    private static func bitmap(_ symbol: Symbol, appearance: NSAppearance, scale: CGFloat) -> CGImage? {
-        bitmap(symbol, appearanceName: name(of: appearance), scale: scale)
     }
 
     /// The bitmap, made here (on whichever thread asks first) if it isn't made yet.

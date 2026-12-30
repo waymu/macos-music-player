@@ -8,22 +8,25 @@ import UniformTypeIdentifiers
 /// before "Lesson 1/…", Lesson 1's files before Lesson 2's). Only subfolders with audio somewhere below are kept.
 public struct ScannedFolder: Equatable, Sendable {
     public enum Entry: Equatable, Sendable {
-        case file(Track)
+        /// An audio file: its name on disk, its size, and its NFC spelling when the name on disk isn't (worked out with
+        /// the read, off the main actor). A Track is made only for a list that's shown or playing.
+        case file(name: String, size: Int64, libraryName: String? = nil)
         case folder(ScannedFolder)
     }
 
-    public let url: URL
-    /// Its ``Foundation/URL/libraryPath``, worked out once where the tree is built (off the main actor): the sidebar and
-    /// ``folder(at:)`` compare paths for every folder.
+    /// Its ``Foundation/URL/libraryPath``: the sidebar and ``folder(at:)`` compare paths for every folder.
     public let path: String
+    /// Its path on disk, when it isn't `path` (a name stored decomposed).
+    private let diskPath: String?
     /// Its audio files and subfolders, in Finder's order.
     public let entries: [Entry]
     /// The audio files below it, at any depth.
     public let trackCount: Int
 
-    public init(url: URL, entries: [Entry] = []) {
-        self.url = url
-        path = url.libraryPath
+    /// The folder at `path` on disk (absolute and standardized), holding `entries`.
+    public init(path: String, entries: [Entry] = []) {
+        self.path = path.libraryPath
+        diskPath = path.utf8.elementsEqual(self.path.utf8) ? nil : path
         self.entries = entries
         trackCount = entries.reduce(0) { count, entry in
             switch entry {
@@ -33,14 +36,18 @@ public struct ScannedFolder: Equatable, Sendable {
         }
     }
 
-    public var name: String { url.lastPathComponent }
+    /// Its name, as spelled on disk.
+    public var name: String {
+        let path = diskPath ?? self.path
+        return path.lastIndex(of: "/").map { String(path[path.index(after: $0)...]) } ?? path
+    }
 
     /// Its subfolders that have audio below them.
     public var folders: [ScannedFolder] {
         entries.compactMap { if case .folder(let folder) = $0 { folder } else { nil } }
     }
 
-    /// Every audio file below it, in list order.
+    /// Every audio file below it, in list order, made now (a few ms for 10,000 files).
     public var tracks: [Track] {
         var tracks: [Track] = []
         tracks.reserveCapacity(trackCount)
@@ -58,10 +65,15 @@ public struct ScannedFolder: Equatable, Sendable {
         return nil
     }
 
+    /// Two string joins a file, no normalization (the names' NFC spellings are made with the read): 10,000 in ~4 ms.
     private func appendTracks(to tracks: inout [Track]) {
+        let idPrefix = path == "/" ? "/" : path + "/"
+        let diskPrefix = diskPath.map { $0 == "/" ? "/" : $0 + "/" } ?? idPrefix
         for entry in entries {
             switch entry {
-            case .file(let track): tracks.append(track)
+            case let .file(name, size, libraryName):
+                let differs = diskPath != nil || libraryName != nil
+                tracks.append(Track(id: idPrefix + (libraryName ?? name), diskPath: differs ? diskPrefix + name : nil, size: size))
             case .folder(let folder): folder.appendTracks(to: &tracks)
             }
         }
@@ -103,8 +115,8 @@ public enum FolderListing {
                 try? FolderListingCacheFile.encode(files: files, items: walk.items).write(to: cache, options: .atomic)
             }
         }
-        if let previous, holds(previous, walk.found) { return previous }
-        return tree(of: walk.found, tracks: walk.tracks, in: folder)
+        let tree = tree(of: walk.found, in: folder)
+        return tree == previous ? previous ?? tree : tree
     }
 
     /// The list ``scan(_:cache:progressEvery:progress:)`` last saved in `cache` for `folder`, if it's there and intact:
@@ -119,12 +131,15 @@ public enum FolderListing {
     /// at launch, before any folder is read (decision 45). Blocking: call it off the main actor.
     public static func track(at url: URL) -> Track? {
         var info = stat()
-        guard isAudio(url), lstat(url.path, &info) == 0, [S_IFREG, S_IFLNK].contains(info.st_mode & S_IFMT) else { return nil }
+        guard isAudio(name: url.lastPathComponent), lstat(url.path, &info) == 0, [S_IFREG, S_IFLNK].contains(info.st_mode & S_IFMT) else { return nil }
         return Track(url: url, size: Int64(info.st_size))
     }
 
-    public static func isAudio(_ url: URL) -> Bool {
-        audioExtensions.contains(url.pathExtension.lowercased())
+    /// A file name's NFC spelling, when it isn't already (ASCII never needs it).
+    static func libraryName(_ name: String) -> String? {
+        guard !name.utf8.allSatisfy({ $0 < 0x80 }) else { return nil }
+        let nfc = name.precomposedStringWithCanonicalMapping
+        return nfc.utf8.elementsEqual(name.utf8) ? nil : nfc
     }
 
     /// Finder's order: numbers by value, case- and width-insensitive, localized.
@@ -132,38 +147,29 @@ public enum FolderListing {
         lhs.localizedStandardCompare(rhs) == .orderedAscending
     }
 
-    /// Whether `tree` holds exactly `files` (paths below its folder, and sizes), in order.
-    private static func holds(_ tree: ScannedFolder, _ files: [(path: String, size: Int64)]) -> Bool {
-        guard tree.trackCount == files.count else { return false }
-        let prefix = tree.path == "/" ? "/" : tree.path + "/"
-        return zip(tree.tracks, files).allSatisfy { $0.size == $1.size && $0.id == prefix + $1.path } // == : NFC or NFD alike
-    }
-
     /// The tree of `files` (in list order, with their paths below `folder`): each subfolder sits where its first file is.
-    /// `tracks`, if there are as many, are the files' tracks, already made.
-    static func tree(of files: [(path: String, size: Int64)], tracks: [Track] = [], in folder: URL) -> ScannedFolder {
+    static func tree(of files: [(path: String, size: Int64)], in folder: URL) -> ScannedFolder {
+        let root = folder.standardizedFileURL.path
+        let prefix = root == "/" ? "/" : root + "/"
         var open: [(path: String, entries: [ScannedFolder.Entry])] = [("", [])]
         func closeLast() {
             let (path, entries) = open.removeLast()
-            open[open.count - 1].entries.append(.folder(ScannedFolder(url: folder.appending(path: path, directoryHint: .isDirectory), entries: entries)))
+            open[open.count - 1].entries.append(.folder(ScannedFolder(path: prefix + path, entries: entries)))
         }
-        for (index, (path, size)) in files.enumerated() {
-            let track = tracks.count == files.count ? tracks[index] : Track(url: fileURL(path, in: folder), size: size)
-            let parent = path.lastIndex(of: "/").map { String(path[..<$0]) } ?? ""
+        for (path, size) in files {
+            let slash = path.lastIndex(of: "/")
+            let parent = slash.map { String(path[..<$0]) } ?? ""
             while let last = open.last?.path, !last.isEmpty, parent != last, !parent.hasPrefix(last + "/") { closeLast() }
             var below = open[open.count - 1].path
             for name in parent.dropFirst(below.isEmpty ? 0 : below.count + 1).split(separator: "/") {
                 below = below.isEmpty ? String(name) : below + "/" + name
                 open.append((below, []))
             }
-            open[open.count - 1].entries.append(.file(track))
+            let name = slash.map { String(path[path.index(after: $0)...]) } ?? path
+            open[open.count - 1].entries.append(.file(name: name, size: size, libraryName: Self.libraryName(name)))
         }
         while open.count > 1 { closeLast() }
-        return ScannedFolder(url: folder, entries: open[0].entries)
-    }
-
-    private static func fileURL(_ path: String, in folder: URL) -> URL {
-        folder.appending(path: path, directoryHint: .notDirectory)
+        return ScannedFolder(path: root, entries: open[0].entries)
     }
 
     /// Whether folders with an extension are packages or bundles, as LaunchServices has them registered (each asked once).
@@ -182,7 +188,8 @@ public enum FolderListing {
         return !isPackage
     }
 
-    fileprivate static func isAudio(name: String) -> Bool {
+    /// Whether a file named `name` is one to list: its extension (after the last dot, not a leading one) is audio's.
+    static func isAudio(name: String) -> Bool {
         guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return false }
         return audioExtensions.contains(name[name.index(after: dot)...].lowercased())
     }
@@ -218,7 +225,7 @@ public enum FolderListing {
         /// Reads the tree; false if the folder can't be read or the task was cancelled.
         mutating func run() -> Bool {
             var info = stat()
-            let path = folder.path
+            let path = folder.standardizedFileURL.path
             guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return false }
             return visit(path, below: "", name: "", date: Self.date(info), was: previous.count == 0 ? nil : 0) && !isCancelled
         }
@@ -266,7 +273,7 @@ public enum FolderListing {
                     guard !isHidden else { continue }
                     found.append((childRelative, Int64(info.st_size)))
                     if let progress {
-                        tracks.append(Track(url: FolderListing.fileURL(childRelative, in: folder), size: Int64(info.st_size)))
+                        tracks.append(Track(path: childPath, size: Int64(info.st_size)))
                         if found.count.isMultiple(of: progressEvery) { progress(tracks) }
                     }
                 default:

@@ -221,7 +221,7 @@ final class WaveformMinimapView: NSView {
 
     override func accessibilityValue() -> Any? {
         let viewport = controller.viewport
-        return String(localized: "\(LoopText.time(viewport.startTime)) to \(LoopText.time(viewport.endTime))",
+        return String(localized: "\(Formatting.duration(viewport.startTime)) to \(Formatting.duration(viewport.endTime))",
                       comment: "Accessibility value of the waveform's overview: the visible range")
     }
 

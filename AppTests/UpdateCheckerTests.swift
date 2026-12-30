@@ -43,18 +43,15 @@ struct UpdateCheckerTests {
         #expect(!hosted.allowsAutomaticUpdateChecks)
     }
 
-    @Test func settingsAreRememberedAndDefaultToDailyChecksWithoutPrereleases() throws {
+    @Test func theDailyCheckSettingIsRememberedAndDefaultsToOn() throws {
         let name = "UpdateCheckerTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { UserDefaults.standard.removePersistentDomain(forName: name) }
         let checker = UpdateChecker(environment: LaunchEnvironment(), defaults: defaults)
         #expect(checker.automaticallyChecks)
-        #expect(!checker.includesPrereleases)
         #expect(checker.lastCheck == nil)
         checker.automaticallyChecks = false
-        checker.includesPrereleases = true
         let reloaded = UpdateChecker(environment: LaunchEnvironment(), defaults: defaults)
         #expect(!reloaded.automaticallyChecks)
-        #expect(reloaded.includesPrereleases)
     }
 }

@@ -8,25 +8,20 @@ import PlayerCore
 enum LoopText {
     // MARK: Times
 
-    /// A row time, "0:42" or "1:02:03" (whole seconds, truncated like the rest of the app).
-    static func time(_ seconds: TimeInterval) -> String {
-        Formatting.duration(seconds)
-    }
-
     /// An editor time to a tenth of a second: "0:42.3", "1:02:03.4" (rounded to the nearest tenth).
-    static func preciseTime(_ seconds: TimeInterval, locale: Locale = .current) -> String {
+    static func preciseTime(_ seconds: TimeInterval) -> String {
         let tenths = seconds.isFinite ? max(0, Int((seconds * 10).rounded())) : 0
         let total = tenths / 10
         let (hours, minutes, secs) = (total / 3600, total / 60 % 60, total % 60)
-        let separator = locale.decimalSeparator ?? "."
+        let separator = Locale.current.decimalSeparator ?? "."
         let fraction = "\(separator)\(tenths % 10)"
         guard hours > 0 else { return "\(minutes):\(twoDigits(secs))\(fraction)" }
         return "\(hours):\(twoDigits(minutes)):\(twoDigits(secs))\(fraction)"
     }
 
     /// "0:42.3 – 1:05.5": a loop's part, on its line.
-    static func preciseRange(_ start: TimeInterval, _ end: TimeInterval, locale: Locale = .current) -> String {
-        String(localized: "\(preciseTime(start, locale: locale)) – \(preciseTime(end, locale: locale))", comment: "A loop's part: start – end")
+    static func preciseRange(_ start: TimeInterval, _ end: TimeInterval) -> String {
+        String(localized: "\(preciseTime(start)) – \(preciseTime(end))", comment: "A loop's part: start – end")
     }
 
     // MARK: Plays and pauses
@@ -45,8 +40,8 @@ enum LoopText {
     }
 
     /// Parses a typed pause in seconds ("1.5", "1,5", "2 sec"); `nil` unless within 0…60.
-    static func parsePause(_ text: String, locale: Locale = .current) -> TimeInterval? {
-        var value = normalizeDecimal(text.trimmingCharacters(in: .whitespaces), locale: locale)
+    static func parsePause(_ text: String) -> TimeInterval? {
+        var value = normalizeDecimal(text.trimmingCharacters(in: .whitespaces))
         while let last = value.last, !last.isASCIIDigit { value.removeLast() }
         guard let seconds = decimal(value.trimmingCharacters(in: .whitespaces)), LoopSection.pauseRange.contains(seconds) else { return nil }
         return rounded(seconds)
@@ -97,7 +92,7 @@ enum LoopText {
     static var tooShort: String { String(localized: "Too short · press ⌥⌘] a bit later", comment: "Status and VoiceOver: a loop under half a second") }
 
     static func announcementStartMarked(_ start: TimeInterval) -> String {
-        String(localized: "Start marked at \(time(start))", comment: "VoiceOver announcement")
+        String(localized: "Start marked at \(Formatting.duration(start))", comment: "VoiceOver announcement")
     }
 
     // MARK: Helpers
@@ -111,8 +106,8 @@ enum LoopText {
     }
 
     /// Replaces the locale's decimal separator with ".".
-    private static func normalizeDecimal(_ text: String, locale: Locale) -> String {
-        guard let separator = locale.decimalSeparator, separator != "." else { return text }
+    private static func normalizeDecimal(_ text: String) -> String {
+        guard let separator = Locale.current.decimalSeparator, separator != "." else { return text }
         return text.replacingOccurrences(of: separator, with: ".")
     }
 

@@ -4,44 +4,38 @@ import PlayerCore
 /// The resolved colours and accessibility display options of a waveform surface. `CGColor`s don't follow the
 /// appearance by themselves, so the views resolve a new palette when the appearance or the display options change.
 struct WaveformPalette {
-    var isDark = false
-    var increasedContrast = false
-    var reduceMotion = false
-    var accent = NSColor.controlAccentColor.cgColor
+    let isDark: Bool
+    let increasedContrast: Bool
+    let reduceMotion: Bool
+    let accent = NSColor.controlAccentColor.cgColor
     /// The loop playing now (LoopsStyle.activeLoopColor).
-    var activeLoop = NSColor.systemOrange.cgColor
-    var laneBackground = NSColor.quaternarySystemFill.cgColor
-    var envelope = NSColor.secondaryLabelColor.cgColor
-    var label = NSColor.labelColor.cgColor
-    var secondaryLabel = NSColor.secondaryLabelColor.cgColor
-    var chipBackground = NSColor.windowBackgroundColor.withAlphaComponent(0.85).cgColor
-    var background = NSColor.windowBackgroundColor.cgColor
-    var dim = NSColor.quaternaryLabelColor.cgColor
-    var placeholderLine = NSColor.tertiaryLabelColor.cgColor
-    var shimmer = NSColor.labelColor.withAlphaComponent(0.08).cgColor
+    let activeLoop = LoopsStyle.activeLoopColor().cgColor
+    let laneBackground = NSColor.quaternarySystemFill.cgColor
+    let envelope: CGColor
+    let label = NSColor.labelColor.cgColor
+    let secondaryLabel = NSColor.secondaryLabelColor.cgColor
+    let chipBackground = NSColor.windowBackgroundColor.withAlphaComponent(0.85).cgColor
+    let background = NSColor.windowBackgroundColor.cgColor
+    let dim = NSColor.quaternaryLabelColor.cgColor
+    let placeholderLine = NSColor.tertiaryLabelColor.cgColor
+    let shimmer: CGColor
+
+    /// The palette of the current drawing appearance and the current accessibility display options.
+    init() {
+        let workspace = NSWorkspace.shared
+        increasedContrast = workspace.accessibilityDisplayShouldIncreaseContrast
+        reduceMotion = workspace.accessibilityDisplayShouldReduceMotion
+        isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        // Translucent, so loop tints show through even where the envelope is at full scale.
+        envelope = NSColor.labelColor.withAlphaComponent(increasedContrast ? 0.75 : 0.45).cgColor
+        shimmer = NSColor.labelColor.withAlphaComponent(isDark ? 0.10 : 0.07).cgColor
+    }
 
     /// The palette for `appearance` and the current accessibility display options.
     static func resolve(for appearance: NSAppearance) -> WaveformPalette {
-        var palette = WaveformPalette()
-        let workspace = NSWorkspace.shared
-        palette.increasedContrast = workspace.accessibilityDisplayShouldIncreaseContrast
-        palette.reduceMotion = workspace.accessibilityDisplayShouldReduceMotion
-        appearance.performAsCurrentDrawingAppearance {
-            palette.isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            palette.accent = NSColor.controlAccentColor.cgColor
-            palette.activeLoop = LoopsStyle.activeLoopColor().cgColor
-            palette.laneBackground = NSColor.quaternarySystemFill.cgColor
-            // Translucent, so loop tints show through even where the envelope is at full scale.
-            palette.envelope = NSColor.labelColor.withAlphaComponent(palette.increasedContrast ? 0.75 : 0.45).cgColor
-            palette.label = NSColor.labelColor.cgColor
-            palette.secondaryLabel = NSColor.secondaryLabelColor.cgColor
-            palette.chipBackground = NSColor.windowBackgroundColor.withAlphaComponent(0.85).cgColor
-            palette.background = NSColor.windowBackgroundColor.cgColor
-            palette.dim = NSColor.quaternaryLabelColor.cgColor
-            palette.placeholderLine = NSColor.tertiaryLabelColor.cgColor
-            palette.shimmer = NSColor.labelColor.withAlphaComponent(palette.isDark ? 0.10 : 0.07).cgColor
-        }
-        return palette
+        var palette: WaveformPalette?
+        appearance.performAsCurrentDrawingAppearance { palette = WaveformPalette() }
+        return palette ?? WaveformPalette()
     }
 
     /// A loop band's fill (LoopsStyle's opacities: accent, the playing loop's own colour, or grey while Loops are off).
@@ -72,7 +66,6 @@ struct WaveformPalette {
     private static var widthCache: [String: Double] = [:]
 }
 
-/// Layers with implicit animations turned off: every change is drawn at once, as the spec's layers need.
 /// A chip's text drawn into an image, for a layer to show as its `contents`. A `CATextLayer` redraws into its backing
 /// store when its text or colour changes, and the first redraw of a layer that was just shown waits for the render
 /// server to let go of its last store: ~10 ms in the commit of the first seek into a loop (its chip gains ▶, mbp2,
@@ -114,6 +107,7 @@ enum ChipText {
     }
 }
 
+/// A layer with implicit animations turned off: every change is drawn at once, as the spec's layers need.
 func makeStillLayer<Layer: CALayer>(_ type: Layer.Type = CALayer.self) -> Layer {
     let layer = Layer()
     layer.actions = ["position": NSNull(), "bounds": NSNull(), "frame": NSNull(), "path": NSNull(), "hidden": NSNull(),

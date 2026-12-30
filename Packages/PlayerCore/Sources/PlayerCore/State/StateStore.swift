@@ -4,13 +4,9 @@ import Foundation
 /// library). Changes are written atomically, a second after the last one, off the main actor and in order (§8);
 /// ``flush()`` writes at once and waits for it (quit).
 ///
-/// 2.1 has a file of its own: until it exists, 2.0's State.json is read (and carried over, §6) but never written, so
-/// going back to 2.0 finds its state as it left it.
-///
 /// A file that's there but can't be read is set aside under its name with "-unreadable" (State-2.1-unreadable.json, then
 /// -unreadable-2 and so on, so an earlier one is kept), and the app starts fresh. If it can't even be moved, it stays as
-/// it is and nothing is written this session. 2.0's files, State.json and its own State-unreadable.json, are never
-/// touched.
+/// it is and nothing is written this session.
 @MainActor
 public final class StateStore {
     /// Writes come at most once a second (§8).
@@ -25,23 +21,19 @@ public final class StateStore {
     /// Paths of saved loops by file name, for finding loops after a folder moved (built on first use).
     private var pathsByFileName: [String: [Track.ID]]?
 
-    public init(fileURL: URL?, earlierFileURL: URL? = nil) {
-        var read = Self.read(fileURL)
-        if read.state == nil, !read.wasDamaged, let earlierFileURL, let data = try? Data(contentsOf: earlierFileURL) {
-            read.state = try? JSONDecoder().decode(SavedState.self, from: data)
-            if read.state != nil { Log.app.notice("State: carried over from 2.0 (its file is left as it was)") }
-        }
+    public init(fileURL: URL?) {
+        let read = Self.read(fileURL)
         state = read.state ?? SavedState()
         recoveredFromDamage = read.wasDamaged
         writer = read.keptInPlace ? nil : fileURL.map(StateWriter.init)
         Log.app.notice("State: \(self.state.loops.count) files with loops\(fileURL == nil ? " (in memory)" : "", privacy: .public)")
     }
 
-    /// Application Support/<bundle id>/State-2.1.json (inside the sandbox container); `State.json` is 2.0's.
-    public static func defaultFileURL(named name: String = "State-2.1.json") throws -> URL {
+    /// Application Support/<bundle id>/State-2.1.json (inside the sandbox container).
+    public static func defaultFileURL() throws -> URL {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         return support.appending(path: Bundle.main.bundleIdentifier ?? "ABLoopPlayer", directoryHint: .isDirectory)
-            .appending(path: name)
+            .appending(path: "State-2.1.json")
     }
 
     /// Changes the state and schedules a save.
@@ -83,7 +75,6 @@ public final class StateStore {
             $0.loops[old] = nil
             $0.loops[track.id] = saved
         }
-        pathsByFileName = nil
         return saved.loops
     }
 

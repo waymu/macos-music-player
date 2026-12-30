@@ -44,19 +44,19 @@ final class DetailController: NSViewController {
             state = nil
             if list.parent == nil {
                 addChild(list)
-                fill(with: list.view)
+                view.fill(with: list.view)
             }
             list.view.isHidden = false
             return
         }
         list.view.isHidden = true
-        let root = WindowLayoutController.withModels(stateView(content), app: app)
+        let root = AnyView(stateView(content))
         if let state {
             state.rootView = root
         } else {
             let host = NSHostingView(rootView: root)
             host.sizingOptions = []
-            fill(with: host)
+            view.fill(with: host)
             state = host
         }
     }
@@ -64,28 +64,19 @@ final class DetailController: NSViewController {
     @ViewBuilder
     private func stateView(_ content: Content) -> some View {
         switch content {
-        case .firstLaunch: EmptyStateView()
+        case .firstLaunch: EmptyStateView(app: app)
         case let .problem(id, problem):
-            if let root = app.browser.roots.first(where: { $0.id == id }) { ProblemView(root: root, problem: problem) }
+            if let root = app.browser.roots.first(where: { $0.id == id }) { ProblemView(root: root, problem: problem, browser: app.browser) }
         case .noSelection: ContentUnavailableView("Select a folder", systemImage: "sidebar.left")
         case .noFiles: ContentUnavailableView("No audio files in this folder", systemImage: "folder")
         case .tracks: EmptyView()
         }
     }
-
-    private func fill(with subview: NSView) {
-        subview.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(subview)
-        NSLayoutConstraint.activate([
-            subview.leadingAnchor.constraint(equalTo: view.leadingAnchor), subview.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            subview.topAnchor.constraint(equalTo: view.topAnchor), subview.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
-    }
 }
 
 /// First launch, no folders (§3).
 private struct EmptyStateView: View {
-    @Environment(AppModel.self) private var app
+    let app: AppModel
 
     var body: some View {
         VStack(spacing: 14) {
@@ -108,7 +99,7 @@ private struct EmptyStateView: View {
 private struct ProblemView: View {
     let root: FolderBrowser.Root
     let problem: FolderBrowser.Root.Problem
-    @Environment(FolderBrowser.self) private var browser
+    let browser: FolderBrowser
 
     var body: some View {
         ContentUnavailableView {

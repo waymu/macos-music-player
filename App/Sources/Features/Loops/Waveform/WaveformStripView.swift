@@ -131,16 +131,6 @@ final class WaveformStripView: NSView {
         updateDisplayLink()
     }
 
-    /// The surface is going away for good.
-    func tearDown() {
-        stopDisplayLink()
-        syncTimer?.invalidate()
-        syncTimer = nil
-        followTimer?.invalidate()
-        followTimer = nil
-        controller.tearDown()
-    }
-
     // MARK: Motion: a re-sync timer while playing, the display link only for animations
 
     /// While a song plays, the playhead is re-synced to the engine this often; between re-syncs the render server moves
@@ -154,8 +144,7 @@ final class WaveformStripView: NSView {
     private func updateDisplayLink() {
         let isVisible = window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor
         // (A marked start's growing band moves like the playhead, on the re-sync: no display link for it.)
-        let isAnimating = controller.animation != nil || controller.springBack != nil || controller.autoscrollDepth != 0
-        let needsLink = isVisible && isAnimating
+        let needsLink = isVisible && controller.isAnimating
         let needsSync = isVisible && controller.isPlaying && !needsLink
         if needsLink, displayLink == nil {
             let link = displayLink(target: self, selector: #selector(tick(_:)))
@@ -196,9 +185,7 @@ final class WaveformStripView: NSView {
         // When advance changed the viewport, controllerChanged already placed the playhead (and, once the animation
         // ended, handed it to the re-sync's render-server move, which a static placement here would cancel).
         if !controller.advance(at: now, playhead: time) { showPlayhead(at: time) }
-        if !controller.wantsDisplayLink || controller.animation == nil && controller.springBack == nil && controller.autoscrollDepth == 0 {
-            updateDisplayLink()
-        }
+        if !controller.isAnimating { updateDisplayLink() }
     }
 
     /// Re-sync (plain playback): the playhead from the engine, then a render-server move to where it will be next;

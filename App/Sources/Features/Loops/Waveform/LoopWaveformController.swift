@@ -5,7 +5,7 @@ import PlayerCore
 /// The state behind the practice bar's waveform (docs/design/v2-simple.md §1.4, §2.2): the viewport, the file's peaks
 /// from the shared ``WaveformStore``, what the loops look like, and the smoothed playhead.
 ///
-/// The SwiftUI wrapper hands it plain values on each update (no environment reads in the view). It observes the few
+/// The practice bar hands it plain values when they change (``update(track:duration:content:)``). It observes the few
 /// player properties that change rarely (playing, seeks, loop state, rate) and tells its view what to redraw through
 /// ``onChange``; the playhead position itself is never observed, only read on display-link ticks.
 @MainActor
@@ -30,7 +30,7 @@ final class LoopWaveformController {
         static let follow = Changes(rawValue: 1 << 6)
     }
 
-    /// What the loops part of the surface shows (plain values from SwiftUI).
+    /// What the loops part of the surface shows (plain values from the bar).
     struct Content: Equatable {
         var trackID: Track.ID?
         var loops: TrackLoops?
@@ -41,8 +41,6 @@ final class LoopWaveformController {
 
     /// Whether the whole song is visible (menu state).
     private(set) var isFitted = true
-    /// Whether the zoom is at its limit (menu state).
-    private(set) var isAtMaximumZoom = false
     /// Whether Zoom In can zoom further (menu state): stored, so the menu hears the file's length arrive (the
     /// viewport isn't observed, and a new file's first fitted viewport changes neither of the above).
     private(set) var canZoomIn = false
@@ -60,8 +58,8 @@ final class LoopWaveformController {
     @ObservationIgnored private(set) var content = Content()
     /// The view's redraw hook.
     @ObservationIgnored var onChange: ((Changes) -> Void)?
-    /// The undo manager of the SwiftUI environment around the surface: the one the bar's own edits and the Edit menu
-    /// use (an AppKit view's `window.undoManager` can be another one).
+    /// The undo manager of the bar's window (set by the bar): the one the bar's own edits and the Edit menu use, also
+    /// while another window is key.
     @ObservationIgnored weak var undoManager: UndoManager?
     @ObservationIgnored private var key: WaveformStore.Key?
     @ObservationIgnored private var subscription: WaveformStore.Subscription?
@@ -108,7 +106,7 @@ final class LoopWaveformController {
 
     // MARK: Inputs
 
-    /// The current song and its loops; called by the SwiftUI wrapper on each update.
+    /// The current song and its loops; called by the bar when they change.
     func update(track: Track?, duration: TimeInterval, content newContent: Content) {
         // One redraw for all of it: a new file changes its peaks, its length and its loops at once (§8).
         let notify = onChange
@@ -147,15 +145,6 @@ final class LoopWaveformController {
         viewport.resize(width: width)
         viewportChanged()
         return true
-    }
-
-    /// The surface went away: stop loading and observing.
-    func tearDown() {
-        subscription?.cancel()
-        subscription = nil
-        key = nil
-        onChange = nil
-        isObservingPlayer = false
     }
 
     // MARK: Peaks
@@ -218,25 +207,15 @@ final class LoopWaveformController {
     func viewportChanged() {
         if isFitted != viewport.isZoomedToFit { isFitted = viewport.isZoomedToFit }
         let atLimit = viewport.duration > 0 && viewport.pointsPerSecond >= viewport.maximumPointsPerSecond * (1 - 1e-9)
-        if isAtMaximumZoom != atLimit { isAtMaximumZoom = atLimit }
         let zoomsIn = viewport.duration > 0 && !atLimit
         if canZoomIn != zoomsIn { canZoomIn = zoomsIn }
         onChange?(.viewport)
     }
 
-    // MARK: Zoom limits (menu state; zooming itself is in LoopWaveformController+Navigation.swift)
-
-    var canZoomOut: Bool { !viewport.isZoomedToFit }
-
     // MARK: Playback
 
     /// Whether the playhead moves, so the display link must run.
     var isPlaying: Bool { player.isPlaying }
-
-    /// The start of a loop being marked (Set Start pressed, Set End not yet), for the pending band.
-    var markedStart: TimeInterval? {
-        if case .marking(let start) = player.loopState { start } else { nil }
-    }
 
     /// How often display-link ticks look at the loop state (whether a loop's pause holds the playhead): reading the
     /// engine's loop status on every frame would only cost CPU.
@@ -255,7 +234,7 @@ final class LoopWaveformController {
     func playheadTarget(from time: TimeInterval, after interval: TimeInterval) -> TimeInterval? {
         guard player.isPlaying, !isInLoopPause, viewport.duration > 0 else { return nil }
         var target = time + interval * Double(player.rate)
-        if let id = content.activeLoopID, let loop = content.loops?.sections.first(where: { $0.id == id }), time <= loop.end {
+        if let loop = activeLoop, time <= loop.end {
             target = min(target, loop.end)
         }
         return min(target, viewport.duration)
@@ -280,7 +259,7 @@ final class LoopWaveformController {
     }
 
     private func playerChanged() {
-        guard onChange != nil else { return } // torn down: stop observing
+        guard onChange != nil else { return } // no surface: stop observing
         if player.clock.seekRevision != seekRevision {
             seekRevision = player.clock.seekRevision
             clock.reset()

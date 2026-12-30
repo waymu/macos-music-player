@@ -30,7 +30,7 @@ struct AfterFrameTests {
         AfterFrame.run { workPass = pass }
         for _ in 0..<100 where workPass == nil { _ = CFRunLoopRunInMode(.defaultMode, 0.01, false) }
 
-        let ran = try? #require(workPass)
+        let ran = workPass
         let firstCommit = events.first.flatMap { Int($0.split(separator: " ")[1]) }
         #expect(ran != nil, "it ran")
         #expect(firstCommit != nil, "a commit observer fired")

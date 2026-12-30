@@ -45,7 +45,7 @@ final class NowPlayingService {
         }
         let info: [String: Any] = [
             MPMediaItemPropertyTitle: track.name,
-            MPMediaItemPropertyAlbumTitle: track.folderURL.lastPathComponent,
+            MPMediaItemPropertyAlbumTitle: track.folderName,
             MPMediaItemPropertyPlaybackDuration: player.duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: player.currentTime,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(rate) : 0,
